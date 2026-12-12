@@ -188,13 +188,15 @@ Ce fichier est la référence visuelle de l'appli. Les valeurs de l'en-tête fon
 | Feuille de style commune des maquettes (jetons + composants) | `docs/design/system/mediplanner.css` |
 | Tous les dessins : icônes, comprimés, mascottes, gribouillis, filtre de tremblement | `docs/design/system/sprite.js` (source unique) |
 | Les mêmes dessins en SVG séparés, pour Android Studio | `docs/design/assets/` (générés par `node docs/design/tools/export-assets.mjs`) |
-| Polices auto-hébergées | `docs/design/system/fonts/` |
+| Les mêmes dessins en Vector Drawables, pour l'appli | `app/src/main/res/drawable/` (générés par `bash docs/design/tools/export-drawables.sh`) |
+| Polices auto-hébergées | `docs/design/system/fonts/` (maquettes, woff2) et `app/src/main/res/font/` (appli, TTF variables) |
+| Jetons et trait dessiné en Compose | `app/src/main/kotlin/app/mediplanner/ui/theme/` (`Couleurs`, `Typo`, `Encre`) |
 | Écran de référence "Aujourd'hui" | `docs/design/maquettes/accueil.html` |
 | Planche de tous les jetons, composants et dessins | `docs/design/maquettes/planche.html` |
 | Explorations archivées (ne plus s'en servir comme référence) | `docs/design/explorations/` |
 | Images d'inspiration d'origine | `docs/design/refs/` |
 
-Une nouvelle maquette part d'une copie de `maquettes/accueil.html` : elle charge `mediplanner.css` et `sprite.js`, rien d'autre. Un nouveau dessin s'ajoute dans `sprite.js`, puis on relance l'export.
+Une nouvelle maquette part d'une copie de `maquettes/accueil.html` : elle charge `mediplanner.css` et `sprite.js`, rien d'autre. Un nouveau dessin s'ajoute dans `sprite.js`, puis on relance les deux exports (SVG, puis Vector Drawables). Les comprimés font exception côté appli : leur couleur change par produit, ils sont redessinés dans `ui/dessins/Comprimes.kt`.
 
 ## Overview
 
@@ -313,7 +315,7 @@ Tout est dessiné à main levée : contour de 2,5 dp couleur encre qui ondule l�
 
 **Mise en œuvre dans les maquettes HTML.** Le contour et l'ombre sont deux calques (`::before`, `::after`) déformés par le filtre SVG `#wobble` (bruit fractal, fréquence 0,035, intensité 3,2). Le texte n'est jamais déformé.
 
-**Mise en œuvre en Jetpack Compose** (à valider au premier écran codé) :
+**Mise en œuvre en Jetpack Compose** (en place depuis l'écran Aujourd'hui, voir `ui/theme/Encre.kt`) :
 - une `Shape` maison qui trace le contour en ajoutant un léger décalage pseudo-aléatoire (1 à 1,5 dp) sur des points intermédiaires. Le hasard part d'une graine fixe par composant, pour que le dessin ne bouge pas à chaque affichage ;
 - l'ombre est le même tracé, rempli d'encre et décalé, dessiné avec `drawBehind` ;
 - les icônes et mascottes s'importent depuis `docs/design/assets/` en Vector Drawable. Le tremblement des icônes peut s'obtenir par un `RenderEffect` AGSL (Android 13 et plus), sinon on garde les icônes nettes. Ce n'est pas bloquant, le contour des formes suffit à porter le style.

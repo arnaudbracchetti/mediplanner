@@ -1,0 +1,46 @@
+package app.mediplanner.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class QuantiteTest {
+    @Test
+    fun `trois tiers de comprimé additionnés font un comprimé à un millième près`() {
+        val tiers = Quantite.parse("0,333")
+        assertEquals(Quantite.parse("0,999"), tiers + tiers + tiers)
+    }
+
+    @Test
+    fun `un demi plus un demi fait exactement un, et un moins un fait zéro`() {
+        val un = Quantite.DEMI + Quantite.DEMI
+        assertEquals(Quantite.unites(1), un)
+        assertTrue((un - Quantite.unites(1)).estZero)
+    }
+}
+
+class QuantiteAffichageTest {
+    @Test
+    fun `les demis s'écrivent avec le caractère demi, le reste en décimal à la française`() {
+        assertEquals("1", Quantite.unites(1).affichage())
+        assertEquals("½", Quantite.DEMI.affichage())
+        assertEquals("1½", Quantite.parse("1,5").affichage())
+        assertEquals("0,25", Quantite.parse("0,25").affichage())
+        assertEquals("2,333", Quantite.parse("2,333").affichage())
+    }
+}
+
+class QuantiteLectureTest {
+    @Test
+    fun `une saisie illisible est refusée plutôt que tronquée`() {
+        for (texte in listOf("1.2.3", "", "abc", "0,1234", ",5")) {
+            kotlin.test.assertFailsWith<IllegalArgumentException>(texte) { Quantite.parse(texte) }
+        }
+    }
+
+    @Test
+    fun `les quantités se comparent`() {
+        assertTrue(Quantite.DEMI < Quantite.unites(1))
+        assertTrue(Quantite.parse("0,001") > Quantite.ZERO)
+    }
+}

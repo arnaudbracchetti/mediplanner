@@ -1,0 +1,53 @@
+package app.mediplanner.core
+
+/**
+ * Quantité en virgule fixe au millième (ADR 0009) : 1 comprimé = 1000, un demi = 500.
+ * Jamais de Double : les arrondis fausseraient les comparaisons à zéro.
+ */
+@JvmInline
+value class Quantite private constructor(val milliemes: Long) : Comparable<Quantite> {
+
+    operator fun plus(autre: Quantite) = Quantite(milliemes + autre.milliemes)
+    operator fun minus(autre: Quantite) = Quantite(milliemes - autre.milliemes)
+    override fun compareTo(other: Quantite) = milliemes.compareTo(other.milliemes)
+
+    val estZero: Boolean get() = milliemes == 0L
+
+    /** "1", "½", "1½", "0,25" : arrondi seulement ici, à l'affichage. */
+    fun affichage(): String {
+        val signe = if (milliemes < 0) "-" else ""
+        val absolu = kotlin.math.abs(milliemes)
+        val entier = absolu / 1000
+        val reste = absolu % 1000
+        val corps = when {
+            reste == 0L -> "$entier"
+            reste == 500L -> if (entier == 0L) "½" else "$entier½"
+            else -> "$entier," + reste.toString().padStart(3, '0').trimEnd('0')
+        }
+        return signe + corps
+    }
+
+    companion object {
+        val ZERO = Quantite(0)
+        val DEMI = Quantite(500)
+
+        fun unites(n: Long) = Quantite(n * 1000)
+        fun unites(n: Int) = unites(n.toLong())
+        fun milliemes(n: Long) = Quantite(n)
+
+        /** Lit "1", "0,5", "2.25" (au plus trois décimales). */
+        fun parse(texte: String): Quantite {
+            val brut = texte.trim().replace(',', '.')
+            val negatif = brut.startsWith("-")
+            val parties = brut.removePrefix("-").split('.')
+            require(parties.size <= 2) { "Quantité illisible : $texte" }
+            val entier = parties[0]
+            val decimales = parties.getOrElse(1) { "" }
+            require(entier.isNotEmpty() && entier.all(Char::isDigit) && decimales.all(Char::isDigit) && decimales.length <= 3) {
+                "Quantité illisible : $texte"
+            }
+            val valeur = entier.toLong() * 1000 + decimales.padEnd(3, '0').toLong()
+            return Quantite(if (negatif) -valeur else valeur)
+        }
+    }
+}
