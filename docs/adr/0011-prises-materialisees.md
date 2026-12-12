@@ -1,0 +1,3 @@
+# Prises matérialisées sur une fenêtre glissante
+
+Les prises sont créées en base à l'avance pour aujourd'hui et demain, et une alarme est posée pour chacune. Cette fenêtre est régénérée à minuit, au démarrage du téléphone, à l'ouverture de l'appli et à chaque changement d'ordonnance ou d'heure de moment. Une prise à venir est recalculée si sa ligne change. Une prise validée ou manquée n'est jamais modifiée par la régénération. On a écarté le calcul des prises à la volée (seules les prises validées ou manquées seraient enregistrées) : la correspondance une ligne en base = une prise = une alarme est plus simple à raisonner et à tester.

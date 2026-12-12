@@ -1,0 +1,3 @@
+# L'escalade des rappels est une machine à états pure dans le module métier
+
+La séquence de rappel d'une prise (notification, relances, alarme plein écran, passage en manquée, report, option plein écran direct) est écrite comme une fonction pure du module métier. Elle prend l'état de la prise et l'heure courante, et répond quelle est la prochaine action et à quelle heure. La couche Android se limite à exécuter cette réponse : poser l'alarme, afficher la notification, ouvrir l'activité plein écran. Ainsi, toute l'escalade se teste avec une horloge simulée, sans téléphone, et se réutilisera telle quelle sur iOS. Ne pas remettre de décision d'escalade dans les receivers Android.
