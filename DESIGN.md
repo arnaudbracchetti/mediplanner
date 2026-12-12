@@ -1,0 +1,390 @@
+---
+name: mediplanner
+description: Carnet de prises dessiné à la main, couleurs acidulées, trait d'encre qui tremble.
+colors:
+  encre: "#16140F"
+  papier: "#FFF8EA"
+  blanc: "#FFFFFF"
+  jaune-pastille: "#FFC93C"
+  citron: "#DFF34A"
+  pervenche: "#8C95E3"
+  orange: "#FF8A3D"
+  corail: "#FF6B5B"
+  rose: "#FFA6C9"
+  menthe: "#7FE0C2"
+typography:
+  display:
+    fontFamily: "Bricolage Grotesque, sans-serif"
+    fontSize: "40px"
+    fontWeight: 800
+    lineHeight: 1
+    letterSpacing: "-0.03em"
+  headline:
+    fontFamily: "Bricolage Grotesque, sans-serif"
+    fontSize: "28px"
+    fontWeight: 800
+    lineHeight: 1.05
+    letterSpacing: "-0.03em"
+  title:
+    fontFamily: "Bricolage Grotesque, sans-serif"
+    fontSize: "22px"
+    fontWeight: 800
+    lineHeight: 1.1
+    letterSpacing: "-0.02em"
+  button:
+    fontFamily: "Bricolage Grotesque, sans-serif"
+    fontSize: "18px"
+    fontWeight: 750
+    lineHeight: 1
+    letterSpacing: "-0.01em"
+  item:
+    fontFamily: "Bricolage Grotesque, sans-serif"
+    fontSize: "17px"
+    fontWeight: 700
+    lineHeight: 1.15
+    letterSpacing: "-0.01em"
+  body:
+    fontFamily: "Bricolage Grotesque, sans-serif"
+    fontSize: "16px"
+    fontWeight: 500
+    lineHeight: 1.35
+  action:
+    fontFamily: "Bricolage Grotesque, sans-serif"
+    fontSize: "15px"
+    fontWeight: 700
+    lineHeight: 1.2
+  small:
+    fontFamily: "Bricolage Grotesque, sans-serif"
+    fontSize: "14px"
+    fontWeight: 600
+    lineHeight: 1.3
+  label:
+    fontFamily: "Bricolage Grotesque, sans-serif"
+    fontSize: "13px"
+    fontWeight: 650
+    lineHeight: 1.25
+  caption:
+    fontFamily: "Bricolage Grotesque, sans-serif"
+    fontSize: "12px"
+    fontWeight: 650
+    lineHeight: 1.2
+  hand-lg:
+    fontFamily: "Shantell Sans, cursive"
+    fontSize: "17px"
+    fontWeight: 700
+    lineHeight: 1.2
+  hand:
+    fontFamily: "Shantell Sans, cursive"
+    fontSize: "16px"
+    fontWeight: 500
+    lineHeight: 1.4
+  hand-tag:
+    fontFamily: "Shantell Sans, cursive"
+    fontSize: "15px"
+    fontWeight: 700
+    lineHeight: 1.2
+  hand-sm:
+    fontFamily: "Shantell Sans, cursive"
+    fontSize: "14px"
+    fontWeight: 500
+    lineHeight: 1.4
+  hand-xs:
+    fontFamily: "Shantell Sans, cursive"
+    fontSize: "12px"
+    fontWeight: 500
+    lineHeight: 1.2
+rounded:
+  tag: "10px 6px 12px 8px"
+  card: "22px 16px 24px 18px / 18px 24px 16px 22px"
+  big: "28px 34px 26px 32px / 32px 26px 34px 28px"
+  pill: "999px"
+spacing:
+  s1: "4px"
+  s2: "8px"
+  s3: "12px"
+  s4: "16px"
+  s5: "20px"
+  s6: "24px"
+components:
+  button-primary:
+    backgroundColor: "{colors.citron}"
+    textColor: "{colors.encre}"
+    rounded: "{rounded.card}"
+    padding: "0 24px"
+    height: "56px"
+  button-dark:
+    backgroundColor: "{colors.encre}"
+    textColor: "{colors.jaune-pastille}"
+    rounded: "{rounded.card}"
+    padding: "0 24px"
+    height: "56px"
+  button-small:
+    backgroundColor: "{colors.papier}"
+    textColor: "{colors.encre}"
+    rounded: "{rounded.card}"
+    padding: "0 18px"
+    height: "48px"
+  container-select:
+    backgroundColor: "{colors.blanc}"
+    textColor: "{colors.encre}"
+    rounded: "{rounded.pill}"
+    padding: "0 14px"
+    height: "44px"
+  tile-taken:
+    backgroundColor: "{colors.blanc}"
+    textColor: "{colors.encre}"
+    rounded: "{rounded.card}"
+    padding: "8px 10px"
+    height: "62px"
+  tile-not-taken:
+    backgroundColor: "{colors.jaune-pastille}"
+    textColor: "{colors.encre}"
+    rounded: "{rounded.card}"
+    padding: "8px 10px"
+    height: "62px"
+  tag-late:
+    backgroundColor: "{colors.corail}"
+    textColor: "{colors.encre}"
+    rounded: "{rounded.tag}"
+    padding: "1px 9px"
+  tag-done:
+    backgroundColor: "{colors.menthe}"
+    textColor: "{colors.encre}"
+    rounded: "{rounded.tag}"
+    padding: "1px 9px"
+  sticker-stock:
+    backgroundColor: "{colors.orange}"
+    textColor: "{colors.encre}"
+    rounded: "{rounded.card}"
+    padding: "12px 14px"
+  sticker-ordonnance:
+    backgroundColor: "{colors.rose}"
+    textColor: "{colors.encre}"
+    rounded: "{rounded.card}"
+    padding: "12px 14px"
+  snackbar:
+    backgroundColor: "{colors.encre}"
+    textColor: "{colors.papier}"
+    rounded: "{rounded.card}"
+    padding: "12px 12px 12px 16px"
+  nav-bar:
+    backgroundColor: "{colors.papier}"
+    textColor: "{colors.encre}"
+    height: "72px"
+  nav-item-active:
+    backgroundColor: "{colors.citron}"
+    textColor: "{colors.encre}"
+  nav-item-stock-alert:
+    backgroundColor: "{colors.orange}"
+    textColor: "{colors.encre}"
+---
+
+# Design System: mediplanner
+
+Ce fichier est la référence visuelle de l'appli. Les valeurs de l'en-tête font foi. Les fichiers qui l'accompagnent :
+
+| Quoi | Où |
+|---|---|
+| Feuille de style commune des maquettes (jetons + composants) | `docs/design/system/mediplanner.css` |
+| Tous les dessins : icônes, comprimés, mascottes, gribouillis, filtre de tremblement | `docs/design/system/sprite.js` (source unique) |
+| Les mêmes dessins en SVG séparés, pour Android Studio | `docs/design/assets/` (générés par `node docs/design/tools/export-assets.mjs`) |
+| Polices auto-hébergées | `docs/design/system/fonts/` |
+| Écran de référence "Aujourd'hui" | `docs/design/maquettes/accueil.html` |
+| Planche de tous les jetons, composants et dessins | `docs/design/maquettes/planche.html` |
+| Explorations archivées (ne plus s'en servir comme référence) | `docs/design/explorations/` |
+| Images d'inspiration d'origine | `docs/design/refs/` |
+
+Une nouvelle maquette part d'une copie de `maquettes/accueil.html` : elle charge `mediplanner.css` et `sprite.js`, rien d'autre. Un nouveau dessin s'ajoute dans `sprite.js`, puis on relance l'export.
+
+## Overview
+
+**Creative North Star: "Le carnet de prises gribouillé"**
+
+L'appli ressemble au carnet qu'on tiendrait soi-même au feutre : des contours d'encre noirs qui tremblent un peu, des aplats de couleurs acidulées posés dedans, des annotations écrites à la main, quelques étoiles griffonnées dans les marges. Le ton est joyeux et direct, jamais médical ni clinique : pas de blanc d'hôpital, pas de bleu santé, pas de gris.
+
+Sous le dessin, l'écran reste une appli Android ordinaire. Barre de navigation en bas, boutons, cases à cocher, messages de confirmation : chaque contrôle est à sa place habituelle et se comporte comme on s'y attend. Le style ne change que quatre choses : la typographie, la palette, la densité et un geste signature, l'appui long sur la pastille.
+
+La densité est faible. Un écran a une action principale, elle est grosse et touchable. Le reste se replie, ou part dans un onglet.
+
+**Key Characteristics:**
+- Contour d'encre de 2,5 px qui tremble, coins irréguliers, ombre d'encre pleine décalée vers le bas à droite.
+- Aplats acidulés à l'échelle de l'écran : l'écran Aujourd'hui est entièrement jaune.
+- Deux voix typographiques : une grotesque expressive pour structurer, une écriture à la main pour annoter.
+- Mascottes comprimé et gélule qui réagissent aux actions (inquiète, en attente, contente).
+- Statuts toujours doublés d'un mot ou d'une icône, jamais portés par la seule couleur.
+
+## Colors
+
+Une encre presque noire qui trace tout, et des couleurs vives qui remplissent, chacune avec un rôle fixe.
+
+### Primary
+- **Jaune pastille** (jaune-pastille) : fond de l'écran Aujourd'hui, la couleur de l'appli. Sert aussi de fond aux tuiles "pas pris".
+- **Citron** (citron) : ce qui est choisi ou actif. Onglet actif, bouton principal, surligneur sous un mot de titre.
+
+### Secondary
+- **Menthe** (menthe) : pris, fait, tout va bien. Moment validé, anneau de la pastille une fois la prise notée.
+- **Corail** (corail) : à faire maintenant ou en retard. Étiquette "+11 min", moment en cours, étiquette "pas pris".
+- **Orange** (orange) : attention. Stock bas (onglet Stock, autocollant), prise partielle (moitié de pastille).
+
+### Tertiary
+- **Pervenche** (pervenche) : information neutre et sélection secondaire. Bandeaux d'information, segment choisi, mascotte comprimé.
+- **Rose** (rose) : rappels administratifs, en pratique l'ordonnance qui expire.
+
+### Neutral
+- **Encre** (encre) : tous les traits, tout le texte, toutes les ombres. Il n'y a pas de gris dans l'appli. Un texte secondaire est de l'encre à 78 % d'opacité.
+- **Papier** (papier) : fond neutre chaud. Barre de navigation, frise de la journée, feuilles du bas.
+- **Blanc** (blanc) : cartes de contenu, cases à cocher, tuiles, disque de la pastille.
+
+### Named Rules
+**The Un Rôle Une Couleur Rule.** Une couleur ne change jamais de sens d'un écran à l'autre. Le corail veut toujours dire "maintenant / en retard", la menthe toujours "fait". Si un nouvel état n'a pas de couleur, il prend l'encre et un mot.
+
+**The Pas De Gris Rule.** Ni texte gris, ni bordure grise, ni fond gris. Pour atténuer, on baisse l'opacité de l'encre ou on passe en pointillés.
+
+**The Écran Coloré Rule.** Chaque onglet a un fond de couleur pleine (Aujourd'hui = jaune pastille). Les cartes blanches se posent dessus. On ne fait pas d'écran blanc avec une touche de couleur.
+
+## Typography
+
+**Display Font:** Bricolage Grotesque (repli : police sans-serif du système)
+**Hand Font:** Shantell Sans (repli : cursive)
+
+**Character:** Une grotesque ronde et un peu bancale qui structure l'écran, et une vraie écriture de feutre pour tout ce qu'on noterait à la main dans un carnet.
+
+### Hierarchy
+Dix tailles, toujours les mêmes, de 12 à 40 sp. Une maquette n'utilise que les variables `--fs-*` de `mediplanner.css`, jamais une taille en dur.
+
+**Bricolage Grotesque**
+- **Display** (800, 40 sp, 1) : le nom du moment en cours ("Midi"). Un seul par écran.
+- **Headline** (800, 28 sp, 1.05) : titre d'un écran secondaire ("Stock", "Samedi 12 décembre").
+- **Title** (800, 22 sp, 1.1) : titre de carte ou de feuille ("Qu'as-tu pris ce midi ?").
+- **Button** (750, 18 sp, 1) : texte du bouton principal et du bouton encre.
+- **Item** (700, 17 sp, 1.15) : nom de médicament dans une liste à cocher.
+- **Body** (500, 16 sp, 1.35) : phrases, texte courant.
+- **Action** (700, 15 sp, 1.2) : petit bouton, lien ("Pas tout pris ?"), ligne de contexte en haut d'écran ("Sam. 12 déc.").
+- **Small** (600, 14 sp, 1.3) : texte dense dans un petit contenant. Nom de médicament dans une tuile (en 750), sélecteur de contenant, autocollant, message de confirmation.
+- **Label** (650, 13 sp, 1.25) : précision sous un nom ("pendant le repas", "20 mg · ×1").
+- **Caption** (650, 12 sp, 1.2) : libellés de la barre du bas, noms des moments dans la frise, compteur d'alerte.
+
+**Shantell Sans (écrit à la main)**
+- **Hand-lg** (700, 17 sp) : quantité en bout de ligne (×1, ×½, 1 sachet).
+- **Hand** (500, 16 sp) : heure du moment et annotations ("12h30 ·").
+- **Hand-tag** (700, 15 sp) : étiquettes d'état ("+11 min", "pris à 8h04").
+- **Hand-sm** (500, 14 sp) : consignes et résumés ("Touche un médicament que tu n'as pas pris.", "3 prises sur 4 à faire").
+- **Hand-xs** (500, 12 sp) : heures sous la frise, étiquette "pas pris" (en 700).
+
+12 sp est le minimum : rien de plus petit, même pour une heure.
+
+### Named Rules
+**The Écrit À La Main Rule.** Shantell Sans sert à ce qu'on écrirait au feutre : une heure, une quantité, un encouragement, une consigne. Jamais pour un titre ni pour un bouton.
+
+**The Nom D'Ordonnance Rule.** Le nom affiché est celui de la ligne d'ordonnance ("Atorvastatine 20 mg"), jamais celui de la boîte.
+
+## Layout
+
+Écran de téléphone compact (référence : 360 × 780 dp, Galaxy S25). Marges latérales de 20 dp, grille d'espacement de 4 (4, 8, 12, 16, 20, 24). Les éléments d'un même groupe sont à 8 ou 12 dp, les groupes entre eux à 16 à 24 dp.
+
+Structure d'un onglet, de haut en bas : ligne de contexte (date à gauche, résumé manuscrit à droite), bloc principal avec l'action, contenu, puis la barre de navigation fixe de 72 dp. Le contenu défile, la barre reste.
+
+Les listes de médicaments passent en tuiles sur deux colonnes (gap 12 dp). Un nombre impair laisse la dernière tuile sur toute la largeur. À partir de 7 ou 8 médicaments, l'écran défile, la pastille reste en haut.
+
+Cibles tactiles de 48 dp au minimum, 8 dp entre deux cibles. L'action principale fait 56 dp de haut ou plus.
+
+## Elevation & Depth
+
+La profondeur ne vient pas de la lumière mais de l'encre : chaque élément détaché a une ombre pleine, couleur encre, sans flou, décalée vers le bas à droite et qui tremble comme son contour. Pas d'ombre floue, pas de dégradé, pas de verre dépoli.
+
+### Shadow Vocabulary
+- **Petite** (décalage 2 dp, 3 dp vers le bas) : cases à cocher, sélecteur de contenant, étiquettes.
+- **Moyenne** (3 dp, 4 dp) : tuiles, autocollants, boutons secondaires.
+- **Grande** (5 dp, 6 dp) : la pastille, les panneaux principaux.
+- **Aucune** : ce qui est posé à plat ou déjà sombre (message de confirmation, bouton encre, feuille du bas).
+
+### Named Rules
+**The Enfoncé Rule.** Appuyer sur un élément le fait glisser sur son ombre (décalage de 3 à 4 dp), comme un tampon qu'on presse. Au survol ou au focus, l'ombre s'allonge de 1 dp.
+
+## Shapes
+
+Tout est dessiné à main levée : contour de 2,5 dp couleur encre qui ondule légèrement, et coins jamais égaux entre eux.
+
+- **Carte** (coins 22 / 16 / 24 / 18, voir `rounded.card`) : tuiles, panneaux, boutons rectangulaires.
+- **Grande carte** (`rounded.big`) : grands panneaux.
+- **Pilule** (999) : sélecteur de contenant, puces.
+- **Étiquette** (`rounded.tag`) : petites étiquettes d'état manuscrites.
+- **Disque irrégulier** (rayons 50 / 47 / 52 / 49 %) : la pastille.
+
+**Mise en œuvre dans les maquettes HTML.** Le contour et l'ombre sont deux calques (`::before`, `::after`) déformés par le filtre SVG `#wobble` (bruit fractal, fréquence 0,035, intensité 3,2). Le texte n'est jamais déformé.
+
+**Mise en œuvre en Jetpack Compose** (à valider au premier écran codé) :
+- une `Shape` maison qui trace le contour en ajoutant un léger décalage pseudo-aléatoire (1 à 1,5 dp) sur des points intermédiaires. Le hasard part d'une graine fixe par composant, pour que le dessin ne bouge pas à chaque affichage ;
+- l'ombre est le même tracé, rempli d'encre et décalé, dessiné avec `drawBehind` ;
+- les icônes et mascottes s'importent depuis `docs/design/assets/` en Vector Drawable. Le tremblement des icônes peut s'obtenir par un `RenderEffect` AGSL (Android 13 et plus), sinon on garde les icônes nettes. Ce n'est pas bloquant, le contour des formes suffit à porter le style.
+
+### Named Rules
+**The Jamais Droit Rule.** Aucun contour n'est un rectangle parfait. Un séparateur est un pointillé d'encre, pas un filet.
+
+## Components
+
+### Buttons
+- **Shape :** carte (`rounded.card`), contour d'encre, ombre moyenne.
+- **Principal :** fond citron, texte encre 750 18 sp, 56 dp de haut. Un seul par écran.
+- **Encre :** fond encre, texte jaune pastille, sans ombre. Pour valider dans une feuille du bas ("Noter 4 sur 5").
+- **Petit :** fond papier, 48 dp, texte 15 sp, icône à gauche possible.
+- **Lien :** texte souligné de 2 dp, pour les actions de repli ("Pas tout pris ?").
+- **États :** enfoncé = glisse sur l'ombre ; focus = anneau d'encre de 3 dp décalé de 3 dp ; désactivé = encre à 40 %.
+
+### Chips
+- **Sélecteur de contenant :** pilule blanche, ombre petite, nom du contenant et chevron. Ouvre la liste des contenants.
+- **Étiquettes d'état :** manuscrites, bordure 2 dp, fond selon le rôle : corail (retard), menthe (pris), orange (stock).
+
+### Cards / Containers
+- **Corner Style :** carte (`rounded.card`).
+- **Background :** blanc sur un fond coloré, papier pour les éléments de structure.
+- **Shadow Strategy :** moyenne par défaut, voir Elevation & Depth.
+- **Internal Padding :** 12 à 16 dp, 24 dp pour un panneau.
+- **Jamais** de carte dans une carte.
+
+### Inputs / Fields
+- **Case à cocher :** carré de 30 dp aux coins irréguliers, fond blanc, coche dessinée qui apparaît en tournant. Décochée, le nom à côté est barré et atténué.
+- **Tuile médicament :** comprimé dessiné, nom (750), dosage et quantité manuscrite. Cochée = blanche. Décochée = fond jaune pastille, nom barré, étiquette corail "pas pris" en biais dans le coin.
+- **Champs texte :** pas encore dessinés. Même contour et même ombre petite que le sélecteur, fond blanc, libellé au-dessus en Label.
+
+### Navigation
+- **Barre du bas :** 4 onglets (Aujourd'hui, Stock, Pharmacie, Historique), fond de la couleur de l'écran, filet d'encre de 2,5 dp au-dessus, icône 26 dp et libellé 12 sp.
+- **Onglet actif :** tache citron dessinée derrière l'icône, légèrement penchée.
+- **Onglet Stock en alerte** (une ligne sous le seuil de couverture, 7 jours par défaut) : icône "boîte !", tache orange, libellé "Stock bas" en gras, compteur corail du nombre de lignes concernées. L'icône remue deux fois à l'ouverture, puis reste immobile. Libellé d'accessibilité : "Stock : 1 médicament bientôt épuisé".
+
+### Snackbar
+- Fond encre, texte papier, action "Annuler" en citron, visible 5 secondes. Elle confirme une prise en nommant ce qui manque ("Midi noté, sans Ramipril").
+
+### La pastille (signature)
+Le bouton de validation d'une prise. Disque blanc irrégulier avec une mascotte, ombre grande. Un appui long de 1,1 s remplit un anneau d'encre tremblé autour du disque, puis la prise est notée : l'anneau passe en menthe et la mascotte saute, contente. S'il manque un médicament, l'anneau est orange et le libellé dit "Maintiens (4/5)". Au clavier, Entrée maintenue. L'appui long évite les validations par erreur ; l'annulation reste possible depuis la snackbar.
+
+### Frise de la journée
+Les 4 moments en ronds de 28 dp avec nom et heure manuscrite. Menthe + coche = pris, moitié menthe moitié orange = pris en partie, corail = maintenant, encre pleine = manquée, blanc = à venir.
+
+### Mascottes et illustrations
+- Deux personnages : la gélule (corail et blanc) et le comprimé (pervenche). Trois humeurs : attente, inquiète (retard), contente (prise notée). Elles réagissent à une action, elles ne décorent pas. Chaque mascotte est un corps (`m-caps`, `m-tab`) plus un visage par humeur (`m-caps-inquiete`, etc.) : changer d'humeur, c'est changer de visage, jamais redessiner le corps.
+- Comprimés dessinés (ovale, rond, gélule, demi, sachet) : la couleur se règle par produit pour ressembler au vrai comprimé.
+- Gribouillis (étincelle, étoile, boucle, cœur) : deux ou trois par écran au plus, dans les marges, jamais sur une zone qu'on touche.
+- Pour une illustration plus riche (écran vide, fin de journée, accueil du premier lancement), la générer avec ce gabarit puis la déposer dans `docs/design/assets/illustrations/` :
+
+  > Hand-drawn flat illustration of [SUJET], thick wobbly black ink outline (#16140F), flat fills only in acid yellow #FFC93C, lime #DFF34A, periwinkle #8C95E3, coral #FF6B5B, orange #FF8A3D, pink #FFA6C9, mint #7FE0C2, white highlights, no gradient, no shading, small doodle sparkles and stars around, playful sticker style, transparent background
+
+## Do's and Don'ts
+
+### Do:
+- **Do** partir de `docs/design/maquettes/accueil.html` pour toute nouvelle maquette, et ne charger que `mediplanner.css` et `sprite.js`.
+- **Do** ajouter tout nouveau dessin dans `sprite.js` (grille 24, trait 2 arrondi, currentColor), puis relancer `node docs/design/tools/export-assets.mjs`.
+- **Do** donner à chaque écran une seule action principale, en haut, d'au moins 56 dp.
+- **Do** doubler chaque statut d'un mot ou d'une icône : "+11 min", "pas pris", "Stock bas".
+- **Do** garder les contrôles Android habituels (barre de navigation en bas, feuille du bas, snackbar) et ne changer que leur dessin.
+- **Do** proposer d'annuler après chaque action qui écrit quelque chose (prise, remplissage, ajustement).
+
+### Don't:
+- **Don't** utiliser de gris, de dégradé, d'ombre floue ou d'effet verre.
+- **Don't** tracer un rectangle parfait ou un filet droit : contour tremblé ou pointillé d'encre.
+- **Don't** utiliser d'emoji ou de caractère Unicode à la place d'une icône dessinée.
+- **Don't** mettre Shantell Sans sur un titre ou un bouton.
+- **Don't** poser une carte dans une carte.
+- **Don't** utiliser de tiret cadratin dans les textes de l'appli : utiliser "-".
+- **Don't** afficher l'alerte de stock bas sur l'écran Aujourd'hui : elle vit dans l'onglet Stock.
+- **Don't** modifier à la main les SVG de `docs/design/assets/` : ils sont régénérés depuis `sprite.js`.

@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mediplanner - écran d'accueil, 4 versions</title>
+<style>
+@font-face{font-family:"Bricolage";src:url(../system/fonts/bricolage-latin.woff2) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Shantell";src:url(../system/fonts/shantell-latin.woff2) format("woff2");font-weight:300 800;font-display:swap}
+
+:root{
+  --ink:#16140F;
+  --cream:#FFF8EA;
+  --citron:#DFF34A;
+  --jaune:#FFC93C;
+  --perv:#8C95E3;
+  --perv-d:#5B63B8;
+  --orange:#FF8A3D;
+  --corail:#FF6B5B;
+  --rose:#FFA6C9;
+  --menthe:#7FE0C2;
+  --r1:22px 16px 24px 18px / 18px 24px 16px 22px;
+  --r2:28px 34px 26px 32px / 32px 26px 34px 28px;
+  --pill:999px;
+  --ease:cubic-bezier(.16,1,.3,1);
+}
+*{box-sizing:border-box}
+html{background:#CBBCF0;color:var(--ink)}
+body{margin:0;font-family:"Bricolage",system-ui,sans-serif;font-optical-sizing:auto;-webkit-font-smoothing:antialiased}
+::selection{background:var(--citron);color:var(--ink)}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:12px}
+
+/* ---------- galerie ---------- */
+.gallery-head{max-width:1680px;margin:0 auto;padding:48px 40px 8px;display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap}
+.gallery-head h1{font-size:44px;font-weight:800;letter-spacing:-.03em;margin:0;line-height:1}
+.gallery-head h1 .hl{background:linear-gradient(transparent 55%,var(--citron) 55%,var(--citron) 92%,transparent 92%);padding:0 4px}
+.gallery-head p{font-family:"Shantell";font-size:17px;margin:0;max-width:46ch;line-height:1.45}
+.row{max-width:1760px;margin:0 auto;padding:32px 40px 80px;display:grid;grid-template-columns:repeat(auto-fill,380px);justify-content:center;gap:48px 28px}
+figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:20px}
+figcaption{width:360px}
+figcaption b{display:block;font-size:22px;font-weight:800;letter-spacing:-.02em}
+figcaption span{display:block;font-family:"Shantell";font-size:15px;line-height:1.45;margin-top:4px}
+
+/* ---------- téléphone ---------- */
+.phone{width:380px;height:800px;border-radius:52px;background:var(--ink);padding:10px;box-shadow:0 30px 60px -30px rgba(22,20,15,.5)}
+.screen{position:relative;width:360px;height:780px;border-radius:42px;overflow:hidden;background:var(--cream);display:flex;flex-direction:column}
+.status{height:32px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:4px 26px 0;font-size:13px;font-weight:600;position:relative;z-index:5}
+.status .cam{position:absolute;left:50%;top:9px;width:12px;height:12px;border-radius:50%;background:var(--ink);transform:translateX(-50%)}
+.status svg{width:46px;height:12px}
+.body{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;position:relative}
+.body::-webkit-scrollbar{display:none}
+.gesture{height:18px;flex:none;display:grid;place-items:center}
+.gesture i{width:108px;height:4px;border-radius:4px;background:var(--ink);opacity:.85}
+
+.dots{background-image:radial-gradient(rgba(22,20,15,.16) 1.2px,transparent 1.3px);background-size:16px 16px}
+
+/* ---------- trait dessiné : le contour tremble, le texte reste net ---------- */
+.ink{position:relative;isolation:isolate;--fill:var(--cream);--sh:4px;border-radius:var(--r1)}
+.ink::before,.ink::after{content:"";position:absolute;inset:0;border-radius:inherit;filter:url(#wobble);pointer-events:none}
+.ink::before{background:var(--fill);border:2.5px solid var(--ink);z-index:-1}
+.ink::after{background:var(--ink);z-index:-2;transform:translate(var(--sh),calc(var(--sh) + 1px))}
+.ink.flat::after{display:none}
+.ink.thin::before{border-width:2px}
+.ink.pill{border-radius:var(--pill)}
+
+.btn{border:0;background:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:0 24px;font-weight:750;font-size:18px;letter-spacing:-.01em;transition:transform .18s var(--ease)}
+.btn::after{transition:transform .18s var(--ease)}
+.btn:hover{transform:translate(-1px,-1px)}
+.btn:hover::after{transform:translate(calc(var(--sh) + 1px),calc(var(--sh) + 2px))}
+.btn:active{transform:translate(3px,4px)}
+.btn:active::after{transform:translate(1px,1px)}
+.btn:disabled{cursor:default}
+
+.hand{font-family:"Shantell",sans-serif}
+.hl{background:linear-gradient(transparent 52%,var(--citron) 52%,var(--citron) 90%,transparent 90%)}
+.doodle{position:absolute;pointer-events:none;filter:url(#wobble)}
+
+/* barre de navigation */
+.nav{flex:none;height:72px;display:grid;grid-template-columns:repeat(4,1fr);padding:6px 8px 0;border-top:2.5px solid var(--ink);background:var(--cream);position:relative;z-index:4}
+.nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:650;color:var(--ink);text-decoration:none;position:relative;min-height:48px}
+.nav svg{width:26px;height:26px;position:relative;z-index:1;filter:url(#wobble)}
+.nav a[aria-current] span{position:relative;z-index:1}
+.nav a[aria-current]::before{content:"";position:absolute;left:50%;top:6px;width:58px;height:30px;transform:translateX(-50%) rotate(-4deg);background:var(--citron);border-radius:16px 22px 14px 20px;filter:url(#wobble)}
+
+/* éléments communs */
+.chk{display:flex;align-items:center;gap:12px;min-height:52px;cursor:pointer;position:relative}
+.chk input{position:absolute;opacity:0;width:1px;height:1px}
+.chk .box{width:30px;height:30px;flex:none;display:grid;place-items:center;--fill:#fff;--sh:2px}
+.chk .box svg{width:20px;height:20px;opacity:0;transform:scale(.4) rotate(-12deg);transition:all .3s var(--ease);filter:url(#wobble)}
+.chk input:checked + .box svg{opacity:1;transform:none}
+.chk input:focus-visible + .box{outline:3px solid var(--ink);outline-offset:3px}
+.chk .lbl b{display:block;font-size:17px;font-weight:700;letter-spacing:-.01em;line-height:1.15}
+.chk .lbl small{display:block;font-size:13px;line-height:1.3;opacity:.78}
+.chk .qty{margin-left:auto;font-family:"Shantell";font-weight:700;font-size:17px;white-space:nowrap}
+.chk input:not(:checked) ~ .lbl b{text-decoration:line-through 2px;opacity:.5}
+
+.src{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;font-size:14px;font-weight:650;cursor:pointer;border:0;background:none;--fill:#fff;--sh:2px}
+.src svg{width:16px;height:16px}
+
+a.sticker,a.heads{color:var(--ink);text-decoration:none}
+.sticker{display:flex;gap:10px;align-items:center;padding:12px 14px;font-size:14px;line-height:1.3;--sh:3px}
+.sticker b{font-weight:750}
+.sticker svg{width:26px;height:26px;flex:none;filter:url(#wobble)}
+
+.snack{position:absolute;left:12px;right:12px;bottom:84px;z-index:8;display:flex;align-items:center;gap:12px;padding:12px 12px 12px 16px;font-size:14px;font-weight:600;color:var(--cream);--fill:var(--ink);--sh:0px;opacity:0;transform:translateY(16px);pointer-events:none;transition:all .35s var(--ease)}
+.snack.show{opacity:1;transform:none;pointer-events:auto}
+.snack .undo{margin-left:auto;background:none;border:0;color:var(--citron);font-weight:800;min-height:40px;padding:0 8px;cursor:pointer}
+
+/* mascotte */
+.mascot .f-happy,.mascot .f-worry{display:none}
+.mascot.worry .f-wait{display:none}.mascot.worry .f-worry{display:inline}
+.mascot.happy .f-wait,.mascot.happy .f-worry{display:none}.mascot.happy .f-happy{display:inline}
+.mascot.happy{animation:hop .6s var(--ease)}
+@keyframes hop{0%{transform:translateY(0) rotate(0)}35%{transform:translateY(-14px) rotate(-6deg)}70%{transform:translateY(0) rotate(3deg)}100%{transform:none}}
+
+/* état validé commun */
+.done-stamp{display:none}
+.taken .done-stamp{display:inline-flex}
+.taken .hide-taken{display:none !important}
+
+/* ================= V1 : pilulier ================= */
+.v1 .body{padding:8px 18px 24px}
+.v1 h2{font-size:30px;font-weight:800;letter-spacing:-.03em;margin:6px 0 2px;line-height:1.05}
+.v1 .late{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;font-size:15px;font-weight:600;--fill:var(--corail);--sh:2px;transform:rotate(-1.5deg);margin-top:6px}
+.v1 .tray{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:22px 0 0;padding:8px;--fill:var(--perv);--sh:5px;border-radius:var(--r2)}
+.v1 .cell{position:relative;height:112px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:10px;font-size:13px;font-weight:700;border:0;background:none;cursor:pointer;color:var(--ink)}
+.v1 .cell .lid{position:absolute;inset:6px 6px 46px;--fill:#fff;--sh:0px;border-radius:16px 14px 12px 16px;display:grid;place-items:center;transition:transform .5s var(--ease)}
+.v1 .cell .lid svg{width:34px;height:34px;filter:url(#wobble)}
+.v1 .cell small{font-family:"Shantell";font-weight:500;font-size:12px}
+.v1 .cell.now .lid{--fill:var(--citron);transform:translateY(-26px) rotate(-8deg)}
+.v1 .cell.now::before{content:"";position:absolute;inset:8px 8px 48px;border-radius:14px;background:rgba(22,20,15,.28)}
+.v1 .cell.past::before{display:none}
+.v1 .cell.past .lid{--fill:var(--menthe)}
+.v1 .cell[aria-pressed=true]{text-decoration:underline 3px;text-underline-offset:4px}
+.v1 .open{margin-top:26px;padding:18px 18px 20px;--fill:#fff;--sh:5px}
+.v1 .open h3{margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em;display:flex;align-items:baseline;gap:10px}
+.v1 .open h3 .hand{font-size:15px;font-weight:500}
+.v1 .open .lines{margin:8px 0 6px}
+.v1 .open .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 16px;font-size:13px}
+.v1 .go{width:100%;--fill:var(--citron)}
+.v1 .stickers{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:24px}
+.v1 .stickers .sticker{flex-direction:column;align-items:flex-start;gap:6px}
+.v1 .stickers .s1{--fill:var(--orange);transform:rotate(-2deg)}
+.v1 .stickers .s2{--fill:var(--rose);transform:rotate(1.5deg)}
+.v1 .done-stamp{align-items:center;gap:8px;font-family:"Shantell";font-weight:700;font-size:18px;padding:10px 16px;--fill:var(--menthe);--sh:3px;transform:rotate(-3deg);margin:2px auto 0;width:max-content}
+.v1 .taken .go{display:none}
+
+/* ================= V2 : pastille à maintenir ================= */
+.v2 .screen{background:var(--jaune)}
+.v2 .status,.v2 .nav{background:var(--jaune)}
+.v2 .body{padding:6px 20px 20px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.v2 .top{align-self:stretch;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:15px}
+.v2 .top .hand{font-weight:500}
+.v2 h2{margin:18px 0 0;font-size:34px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.v2 .sub{font-family:"Shantell";font-size:16px;margin-top:6px}
+.v2 .sub b{background:var(--corail);padding:1px 8px;border-radius:10px 6px 12px 8px;border:2px solid var(--ink)}
+.v2 .hold{position:relative;width:236px;height:236px;margin:18px 0 6px;border:0;background:none;cursor:pointer;touch-action:none;-webkit-user-select:none;user-select:none;display:grid;place-items:center}
+.v2 .hold .disc{position:absolute;inset:14px;border-radius:50% 47% 52% 49%/49% 52% 47% 50%;--fill:#fff;--sh:6px}
+.v2 .hold .ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);filter:url(#wobble);overflow:visible}
+.v2 .hold .ring circle{fill:none;stroke:var(--ink);stroke-width:9;stroke-linecap:round;stroke-dasharray:704;stroke-dashoffset:704}
+.v2 .hold.holding .ring circle{transition:stroke-dashoffset 1.1s linear;stroke-dashoffset:0}
+.v2 .hold.done .ring circle{stroke-dashoffset:0;stroke:var(--menthe)}
+.v2 .hold .mascot{width:156px;height:156px;position:relative;z-index:1}
+.v2 .hold-lbl{font-weight:750;font-size:17px;min-height:24px}
+.v2 .hold-lbl .hand{font-weight:500}
+.v2 .chips{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:14px 0 0}
+.v2 .chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px 0 10px;font-weight:700;font-size:15px;cursor:pointer;--fill:#fff;--sh:3px}
+.v2 .chip input{position:absolute;opacity:0}
+.v2 .chip .tick{width:22px;height:22px;border-radius:50%;border:2.5px solid var(--ink);display:grid;place-items:center;background:var(--citron)}
+.v2 .chip .tick svg{width:14px;height:14px}
+.v2 .chip:has(input:not(:checked)){--fill:var(--jaune);text-decoration:line-through 2px}
+.v2 .chip:has(input:not(:checked)) .tick{background:#fff}
+.v2 .chip:has(input:not(:checked)) .tick svg{opacity:0}
+.v2 .chip:has(input:focus-visible){outline:3px solid var(--ink);outline-offset:3px}
+.v2 .from{font-size:14px;margin-top:12px}
+.v2 .from .src{margin-left:4px}
+.v2 .day{align-self:stretch;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:22px;padding:12px 8px;--fill:var(--cream);--sh:4px}
+.v2 .day div{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:700}
+.v2 .day i{width:30px;height:30px;border-radius:50%;border:2.5px solid var(--ink);display:grid;place-items:center;background:#fff}
+.v2 .day i svg{width:16px;height:16px}
+.v2 .day .ok i{background:var(--menthe)}
+.v2 .day .now i{background:var(--corail)}
+.v2 .day small{font-family:"Shantell";font-weight:500;font-size:11px}
+.v2 .heads{align-self:stretch;margin-top:16px;display:flex;align-items:center;gap:10px;text-align:left;--fill:var(--perv);--sh:3px;padding:12px 14px;font-size:14px}
+.v2 .heads b{font-weight:750}
+.v2 .heads .n{width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--jaune);display:grid;place-items:center;font-weight:800;flex:none}
+.v2 .taken .chips{opacity:.55;pointer-events:none}
+
+/* ================= V3 : fil de la journée ================= */
+.v3 .screen{background:var(--cream)}
+.v3 .band{background:var(--perv);padding:6px 20px 22px;position:relative;border-bottom:2.5px solid var(--ink)}
+.v3 .status{background:var(--perv)}
+.v3 .band h2{margin:4px 0 0;font-size:28px;font-weight:800;letter-spacing:-.03em;line-height:1.05}
+.v3 .band p{margin:6px 0 0;font-family:"Shantell";font-size:15px}
+.v3 .band .notes{display:flex;gap:10px;margin-top:14px}
+.v3 .band .notes .sticker{padding:8px 12px;font-size:13px;flex:1;white-space:nowrap}
+.v3 .band .notes .sticker svg{width:22px;height:22px}
+.v3 .band .notes .n1{--fill:var(--orange);transform:rotate(-1.5deg)}
+.v3 .band .notes .n2{--fill:var(--rose);transform:rotate(1deg)}
+.v3 .body{padding:0 0 24px}
+.v3 .thread,.v3 .asneeded{margin-left:18px;margin-right:18px}
+.v3 .thread{position:relative;padding:20px 0 4px 46px}
+.v3 .thread .path{position:absolute;left:8px;top:0;width:30px;height:100%;filter:url(#wobble)}
+.v3 .stop{position:relative;margin-bottom:16px}
+.v3 .stop .dot{position:absolute;left:-46px;top:10px;width:30px;height:30px;border-radius:50%;border:2.5px solid var(--ink);background:#fff;display:grid;place-items:center;z-index:1}
+.v3 .stop .dot svg{width:16px;height:16px}
+.v3 .stop.ok .dot{background:var(--menthe)}
+.v3 .stop.now .dot{background:var(--corail);width:34px;height:34px;left:-48px;top:14px}
+.v3 .row-s{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:50px;padding:0 14px;--fill:#fff;--sh:3px}
+.v3 .row-s b{font-weight:750;font-size:16px}
+.v3 .row-s span{font-size:13px}
+.v3 .stop.ok .row-s{--fill:#F2FBF7}
+.v3 .stop.ok .row-s .hand{font-weight:700;font-size:14px;transform:rotate(-2deg)}
+.v3 .stop.later .row-s{--fill:var(--cream)}
+.v3 .stop.later .row-s::after{display:none}
+.v3 .stop.later .row-s::before{border-style:dashed}
+.v3 .card{padding:16px 16px 18px;--fill:var(--citron);--sh:5px}
+.v3 .card h3{margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em;display:flex;justify-content:space-between;align-items:baseline}
+.v3 .card h3 .hand{font-size:14px;font-weight:600}
+.v3 .card .lines{margin:6px 0 2px}
+.v3 .card .chk .box{--fill:#fff}
+.v3 .card .cta{display:flex;gap:10px;margin-top:10px}
+.v3 .card .cta .btn{flex:1;--fill:var(--ink);color:var(--citron);--sh:0px}
+.v3 .card .cta .btn.ghost{flex:none;--fill:#fff;color:var(--ink);--sh:3px;padding:0 16px;font-size:15px}
+.v3 .done-stamp{gap:8px;align-items:center;font-family:"Shantell";font-weight:700;font-size:17px;margin-top:10px}
+.v3 .taken .cta{display:none}
+.v3 .asneeded{display:flex;align-items:center;justify-content:space-between;margin-top:8px;margin-left:64px;padding:10px 10px 10px 14px;--fill:#fff;--sh:3px;font-size:14px}
+.v3 .asneeded .btn{min-height:44px;padding:0 14px;font-size:15px;--fill:var(--jaune);--sh:2px}
+
+/* ================= V4 : glisser ================= */
+.v4 .screen{background:var(--citron)}
+.v4 .status{background:var(--citron)}
+.v4 .nav{background:var(--citron)}
+.v4 .body{padding:4px 20px 20px}
+.v4 .top{display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:700}
+.v4 .avatar{width:44px;height:44px;display:grid;place-items:center;--fill:var(--rose);--sh:2px;border-radius:50%}
+.v4 .avatar svg{width:34px;height:34px}
+.v4 h2{font-size:84px;line-height:.86;font-weight:800;letter-spacing:-.045em;margin:18px 0 0}
+.v4 .when{font-family:"Shantell";font-size:17px;margin-top:10px;display:flex;align-items:center;gap:8px}
+.v4 .when b{background:var(--ink);color:var(--citron);padding:2px 10px;border-radius:12px 8px 14px 10px;font-weight:700}
+.v4 .list{margin-top:16px;padding:6px 16px;--fill:#fff;--sh:5px}
+.v4 .list .chk + .chk{border-top:2px dashed rgba(22,20,15,.25)}
+.v4 .seg{display:grid;grid-template-columns:1fr 1fr;margin-top:16px;padding:4px;--fill:#fff;--sh:3px;border-radius:var(--pill)}
+.v4 .seg label{position:relative;display:grid;place-items:center;min-height:44px;font-weight:700;font-size:14px;cursor:pointer;border-radius:var(--pill)}
+.v4 .seg input{position:absolute;opacity:0}
+.v4 .seg label:has(input:checked){background:var(--perv);border:2.5px solid var(--ink)}
+.v4 .seg label:has(input:focus-visible){outline:3px solid var(--ink);outline-offset:2px}
+.v4 .swipe{margin-top:20px;height:72px;position:relative;--fill:var(--ink);--sh:0px;border-radius:var(--pill);touch-action:none;-webkit-user-select:none;user-select:none}
+.v4 .swipe .txt{position:absolute;inset:0;display:grid;place-items:center;padding-left:64px;color:var(--citron);font-weight:750;font-size:17px;pointer-events:none}
+.v4 .swipe .thumb{position:absolute;left:6px;top:6px;width:60px;height:60px;border-radius:50%;--fill:var(--jaune);--sh:0px;display:grid;place-items:center;cursor:grab;border:0;background:none;padding:0}
+.v4 .swipe .thumb svg{width:34px;height:34px;filter:url(#wobble)}
+.v4 .swipe.snap .thumb{transition:transform .4s var(--ease)}
+.v4 .taken .swipe{--fill:var(--menthe)}
+.v4 .taken .swipe .txt{color:var(--ink)}
+.v4 .next{margin-top:22px;display:flex;gap:12px;overflow-x:auto;padding:4px 4px 10px;margin-left:-4px;margin-right:-20px;scrollbar-width:none}
+.v4 .next::-webkit-scrollbar{display:none}
+.v4 .next .sticker{flex:none;width:168px;flex-direction:column;align-items:flex-start;gap:6px}
+.v4 .next .p1{--fill:#fff;transform:rotate(-1.5deg)}
+.v4 .next .p2{--fill:var(--orange);transform:rotate(1.2deg)}
+.v4 .next .p3{--fill:var(--rose);transform:rotate(-1deg)}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none !important;transition:none !important}}
+</style>
+</head>
+<body>
+
+<!-- filtres et symboles partagés -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="wobble" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="3.2" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 13.5c2 1.6 3.6 3.4 5 5.6C11.6 13 15.8 8 20.5 4.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9.5c2.2 1.8 4 3.7 6 6 1.9-2.4 3.8-4.3 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3.5 12.4c5.4-.3 10.8-.5 16-.2M14 6.5c2.2 1.8 4 3.6 6 5.8-2 2-3.9 3.6-6.1 5.4" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-today" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.4"/><path d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></g></symbol>
+    <symbol id="i-stock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.2 12 4l8.5 4.2v8.6L12 21l-8.5-4.2z"/><path d="M3.5 8.2 12 12.4l8.5-4.2M12 12.4V21"/></g></symbol>
+    <symbol id="i-pharma" viewBox="0 0 24 24"><path d="M9.2 3.5h5.6v5.7h5.7v5.6h-5.7v5.7H9.2v-5.7H3.5V9.2h5.7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-histo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 12a7.8 7.8 0 1 0 2.3-5.5"/><path d="M3.5 3.8v3.7h3.7M12 7.6V12l3 2"/></g></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7" width="17" height="12.5" rx="2.5"/><path d="M8 7V5.3c0-1 .8-1.8 1.8-1.8h4.4c1 0 1.8.8 1.8 1.8V7M12 10.5v5.5M9.2 13.2h5.6"/></g></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8.5l4 4V20.5H6z"/><path d="M14.5 3.5v4h4M9 12h6M9 15.5h4.5"/></g></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21"/></g></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4.5v15M4.5 12.2h15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></symbol>
+    <symbol id="d-sparkle" viewBox="0 0 40 40"><path d="M20 3c1.2 8.6 4.6 13.6 16 17-11.3 3.1-14.8 8.3-16 17-1.6-8.7-5-13.9-16-17C15 16.7 18.6 11.6 20 3z" fill="none" stroke="#16140F" stroke-width="2.6" stroke-linejoin="round"/></symbol>
+    <symbol id="d-star" viewBox="0 0 40 40"><path d="M20 4v32M5 12l30 16M35 12 5 28" stroke="#16140F" stroke-width="3" stroke-linecap="round"/></symbol>
+    <symbol id="d-loop" viewBox="0 0 120 60"><path d="M4 44c14-2 22-10 26-22 3-10-8-14-12-6-5 11 9 20 22 18 16-2 22-18 34-20 10-1 12 10 4 13-9 3-12-9-4-15 10-8 26-2 40 6" fill="none" stroke="#16140F" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="d-heart" viewBox="0 0 40 40"><path d="M20 34C9 26 3 19 5 12c2-6 10-8 15 0 4-8 13-6 15 0 2 7-4 14-15 22z" fill="none" stroke="#16140F" stroke-width="2.6" stroke-linejoin="round"/></symbol>
+    <!-- mascotte gélule : couleurs pilotées par --a et --b -->
+    <symbol id="m-caps" viewBox="0 0 160 160">
+      <g stroke="#16140F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M28 108c-5-7-8-16-7-26 3-18 26-26 40-22" fill="none"/>
+        <path d="M132 52c5 7 8 16 7 26" fill="none"/>
+        <g transform="rotate(-24 80 80)">
+          <path d="M80 50H54a30 30 0 0 0 0 60h26z" fill="var(--a,#FF6B5B)"/>
+          <path d="M80 50h26a30 30 0 0 1 0 60H80z" fill="var(--b,#fff)"/>
+          <path d="M44 60c-6 5-8 12-7 18" fill="none" stroke="#fff" stroke-width="5" opacity=".9"/>
+        </g>
+      </g>
+      <g class="f-wait"><circle cx="66" cy="84" r="6" fill="#16140F"/><circle cx="96" cy="72" r="6" fill="#16140F"/><circle cx="68" cy="82" r="2" fill="#fff"/><circle cx="98" cy="70" r="2" fill="#fff"/><path d="M76 96c4 3 9 2 12-2" fill="none" stroke="#16140F" stroke-width="3.5" stroke-linecap="round"/></g>
+      <g class="f-worry"><circle cx="66" cy="86" r="6" fill="#16140F"/><circle cx="96" cy="74" r="6" fill="#16140F"/><path d="M57 74l12-3M88 64l11 1" stroke="#16140F" stroke-width="3.5" stroke-linecap="round"/><path d="M76 101c3-4 8-6 13-4" fill="none" stroke="#16140F" stroke-width="3.5" stroke-linecap="round"/></g>
+      <g class="f-happy" fill="none" stroke="#16140F" stroke-width="4" stroke-linecap="round"><path d="M58 86c3-6 9-7 13-2M88 74c3-6 9-7 13-2"/><path d="M72 96c6 9 18 8 22-4" /></g>
+    </symbol>
+    <!-- mascotte comprimé rond -->
+    <symbol id="m-tab" viewBox="0 0 160 160">
+      <g stroke="#16140F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+        <ellipse cx="80" cy="84" rx="58" ry="54" fill="var(--a,#8C95E3)"/>
+        <path d="M30 70c16-6 34-8 52-8" fill="none" opacity=".5"/>
+        <path d="M44 116l-8 18M116 116l8 18" fill="none"/>
+      </g>
+      <g class="f-wait"><circle cx="64" cy="88" r="6" fill="#16140F"/><circle cx="98" cy="88" r="6" fill="#16140F"/><circle cx="66" cy="86" r="2" fill="#fff"/><circle cx="100" cy="86" r="2" fill="#fff"/><path d="M74 104c4 3 10 3 14 0" fill="none" stroke="#16140F" stroke-width="3.5" stroke-linecap="round"/></g>
+      <g class="f-worry"><circle cx="64" cy="90" r="6" fill="#16140F"/><circle cx="98" cy="90" r="6" fill="#16140F"/><path d="M55 78l12-4M93 74l12 4" stroke="#16140F" stroke-width="3.5" stroke-linecap="round"/><path d="M73 110c4-5 12-5 16 0" fill="none" stroke="#16140F" stroke-width="3.5" stroke-linecap="round"/></g>
+      <g class="f-happy" fill="none" stroke="#16140F" stroke-width="4" stroke-linecap="round"><path d="M56 90c3-6 10-7 14-1M90 90c3-6 10-7 14-1"/><path d="M68 102c7 11 22 10 26-1"/></g>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="gallery-head">
+  <h1>Écran d'accueil, <span class="hl">4 versions</span></h1>
+  <p class="hand">Même univers, quatre façons de valider la prise du moment. Tout est cliquable. Données de démonstration : samedi 12 décembre, 12h41, la prise du midi a 11 min de retard.</p>
+</header>
+
+<main class="row">
+
+<!-- =============== V1 =============== -->
+<figure>
+<div class="phone v1"><div class="screen" data-v="1">
+  <div class="status"><span>12:41</span><i class="cam"></i><svg viewBox="0 0 46 12" aria-hidden="true"><path d="M1 10h2v1H1zM5 8h2v3H5zM9 5h2v6H9zM13 2h2v9h-2z" fill="#16140F"/><rect x="24" y="1.5" width="18" height="9" rx="2.5" fill="none" stroke="#16140F" stroke-width="1.5"/><rect x="26" y="3.5" width="11" height="5" rx="1" fill="#16140F"/></svg></div>
+  <div class="body dots">
+    <svg class="doodle" style="right:20px;top:14px;width:30px;height:30px" aria-hidden="true"><use href="#d-sparkle"/></svg>
+    <svg class="doodle" style="right:58px;top:46px;width:16px;height:16px" aria-hidden="true"><use href="#d-star"/></svg>
+    <div class="hand" style="font-size:15px;margin-top:4px">Samedi 12 décembre</div>
+    <h2>C'est l'heure<br>du midi</h2>
+    <div class="ink late hide-taken">prévue à 12h30, <b>11 min de retard</b></div>
+
+    <div class="ink tray" role="group" aria-label="Pilulier maison, aujourd'hui">
+      <button class="cell past" aria-pressed="false" aria-label="Matin, pris à 8h04"><span class="ink lid"><svg aria-hidden="true"><use href="#i-check"/></svg></span>Matin<small>8h04</small></button>
+      <button class="cell now" aria-pressed="true" aria-label="Midi, en cours"><span class="ink lid"><svg aria-hidden="true"><use href="#i-sun"/></svg></span>Midi<small>12h30</small></button>
+      <button class="cell" aria-pressed="false" aria-label="Soir, à 19h30"><span class="ink lid"></span>Soir<small>19h30</small></button>
+      <button class="cell" aria-pressed="false" aria-label="Coucher, à 22h30"><span class="ink lid"><svg aria-hidden="true" style="width:26px;height:26px"><use href="#i-moon"/></svg></span>Coucher<small>22h30</small></button>
+    </div>
+
+    <section class="ink open" aria-label="Prise du midi">
+      <h3>Midi <span class="hand">2 comprimés</span></h3>
+      <div class="lines">
+        <label class="chk"><input type="checkbox" checked><span class="ink box"><svg><use href="#i-check"/></svg></span><span class="lbl"><b>Atorvastatine 20 mg</b><small>pendant le repas</small></span><span class="qty">×1</span></label>
+        <label class="chk"><input type="checkbox" checked><span class="ink box"><svg><use href="#i-check"/></svg></span><span class="lbl"><b>Metformine 500 mg</b><small>en fin de repas</small></span><span class="qty">×1</span></label>
+      </div>
+      <div class="foot"><span>pris depuis</span><button class="ink pill src">Pilulier maison <svg><use href="#i-chev"/></svg></button></div>
+      <button class="ink btn go" data-validate>J'ai pris mes médicaments</button>
+      <div class="ink done-stamp" role="status"><svg width="20" height="20"><use href="#i-check"/></svg> Pris à 12h41</div>
+    </section>
+
+    <div class="stickers">
+      <div class="ink sticker s1"><svg><use href="#i-box"/></svg><span><b>Atorvastatine</b><br>plus que 4 jours</span></div>
+      <div class="ink sticker s2"><svg><use href="#i-doc"/></svg><span><b>Ordonnance</b><br>expire dans 23 jours</span></div>
+    </div>
+  </div>
+  <div class="ink snack" role="status" aria-live="polite"><span>Prise du midi notée à 12h41</span><button class="undo" data-undo>Annuler</button></div>
+  <nav class="nav" aria-label="Navigation principale"><a href="#" aria-current="page"><svg><use href="#i-today"/></svg><span>Aujourd'hui</span></a><a href="#"><svg><use href="#i-stock"/></svg><span>Stock</span></a><a href="#"><svg><use href="#i-pharma"/></svg><span>Pharmacie</span></a><a href="#"><svg><use href="#i-histo"/></svg><span>Historique</span></a></nav>
+  <div class="gesture"><i></i></div>
+</div></div>
+<figcaption><b>1. Le pilulier</b><span>L'écran reprend l'objet du quotidien : les 4 cases de la journée, celle du moment s'ouvre et montre son contenu. Un gros bouton valide.</span></figcaption>
+</figure>
+
+<!-- =============== V2 =============== -->
+<figure>
+<div class="phone v2"><div class="screen" data-v="2">
+  <div class="status"><span>12:41</span><i class="cam"></i><svg viewBox="0 0 46 12" aria-hidden="true"><path d="M1 10h2v1H1zM5 8h2v3H5zM9 5h2v6H9zM13 2h2v9h-2z" fill="#16140F"/><rect x="24" y="1.5" width="18" height="9" rx="2.5" fill="none" stroke="#16140F" stroke-width="1.5"/><rect x="26" y="3.5" width="11" height="5" rx="1" fill="#16140F"/></svg></div>
+  <div class="body">
+    <svg class="doodle" style="left:22px;top:150px;width:28px;height:28px" aria-hidden="true"><use href="#d-sparkle"/></svg>
+    <svg class="doodle" style="right:26px;top:118px;width:26px;height:26px" aria-hidden="true"><use href="#d-heart"/></svg>
+    <svg class="doodle" style="right:30px;top:300px;width:18px;height:18px" aria-hidden="true"><use href="#d-star"/></svg>
+    <div class="top"><span>Sam. 12 déc.</span><span class="hand">3 prises sur 4 à faire</span></div>
+    <h2>Midi</h2>
+    <div class="sub hide-taken">12h30 · <b>11 min de retard</b></div>
+    <div class="sub done-stamp" style="justify-content:center">Pris à 12h41, bravo</div>
+
+    <button class="hold" aria-label="Maintenir pour noter la prise du midi" data-hold>
+      <span class="ink disc"></span>
+      <svg class="ring" viewBox="0 0 236 236" aria-hidden="true"><circle cx="118" cy="118" r="112"/></svg>
+      <svg class="mascot worry" viewBox="0 0 160 160" style="--a:var(--corail);--b:#fff" aria-hidden="true"><use href="#m-caps"/></svg>
+    </button>
+    <div class="hold-lbl"><span class="hide-taken">Maintiens pour noter la prise</span><span class="done-stamp hand">Noté ! À ce soir, 19h30</span></div>
+
+    <div class="chips" role="group" aria-label="Lignes de la prise">
+      <label class="ink pill chip"><input type="checkbox" checked><span class="tick"><svg><use href="#i-check"/></svg></span>Atorvastatine 20 mg</label>
+      <label class="ink pill chip"><input type="checkbox" checked><span class="tick"><svg><use href="#i-check"/></svg></span>Metformine 500 mg</label>
+    </div>
+    <div class="from">depuis<button class="ink pill src">Pilulier maison <svg><use href="#i-chev"/></svg></button></div>
+
+    <div class="ink day" aria-label="Journée">
+      <div class="ok"><i><svg><use href="#i-check"/></svg></i>Matin<small>8h04</small></div>
+      <div class="now" data-now><i></i>Midi<small>12h30</small></div>
+      <div><i></i>Soir<small>19h30</small></div>
+      <div><i></i>Coucher<small>22h30</small></div>
+    </div>
+    <a class="ink heads" href="#"><span class="n">2</span><span><b>À surveiller :</b> Atorvastatine, 4 jours de stock · ordonnance dans 23 jours</span></a>
+  </div>
+  <div class="ink snack" role="status" aria-live="polite"><span>Prise du midi notée à 12h41</span><button class="undo" data-undo>Annuler</button></div>
+  <nav class="nav" aria-label="Navigation principale"><a href="#" aria-current="page"><svg><use href="#i-today"/></svg><span>Aujourd'hui</span></a><a href="#"><svg><use href="#i-stock"/></svg><span>Stock</span></a><a href="#"><svg><use href="#i-pharma"/></svg><span>Pharmacie</span></a><a href="#"><svg><use href="#i-histo"/></svg><span>Historique</span></a></nav>
+  <div class="gesture"><i></i></div>
+</div></div>
+<figcaption><b>2. La pastille</b><span>Une seule chose à l'écran : la mascotte du moment. On appuie longtemps pour valider, ce qui évite les validations par erreur. Elle passe d'inquiète à contente.</span></figcaption>
+</figure>
+
+<!-- =============== V3 =============== -->
+<figure>
+<div class="phone v3"><div class="screen" data-v="3">
+  <div class="status"><span>12:41</span><i class="cam"></i><svg viewBox="0 0 46 12" aria-hidden="true"><path d="M1 10h2v1H1zM5 8h2v3H5zM9 5h2v6H9zM13 2h2v9h-2z" fill="#16140F"/><rect x="24" y="1.5" width="18" height="9" rx="2.5" fill="none" stroke="#16140F" stroke-width="1.5"/><rect x="26" y="3.5" width="11" height="5" rx="1" fill="#16140F"/></svg></div>
+  <div class="body">
+    <div class="band">
+      <svg class="doodle" style="right:18px;top:6px;width:110px;height:56px" aria-hidden="true"><use href="#d-loop"/></svg>
+      <h2>Samedi<br>12 décembre</h2>
+      <p>Une prise faite, trois à venir.</p>
+      <div class="notes">
+        <a class="ink sticker n1" href="#"><svg><use href="#i-box"/></svg><span><b>Atorvastatine</b><br>4 jours</span></a>
+        <a class="ink sticker n2" href="#"><svg><use href="#i-doc"/></svg><span><b>Ordonnance</b><br>23 jours</span></a>
+      </div>
+    </div>
+    <div class="thread">
+      <svg class="path" viewBox="0 0 30 600" preserveAspectRatio="none" aria-hidden="true"><path d="M15 0c-6 60 7 110 0 170s6 120 0 200 7 140 0 230" fill="none" stroke="#16140F" stroke-width="3" stroke-dasharray="1 8" stroke-linecap="round"/><path class="inked" d="M15 0c-6 60 7 110 0 170" fill="none" stroke="#16140F" stroke-width="3.5" stroke-linecap="round"/></svg>
+
+      <div class="stop ok"><span class="dot"><svg><use href="#i-check"/></svg></span>
+        <div class="ink row-s"><span><b>Matin</b> <span>· 3 lignes</span></span><span class="hand">pris à 8h04</span></div>
+      </div>
+
+      <div class="stop now" data-now><span class="dot"><svg class="done-stamp" style="width:18px;height:18px"><use href="#i-check"/></svg></span>
+        <section class="ink card" aria-label="Prise du midi">
+          <h3>Midi <span class="hand hide-taken">12h30 · +11 min</span><span class="hand done-stamp">pris à 12h41</span></h3>
+          <div class="lines">
+            <label class="chk"><input type="checkbox" checked><span class="ink box"><svg><use href="#i-check"/></svg></span><span class="lbl"><b>Atorvastatine 20 mg</b><small>Pilulier maison</small></span><span class="qty">×1</span></label>
+            <label class="chk"><input type="checkbox" checked><span class="ink box"><svg><use href="#i-check"/></svg></span><span class="lbl"><b>Metformine 500 mg</b><small>Pilulier maison</small></span><span class="qty">×1</span></label>
+          </div>
+          <div class="cta"><button class="ink btn" data-validate>C'est pris</button><button class="ink btn ghost">Reporter</button></div>
+        </section>
+      </div>
+
+      <div class="stop later"><span class="dot"></span>
+        <div class="ink row-s"><span><b>Soir</b> <span>· 2 lignes</span></span><span>19h30</span></div>
+      </div>
+      <div class="stop later"><span class="dot"><svg><use href="#i-moon"/></svg></span>
+        <div class="ink row-s"><span><b>Coucher</b> <span>· 1 ligne</span></span><span>22h30</span></div>
+      </div>
+    </div>
+    <div class="ink asneeded"><span><b>Si besoin</b> · Doliprane 1000 mg</span><button class="ink btn"><svg width="16" height="16"><use href="#i-plus"/></svg>Noter</button></div>
+  </div>
+  <div class="ink snack" role="status" aria-live="polite"><span>Prise du midi notée à 12h41</span><button class="undo" data-undo>Annuler</button></div>
+  <nav class="nav" aria-label="Navigation principale"><a href="#" aria-current="page"><svg><use href="#i-today"/></svg><span>Aujourd'hui</span></a><a href="#"><svg><use href="#i-stock"/></svg><span>Stock</span></a><a href="#"><svg><use href="#i-pharma"/></svg><span>Pharmacie</span></a><a href="#"><svg><use href="#i-histo"/></svg><span>Historique</span></a></nav>
+  <div class="gesture"><i></i></div>
+</div></div>
+<figcaption><b>3. Le fil de la journée</b><span>La journée se lit de haut en bas comme une ligne tracée au feutre. Le moment en cours est ouvert, le reste est replié. Le trait se remplit à chaque prise.</span></figcaption>
+</figure>
+
+<!-- =============== V4 =============== -->
+<figure>
+<div class="phone v4"><div class="screen" data-v="4">
+  <div class="status"><span>12:41</span><i class="cam"></i><svg viewBox="0 0 46 12" aria-hidden="true"><path d="M1 10h2v1H1zM5 8h2v3H5zM9 5h2v6H9zM13 2h2v9h-2z" fill="#16140F"/><rect x="24" y="1.5" width="18" height="9" rx="2.5" fill="none" stroke="#16140F" stroke-width="1.5"/><rect x="26" y="3.5" width="11" height="5" rx="1" fill="#16140F"/></svg></div>
+  <div class="body">
+    <svg class="doodle" style="right:34px;top:76px;width:44px;height:44px" aria-hidden="true"><use href="#d-sparkle"/></svg>
+    <svg class="doodle" style="right:86px;top:120px;width:20px;height:20px" aria-hidden="true"><use href="#d-star"/></svg>
+    <div class="top"><span>Samedi 12 déc.</span><span class="ink avatar"><svg class="mascot worry" viewBox="0 0 160 160" style="--a:var(--perv)" aria-hidden="true"><use href="#m-tab"/></svg></span></div>
+    <h2>Midi.</h2>
+    <div class="when"><span class="hide-taken">prévu à 12h30</span><b class="hide-taken">+11 min</b><b class="done-stamp">pris à 12h41</b></div>
+
+    <div class="ink list">
+      <label class="chk"><input type="checkbox" checked><span class="ink box"><svg><use href="#i-check"/></svg></span><span class="lbl"><b>Atorvastatine 20 mg</b><small>pendant le repas</small></span><span class="qty">×1</span></label>
+      <label class="chk"><input type="checkbox" checked><span class="ink box"><svg><use href="#i-check"/></svg></span><span class="lbl"><b>Metformine 500 mg</b><small>en fin de repas</small></span><span class="qty">×1</span></label>
+    </div>
+
+    <div class="ink seg" role="radiogroup" aria-label="Contenant source">
+      <label><input type="radio" name="src4" checked>Pilulier maison</label>
+      <label><input type="radio" name="src4">Boîte poche</label>
+    </div>
+
+    <div class="ink swipe" data-swipe>
+      <span class="txt"><span class="hide-taken">Glisse pour noter la prise</span><span class="done-stamp">Prise notée</span></span>
+      <button class="ink thumb" aria-label="Noter la prise du midi"><svg><use href="#i-arrow"/></svg></button>
+    </div>
+
+    <div class="next">
+      <div class="ink sticker p1"><svg><use href="#i-moon"/></svg><span><b>Ensuite : soir</b><br>19h30 · 2 lignes</span></div>
+      <a class="ink sticker p2" href="#"><svg><use href="#i-box"/></svg><span><b>Atorvastatine</b><br>plus que 4 jours</span></a>
+      <a class="ink sticker p3" href="#"><svg><use href="#i-doc"/></svg><span><b>Ordonnance</b><br>expire dans 23 jours</span></a>
+    </div>
+  </div>
+  <div class="ink snack" role="status" aria-live="polite"><span>Prise du midi notée à 12h41</span><button class="undo" data-undo>Annuler</button></div>
+  <nav class="nav" aria-label="Navigation principale"><a href="#" aria-current="page"><svg><use href="#i-today"/></svg><span>Aujourd'hui</span></a><a href="#"><svg><use href="#i-stock"/></svg><span>Stock</span></a><a href="#"><svg><use href="#i-pharma"/></svg><span>Pharmacie</span></a><a href="#"><svg><use href="#i-histo"/></svg><span>Historique</span></a></nav>
+  <div class="gesture"><i></i></div>
+</div></div>
+<figcaption><b>4. Le grand titre</b><span>Le moment s'affiche en très gros, la liste et le choix du contenant juste dessous, et on glisse pour valider. Les alertes défilent en post-it en bas.</span></figcaption>
+</figure>
+
+</main>
+
+<script>
+(() => {
+  const setTaken = (screen, on) => {
+    const sec = screen.querySelector('.body');
+    sec.classList.toggle('taken', on);
+    screen.querySelectorAll('.mascot').forEach(m => { m.classList.remove('worry','happy'); void m.offsetWidth; m.classList.add(on ? 'happy' : 'worry'); });
+    const snack = screen.querySelector('.snack');
+    snack.classList.toggle('show', on);
+    clearTimeout(snack._t);
+    if (on) snack._t = setTimeout(() => snack.classList.remove('show'), 5000);
+    // version 1 : la case du midi se referme, cochée
+    const now = screen.querySelector('.v1 .cell.now, [data-v="1"] .cell.now');
+    if (now) { now.classList.toggle('past', on); now.querySelector('.lid').innerHTML = on ? '<svg aria-hidden="true"><use href="#i-check"/></svg>' : '<svg aria-hidden="true"><use href="#i-sun"/></svg>'; now.style.setProperty('--x', ''); now.querySelector('.lid').style.transform = on ? 'none' : ''; }
+    // version 2 : la journée
+    const d = screen.querySelector('[data-v="2"] [data-now]');
+    if (d) { d.className = on ? 'ok' : 'now'; d.querySelector('i').innerHTML = on ? '<svg><use href="#i-check"/></svg>' : ''; }
+    const hold = screen.querySelector('[data-hold]'); if (hold) hold.classList.toggle('done', on);
+    // version 3 : le trait se prolonge
+    const inked = screen.querySelector('.inked');
+    if (inked) inked.setAttribute('d', on ? 'M15 0c-6 60 7 110 0 170s6 120 0 200' : 'M15 0c-6 60 7 110 0 170');
+    const st = screen.querySelector('[data-v="3"] .stop.now'); if (st) st.classList.toggle('ok', on);
+    // version 4 : curseur
+    const th = screen.querySelector('[data-swipe] .thumb');
+    if (th) { const sw = th.parentElement; sw.classList.add('snap'); th.style.transform = on ? `translateX(${sw.clientWidth - 72}px)` : 'translateX(0)'; }
+  };
+
+  document.querySelectorAll('.screen').forEach(screen => {
+    screen.querySelectorAll('[data-validate]').forEach(b => b.addEventListener('click', () => setTaken(screen, true)));
+    screen.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', () => setTaken(screen, false)));
+
+    // V2 : maintenir 1,1 s
+    const hold = screen.querySelector('[data-hold]');
+    if (hold) {
+      let t;
+      const start = e => { if (hold.classList.contains('done')) return; e.preventDefault(); hold.classList.add('holding'); t = setTimeout(() => { hold.classList.remove('holding'); setTaken(screen, true); }, 1100); };
+      const stop = () => { clearTimeout(t); hold.classList.remove('holding'); };
+      hold.addEventListener('pointerdown', start);
+      ['pointerup','pointerleave','pointercancel'].forEach(ev => hold.addEventListener(ev, stop));
+      hold.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) start(e); });
+      hold.addEventListener('keyup', stop);
+    }
+
+    // V1 : choisir une case
+    screen.querySelectorAll('.cell').forEach(c => c.addEventListener('click', () => {
+      screen.querySelectorAll('.cell').forEach(x => x.setAttribute('aria-pressed', x === c));
+    }));
+
+    // V4 : glisser
+    const sw = screen.querySelector('[data-swipe]');
+    if (sw) {
+      const th = sw.querySelector('.thumb');
+      let x0 = null, max = 0;
+      th.addEventListener('pointerdown', e => { if (screen.querySelector('.body').classList.contains('taken')) return; x0 = e.clientX; max = sw.clientWidth - 72; sw.classList.remove('snap'); th.setPointerCapture(e.pointerId); });
+      th.addEventListener('pointermove', e => { if (x0 === null) return; const dx = Math.max(0, Math.min(max, e.clientX - x0)); th.style.transform = `translateX(${dx}px)`; });
+      th.addEventListener('pointerup', e => { if (x0 === null) return; const dx = e.clientX - x0; x0 = null; sw.classList.add('snap'); if (dx > max * .82) setTaken(screen, true); else th.style.transform = 'translateX(0)'; });
+      th.addEventListener('click', e => { if (e.detail === 0) setTaken(screen, true); }); // clavier
+    }
+  });
+})();
+</script>
+</body>
+</html>

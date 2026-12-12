@@ -1,0 +1,399 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-12T15:28:39+01:00",
+  "title": "Design System: mediplanner",
+  "extensions": {
+    "colorMeta": {
+      "encre": {
+        "role": "neutral",
+        "displayName": "Encre",
+        "canonical": "#16140F",
+        "tonalRamp": [
+          "#16140F",
+          "#16140F",
+          "#16140F",
+          "#16140F",
+          "#16140F",
+          "#5C5A57",
+          "#969593",
+          "#D0D0CF"
+        ]
+      },
+      "papier": {
+        "role": "neutral",
+        "displayName": "Papier",
+        "canonical": "#FFF8EA",
+        "tonalRamp": [
+          "#504D46",
+          "#7F7B72",
+          "#ADA89D",
+          "#DCD6C9",
+          "#FFF8EA",
+          "#FFFAF0",
+          "#FFFCF6",
+          "#FFFEFB"
+        ]
+      },
+      "blanc": {
+        "role": "neutral",
+        "displayName": "Blanc",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "#504F4B",
+          "#7F7E7B",
+          "#ADADAB",
+          "#DCDCDB",
+          "#FFFFFF",
+          "#FFFFFF",
+          "#FFFFFF",
+          "#FFFFFF"
+        ]
+      },
+      "jaune-pastille": {
+        "role": "primary",
+        "displayName": "Jaune pastille",
+        "canonical": "#FFC93C",
+        "tonalRamp": [
+          "#50411A",
+          "#7F6523",
+          "#AD8A2C",
+          "#DCAE35",
+          "#FFC93C",
+          "#FFD976",
+          "#FFE7A7",
+          "#FFF4D8"
+        ]
+      },
+      "citron": {
+        "role": "primary",
+        "displayName": "Citron",
+        "canonical": "#DFF34A",
+        "tonalRamp": [
+          "#484C1E",
+          "#70782A",
+          "#99A535",
+          "#C1D241",
+          "#DFF34A",
+          "#E9F780",
+          "#F1FAAE",
+          "#F9FDDB"
+        ]
+      },
+      "menthe": {
+        "role": "secondary",
+        "displayName": "Menthe",
+        "canonical": "#7FE0C2",
+        "tonalRamp": [
+          "#30473C",
+          "#457060",
+          "#5A9983",
+          "#6FC1A7",
+          "#7FE0C2",
+          "#A5E9D4",
+          "#C5F1E4",
+          "#E5F9F3"
+        ]
+      },
+      "corail": {
+        "role": "secondary",
+        "displayName": "Corail",
+        "canonical": "#FF6B5B",
+        "tonalRamp": [
+          "#502A22",
+          "#7F3B31",
+          "#AD4D40",
+          "#DC5E50",
+          "#FF6B5B",
+          "#FF978C",
+          "#FFBCB5",
+          "#FFE1DE"
+        ]
+      },
+      "orange": {
+        "role": "secondary",
+        "displayName": "Orange",
+        "canonical": "#FF8A3D",
+        "tonalRamp": [
+          "#50321A",
+          "#7F4924",
+          "#AD612D",
+          "#DC7836",
+          "#FF8A3D",
+          "#FFAD77",
+          "#FFCAA8",
+          "#FFE8D8"
+        ]
+      },
+      "pervenche": {
+        "role": "tertiary",
+        "displayName": "Pervenche",
+        "canonical": "#8C95E3",
+        "tonalRamp": [
+          "#343444",
+          "#4B4E6E",
+          "#636899",
+          "#7A82C3",
+          "#8C95E3",
+          "#AEB5EB",
+          "#CBCFF2",
+          "#E8EAF9"
+        ]
+      },
+      "rose": {
+        "role": "tertiary",
+        "displayName": "Rose",
+        "canonical": "#FFA6C9",
+        "tonalRamp": [
+          "#50383E",
+          "#7F5663",
+          "#AD7388",
+          "#DC90AD",
+          "#FFA6C9",
+          "#FFC1D9",
+          "#FFD7E7",
+          "#FFEDF4"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Nom du moment en cours, un seul par écran."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Titre d'un écran secondaire."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Titre de carte ou de feuille."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Bouton principal et bouton encre."
+      },
+      "item": {
+        "displayName": "Item",
+        "purpose": "Nom de médicament dans une liste à cocher."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Phrases, texte courant."
+      },
+      "action": {
+        "displayName": "Action",
+        "purpose": "Petit bouton, lien, ligne de contexte."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Tuile, sélecteur, autocollant, snackbar."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Précision sous un nom."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Barre du bas, frise, compteur."
+      },
+      "hand-lg": {
+        "displayName": "Main grande",
+        "purpose": "Quantités en bout de ligne."
+      },
+      "hand": {
+        "displayName": "Main",
+        "purpose": "Heure du moment, annotations."
+      },
+      "hand-tag": {
+        "displayName": "Main étiquette",
+        "purpose": "Étiquettes d'état."
+      },
+      "hand-sm": {
+        "displayName": "Main petite",
+        "purpose": "Consignes et résumés."
+      },
+      "hand-xs": {
+        "displayName": "Main très petite",
+        "purpose": "Heures de la frise, \"pas pris\"."
+      }
+    },
+    "shadows": [
+      {
+        "name": "encre-petite",
+        "value": "2px 3px 0 #16140F",
+        "purpose": "Cases, sélecteurs, étiquettes."
+      },
+      {
+        "name": "encre-moyenne",
+        "value": "3px 4px 0 #16140F",
+        "purpose": "Tuiles, autocollants, boutons."
+      },
+      {
+        "name": "encre-grande",
+        "value": "5px 6px 0 #16140F",
+        "purpose": "La pastille, panneaux principaux."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(.16,1,.3,1)",
+        "purpose": "Toutes les transitions d'état."
+      },
+      {
+        "name": "hold",
+        "value": "1100ms linear",
+        "purpose": "Remplissage de l'anneau de la pastille."
+      },
+      {
+        "name": "hop",
+        "value": "600ms",
+        "purpose": "Saut de la mascotte quand la prise est notée."
+      },
+      {
+        "name": "nudge",
+        "value": "1600ms x2, délai 800ms",
+        "purpose": "L'icône Stock en alerte remue à l'ouverture."
+      },
+      {
+        "name": "snackbar",
+        "value": "5000ms",
+        "purpose": "Durée d'affichage de la confirmation."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact",
+        "value": "360dp"
+      }
+    ],
+    "wobble": {
+      "filter": "feTurbulence fractalNoise baseFrequency 0.035 numOctaves 2 seed 7 + feDisplacementMap scale 3.2",
+      "stroke": "2.5px #16140F"
+    }
+  },
+  "components": [
+    {
+      "name": "Bouton principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Action principale d'un écran, une seule.",
+      "html": "<button class=\"ds-ink ds-btn\">J'ai tout pris</button>",
+      "css": ".ds-ink{position:relative;isolation:isolate}.ds-ink::before,.ds-ink::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none}.ds-ink::before{background:var(--f);border:2.5px solid #16140F;z-index:-1}.ds-ink::after{background:#16140F;z-index:-2;transform:translate(var(--sh),calc(var(--sh) + 1px))}.ds-btn{--f:#DFF34A;--sh:4px;border:0;background:none;min-height:56px;padding:0 24px;border-radius:22px 16px 24px 18px/18px 24px 16px 22px;font:750 18px 'Bricolage Grotesque',sans-serif;color:#16140F;cursor:pointer;transition:transform .18s cubic-bezier(.16,1,.3,1)}.ds-btn:hover{transform:translate(-1px,-1px)}.ds-btn:active{transform:translate(3px,4px)}.ds-btn:focus-visible{outline:3px solid #16140F;outline-offset:3px}"
+    },
+    {
+      "name": "Bouton encre",
+      "kind": "button",
+      "refersTo": "button-dark",
+      "description": "Validation dans une feuille du bas.",
+      "html": "<button class=\"ds-ink ds-btn-dark\">Noter 4 sur 5</button>",
+      "css": ".ds-ink{position:relative;isolation:isolate}.ds-ink::before,.ds-ink::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none}.ds-ink::before{background:var(--f);border:2.5px solid #16140F;z-index:-1}.ds-ink::after{background:#16140F;z-index:-2;transform:translate(var(--sh),calc(var(--sh) + 1px))}.ds-btn-dark{--f:#16140F;--sh:0px;border:0;background:none;min-height:56px;padding:0 24px;border-radius:22px 16px 24px 18px/18px 24px 16px 22px;font:750 18px 'Bricolage Grotesque',sans-serif;color:#FFC93C;cursor:pointer}.ds-btn-dark:active{transform:translate(2px,2px)}.ds-btn-dark:focus-visible{outline:3px solid #16140F;outline-offset:3px}"
+    },
+    {
+      "name": "Sélecteur de contenant",
+      "kind": "chip",
+      "refersTo": "container-select",
+      "description": "Choix du contenant source d'une prise.",
+      "html": "<button class=\"ds-ink ds-src\">Pilulier maison <svg viewBox='0 0 24 24' width='16' height='16'><path d='M6 9.5c2.2 1.8 4 3.7 6 6 1.9-2.4 3.8-4.3 6-6' fill='none' stroke='#16140F' stroke-width='2.6' stroke-linecap='round'/></svg></button>",
+      "css": ".ds-ink{position:relative;isolation:isolate}.ds-ink::before,.ds-ink::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none}.ds-ink::before{background:var(--f);border:2.5px solid #16140F;z-index:-1}.ds-ink::after{background:#16140F;z-index:-2;transform:translate(var(--sh),calc(var(--sh) + 1px))}.ds-src{--f:#fff;--sh:2px;border:0;background:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:999px;font:650 14px 'Bricolage Grotesque',sans-serif;color:#16140F;cursor:pointer}.ds-src:hover{transform:translate(-1px,-1px)}.ds-src:focus-visible{outline:3px solid #16140F;outline-offset:3px}"
+    },
+    {
+      "name": "Tuile médicament",
+      "kind": "input",
+      "refersTo": "tile-taken",
+      "description": "Médicament d'une prise ; décocher = pas pris.",
+      "html": "<label class=\"ds-ink ds-tile\"><input type=\"checkbox\" checked><b>Ramipril</b><span>5 mg · ×1</span></label>",
+      "css": ".ds-ink{position:relative;isolation:isolate}.ds-ink::before,.ds-ink::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none}.ds-ink::before{background:var(--f);border:2.5px solid #16140F;z-index:-1}.ds-ink::after{background:#16140F;z-index:-2;transform:translate(var(--sh),calc(var(--sh) + 1px))}.ds-tile{--f:#fff;--sh:3px;display:flex;flex-direction:column;min-height:62px;width:150px;padding:10px 12px;border-radius:22px 16px 24px 18px/18px 24px 16px 22px;font:500 13px 'Bricolage Grotesque',sans-serif;color:#16140F;cursor:pointer}.ds-tile input{position:absolute;opacity:0}.ds-tile b{font-weight:750;font-size:14px}.ds-tile:has(input:not(:checked)){--f:#FFC93C}.ds-tile:has(input:not(:checked)) b{text-decoration:line-through 2px}.ds-tile:has(input:focus-visible){outline:3px solid #16140F;outline-offset:3px}"
+    },
+    {
+      "name": "Étiquette retard",
+      "kind": "chip",
+      "refersTo": "tag-late",
+      "description": "Statut manuscrit d'une prise.",
+      "html": "<span class=\"ds-tag\">+11 min</span>",
+      "css": ".ds-tag{display:inline-block;font:700 15px 'Shantell Sans',cursive;padding:1px 9px;border-radius:10px 6px 12px 8px;border:2px solid #16140F;background:#FF6B5B;color:#16140F}"
+    },
+    {
+      "name": "Barre de navigation",
+      "kind": "nav",
+      "refersTo": "nav-bar",
+      "description": "4 onglets, Stock en alerte.",
+      "html": "<nav class=\"ds-nav\"><a class=\"on\">Aujourd'hui</a><a class=\"alert\">Stock bas<i>1</i></a><a>Pharmacie</a><a>Historique</a></nav>",
+      "css": ".ds-nav{display:grid;grid-template-columns:repeat(4,1fr);height:64px;width:360px;border-top:2.5px solid #16140F;background:#FFC93C;font:650 12px 'Bricolage Grotesque',sans-serif}.ds-nav a{display:grid;place-items:center;position:relative;color:#16140F}.ds-nav a.on::before,.ds-nav a.alert::before{content:'';position:absolute;inset:10px 14px;border-radius:16px 22px 14px 20px;z-index:-1}.ds-nav a.on::before{background:#DFF34A}.ds-nav a.alert{font-weight:800}.ds-nav a.alert::before{background:#FF8A3D;border:2.5px solid #16140F}.ds-nav i{position:absolute;top:4px;right:16px;font-style:normal;font-size:11px;font-weight:800;background:#FF6B5B;border:2px solid #16140F;border-radius:10px;padding:0 5px}.ds-nav{isolation:isolate}"
+    },
+    {
+      "name": "Snackbar",
+      "kind": "custom",
+      "refersTo": "snackbar",
+      "description": "Confirme une prise, permet d'annuler.",
+      "html": "<div class=\"ds-snack\">Midi noté, sans Ramipril <button>Annuler</button></div>",
+      "css": ".ds-snack{display:flex;align-items:center;gap:12px;width:330px;padding:12px 12px 12px 16px;background:#16140F;color:#FFF8EA;border-radius:22px 16px 24px 18px/18px 24px 16px 22px;font:600 14px 'Bricolage Grotesque',sans-serif}.ds-snack button{margin-left:auto;background:none;border:0;color:#DFF34A;font:800 14px 'Bricolage Grotesque',sans-serif;cursor:pointer}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Le carnet de prises gribouillé",
+    "overview": "L'appli ressemble au carnet qu'on tiendrait soi-même au feutre : des contours d'encre noirs qui tremblent un peu, des aplats de couleurs acidulées posés dedans, des annotations écrites à la main. Sous le dessin, l'écran reste une appli Android ordinaire : le style ne change que la typographie, la palette, la densité et un geste signature, l'appui long sur la pastille.",
+    "keyCharacteristics": [
+      "Contour d'encre de 2,5 px qui tremble, coins irréguliers, ombre d'encre pleine décalée vers le bas à droite.",
+      "Aplats acidulés à l'échelle de l'écran : l'écran Aujourd'hui est entièrement jaune.",
+      "Deux voix typographiques : une grotesque expressive pour structurer, une écriture à la main pour annoter.",
+      "Mascottes comprimé et gélule qui réagissent aux actions (inquiète, en attente, contente).",
+      "Statuts toujours doublés d'un mot ou d'une icône, jamais portés par la seule couleur."
+    ],
+    "rules": [
+      {
+        "name": "The Un Rôle Une Couleur Rule",
+        "section": "colors",
+        "body": "Une couleur ne change jamais de sens d'un écran à l'autre."
+      },
+      {
+        "name": "The Pas De Gris Rule",
+        "section": "colors",
+        "body": "Ni texte gris, ni bordure grise, ni fond gris."
+      },
+      {
+        "name": "The Écran Coloré Rule",
+        "section": "colors",
+        "body": "Chaque onglet a un fond de couleur pleine ; les cartes blanches se posent dessus."
+      },
+      {
+        "name": "The Écrit À La Main Rule",
+        "section": "typography",
+        "body": "Shantell Sans sert à ce qu'on écrirait au feutre, jamais pour un titre ni un bouton."
+      },
+      {
+        "name": "The Nom D'Ordonnance Rule",
+        "section": "typography",
+        "body": "Le nom affiché est celui de la ligne d'ordonnance, jamais celui de la boîte."
+      },
+      {
+        "name": "The Enfoncé Rule",
+        "section": "elevation",
+        "body": "Appuyer fait glisser l'élément sur son ombre, comme un tampon."
+      },
+      {
+        "name": "The Jamais Droit Rule",
+        "section": "shapes",
+        "body": "Aucun contour n'est un rectangle parfait ; un séparateur est un pointillé d'encre."
+      }
+    ],
+    "dos": [
+      "**Do** partir de `docs/design/maquettes/accueil.html` pour toute nouvelle maquette, et ne charger que `mediplanner.css` et `sprite.js`.",
+      "**Do** ajouter tout nouveau dessin dans `sprite.js` (grille 24, trait 2 arrondi, currentColor), puis relancer `node docs/design/tools/export-assets.mjs`.",
+      "**Do** donner à chaque écran une seule action principale, en haut, d'au moins 56 dp.",
+      "**Do** doubler chaque statut d'un mot ou d'une icône : \"+11 min\", \"pas pris\", \"Stock bas\".",
+      "**Do** garder les contrôles Android habituels (barre de navigation en bas, feuille du bas, snackbar) et ne changer que leur dessin.",
+      "**Do** proposer d'annuler après chaque action qui écrit quelque chose (prise, remplissage, ajustement)."
+    ],
+    "donts": [
+      "**Don't** utiliser de gris, de dégradé, d'ombre floue ou d'effet verre.",
+      "**Don't** tracer un rectangle parfait ou un filet droit : contour tremblé ou pointillé d'encre.",
+      "**Don't** utiliser d'emoji ou de caractère Unicode à la place d'une icône dessinée.",
+      "**Don't** mettre Shantell Sans sur un titre ou un bouton.",
+      "**Don't** poser une carte dans une carte.",
+      "**Don't** utiliser de tiret cadratin dans les textes de l'appli : utiliser \"-\".",
+      "**Don't** afficher l'alerte de stock bas sur l'écran Aujourd'hui : elle vit dans l'onglet Stock.",
+      "**Don't** modifier à la main les SVG de `docs/design/assets/` : ils sont régénérés depuis `sprite.js`."
+    ]
+  }
+}

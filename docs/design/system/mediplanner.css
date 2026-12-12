@@ -1,0 +1,188 @@
+/* =====================================================================
+   mediplanner - feuille de style commune des maquettes
+   Source des valeurs : DESIGN.md (à la racine du dépôt).
+   Toute maquette charge ce fichier + sprite.js, rien d'autre.
+   ===================================================================== */
+
+@font-face{font-family:"Bricolage Grotesque";src:url(fonts/bricolage-latin.woff2) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Shantell Sans";src:url(fonts/shantell-latin.woff2) format("woff2");font-weight:300 800;font-display:swap}
+
+/* ---------- jetons ---------- */
+:root{
+  /* couleurs */
+  --ink:#16140F;        /* encre : traits, texte, ombres */
+  --cream:#FFF8EA;      /* papier : fond des cartes neutres et de la barre */
+  --paper:#FFFFFF;      /* blanc : cartes de contenu, cases */
+  --jaune:#FFC93C;      /* fond de l'écran Aujourd'hui */
+  --citron:#DFF34A;     /* sélection, onglet actif, surligneur */
+  --perv:#8C95E3;       /* informations, sélection secondaire */
+  --orange:#FF8A3D;     /* alerte stock, prise partielle */
+  --corail:#FF6B5B;     /* retard, à faire maintenant */
+  --rose:#FFA6C9;       /* rappels administratifs (ordonnance) */
+  --menthe:#7FE0C2;     /* pris, fait, tout va bien */
+  --lilas:#CBBCF0;      /* fond des planches de maquettes uniquement */
+
+  /* formes : coins volontairement irréguliers */
+  --r-card:22px 16px 24px 18px / 18px 24px 16px 22px;
+  --r-big:28px 34px 26px 32px / 32px 26px 34px 28px;
+  --r-tag:10px 6px 12px 8px;
+  --r-pill:999px;
+
+  /* trait et ombre */
+  --stroke:2.5px;
+  --sh-sm:2px; --sh-md:3px; --sh-lg:5px;
+
+  /* espacement (grille de 4) */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:24px;
+
+  --ease:cubic-bezier(.16,1,.3,1);
+
+  /* tailles de texte (voir DESIGN.md, typography) */
+  --fs-display:40px; --fs-headline:28px; --fs-title:22px; --fs-button:18px; --fs-item:17px;
+  --fs-body:16px; --fs-action:15px; --fs-small:14px; --fs-label:13px; --fs-caption:12px;
+}
+
+*{box-sizing:border-box}
+html{color:var(--ink)}
+body{margin:0;font-family:"Bricolage Grotesque",system-ui,sans-serif;font-optical-sizing:auto;-webkit-font-smoothing:antialiased}
+::selection{background:var(--citron);color:var(--ink)}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:12px}
+[hidden]{display:none !important}
+
+/* ---------- typographie ---------- */
+.t-display{font-size:var(--fs-display);font-weight:800;letter-spacing:-.03em;line-height:1}
+.t-headline{font-size:var(--fs-headline);font-weight:800;letter-spacing:-.03em;line-height:1.05}
+.t-title{font-size:var(--fs-title);font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.t-body{font-size:var(--fs-body);font-weight:500;line-height:1.35}
+.t-label{font-size:var(--fs-label);font-weight:650;line-height:1.25}
+.hand{font-family:"Shantell Sans",sans-serif}
+.hl{background:linear-gradient(transparent 52%,var(--citron) 52%,var(--citron) 90%,transparent 90%)}
+
+/* ---------- le trait dessiné ----------
+   .ink : le contour tremble (filtre #wobble sur un calque), le texte reste net.
+   --fill = couleur de remplissage, --sh = décalage de l'ombre d'encre. */
+.ink{position:relative;isolation:isolate;--fill:var(--cream);--sh:var(--sh-md);border-radius:var(--r-card)}
+.ink::before,.ink::after{content:"";position:absolute;inset:0;border-radius:inherit;filter:url(#wobble);pointer-events:none}
+.ink::before{background:var(--fill);border:var(--stroke) solid var(--ink);z-index:-1}
+.ink::after{background:var(--ink);z-index:-2;transform:translate(var(--sh),calc(var(--sh) + 1px))}
+.ink.flat::after{display:none}
+.ink.pill{border-radius:var(--r-pill)}
+.ink.big{border-radius:var(--r-big)}
+.wob{filter:url(#wobble)}
+.doodle{position:absolute;pointer-events:none;filter:url(#wobble)}
+.dots{background-image:radial-gradient(rgba(22,20,15,.16) 1.2px,transparent 1.3px);background-size:16px 16px}
+
+/* ---------- boutons ---------- */
+.btn{border:0;background:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:0 24px;font-weight:750;font-size:var(--fs-button);letter-spacing:-.01em;--fill:var(--citron);--sh:4px;transition:transform .18s var(--ease)}
+.btn::after{transition:transform .18s var(--ease)}
+.btn:hover{transform:translate(-1px,-1px)}
+.btn:hover::after{transform:translate(calc(var(--sh) + 1px),calc(var(--sh) + 2px))}
+.btn:active{transform:translate(3px,4px)}
+.btn:active::after{transform:translate(1px,1px)}
+.btn.dark{--fill:var(--ink);--sh:0px;color:var(--jaune)}
+.btn.small{min-height:48px;padding:0 18px;font-size:var(--fs-action);--fill:var(--cream);--sh:3px}
+.btn svg{width:18px;height:18px}
+.linkbtn{border:0;background:none;cursor:pointer;font-weight:700;font-size:var(--fs-action);min-height:48px;padding:0 6px;text-decoration:underline 2px;text-underline-offset:4px;display:inline-flex;align-items:center;gap:6px}
+
+/* ---------- sélecteur de contenant ---------- */
+.src{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;font-size:var(--fs-small);font-weight:650;cursor:pointer;border:0;background:none;--fill:var(--paper);--sh:var(--sh-sm)}
+.src svg{width:16px;height:16px}
+
+/* ---------- étiquettes d'état ---------- */
+.tag{display:inline-block;font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-action);padding:1px 9px;border-radius:var(--r-tag);border:2px solid var(--ink);background:var(--paper)}
+.tag.late{background:var(--corail)}
+.tag.done{background:var(--menthe)}
+.tag.warn{background:var(--orange)}
+
+/* ---------- case à cocher ---------- */
+.chk{display:flex;align-items:center;gap:12px;min-height:52px;cursor:pointer;position:relative}
+.chk input{position:absolute;opacity:0;width:1px;height:1px}
+.chk .box{width:30px;height:30px;flex:none;display:grid;place-items:center;--fill:var(--paper);--sh:var(--sh-sm)}
+.chk .box svg{width:20px;height:20px;opacity:0;transform:scale(.4) rotate(-12deg);transition:all .3s var(--ease);filter:url(#wobble)}
+.chk input:checked + .box svg{opacity:1;transform:none}
+.chk input:focus-visible + .box{outline:3px solid var(--ink);outline-offset:3px}
+.chk .lbl b{display:block;font-size:var(--fs-item);font-weight:700;letter-spacing:-.01em;line-height:1.15}
+.chk .lbl small{display:block;font-size:var(--fs-label);line-height:1.3;opacity:.78}
+.chk .qty{margin-left:auto;font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-item);white-space:nowrap}
+.chk input:not(:checked) ~ .lbl b{text-decoration:line-through 2px;opacity:.5}
+
+/* ---------- tuile médicament (cocher = pris) ---------- */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{position:relative;display:flex;align-items:center;gap:8px;min-height:62px;padding:8px 10px;cursor:pointer;--fill:var(--paper);--sh:var(--sh-md);text-align:left;font-size:var(--fs-label);line-height:1.2}
+.tile input{position:absolute;opacity:0}
+.tile b{display:block;font-size:var(--fs-small);font-weight:750;letter-spacing:-.01em}
+.tile .q{font-family:"Shantell Sans";font-weight:700}
+.tile .no{display:none;position:absolute;right:-6px;top:-10px;font-family:"Shantell Sans";font-size:var(--fs-caption);font-weight:700;background:var(--corail);border:2px solid var(--ink);border-radius:var(--r-tag);padding:0 6px;transform:rotate(6deg)}
+.tile:has(input:not(:checked)){--fill:var(--jaune)}
+.tile:has(input:not(:checked)) b{text-decoration:line-through 2px}
+.tile:has(input:not(:checked)) .pillicon{opacity:.3}
+.tile:has(input:not(:checked)) .no{display:block}
+.tile:has(input:focus-visible){outline:3px solid var(--ink);outline-offset:3px}
+.tile.wide{grid-column:span 2}
+.pillicon{width:28px;height:28px;flex:none;filter:url(#wobble)}
+
+/* ---------- autocollant (alerte, rappel) ---------- */
+.sticker{display:flex;gap:10px;align-items:center;padding:12px 14px;font-size:var(--fs-small);line-height:1.3;--sh:var(--sh-md);color:var(--ink);text-decoration:none}
+.sticker b{font-weight:750}
+.sticker svg{width:26px;height:26px;flex:none;filter:url(#wobble)}
+.sticker.warn{--fill:var(--orange);transform:rotate(-2deg)}
+.sticker.admin{--fill:var(--rose);transform:rotate(1.5deg)}
+.sticker.info{--fill:var(--perv)}
+
+/* ---------- la pastille (appui long) ---------- */
+.hold{position:relative;width:var(--hs,150px);height:var(--hs,150px);border:0;background:none;padding:0;cursor:pointer;touch-action:none;-webkit-user-select:none;user-select:none;display:grid;place-items:center;flex:none}
+.hold .disc{position:absolute;inset:7%;border-radius:50% 47% 52% 49%/49% 52% 47% 50%;--fill:var(--paper);--sh:var(--sh-lg)}
+.hold .ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);filter:url(#wobble);overflow:visible}
+.hold .ring circle{fill:none;stroke:var(--ink);stroke-width:11;stroke-linecap:round;stroke-dasharray:704;stroke-dashoffset:704}
+.hold.holding .ring circle{transition:stroke-dashoffset 1.1s linear;stroke-dashoffset:0}
+.hold.done .ring circle{stroke-dashoffset:0;stroke:var(--menthe)}
+.hold.part .ring circle{stroke:var(--orange)}
+.hold .mascot{width:66%;height:66%;position:relative;z-index:1}
+.hold-lbl{font-weight:750;font-size:var(--fs-label);text-align:center;line-height:1.2}
+
+/* ---------- mascotte : corps + visage (voir sprite.js) ---------- */
+.mascot.hop{animation:hop .6s var(--ease)}
+@keyframes hop{0%{transform:none}35%{transform:translateY(-14px) rotate(-6deg)}70%{transform:rotate(3deg)}100%{transform:none}}
+
+/* ---------- frise de la journée ---------- */
+.day{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px 8px;--fill:var(--cream);--sh:4px}
+.day div{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:var(--fs-caption);font-weight:700}
+.day i{width:28px;height:28px;border-radius:50%;border:2.5px solid var(--ink);display:grid;place-items:center;background:var(--paper)}
+.day i svg{width:15px;height:15px}
+.day .ok i{background:var(--menthe)}
+.day .half i{background:linear-gradient(90deg,var(--menthe) 50%,var(--orange) 50%)}
+.day .now i{background:var(--corail)}
+.day .missed i{background:var(--ink)}
+.day small{font-family:"Shantell Sans";font-weight:500;font-size:var(--fs-caption)}
+
+/* ---------- message de confirmation (snackbar) ---------- */
+.snack{position:absolute;left:12px;right:12px;bottom:84px;z-index:8;display:flex;align-items:center;gap:12px;padding:12px 12px 12px 16px;font-size:var(--fs-small);font-weight:600;color:var(--cream);--fill:var(--ink);--sh:0px;opacity:0;transform:translateY(16px);pointer-events:none;transition:all .35s var(--ease)}
+.snack.show{opacity:1;transform:none;pointer-events:auto}
+.snack .undo{margin-left:auto;background:none;border:0;color:var(--citron);font-weight:800;min-height:40px;padding:0 8px;cursor:pointer}
+
+/* ---------- barre de navigation ---------- */
+.nav{flex:none;height:72px;display:grid;grid-template-columns:repeat(4,1fr);padding:6px 8px 0;border-top:var(--stroke) solid var(--ink);background:var(--cream);position:relative;z-index:4}
+.nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:var(--fs-caption);font-weight:650;color:var(--ink);text-decoration:none;position:relative;min-height:48px}
+.nav svg{width:26px;height:26px;position:relative;z-index:1;filter:url(#wobble)}
+.nav a span{position:relative;z-index:1}
+.nav a[aria-current]::before{content:"";position:absolute;left:50%;top:6px;width:58px;height:30px;transform:translateX(-50%) rotate(-4deg);background:var(--citron);border-radius:16px 22px 14px 20px;filter:url(#wobble)}
+/* onglet Stock en alerte */
+.nav a.stock-alert{font-weight:800}
+.nav a.stock-alert .blob{position:absolute;left:50%;top:5px;width:50px;height:34px;transform:translateX(-50%) rotate(5deg);background:var(--orange);border:2.5px solid var(--ink);border-radius:18px 14px 20px 12px/14px 20px 12px 18px;filter:url(#wobble)}
+.nav a.stock-alert svg{animation:nudge 1.6s var(--ease) .8s 2}
+.nav a.stock-alert .badge{position:absolute;top:0;left:calc(50% + 14px);z-index:2;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--corail);border:2px solid var(--ink);font-size:var(--fs-caption);font-weight:800;line-height:16px;text-align:center}
+@keyframes nudge{0%,100%{transform:none}12%{transform:rotate(-14deg) scale(1.1)}24%{transform:rotate(11deg) scale(1.1)}36%{transform:rotate(-7deg)}48%{transform:none}}
+
+/* ---------- cadre téléphone (maquettes uniquement) ---------- */
+.phone{width:380px;height:800px;border-radius:52px;background:var(--ink);padding:10px;box-shadow:0 30px 60px -30px rgba(22,20,15,.5);flex:none}
+.screen{position:relative;width:360px;height:780px;border-radius:42px;overflow:hidden;background:var(--cream);display:flex;flex-direction:column}
+.status{height:32px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:4px 26px 0;font-size:var(--fs-label);font-weight:600;position:relative;z-index:5}
+.status .cam{position:absolute;left:50%;top:9px;width:12px;height:12px;border-radius:50%;background:var(--ink);transform:translateX(-50%)}
+.status svg{width:46px;height:12px}
+.body{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;position:relative}
+.body::-webkit-scrollbar{display:none}
+.gesture{height:18px;flex:none;display:grid;place-items:center}
+.gesture i{width:108px;height:4px;border-radius:4px;background:var(--ink);opacity:.85}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none !important;transition:none !important}}

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mediplanner - Aujourd'hui (écran de référence)</title>
+<link rel="stylesheet" href="../system/mediplanner.css">
+<style>
+  html{background:var(--lilas)}
+  .page{max-width:1100px;margin:0 auto;padding:48px 32px 80px;display:flex;gap:56px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+  .notes{flex:1;min-width:300px;max-width:440px}
+  .notes h1{margin:0 0 6px}
+  .notes ol{padding-left:20px;margin:20px 0 0;display:grid;gap:14px}
+  .notes li{font-size:var(--fs-action);line-height:1.45}
+  .notes li b{font-weight:750}
+  .notes .hand{font-size:var(--fs-action);line-height:1.45}
+
+  /* écran Aujourd'hui */
+  .today .screen,.today .status,.today .nav{background:var(--jaune)}
+  .today .body{padding:6px 20px 20px}
+  .today .top{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:var(--fs-action)}
+  .today .top .hand{font-weight:500}
+  .today .head{display:flex;gap:10px;align-items:center;margin-top:8px}
+  .today .head .txt{flex:1;min-width:0}
+  .today .sub{font-family:"Shantell Sans";font-size:var(--fs-body);margin-top:6px}
+  .today .head .src{margin-top:10px}
+  .today .holdcol{display:flex;flex-direction:column;align-items:center}
+  .today .tiles{margin-top:16px}
+  .today .hint{font-family:"Shantell Sans";font-size:var(--fs-small);text-align:center;margin-top:12px}
+  .today .day{margin-top:18px}
+  .today .taken .tiles{pointer-events:none;opacity:.7}
+</style>
+</head>
+<body>
+<script src="../system/sprite.js"></script>
+
+<div class="page">
+
+<div class="phone today"><div class="screen">
+  <div class="status"><span>12:41</span><i class="cam"></i><svg viewBox="0 0 46 12" aria-hidden="true"><path d="M1 10h2v1H1zM5 8h2v3H5zM9 5h2v6H9zM13 2h2v9h-2z" fill="#16140F"/><rect x="24" y="1.5" width="18" height="9" rx="2.5" fill="none" stroke="#16140F" stroke-width="1.5"/><rect x="26" y="3.5" width="11" height="5" rx="1" fill="#16140F"/></svg></div>
+  <div class="body" data-body>
+    <div class="top"><span>Sam. 12 déc.</span><span class="hand">3 prises sur 4 à faire</span></div>
+    <div class="head">
+      <div class="txt">
+        <h2 class="t-display" style="margin:0">Midi</h2>
+        <div class="sub">12h30 · <span class="tag late" data-late>+11 min</span></div>
+        <button class="ink pill src">Pilulier maison <svg><use href="#i-chev"/></svg></button>
+      </div>
+      <div class="holdcol">
+        <button class="hold" data-hold aria-label="Maintenir pour noter la prise du midi">
+          <span class="ink disc"></span>
+          <svg class="ring" viewBox="0 0 236 236" aria-hidden="true"><circle cx="118" cy="118" r="112"/></svg>
+          <svg class="mascot" viewBox="0 0 160 160" style="--a:var(--corail);--b:#fff" aria-hidden="true"><use href="#m-caps"/><use data-face href="#m-caps-inquiete"/></svg>
+        </button>
+        <div class="hold-lbl" data-lbl>Maintiens</div>
+      </div>
+    </div>
+    <div class="tiles" data-tiles role="group" aria-label="Médicaments du midi"></div>
+    <div class="hint">Touche un médicament que tu n'as pas pris.</div>
+    <div class="ink day" aria-label="Journée">
+      <div class="ok"><i><svg><use href="#i-check"/></svg></i>Matin<small>8h04</small></div>
+      <div class="now" data-now><i></i>Midi<small>12h30</small></div>
+      <div><i></i>Soir<small>19h30</small></div>
+      <div><i></i>Coucher<small>22h30</small></div>
+    </div>
+  </div>
+  <div class="ink snack" role="status" aria-live="polite"><span data-snack></span><button class="undo" data-undo>Annuler</button></div>
+  <nav class="nav" aria-label="Navigation principale">
+    <a href="#" aria-current="page"><svg><use href="#i-today"/></svg><span>Aujourd'hui</span></a>
+    <a href="#" class="stock-alert" aria-label="Stock : 1 médicament bientôt épuisé"><span class="blob" aria-hidden="true"></span><svg><use href="#i-stock-alert"/></svg><span class="badge" aria-hidden="true">1</span><span>Stock bas</span></a>
+    <a href="#"><svg><use href="#i-pharma"/></svg><span>Pharmacie</span></a>
+    <a href="#"><svg><use href="#i-histo"/></svg><span>Historique</span></a>
+  </nav>
+  <div class="gesture"><i></i></div>
+</div></div>
+
+<div class="notes">
+  <h1 class="t-headline">Aujourd'hui, <span class="hl">écran de référence</span></h1>
+  <p class="hand">Version retenue : la pastille et les tuiles. Données de démonstration : samedi 12 décembre, 12h41.</p>
+  <ol>
+    <li><b>La pastille</b> : appui long de 1,1 s pour noter la prise. L'anneau se remplit, la mascotte passe d'inquiète à contente. Au clavier, Entrée maintenue.</li>
+    <li><b>Les tuiles</b> : tout est coché par défaut. On touche ce qu'on n'a pas pris, la tuile passe en jaune avec "pas pris", et la pastille affiche "Maintiens (4/5)".</li>
+    <li><b>Le contenant</b> : celui de la prise entière, à côté de l'heure. Le choix par médicament se fait plus tard, sur l'écran de détail.</li>
+    <li><b>La frise</b> : les 4 moments. Vert = pris, moitié vert moitié orange = pris en partie, corail = à faire maintenant, noir = manqué.</li>
+    <li><b>Stock bas</b> : l'alerte vit dans l'onglet Stock (icône, tache orange, libellé, compteur), pas sur cet écran.</li>
+    <li><b>Annuler</b> : le message en bas permet d'annuler pendant 5 secondes.</li>
+  </ol>
+</div>
+
+</div>
+
+<script>
+(() => {
+  const MEDS = [
+    {n:'Atorvastatine', d:'20 mg', q:'×1', s:'p-oval', a:'#FFA6C9'},
+    {n:'Metformine', d:'500 mg', q:'×1', s:'p-oval', a:'#FFFFFF'},
+    {n:'Ramipril', d:'5 mg', q:'×1', s:'p-caps', a:'#FFC93C', b:'#FF8A3D'},
+    {n:'Bisoprolol', d:'2,5 mg', q:'×½', s:'p-half', a:'#FF8A3D'},
+    {n:'Kardégic', d:'75 mg', q:'1 sachet', s:'p-sachet', a:'#7FE0C2'},
+  ];
+  const $ = s => document.querySelector(s);
+  const body = $('[data-body]'), hold = $('[data-hold]'), lbl = $('[data-lbl]');
+  $('[data-tiles]').innerHTML = MEDS.map((m,i) =>
+    `<label class="ink tile${i === MEDS.length-1 && MEDS.length % 2 ? ' wide' : ''}"><input type="checkbox" checked data-med="${i}">` +
+    `<svg class="pillicon" viewBox="0 0 32 32" style="--a:${m.a};--b:${m.b||'#fff'}" aria-hidden="true"><use href="#${m.s}"/></svg>` +
+    `<span><b>${m.n}</b>${m.d} · <span class="q">${m.q}</span></span><span class="no">pas pris</span></label>`).join('');
+
+  const missing = () => [...document.querySelectorAll('[data-med]')].filter(b => !b.checked).map(b => MEDS[+b.dataset.med]);
+  const refresh = () => {
+    const miss = missing();
+    if (!body.classList.contains('taken')) lbl.textContent = miss.length ? `Maintiens (${MEDS.length - miss.length}/${MEDS.length})` : 'Maintiens';
+    hold.classList.toggle('part', miss.length > 0);
+  };
+  document.addEventListener('change', e => { if (e.target.matches('[data-med]')) refresh(); });
+
+  const setTaken = on => {
+    const miss = missing();
+    body.classList.toggle('taken', on);
+    hold.classList.toggle('done', on);
+    const m = $('.mascot'); m.querySelector('[data-face]').setAttribute('href', on ? '#m-caps-contente' : '#m-caps-inquiete'); m.classList.remove('hop'); void m.getBoundingClientRect(); if (on) m.classList.add('hop');
+    const late = $('[data-late]'); late.textContent = on ? 'pris à 12h41' : '+11 min'; late.className = 'tag ' + (on ? 'done' : 'late');
+    if (on) lbl.textContent = 'Noté !';
+    const d = $('[data-now]'); d.className = on ? (miss.length ? 'half' : 'ok') : 'now';
+    d.querySelector('i').innerHTML = on && !miss.length ? '<svg><use href="#i-check"/></svg>' : '';
+    const snack = $('.snack');
+    $('[data-snack]').textContent = miss.length ? `Midi noté, sans ${miss.map(x => x.n).join(', ')}` : 'Prise du midi notée à 12h41';
+    snack.classList.toggle('show', on); clearTimeout(snack._t);
+    if (on) snack._t = setTimeout(() => snack.classList.remove('show'), 5000);
+    if (!on) refresh();
+  };
+  $('[data-undo]').addEventListener('click', () => setTaken(false));
+
+  let t;
+  const start = e => { if (hold.classList.contains('done')) return; e.preventDefault(); hold.classList.add('holding'); t = setTimeout(() => { hold.classList.remove('holding'); setTaken(true); }, 1100); };
+  const stop = () => { clearTimeout(t); hold.classList.remove('holding'); };
+  hold.addEventListener('pointerdown', start);
+  ['pointerup','pointerleave','pointercancel'].forEach(ev => hold.addEventListener(ev, stop));
+  hold.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) start(e); });
+  hold.addEventListener('keyup', stop);
+  refresh();
+})();
+</script>
+</body>
+</html>

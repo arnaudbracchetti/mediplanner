@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mediplanner - planche du design system</title>
+<link rel="stylesheet" href="../system/mediplanner.css">
+<style>
+  html{background:var(--lilas)}
+  .wrap{max-width:1180px;margin:0 auto;padding:48px 32px 96px}
+  header{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap}
+  header p{max-width:52ch;margin:0;font-size:15px;line-height:1.45}
+  section{margin-top:56px}
+  section > h2{margin:0 0 6px}
+  section > p{margin:0 0 20px;font-size:15px;line-height:1.45;max-width:70ch}
+  .grid{display:grid;gap:20px}
+  .sw{padding:0 0 12px;--fill:var(--paper);overflow:hidden}
+  .sw i{display:block;height:84px;border-bottom:2.5px solid var(--ink);border-radius:20px 14px 0 0}
+  .sw b{display:block;margin:10px 14px 0;font-size:16px}
+  .sw code{display:block;margin:2px 14px 0;font-size:13px}
+  .sw span{display:block;margin:4px 14px 0;font-size:13px;line-height:1.35}
+  .panel{padding:24px;--fill:var(--paper);--sh:5px}
+  .row{display:flex;flex-wrap:wrap;gap:20px;align-items:center}
+  .cap{font-family:"Shantell Sans";font-size:13px;margin-top:8px}
+  .type-row{display:grid;grid-template-columns:150px 1fr;gap:16px;align-items:baseline;padding:10px 0;border-top:2px dashed rgba(22,20,15,.18)}
+  .type-row:first-child{border-top:0}
+  .type-row code{font-size:12px}
+  .icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px}
+  .ic{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 6px 12px;--fill:var(--paper);--sh:2px;font-size:12px;font-weight:650}
+  .ic svg{width:32px;height:32px;filter:url(#wobble)}
+  .ic.big svg{width:120px;height:120px}
+  .ic.pill svg{width:44px;height:44px}
+  .ic.doodle-c svg{width:56px;height:56px}
+  .mini-nav{width:100%;border:2.5px solid var(--ink);border-radius:22px;height:70px;padding:4px 8px}
+</style>
+</head>
+<body>
+<script src="../system/sprite.js"></script>
+<div class="wrap">
+
+<header>
+  <h1 class="t-display">mediplanner, <span class="hl">la planche</span></h1>
+  <p class="hand">Tout ce qu'il faut pour dessiner un nouvel écran. Les valeurs font foi dans DESIGN.md, les dessins dans system/sprite.js. Cette page se met à jour toute seule quand on ajoute un dessin.</p>
+</header>
+
+<section>
+  <h2 class="t-headline">Couleurs</h2>
+  <p>Dix couleurs, chacune a un rôle. L'encre trace tout, les couleurs acidulées remplissent. Un état (pris, retard, alerte) se lit toujours aussi par un mot ou une icône.</p>
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))" id="swatches"></div>
+</section>
+
+<section>
+  <h2 class="t-headline">Typographie</h2>
+  <p>Dix tailles, de 12 à 40. Bricolage Grotesque pour tout ce qui structure. Shantell Sans, l'écriture à la main, pour les annotations : heures, quantités, encouragements, étiquettes d'état.</p>
+  <div class="ink panel">
+    <div class="type-row"><code>display · 40/800</code><span class="" style="font-size:var(--fs-display);font-weight:800;letter-spacing:-.03em">Midi</span></div>
+    <div class="type-row"><code>headline · 28/800</code><span class="" style="font-size:var(--fs-headline);font-weight:800;letter-spacing:-.03em">Samedi 12 décembre</span></div>
+    <div class="type-row"><code>title · 22/800</code><span class="" style="font-size:var(--fs-title);font-weight:800;letter-spacing:-.02em">Qu'as-tu pris ce midi ?</span></div>
+    <div class="type-row"><code>button · 18/750</code><span class="" style="font-size:var(--fs-button);font-weight:750">J'ai tout pris</span></div>
+    <div class="type-row"><code>item · 17/700</code><span class="" style="font-size:var(--fs-item);font-weight:700">Metformine 500 mg</span></div>
+    <div class="type-row"><code>body · 16/500</code><span class="" style="font-size:var(--fs-body);font-weight:500">Atorvastatine 20 mg, pendant le repas.</span></div>
+    <div class="type-row"><code>action · 15/700</code><span class="" style="font-size:var(--fs-action);font-weight:700">Pas tout pris ? · Sam. 12 déc.</span></div>
+    <div class="type-row"><code>small · 14/600</code><span class="" style="font-size:var(--fs-small);font-weight:600">Pilulier maison · Midi noté, sans Ramipril</span></div>
+    <div class="type-row"><code>label · 13/650</code><span class="" style="font-size:var(--fs-label);font-weight:650">pendant le repas · 20 mg · ×1</span></div>
+    <div class="type-row"><code>caption · 12/650</code><span class="" style="font-size:var(--fs-caption);font-weight:650">Aujourd'hui · Stock bas · Coucher</span></div>
+    <div class="type-row"><code>hand-lg · 17/700</code><span class="hand" style="font-size:var(--fs-item);font-weight:700">×1 · ×½ · 1 sachet</span></div>
+    <div class="type-row"><code>hand · 16/500</code><span class="hand" style="font-size:var(--fs-body);font-weight:500">12h30 ·</span></div>
+    <div class="type-row"><code>hand-tag · 15/700</code><span class="hand" style="font-size:var(--fs-action);font-weight:700">+11 min · pris à 8h04</span></div>
+    <div class="type-row"><code>hand-sm · 14/500</code><span class="hand" style="font-size:var(--fs-small);font-weight:500">Touche un médicament que tu n'as pas pris.</span></div>
+    <div class="type-row"><code>hand-xs · 12/500</code><span class="hand" style="font-size:var(--fs-caption);font-weight:500">8h04 · 19h30</span></div>
+  </div>
+</section>
+
+<section>
+  <h2 class="t-headline">Le trait et l'ombre</h2>
+  <p>Contour d'encre de 2,5 px qui tremble légèrement, coins irréguliers, ombre d'encre pleine décalée vers le bas à droite. Trois tailles d'ombre : 2, 3 et 5 px.</p>
+  <div class="row">
+    <div><div class="ink" style="--fill:var(--paper);--sh:2px;width:150px;height:90px"></div><div class="cap">petite : cases, sélecteurs</div></div>
+    <div><div class="ink" style="--fill:var(--paper);--sh:3px;width:150px;height:90px"></div><div class="cap">moyenne : tuiles, autocollants</div></div>
+    <div><div class="ink big" style="--fill:var(--paper);--sh:5px;width:150px;height:90px"></div><div class="cap">grande : la pastille, panneaux</div></div>
+    <div><div class="ink flat" style="--fill:var(--citron);width:150px;height:90px"></div><div class="cap">sans ombre : posé à plat</div></div>
+  </div>
+</section>
+
+<section>
+  <h2 class="t-headline">Composants</h2>
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))">
+    <div class="ink panel">
+      <h3 class="t-title" style="margin:0 0 16px">Boutons</h3>
+      <div class="row">
+        <button class="ink btn">J'ai tout pris</button>
+        <button class="ink btn dark">Noter 4 sur 5</button>
+        <button class="ink btn small"><svg><use href="#i-plus"/></svg>Ajouter</button>
+        <button class="linkbtn">Pas tout pris ?</button>
+      </div>
+    </div>
+    <div class="ink panel">
+      <h3 class="t-title" style="margin:0 0 16px">Sélecteur et étiquettes</h3>
+      <div class="row">
+        <button class="ink pill src">Pilulier maison <svg><use href="#i-chev"/></svg></button>
+        <span class="tag late">+11 min</span><span class="tag done">pris à 8h04</span><span class="tag warn">4 jours</span>
+      </div>
+    </div>
+    <div class="ink panel">
+      <h3 class="t-title" style="margin:0 0 8px">Ligne à cocher</h3>
+      <label class="chk"><input type="checkbox" checked><span class="ink box"><svg><use href="#i-check"/></svg></span><span class="lbl"><b>Metformine 500 mg</b><small>en fin de repas</small></span><span class="qty">×1</span></label>
+      <label class="chk"><input type="checkbox"><span class="ink box"><svg><use href="#i-check"/></svg></span><span class="lbl"><b>Ramipril 5 mg</b><small>Pilulier maison</small></span><span class="qty">×1</span></label>
+    </div>
+    <div class="ink panel">
+      <h3 class="t-title" style="margin:0 0 16px">Tuiles médicament</h3>
+      <div class="tiles">
+        <label class="ink tile"><input type="checkbox" checked><svg class="pillicon" viewBox="0 0 32 32" style="--a:#FFA6C9" aria-hidden="true"><use href="#p-oval"/></svg><span><b>Atorvastatine</b>20 mg · <span class="q">×1</span></span><span class="no">pas pris</span></label>
+        <label class="ink tile"><input type="checkbox"><svg class="pillicon" viewBox="0 0 32 32" style="--a:#FFC93C;--b:#FF8A3D" aria-hidden="true"><use href="#p-caps"/></svg><span><b>Ramipril</b>5 mg · <span class="q">×1</span></span><span class="no">pas pris</span></label>
+      </div>
+    </div>
+    <div class="ink panel">
+      <h3 class="t-title" style="margin:0 0 16px">Autocollants d'alerte</h3>
+      <div class="row">
+        <a class="ink sticker warn" href="#"><svg><use href="#i-box"/></svg><span><b>Atorvastatine</b><br>plus que 4 jours</span></a>
+        <a class="ink sticker admin" href="#"><svg><use href="#i-doc"/></svg><span><b>Ordonnance</b><br>expire dans 23 jours</span></a>
+      </div>
+    </div>
+    <div class="ink panel" style="background:none">
+      <h3 class="t-title" style="margin:0 0 16px">Frise de la journée</h3>
+      <div class="ink day">
+        <div class="ok"><i><svg><use href="#i-check"/></svg></i>Matin<small>pris</small></div>
+        <div class="half"><i></i>Midi<small>en partie</small></div>
+        <div class="now"><i></i>Soir<small>maintenant</small></div>
+        <div class="missed"><i></i>Coucher<small>manquée</small></div>
+      </div>
+    </div>
+    <div class="ink panel">
+      <h3 class="t-title" style="margin:0 0 16px">La pastille</h3>
+      <div class="row">
+        <div style="text-align:center"><span class="hold" style="--hs:130px;cursor:default"><span class="ink disc"></span><svg class="mascot" viewBox="0 0 160 160" style="--a:var(--corail)"><use href="#m-caps"/><use href="#m-caps-inquiete"/></svg></span><div class="cap">à faire</div></div>
+        <div style="text-align:center"><span class="hold done" style="--hs:130px;cursor:default"><span class="ink disc"></span><svg class="ring" viewBox="0 0 236 236"><circle cx="118" cy="118" r="112"/></svg><svg class="mascot" viewBox="0 0 160 160" style="--a:var(--corail)"><use href="#m-caps"/><use href="#m-caps-contente"/></svg></span><div class="cap">notée</div></div>
+      </div>
+    </div>
+    <div class="ink panel" style="position:relative;min-height:150px;overflow:hidden">
+      <h3 class="t-title" style="margin:0 0 16px">Message de confirmation</h3>
+      <div class="ink snack show" style="position:relative;left:auto;right:auto;bottom:auto"><span>Midi noté, sans Ramipril</span><button class="undo">Annuler</button></div>
+    </div>
+    <div class="ink panel">
+      <h3 class="t-title" style="margin:0 0 16px">Barre de navigation</h3>
+      <nav class="nav mini-nav" aria-hidden="true">
+        <a href="#" aria-current="page"><svg><use href="#i-today"/></svg><span>Aujourd'hui</span></a>
+        <a href="#" class="stock-alert"><span class="blob"></span><svg><use href="#i-stock-alert"/></svg><span class="badge">1</span><span>Stock bas</span></a>
+        <a href="#"><svg><use href="#i-pharma"/></svg><span>Pharmacie</span></a>
+        <a href="#"><svg><use href="#i-histo"/></svg><span>Historique</span></a>
+      </nav>
+      <div class="cap">onglet actif : tache citron · Stock en alerte : tache orange, compteur, libellé "Stock bas"</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 class="t-headline">Icônes</h2>
+  <p>Grille 24, trait 2 arrondi, une seule couleur (l'encre). Le tremblement est appliqué à l'affichage, pas dans le dessin. Fichiers : docs/design/assets/icones/.</p>
+  <div class="icons" id="icons"></div>
+</section>
+
+<section>
+  <h2 class="t-headline">Comprimés</h2>
+  <p>Cinq formes. La couleur se règle par produit (variables --a et --b) pour ressembler au vrai comprimé. Fichiers : docs/design/assets/comprimes/.</p>
+  <div class="icons" id="pills"></div>
+</section>
+
+<section>
+  <h2 class="t-headline">Mascottes</h2>
+  <p>Deux personnages, trois humeurs : en attente, inquiète (retard), contente (prise notée). Elles réagissent à une action, elles ne décorent pas. Fichiers : docs/design/assets/mascottes/.</p>
+  <div class="icons" id="mascots"></div>
+</section>
+
+<section>
+  <h2 class="t-headline">Gribouillis</h2>
+  <p>Décor uniquement, deux ou trois par écran au plus, jamais sur une zone qu'on touche. Fichiers : docs/design/assets/gribouillis/.</p>
+  <div class="icons" id="doodles"></div>
+</section>
+
+</div>
+<script>
+(() => {
+  const COLORS = [
+    ['Encre','--ink','#16140F','Traits, texte, ombres. Jamais de gris.'],
+    ['Papier','--cream','#FFF8EA','Fond neutre, barre du bas, frise.'],
+    ['Blanc','--paper','#FFFFFF','Cartes de contenu, cases, tuiles.'],
+    ['Jaune pastille','--jaune','#FFC93C','Fond de l\'écran Aujourd\'hui. Tuile "pas pris".'],
+    ['Citron','--citron','#DFF34A','Sélection, onglet actif, surligneur, bouton principal.'],
+    ['Pervenche','--perv','#8C95E3','Information, sélection secondaire.'],
+    ['Orange','--orange','#FF8A3D','Stock bas, prise partielle.'],
+    ['Corail','--corail','#FF6B5B','Retard, à faire maintenant, "pas pris".'],
+    ['Rose','--rose','#FFA6C9','Rappels administratifs : ordonnance.'],
+    ['Menthe','--menthe','#7FE0C2','Pris, fait, tout va bien.'],
+  ];
+  document.getElementById('swatches').innerHTML = COLORS.map(([n,v,h,r]) =>
+    `<div class="ink sw"><i style="background:var(${v})"></i><b>${n}</b><code>${v} · ${h}</code><span>${r}</span></div>`).join('');
+  const syms = [...document.querySelectorAll('symbol')];
+  const fill = (id, prefix, cls, extra = '') => {
+    document.getElementById(id).innerHTML = syms.filter(s => s.id.startsWith(prefix)).map(s =>
+      `<div class="ink ic ${cls}"><svg viewBox="${s.getAttribute('viewBox')}" ${extra}><use href="#${s.id}"/></svg>${s.id}</div>`).join('');
+  };
+  fill('icons', 'i-', '');
+  // (les mascottes sont affichées à part : corps + visage)
+  fill('pills', 'p-', 'pill');
+  fill('doodles', 'd-', 'doodle-c');
+  document.getElementById('mascots').innerHTML = ['m-caps','m-tab'].flatMap(id =>
+    ['attente','inquiete','contente'].map(mood => `<div class="ink ic big"><svg class="mascot" viewBox="0 0 160 160" style="--a:${id === 'm-caps' ? 'var(--corail)' : 'var(--perv)'}"><use href="#${id}"/><use href="#${id}-${mood}"/></svg>${id}-${mood}</div>`)).join('');
+})();
+</script>
+</body>
+</html>
