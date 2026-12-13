@@ -3,6 +3,7 @@ package app.mediplanner.ui.ordonnances
 import app.mediplanner.core.ProduitReconnu
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Identifiants
@@ -13,6 +14,7 @@ import app.mediplanner.core.Resultat
 import app.mediplanner.core.Specialite
 import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
@@ -124,6 +126,11 @@ data class SaisieOrdonnance(
     fun moins(moment: Moment) = surLigne { it.moins(moment) }
     fun choisir(moment: Moment, valeur: Quantite) = surLigne { it.choisir(moment, valeur) }
     fun avecHeure(moment: Moment, heure: LocalTime) = surLigne { it.avecHeure(moment, heure, heures) }
+    fun avecRythme(choix: ChoixRythme) = surLigne { it.avecRythme(choix) }
+    fun basculerJour(jour: DayOfWeek) = surLigne { it.basculerJour(jour) }
+    fun plusParPrise() = surLigne { it.plusParPrise() }
+    fun moinsParPrise() = surLigne { it.moinsParPrise() }
+    fun choisirParPrise(valeur: Quantite) = surLigne { it.choisirParPrise(valeur) }
 
     fun ajouterLigne() = siEtape<Etape.Posologie> {
         if (!it.ligne.peutAjouter) this else copy(brouillon = brouillon.ajouterLigne(it.ligne), etape = Etape.EnTete)

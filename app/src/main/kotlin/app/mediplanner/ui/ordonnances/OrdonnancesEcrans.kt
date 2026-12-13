@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
+import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.Specialite
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -73,6 +74,7 @@ import app.mediplanner.ui.composants.FeuilleDuBas
 import app.mediplanner.ui.composants.OptionFeuille
 import app.mediplanner.ui.composants.PiluleChoix
 import app.mediplanner.ui.composants.choisirHeure
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalTime
 
 /** Écran secondaire : barre de retour, contenu qui défile, action principale fixe en bas. */
@@ -365,32 +367,59 @@ fun SubstituablesEcran(
     }
 }
 
-/** Feuille ouverte sur l'écran de posologie : l'unité de ligne, ou le choix fin d'un moment. */
+/** Feuille ouverte sur l'écran de posologie : l'unité de ligne, le rythme, ou le choix fin d'un moment ([moment] null : par prise). */
 sealed interface FeuillePosologie {
     data object Unite : FeuillePosologie
-    data class ChoixFin(val moment: Moment) : FeuillePosologie
+    data object Rythme : FeuillePosologie
+    data class ChoixFin(val moment: Moment?) : FeuillePosologie
 }
 
 /** La feuille ouverte se garde à la rotation de l'écran, sous forme de texte. */
 private val SauvegardeFeuille = Saver<FeuillePosologie?, String>(
-    save = { f -> when (f) { null -> ""; FeuillePosologie.Unite -> "unite"; is FeuillePosologie.ChoixFin -> f.moment.name } },
-    restore = { t -> when (t) { "" -> null; "unite" -> FeuillePosologie.Unite; else -> FeuillePosologie.ChoixFin(Moment.valueOf(t)) } },
+    save = { f ->
+        when (f) {
+            null -> ""
+            FeuillePosologie.Unite -> "unite"
+            FeuillePosologie.Rythme -> "rythme"
+            is FeuillePosologie.ChoixFin -> f.moment?.name ?: "prise"
+        }
+    },
+    restore = { t ->
+        when (t) {
+            "" -> null
+            "unite" -> FeuillePosologie.Unite
+            "rythme" -> FeuillePosologie.Rythme
+            "prise" -> FeuillePosologie.ChoixFin(null)
+            else -> FeuillePosologie.ChoixFin(Moment.valueOf(t))
+        }
+    },
+)
+
+/** Ce que l'écran de posologie fait de chaque toucher sur le rythme et le compteur par prise. */
+class ActionsRythme(
+    val onRythme: (ChoixRythme) -> Unit,
+    val onJour: (DayOfWeek) -> Unit,
+    val onPlusParPrise: () -> Unit,
+    val onMoinsParPrise: () -> Unit,
+    val onChoisirParPrise: (Quantite) -> Unit,
 )
 
 /**
  * Écran de posologie d'une ligne, variante « A repliée » (#7) : il tient sans défiler sur 360 × 780.
- * [choixFin] donne la feuille du choix fin d'un moment ; [feuilleInitiale] sert aux captures.
+ * [choixFin] donne la feuille du choix fin d'un moment, ou du compteur par prise pour null ; [feuilleInitiale] sert aux captures.
+ * Le rythme se replie dans une pilule ; en si besoin, un compteur unique remplace les 4 colonnes.
  */
 @Composable
 fun PosologieEcran(
     etat: PosologieEtat,
-    choixFin: (Moment) -> ChoixFinEtat,
+    choixFin: (Moment?) -> ChoixFinEtat,
     onLibelle: (String) -> Unit,
     onUnite: (UniteLigne) -> Unit,
     onPlus: (Moment) -> Unit,
     onMoins: (Moment) -> Unit,
     onChoisir: (Moment, Quantite) -> Unit,
     onHeure: (Moment, LocalTime) -> Unit,
+    rythme: ActionsRythme,
     onAjouter: () -> Unit,
     onRetour: () -> Unit,
     feuilleInitiale: FeuillePosologie? = null,
@@ -416,20 +445,27 @@ fun PosologieEcran(
                 Texte("Combien, et quand ?", Typo.item, Modifier.weight(1f).semantics { heading() })
                 PiluleChoix(etat.unite, "Choisir l'unité de ligne", { feuille = FeuillePosologie.Unite })
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                etat.colonnes.forEachIndexed { i, colonne ->
-                    ColonneMoment(
-                        colonne,
-                        graine = i + 11,
-                        onPlus = { onPlus(colonne.moment) },
-                        onMoins = { onMoins(colonne.moment) },
-                        onValeur = { feuille = FeuillePosologie.ChoixFin(colonne.moment) },
-                        onHeure = { choisirHeure(context, colonne.heureActuelle) { h -> onHeure(colonne.moment, h) } },
-                        modifier = Modifier.weight(1f),
-                    )
+            if (etat.siBesoin) {
+                CompteurParPrise(etat.parPrise, rythme.onPlusParPrise, rythme.onMoinsParPrise, onValeur = { feuille = FeuillePosologie.ChoixFin(null) })
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    etat.colonnes.forEachIndexed { i, colonne ->
+                        ColonneMoment(
+                            colonne,
+                            graine = i + 11,
+                            onPlus = { onPlus(colonne.moment) },
+                            onMoins = { onMoins(colonne.moment) },
+                            onValeur = { feuille = FeuillePosologie.ChoixFin(colonne.moment) },
+                            onHeure = { choisirHeure(context, colonne.heureActuelle) { h -> onHeure(colonne.moment, h) } },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
-            Texte("Tous les jours", Typo.body, Modifier.padding(top = 20.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Texte("Rythme", Typo.item, Modifier.weight(1f))
+                PiluleChoix(etat.rythme, "Choisir le rythme", { feuille = FeuillePosologie.Rythme })
+            }
             Texte(etat.resume, Typo.hand, Modifier.padding(top = 8.dp))
             Spacer(Modifier.heightIn(min = 8.dp))
         }
@@ -440,19 +476,77 @@ fun PosologieEcran(
                     OptionFeuille(option.libelle, option.choisie, { onUnite(option.unite); feuille = null })
                 }
             }
-            is FeuillePosologie.ChoixFin -> {
-                val choix = choixFin(f.moment)
-                FeuilleDuBas(choix.titre, { feuille = null }) {
-                    choix.valeurs.chunked(4).forEach { rangee ->
-                        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            rangee.forEach { v ->
-                                BoutonValeur(v.texte, v.choisie, { onChoisir(f.moment, v.quantite); feuille = null }, Modifier.weight(1f))
-                            }
-                            repeat(4 - rangee.size) { Spacer(Modifier.weight(1f)) }
-                        }
+            // Tous les jours et Si besoin ferment la feuille ; Certains jours la garde ouverte pour cocher les jours
+            FeuillePosologie.Rythme -> FeuilleDuBas("Rythme", { feuille = null }) {
+                etat.rythmes.forEach { option ->
+                    OptionFeuille(option.libelle, option.choisie, {
+                        rythme.onRythme(option.choix)
+                        if (option.choix != ChoixRythme.CERTAINS_JOURS) feuille = null
+                    })
+                }
+                if (etat.rythmes.any { it.choisie && it.choix == ChoixRythme.CERTAINS_JOURS }) {
+                    Grille(etat.jours, Modifier.padding(top = 4.dp)) { j, modifier ->
+                        BoutonValeur(j.court, j.coche, { rythme.onJour(j.jour) }, modifier.semantics { contentDescription = j.nom })
                     }
                 }
             }
+            is FeuillePosologie.ChoixFin -> {
+                val choix = choixFin(f.moment)
+                FeuilleDuBas(choix.titre, { feuille = null }) {
+                    Grille(choix.valeurs) { v, modifier ->
+                        BoutonValeur(v.texte, v.choisie, {
+                            val m = f.moment
+                            if (m == null) rythme.onChoisirParPrise(v.quantite) else onChoisir(m, v.quantite)
+                            feuille = null
+                        }, modifier)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Grille de 4 boutons par rangée, 8 dp entre deux cibles (DESIGN.md). */
+@Composable
+private fun <T> Grille(elements: List<T>, modifier: Modifier = Modifier, bouton: @Composable (T, Modifier) -> Unit) {
+    Column(modifier) {
+        elements.chunked(4).forEach { rangee ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rangee.forEach { bouton(it, Modifier.weight(1f)) }
+                repeat(4 - rangee.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Le compteur unique d'une ligne si besoin : −, valeur, +, sans heure. Citron quand la dose n'est pas nulle. */
+@Composable
+private fun CompteurParPrise(compteur: CompteurDose, onPlus: () -> Unit, onMoins: () -> Unit, onValeur: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .encre(if (compteur.active) Couleurs.Citron else Couleurs.Blanc, Coins.Carte, Ombre.Petite, graine = 11)
+            .padding(vertical = 10.dp, horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Texte("Par prise", Typo.caption)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BoutonRond(R.drawable.ic_minus, "Moins par prise", compteur.moinsActif, onMoins)
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClickLabel = "Choisir la dose", onClick = onValeur)
+                    .semantics { contentDescription = compteur.description },
+                contentAlignment = Alignment.Center,
+            ) {
+                Texte(compteur.valeur, Typo.handLg.copy(color = Couleurs.Encre.copy(alpha = if (compteur.active) 1f else .4f)))
+            }
+            BoutonRond(R.drawable.ic_plus, "Plus par prise", compteur.plusActif, onPlus)
         }
     }
 }

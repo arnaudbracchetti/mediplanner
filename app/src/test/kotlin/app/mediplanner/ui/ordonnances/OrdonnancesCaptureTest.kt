@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import app.mediplanner.core.ProduitReconnu
 import app.mediplanner.core.BrouillonLigne
+import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.Presentation
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.EntreeMedicament
@@ -24,6 +25,7 @@ import app.mediplanner.core.Specialite
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.ui.theme.Couleurs
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.junit.Rule
@@ -57,7 +59,27 @@ class OrdonnancesCaptureTest {
 
     @Composable
     private fun Posologie(ligne: BrouillonLigne, entree: EntreeMedicament? = null, feuille: FeuillePosologie? = null) =
-        PosologieEcran(posologieEtat(ligne, entree), { choixFin(ligne, it) }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}, {}, feuille)
+        PosologieEcran(
+            posologieEtat(ligne, entree),
+            { m -> if (m == null) choixFinParPrise(ligne) else choixFin(ligne, m) },
+            {}, {}, {}, {}, { _, _ -> }, { _, _ -> },
+            ActionsRythme({}, {}, {}, {}, {}),
+            {}, {}, feuille,
+        )
+
+    @Test
+    fun posologieSiBesoin() = capture("ordonnance-18-posologie-si-besoin") {
+        Posologie(BrouillonLigne.libre("Doliprane 1000 mg").avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().plusParPrise())
+    }
+
+    @Test
+    fun posologieRythmeCertainsJours() = capture("ordonnance-19-rythme-certains-jours") {
+        Posologie(
+            BrouillonLigne.libre("Méthotrexate 2,5 mg").plus(Moment.MATIN).avecRythme(ChoixRythme.CERTAINS_JOURS)
+                .basculerJour(DayOfWeek.MONDAY).basculerJour(DayOfWeek.THURSDAY),
+            feuille = FeuillePosologie.Rythme,
+        )
+    }
 
     @Test
     fun posologieCasCourant() = capture("ordonnance-1-posologie") {

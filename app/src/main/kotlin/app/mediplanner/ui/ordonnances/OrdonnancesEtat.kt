@@ -1,6 +1,8 @@
 package app.mediplanner.ui.ordonnances
 
 import app.mediplanner.core.BrouillonLigne
+import app.mediplanner.core.ChoixRythme
+import app.mediplanner.core.Rythme
 import app.mediplanner.core.AlerteFinDeValidite
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.DelaiAlerteValidite
@@ -8,6 +10,7 @@ import app.mediplanner.core.Duree
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.HeuresDesMoments
+import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
 import app.mediplanner.core.Nature
 import app.mediplanner.core.Ordonnance
@@ -22,6 +25,7 @@ import app.mediplanner.core.alerteFinDeValidite
 import app.mediplanner.ui.dateAvecAnnee
 import app.mediplanner.ui.heure
 import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.daysUntil
@@ -101,12 +105,29 @@ data class ColonneDose(
     val heureModifiable: Boolean,
 )
 
+/** Le compteur unique « par prise » d'une ligne si besoin : comme une colonne, sans heure. */
+data class CompteurDose(
+    val valeur: String,
+    val active: Boolean,
+    val plusActif: Boolean,
+    val moinsActif: Boolean,
+    val description: String,
+)
+
+/** Un rythme de la feuille du bas, [choisie] si c'est celui de la ligne. */
+data class OptionRythme(val choix: ChoixRythme, val libelle: String, val choisie: Boolean)
+
+/** Un jour à cocher en « Certains jours » : [court] sur le bouton, [nom] pour la lecture d'écran. */
+data class OptionJour(val jour: DayOfWeek, val court: String, val nom: String, val coche: Boolean)
+
 /** Une unité de la liste courte, [choisie] si c'est celle de la ligne. */
 data class OptionUnite(val unite: UniteLigne, val libelle: String, val choisie: Boolean)
 
 /**
  * Barre du haut : [libelle] modifiable, [rattachement] en petit dessous.
  * [unite] : la pilule à droite de « Combien, et quand ? », qui ouvre [unites].
+ * [rythme] : la ligne repliée, qui ouvre la feuille des [rythmes] et des [jours].
+ * En [siBesoin], le compteur [parPrise] remplace les [colonnes].
  */
 data class PosologieEtat(
     val libelle: String,
@@ -114,6 +135,11 @@ data class PosologieEtat(
     val unite: String,
     val unites: List<OptionUnite>,
     val colonnes: List<ColonneDose>,
+    val rythme: String,
+    val rythmes: List<OptionRythme>,
+    val jours: List<OptionJour>,
+    val siBesoin: Boolean,
+    val parPrise: CompteurDose,
     val peutAjouter: Boolean,
     val resume: String,
 )
@@ -155,7 +181,7 @@ fun ficheOrdonnance(o: Ordonnance, aujourdhui: LocalDate, delai: DelaiAlerteVali
     // une ligne retirée reste sur l'ordonnance, pour l'historique (GLOSSARY.md, Ligne retirée)
     lignes = o.lignes.map {
         val retiree = it.retireeLe
-        LigneEtat(it.libelle, if (retiree != null) "retirée le ${dateAvecAnnee(retiree)}" else posologieTexte(it.unite, it.posologie::dose, it.heuresForcees::get))
+        LigneEtat(it.libelle, if (retiree != null) "retirée le ${dateAvecAnnee(retiree)}" else posologieTexte(it.unite, it.posologie::dose, it.heuresForcees::get, it.rythme))
     },
     peutArchiver = o.statut == StatutOrdonnance.ACTIVE,
     confirmationArchivage = "Archiver l'ordonnance du ${o.prescripteur} du ${dateAvecAnnee(o.date)} ?",
@@ -173,7 +199,7 @@ fun saisieEtat(b: BrouillonOrdonnance) = SaisieEtat(
     uniteDuree = unite(b.dureeUnite, b.dureeNombre ?: 2),
     unitesDuree = UniteDuree.entries.map { OptionUniteDuree(it, unite(it, 2), it == b.dureeUnite) },
     echeance = b.duree?.dernierJour(b.date)?.let { (if (b.estPonctuelle) "" else "valable ") + "jusqu'au ${dateAvecAnnee(it)}" },
-    lignes = b.lignes.map { LigneEtat(it.libelle, posologieTexte(it.unite, it::dose, it::heureForcee)) },
+    lignes = b.lignes.map { LigneEtat(it.libelle, posologieTexte(it)) },
     peutValider = b.peutValider,
     aide = when {
         b.prescripteur.isBlank() -> "Indique le prescripteur."
@@ -262,13 +288,47 @@ fun posologieEtat(b: BrouillonLigne, entree: EntreeMedicament? = null, heures: H
             heureModifiable = !dose.estZero,
         )
     },
+    rythme = when (b.choixRythme) {
+        ChoixRythme.TOUS_LES_JOURS -> "Tous les jours"
+        // « Le lundi », mais « lun., jeu. » en minuscule (ticket #16) ; les 7 jours sont enregistrés en tous les jours
+        ChoixRythme.CERTAINS_JOURS -> when (b.jours.size) {
+            0 -> "Choisis les jours"
+            1 -> joursTexte(b.jours).replaceFirstChar(Char::uppercaseChar)
+            DayOfWeek.entries.size -> "Tous les jours"
+            else -> joursTexte(b.jours)
+        }
+        ChoixRythme.SI_BESOIN -> "Si besoin"
+    },
+    rythmes = listOf(
+        ChoixRythme.TOUS_LES_JOURS to "Tous les jours",
+        ChoixRythme.CERTAINS_JOURS to "Certains jours",
+        ChoixRythme.SI_BESOIN to "Si besoin",
+    ).map { (choix, libelle) -> OptionRythme(choix, libelle, choix == b.choixRythme) },
+    jours = DayOfWeek.entries.map { OptionJour(it, jourCourt(it), NOMS_JOURS[it.ordinal], it in b.jours) },
+    siBesoin = b.choixRythme == ChoixRythme.SI_BESOIN,
+    parPrise = CompteurDose(
+        valeur = b.parPrise.affichage(),
+        active = !b.parPrise.estZero,
+        plusActif = b.peutPlusParPrise,
+        moinsActif = !b.parPrise.estZero,
+        description = "Par prise : ${quantiteUnite(b.parPrise, b.unite)}",
+    ),
     peutAjouter = b.peutAjouter,
-    resume = if (b.peutAjouter) posologieTexte(b.unite, b::dose, b::heureForcee) else "Choisis au moins une dose.",
+    resume = when {
+        b.peutAjouter -> posologieTexte(b)
+        b.choixRythme == ChoixRythme.CERTAINS_JOURS && b.jours.isEmpty() && Moment.entries.any { !b.dose(it).estZero } -> "Coche au moins un jour."
+        else -> "Choisis au moins une dose."
+    },
 )
 
 fun choixFin(b: BrouillonLigne, moment: Moment) = ChoixFinEtat(
     titre = "Combien ${quand(moment)} ?",
     valeurs = b.valeursProposees.map { OptionValeur(it, it.affichage(), it == b.dose(moment)) },
+)
+
+fun choixFinParPrise(b: BrouillonLigne) = ChoixFinEtat(
+    titre = "Combien par prise ?",
+    valeurs = b.valeursProposees.map { OptionValeur(it, it.affichage(), it == b.parPrise) },
 )
 
 private fun generiqueDe(g: GroupeGenerique) = "générique de ${g.princeps}"
@@ -277,15 +337,38 @@ private fun generiqueDe(g: GroupeGenerique) = "générique de ${g.princeps}"
 private fun optionTelQuel(texte: String): String? =
     texte.trim().takeIf { it.isNotEmpty() }?.let { "Utiliser \"$it\" tel quel" }
 
+/** Le résumé d'un brouillon de ligne complet, tel qu'il sera enregistré. */
+private fun posologieTexte(b: BrouillonLigne): String {
+    val ligne = b.ligne(LigneId(""))
+    return posologieTexte(ligne.unite, ligne.posologie::dose, ligne.heuresForcees::get, ligne.rythme)
+}
+
 /**
- * "½ comprimé le matin à 7h00, 1 le soir" : l'unité n'est écrite qu'une fois, sur la première dose,
- * et l'heure seulement quand elle est forcée.
+ * "½ comprimé le matin à 7h00, 1 le soir · le lundi" : l'unité n'est écrite qu'une fois, sur la première dose,
+ * l'heure seulement quand elle est forcée, et le rythme seulement quand ce n'est pas tous les jours.
+ * Si besoin : "1 comprimé par prise · si besoin".
  */
-private fun posologieTexte(unite: UniteLigne, dose: (Moment) -> Quantite, heureForcee: (Moment) -> LocalTime?): String =
+private fun posologieTexte(unite: UniteLigne, dose: (Moment) -> Quantite, heureForcee: (Moment) -> LocalTime?, rythme: Rythme): String =
+    when (rythme) {
+        Rythme.TousLesJours -> dosesTexte(unite, dose, heureForcee)
+        is Rythme.CertainsJours -> dosesTexte(unite, dose, heureForcee) + " · " + joursTexte(rythme.jours)
+        is Rythme.SiBesoin -> "${quantiteUnite(rythme.parPrise, unite)} par prise · si besoin"
+    }
+
+private fun dosesTexte(unite: UniteLigne, dose: (Moment) -> Quantite, heureForcee: (Moment) -> LocalTime?): String =
     Moment.entries.filter { !dose(it).estZero }.mapIndexed { i, m ->
         val q = if (i == 0) quantiteUnite(dose(m), unite) else dose(m).affichage()
         "$q ${quand(m)}" + heureForcee(m)?.let { " à ${heure(it)}" }.orEmpty()
     }.joinToString(", ")
+
+/** "le lundi" pour un seul jour, "lun., jeu." pour plusieurs, dans l'ordre de la semaine. */
+private fun joursTexte(jours: Set<DayOfWeek>): String =
+    jours.singleOrNull()?.let { "le ${NOMS_JOURS[it.ordinal]}" }
+        ?: jours.sorted().joinToString(", ", transform = ::jourCourt)
+
+private fun jourCourt(j: DayOfWeek) = NOMS_JOURS[j.ordinal].take(3) + "."
+
+private val NOMS_JOURS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 
 private fun quantiteUnite(q: Quantite, unite: UniteLigne): String {
     val pluriel = q > Quantite.unites(1) && unite != UniteLigne.ML && unite != UniteLigne.AUTRE

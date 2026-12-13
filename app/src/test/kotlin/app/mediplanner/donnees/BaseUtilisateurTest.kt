@@ -1,6 +1,7 @@
 package app.mediplanner.donnees
 
 import app.mediplanner.core.BrouillonLigne
+import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.Equivalence
 import app.mediplanner.core.Produit
@@ -16,6 +17,7 @@ import app.mediplanner.core.Nature
 import app.mediplanner.core.Duree
 import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.junit.Test
@@ -170,5 +172,45 @@ class BaseUtilisateurTest {
 
         assertEquals(LocalDate(2026, 12, 20), ouverte.liste.single().archiveeLe)
         assertEquals(ouverte, base.lire())
+    }
+
+    private fun brouillonRythmes() = BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13)).avecPrescripteur("Dr Martin").avecDuree(3)
+        .ajouterLigne(
+            BrouillonLigne.libre("Méthotrexate 2,5 mg").plus(Moment.MATIN).avecRythme(ChoixRythme.CERTAINS_JOURS)
+                .basculerJour(DayOfWeek.MONDAY).basculerJour(DayOfWeek.THURSDAY),
+        )
+        .ajouterLigne(BrouillonLigne.libre("Doliprane 1000 mg").avecRythme(ChoixRythme.SI_BESOIN).choisirParPrise(Quantite.parse("1,5")))
+
+    @Test
+    fun `une ligne relue garde son rythme, ses jours et sa dose par prise`() {
+        val resultat = Ordonnances(emptyList()).creer(brouillonRythmes(), ids)
+        val base = BaseUtilisateur(context, nom = null)
+
+        base.executer(resultat.effets)
+
+        assertEquals(resultat.ordonnances, base.lire())
+    }
+
+    @Test
+    fun `une base de la version 4 reçoit les rythmes sans perdre ses lignes`() {
+        val nom = "utilisateur-v4.db"
+        context.deleteDatabase(nom)
+        val ancienne = Ordonnances(emptyList()).creer(
+            BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13)).avecPrescripteur("Dr Martin").avecDuree(3)
+                .ajouterLigne(BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN)),
+            ids,
+        )
+        BaseUtilisateur(context, nom).use { v4 ->
+            v4.executer(ancienne.effets)
+            v4.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN jours")
+            v4.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN dose_par_prise")
+            v4.writableDatabase.version = 4
+        }
+        val base = BaseUtilisateur(context, nom)
+        val nouvelle = ancienne.ordonnances.creer(brouillonRythmes(), ids)
+
+        base.executer(nouvelle.effets)
+
+        assertEquals(nouvelle.ordonnances, base.lire())
     }
 }

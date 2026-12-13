@@ -2,6 +2,7 @@ package app.mediplanner.ui.ordonnances
 
 import app.mediplanner.core.ProduitReconnu
 import app.mediplanner.core.BrouillonLigne
+import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.Presentation
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.DelaiAlerteValidite
@@ -16,6 +17,7 @@ import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlin.test.Test
@@ -390,5 +392,80 @@ class AlerteFinDeValiditeEtatTest {
         val archivee = ordonnances.archiver(OrdonnanceId("o1"), LocalDate(2027, 12, 1)).ordonnances
         assertNull(listeOrdonnances(archivee, LocalDate(2027, 12, 1)).single().alerte)
         assertNull(ficheOrdonnance(archivee.liste.single(), LocalDate(2027, 12, 1)).alerte)
+    }
+}
+
+class RythmeEtatTest {
+    private val ramipril = BrouillonLigne.libre("Ramipril 5 mg").plus(Moment.MATIN).plus(Moment.SOIR)
+    private fun certainsJours(b: BrouillonLigne, vararg jours: DayOfWeek) =
+        jours.fold(b.avecRythme(ChoixRythme.CERTAINS_JOURS)) { acc, j -> acc.basculerJour(j) }
+
+    @Test
+    fun `le rythme replié dit tous les jours, le jour unique, les jours abrégés ou si besoin`() {
+        assertEquals("Tous les jours", posologieEtat(ramipril).rythme)
+        assertEquals("Le lundi", posologieEtat(certainsJours(ramipril, DayOfWeek.MONDAY)).rythme)
+        assertEquals("lun., jeu.", posologieEtat(certainsJours(ramipril, DayOfWeek.THURSDAY, DayOfWeek.MONDAY)).rythme)
+        assertEquals("Choisis les jours", posologieEtat(certainsJours(ramipril)).rythme)
+        assertEquals("Tous les jours", posologieEtat(certainsJours(ramipril, *DayOfWeek.entries.toTypedArray())).rythme)
+        assertEquals("Si besoin", posologieEtat(ramipril.avecRythme(ChoixRythme.SI_BESOIN)).rythme)
+    }
+
+    @Test
+    fun `la feuille propose les trois rythmes et les 7 jours à cocher`() {
+        val e = posologieEtat(certainsJours(ramipril, DayOfWeek.MONDAY))
+        assertEquals(listOf("Tous les jours", "Certains jours", "Si besoin"), e.rythmes.map { it.libelle })
+        assertEquals(listOf(ChoixRythme.CERTAINS_JOURS), e.rythmes.filter { it.choisie }.map { it.choix })
+        assertEquals(listOf("lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."), e.jours.map { it.court })
+        assertEquals(listOf("lundi"), e.jours.filter { it.coche }.map { it.nom })
+    }
+
+    @Test
+    fun `en certains jours sans jour coché, Ajouter la ligne est désactivé et l'aide le dit`() {
+        val e = posologieEtat(certainsJours(ramipril))
+        assertFalse(e.peutAjouter)
+        assertEquals("Coche au moins un jour.", e.resume)
+    }
+
+    @Test
+    fun `le résumé manuscrit intègre le rythme`() {
+        val septHeures = certainsJours(ramipril, DayOfWeek.MONDAY).avecHeure(Moment.MATIN, LocalTime(7, 0), HeuresDesMoments.PAR_DEFAUT)
+        assertEquals("½ comprimé le matin à 7h00, ½ le soir · le lundi", posologieEtat(septHeures).resume)
+        assertEquals("½ comprimé le matin, ½ le soir · lun., jeu.", posologieEtat(certainsJours(ramipril, DayOfWeek.MONDAY, DayOfWeek.THURSDAY)).resume)
+        val siBesoin = ramipril.avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().plusParPrise()
+        assertEquals("1 comprimé par prise · si besoin", posologieEtat(siBesoin).resume)
+    }
+
+    @Test
+    fun `en si besoin, un seul compteur par prise remplace les 4 colonnes`() {
+        val e = posologieEtat(ramipril.avecRythme(ChoixRythme.SI_BESOIN).plusParPrise())
+        assertTrue(e.siBesoin)
+        assertEquals("½", e.parPrise.valeur)
+        assertTrue(e.parPrise.active && e.parPrise.moinsActif && e.parPrise.plusActif)
+        assertEquals("Par prise : ½ comprimé", e.parPrise.description)
+        assertTrue(e.peutAjouter)
+        assertFalse(posologieEtat(ramipril).siBesoin)
+        assertEquals("Choisis au moins une dose.", posologieEtat(BrouillonLigne.libre("Doliprane").avecRythme(ChoixRythme.SI_BESOIN)).resume)
+    }
+
+    @Test
+    fun `le choix fin par prise propose les mêmes valeurs que les moments`() {
+        val c = choixFinParPrise(BrouillonLigne.libre("Doliprane").avecRythme(ChoixRythme.SI_BESOIN).choisirParPrise(Quantite.QUART))
+        assertEquals("Combien par prise ?", c.titre)
+        assertEquals(listOf("0", "¼", "½"), c.valeurs.take(3).map { it.texte })
+        assertEquals(listOf("¼"), c.valeurs.filter { it.choisie }.map { it.texte })
+    }
+
+    @Test
+    fun `le rythme est relu sur la fiche de l'ordonnance et sur l'en-tête`() {
+        val brouillon = BrouillonOrdonnance.nouvelle(AUJOURDHUI).avecPrescripteur("Dr Martin").avecDuree(12)
+            .ajouterLigne(certainsJours(ramipril, DayOfWeek.MONDAY))
+            .ajouterLigne(BrouillonLigne.libre("Doliprane 1000 mg").avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().plusParPrise())
+        val attendu = listOf(
+            LigneEtat("Ramipril 5 mg", "½ comprimé le matin, ½ le soir · le lundi"),
+            LigneEtat("Doliprane 1000 mg", "1 comprimé par prise · si besoin"),
+        )
+        assertEquals(attendu, saisieEtat(brouillon).lignes)
+        val o = Ordonnances(emptyList()).creer(brouillon, ids()).ordonnances.liste.single()
+        assertEquals(attendu, ficheOrdonnance(o, AUJOURDHUI).lignes)
     }
 }

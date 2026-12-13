@@ -1,5 +1,6 @@
 package app.mediplanner.core
 
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
@@ -42,9 +43,23 @@ sealed interface Rattachement {
     data class GroupeGenerique(override val code: String) : Rattachement
 }
 
-/** Jours où une ligne se prend. Seul « tous les jours » se saisit pour l'instant. */
+/** Jours où une ligne se prend (v1). Type fermé : les rythmes v2 (tous les X jours, paliers) viendront s'y ajouter. */
 sealed interface Rythme {
     data object TousLesJours : Rythme
+
+    /** Certains jours de la semaine, au moins un. */
+    data class CertainsJours(val jours: Set<DayOfWeek>) : Rythme {
+        init {
+            require(jours.isNotEmpty()) { "Certains jours sans jour" }
+        }
+    }
+
+    /** À la demande, sans moment ni heure : [parPrise] est la dose de chaque prise, en unités de ligne. */
+    data class SiBesoin(val parPrise: Quantite) : Rythme {
+        init {
+            require(!parPrise.estZero) { "Si besoin sans dose" }
+        }
+    }
 }
 
 /** Dose prise à chaque moment, en unités de ligne. Un moment absent vaut 0. */
@@ -75,6 +90,10 @@ data class LigneOrdonnance(
     val rattachement: Rattachement? = null,
     val retireeLe: LocalDate? = null,
 ) {
+    init {
+        require(rythme !is Rythme.SiBesoin || (posologie.estVide && heuresForcees.isEmpty())) { "Ligne si besoin avec des moments" }
+    }
+
     val estLibre: Boolean get() = rattachement == null
     val estRetiree: Boolean get() = retireeLe != null
 }

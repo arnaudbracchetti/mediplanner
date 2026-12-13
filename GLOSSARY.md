@@ -48,7 +48,7 @@ Ce que vaut « 1 » dans la posologie d'une ligne : comprimé, gélule, sachet, 
 Dose prise à chaque moment pour une ligne (ex. matin 1, soir 0,5), en unités de ligne.
 
 **Rythme**:
-Jours où une ligne se prend : tous les jours, certains jours de la semaine, ou "si besoin".
+Jours où une ligne se prend : tous les jours, certains jours de la semaine, ou "si besoin". Une ligne "si besoin" n'a pas de moment ni d'heure : elle a une seule dose par prise, prise à la demande.
 
 **Hors traitement**:
 Situation d'un produit encore en stock dont la ligne ne fait plus partie du traitement.

@@ -1,7 +1,9 @@
 package app.mediplanner.ui.ordonnances
 
 import app.mediplanner.core.ProduitReconnu
+import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.Effet
+import app.mediplanner.core.Rythme
 import app.mediplanner.core.Equivalence
 import app.mediplanner.core.Presentation
 import app.mediplanner.core.Specialite
@@ -14,10 +16,12 @@ import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.UniteLigne
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 
@@ -207,5 +211,27 @@ class SaisieOrdonnanceTest {
         assertEquals(10, s.avecDuree("1 0 j").brouillon.dureeNombre)
         assertNull(s.avecDuree("").brouillon.dureeNombre)
         assertEquals(999, s.avecDuree("99999").brouillon.dureeNombre)
+    }
+
+    @Test
+    fun `les jours cochés passent de l'écran de posologie à la ligne enregistrée`() {
+        val posologie = enTeteRemplie().ouvrirRecherche().taper("Méthotrexate 2,5 mg").utiliserTelQuel()
+            .plus(Moment.MATIN)
+            .avecRythme(ChoixRythme.CERTAINS_JOURS)
+        assertEquals(posologie, posologie.ajouterLigne())
+        val s = posologie.basculerJour(DayOfWeek.MONDAY).ajouterLigne()
+        val ligne = s.valider(Ordonnances(emptyList()), ids).ordonnances.liste.single().lignes.single()
+        assertEquals(Rythme.CertainsJours(setOf(DayOfWeek.MONDAY)), ligne.rythme)
+    }
+
+    @Test
+    fun `en si besoin, le compteur par prise donne la dose de la ligne enregistrée`() {
+        val posologie = enTeteRemplie().ouvrirRecherche().taper("Doliprane 1000 mg").utiliserTelQuel().avecRythme(ChoixRythme.SI_BESOIN)
+        val s = posologie.plusParPrise().plusParPrise().plusParPrise().moinsParPrise().ajouterLigne()
+        val ligne = s.valider(Ordonnances(emptyList()), ids).ordonnances.liste.single().lignes.single()
+        assertEquals(Rythme.SiBesoin(Quantite.unites(1)), ligne.rythme)
+        val quart = posologie.choisirParPrise(Quantite.QUART)
+        assertEquals(Quantite.QUART, assertIs<Etape.Posologie>(quart.etape).ligne.parPrise)
+        assertFalse(assertIs<Etape.Posologie>(posologie.etape).ligne.peutAjouter)
     }
 }

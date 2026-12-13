@@ -93,13 +93,20 @@ private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewMode
         )
         is Etape.Posologie -> PosologieEcran(
             etat = posologieEtat(etape.ligne, etape.entree, s.heures),
-            choixFin = { m -> choixFin(etape.ligne, m) },
+            choixFin = { m -> if (m == null) choixFinParPrise(etape.ligne) else choixFin(etape.ligne, m) },
             onLibelle = { t -> vm.modifier { it.avecLibelle(t) } },
             onUnite = { u -> vm.modifier { it.avecUnite(u) } },
             onPlus = { m -> vm.modifier { it.plus(m) } },
             onMoins = { m -> vm.modifier { it.moins(m) } },
             onChoisir = { m, q -> vm.modifier { it.choisir(m, q) } },
             onHeure = { m, h -> vm.modifier { it.avecHeure(m, h) } },
+            rythme = ActionsRythme(
+                onRythme = { r -> vm.modifier { it.avecRythme(r) } },
+                onJour = { j -> vm.modifier { it.basculerJour(j) } },
+                onPlusParPrise = { vm.modifier { it.plusParPrise() } },
+                onMoinsParPrise = { vm.modifier { it.moinsParPrise() } },
+                onChoisirParPrise = { q -> vm.modifier { it.choisirParPrise(q) } },
+            ),
             onAjouter = { vm.modifier { it.ajouterLigne() } },
             onRetour = onRetour,
         )

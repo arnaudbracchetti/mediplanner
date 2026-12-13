@@ -24,6 +24,7 @@ import app.mediplanner.core.Rythme
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import java.util.UUID
@@ -104,6 +105,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         db.execSQL("CREATE INDEX ligne_ordonnance ON ligne(ordonnance_id, position)")
         creerProduits(db)
         ajouterDureeEtArchivage(db)
+        ajouterRythmes(db)
     }
 
     private fun creerProduits(db: SQLiteDatabase) {
@@ -144,6 +146,14 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                     "duree_unite = '${UniteDuree.JOURS.name}' WHERE nature = '$NATURE_A_RENOUVELER'",
             )
         }
+        // version 5 : certains jours et si besoin (ticket #16) ; les lignes déjà là restent prises tous les jours
+        if (ancienne < 5) ajouterRythmes(db)
+    }
+
+    /** Jours d'une ligne « certains jours » (noms anglais, séparés par des virgules) ; dose d'une ligne « si besoin », en millièmes. */
+    private fun ajouterRythmes(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE ligne ADD COLUMN jours TEXT")
+        db.execSQL("ALTER TABLE ligne ADD COLUMN dose_par_prise INTEGER")
     }
 
     /**
@@ -234,7 +244,17 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                     )
                     put("rattachement_code", l.rattachement?.code)
                     COLONNES_DOSE.forEach { (moment, colonne) -> put(colonne, l.posologie.dose(moment).milliemes) }
-                    put("rythme", when (l.rythme) { Rythme.TousLesJours -> RYTHME_TOUS_LES_JOURS })
+                    when (val r = l.rythme) {
+                        Rythme.TousLesJours -> put("rythme", RYTHME_TOUS_LES_JOURS)
+                        is Rythme.CertainsJours -> {
+                            put("rythme", RYTHME_CERTAINS_JOURS)
+                            put("jours", r.jours.sorted().joinToString(",") { it.name })
+                        }
+                        is Rythme.SiBesoin -> {
+                            put("rythme", RYTHME_SI_BESOIN)
+                            put("dose_par_prise", r.parPrise.milliemes)
+                        }
+                    }
                     put("retiree_le", l.retireeLe?.toString())
                     COLONNES_HEURE.forEach { (moment, colonne) -> put(colonne, l.heuresForcees[moment]?.toString()) }
                 },
@@ -302,6 +322,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         ),
         rythme = when (val r = c.texte("rythme")) {
             RYTHME_TOUS_LES_JOURS -> Rythme.TousLesJours
+            RYTHME_CERTAINS_JOURS -> Rythme.CertainsJours(c.texte("jours").split(",").map(DayOfWeek::valueOf).toSet())
+            RYTHME_SI_BESOIN -> Rythme.SiBesoin(Quantite.milliemes(c.getLong(c.getColumnIndexOrThrow("dose_par_prise"))))
             else -> error("Rythme inconnu : $r")
         },
         rattachement = c.texteOuNull("rattachement_code")?.let { code ->
@@ -326,10 +348,12 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 4
+        private const val VERSION = 5
         private const val NATURE_A_RENOUVELER = "A_RENOUVELER"
         private const val NATURE_PONCTUELLE = "PONCTUELLE"
         private const val RYTHME_TOUS_LES_JOURS = "TOUS_LES_JOURS"
+        private const val RYTHME_CERTAINS_JOURS = "CERTAINS_JOURS"
+        private const val RYTHME_SI_BESOIN = "SI_BESOIN"
         private const val RATTACHEMENT_CIS = "CIS"
         private const val RATTACHEMENT_GROUPE = "GROUPE"
         private val COLONNES_DOSE = listOf(

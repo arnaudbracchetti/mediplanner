@@ -1,6 +1,10 @@
 package app.mediplanner.core
 
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalTime
+
+/** Le rythme choisi dans la feuille du bas, avant d'être complet (certains jours sans jour coché). */
+enum class ChoixRythme { TOUS_LES_JOURS, CERTAINS_JOURS, SI_BESOIN }
 
 /**
  * L'écran de posologie d'une ligne, tant qu'elle n'est pas ajoutée à l'ordonnance.
@@ -15,6 +19,9 @@ data class BrouillonLigne(
     val produitScanne: Produit? = null,
     private val doses: Map<Moment, Quantite> = emptyMap(),
     private val heuresForcees: Map<Moment, LocalTime> = emptyMap(),
+    val choixRythme: ChoixRythme = ChoixRythme.TOUS_LES_JOURS,
+    val jours: Set<DayOfWeek> = emptySet(),
+    val parPrise: Quantite = Quantite.ZERO,
 ) {
     fun dose(moment: Moment): Quantite = doses[moment] ?: Quantite.ZERO
 
@@ -26,7 +33,7 @@ data class BrouillonLigne(
      * pas plus que le maximum). Une dose ramenée à 0 perd son heure forcée.
      */
     fun avecUnite(unite: UniteLigne) =
-        Moment.entries.fold(copy(unite = unite)) { b, m -> b.avecDose(m, unite.arrondir(dose(m))) }
+        Moment.entries.fold(copy(unite = unite, parPrise = unite.arrondir(parPrise))) { b, m -> b.avecDose(m, unite.arrondir(dose(m))) }
 
     /** Ajoute toujours le même pas ; sans effet si ce pas dépasse la valeur maximale de l'unité. */
     fun plus(moment: Moment) = if (peutPlus(moment)) avecDose(moment, dose(moment) + unite.pas) else this
@@ -41,6 +48,15 @@ data class BrouillonLigne(
 
     fun choisir(moment: Moment, valeur: Quantite) = avecDose(moment, valeur)
 
+    /** Le compteur « par prise » du si besoin : mêmes pas, même maximum et même choix fin que les moments. */
+    fun plusParPrise() = if (peutPlusParPrise) copy(parPrise = parPrise + unite.pas) else this
+
+    val peutPlusParPrise: Boolean get() = parPrise + unite.pas <= unite.maximum
+
+    fun moinsParPrise() = copy(parPrise = maxOf(Quantite.ZERO, parPrise - unite.pas))
+
+    fun choisirParPrise(valeur: Quantite) = copy(parPrise = valeur)
+
     fun heureForcee(moment: Moment): LocalTime? = heuresForcees[moment]
 
     /**
@@ -53,19 +69,45 @@ data class BrouillonLigne(
         else -> copy(heuresForcees = heuresForcees + (moment to heure))
     }
 
-    /** « Ajouter la ligne » n'est possible qu'avec au moins une dose. */
-    val peutAjouter: Boolean get() = libelle.isNotBlank() && Moment.entries.any { !dose(it).estZero }
+    /** Changer de rythme garde les doses et les jours déjà saisis : revenir en arrière ne perd rien. */
+    fun avecRythme(choix: ChoixRythme) = copy(choixRythme = choix)
+
+    /** Coche ou décoche un jour de « Certains jours ». */
+    fun basculerJour(jour: DayOfWeek) = copy(jours = if (jour in jours) jours - jour else jours + jour)
+
+    /**
+     * « Ajouter la ligne » n'est possible qu'avec au moins une dose (la dose par prise en « Si besoin »),
+     * et au moins un jour coché en « Certains jours ».
+     */
+    val peutAjouter: Boolean
+        get() = libelle.isNotBlank() && when (choixRythme) {
+            ChoixRythme.TOUS_LES_JOURS -> auMoinsUneDose
+            ChoixRythme.CERTAINS_JOURS -> auMoinsUneDose && jours.isNotEmpty()
+            ChoixRythme.SI_BESOIN -> !parPrise.estZero
+        }
+
+    private val auMoinsUneDose: Boolean get() = Moment.entries.any { !dose(it).estZero }
 
     fun ligne(id: LigneId): LigneOrdonnance {
         check(peutAjouter) { "Ligne sans dose" }
+        // en si besoin, les doses par moment et les heures forcées restent dans le brouillon mais ne s'appliquent pas
+        val siBesoin = choixRythme == ChoixRythme.SI_BESOIN
         return LigneOrdonnance(
             id = id,
             libelle = libelle.trim(),
             unite = unite,
-            posologie = Posologie(doses.filterValues { !it.estZero }),
-            heuresForcees = heuresForcees,
+            posologie = Posologie(if (siBesoin) emptyMap() else doses.filterValues { !it.estZero }),
+            rythme = rythme(),
+            heuresForcees = if (siBesoin) emptyMap() else heuresForcees,
             rattachement = rattachement,
         )
+    }
+
+    /** Les 7 jours cochés, c'est tous les jours. */
+    private fun rythme(): Rythme = when (choixRythme) {
+        ChoixRythme.TOUS_LES_JOURS -> Rythme.TousLesJours
+        ChoixRythme.CERTAINS_JOURS -> if (jours.size == DayOfWeek.entries.size) Rythme.TousLesJours else Rythme.CertainsJours(jours)
+        ChoixRythme.SI_BESOIN -> Rythme.SiBesoin(parPrise)
     }
 
     /** Une dose ramenée à 0 efface l'heure forcée du moment. */

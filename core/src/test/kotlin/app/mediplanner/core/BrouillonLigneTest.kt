@@ -1,8 +1,10 @@
 package app.mediplanner.core
 
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -174,5 +176,81 @@ class BrouillonLigneTest {
             .ligne(LigneId("l1"))
         assertEquals(UniteLigne.SACHET, ligne.unite)
         assertEquals(mapOf(Moment.MATIN to septHeures), ligne.heuresForcees)
+    }
+
+    @Test
+    fun `en certains jours, Ajouter la ligne reste impossible tant qu'aucun jour n'est coché`() {
+        val b = BrouillonLigne.libre("Méthotrexate 2,5 mg").plus(Moment.MATIN).avecRythme(ChoixRythme.CERTAINS_JOURS)
+        assertFalse(b.peutAjouter)
+        assertTrue(b.basculerJour(DayOfWeek.MONDAY).peutAjouter)
+        assertFalse(b.basculerJour(DayOfWeek.MONDAY).basculerJour(DayOfWeek.MONDAY).peutAjouter)
+    }
+
+    @Test
+    fun `la ligne enregistrée en certains jours garde les jours cochés`() {
+        val ligne = BrouillonLigne.libre("Méthotrexate 2,5 mg").plus(Moment.MATIN).avecRythme(ChoixRythme.CERTAINS_JOURS)
+            .basculerJour(DayOfWeek.THURSDAY).basculerJour(DayOfWeek.MONDAY)
+            .ligne(LigneId("l1"))
+        assertEquals(Rythme.CertainsJours(setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY)), ligne.rythme)
+    }
+
+    @Test
+    fun `les 7 jours cochés donnent une ligne prise tous les jours`() {
+        val ligne = DayOfWeek.entries.fold(BrouillonLigne.libre("Ramipril 5 mg").plus(Moment.MATIN).avecRythme(ChoixRythme.CERTAINS_JOURS)) { b, j -> b.basculerJour(j) }
+            .ligne(LigneId("l1"))
+        assertEquals(Rythme.TousLesJours, ligne.rythme)
+    }
+
+    @Test
+    fun `un rythme certains jours sans jour n'existe pas`() {
+        assertFailsWith<IllegalArgumentException> { Rythme.CertainsJours(emptySet()) }
+    }
+
+    @Test
+    fun `en si besoin, seule la dose par prise compte pour Ajouter la ligne`() {
+        val b = BrouillonLigne.libre("Doliprane 1000 mg").plus(Moment.MATIN).avecRythme(ChoixRythme.SI_BESOIN)
+        assertFalse(b.peutAjouter)
+        assertTrue(b.plusParPrise().peutAjouter)
+        assertFalse(b.plusParPrise().moinsParPrise().peutAjouter)
+    }
+
+    @Test
+    fun `la ligne si besoin garde sa dose par prise, sans dose par moment ni heure forcée`() {
+        val ligne = BrouillonLigne.libre("Doliprane 1000 mg").plus(Moment.MATIN).avecHeure(Moment.MATIN, septHeures, heures)
+            .avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().plusParPrise()
+            .ligne(LigneId("l1"))
+        assertEquals(Rythme.SiBesoin(Quantite.unites(1)), ligne.rythme)
+        assertTrue(ligne.posologie.estVide)
+        assertTrue(ligne.heuresForcees.isEmpty())
+    }
+
+    @Test
+    fun `le compteur par prise garde le pas, le maximum et l'arrondi de l'unité`() {
+        val b = BrouillonLigne.libre("Doliprane").avecRythme(ChoixRythme.SI_BESOIN).choisirParPrise(Quantite.parse("0,75"))
+        assertEquals(Quantite.parse("1,25"), b.plusParPrise().parPrise)
+        assertEquals(Quantite.ZERO, b.choisirParPrise(Quantite.QUART).moinsParPrise().parPrise)
+        val max = b.choisirParPrise(Quantite.unites(4))
+        assertFalse(max.peutPlusParPrise)
+        assertEquals(Quantite.unites(4), max.plusParPrise().parPrise)
+        assertEquals(Quantite.DEMI, b.avecUnite(UniteLigne.SACHET).parPrise)
+        assertEquals(Quantite.unites(1), BrouillonLigne.libre("Spray").avecUnite(UniteLigne.PULVERISATION).avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().parPrise)
+    }
+
+    @Test
+    fun `changer de rythme garde les doses, les jours et la dose par prise déjà saisis`() {
+        val b = BrouillonLigne.libre("Ramipril 5 mg").plus(Moment.SOIR).avecRythme(ChoixRythme.CERTAINS_JOURS).basculerJour(DayOfWeek.MONDAY)
+            .avecRythme(ChoixRythme.SI_BESOIN).plusParPrise()
+            .avecRythme(ChoixRythme.CERTAINS_JOURS)
+        assertEquals(Quantite.DEMI, b.dose(Moment.SOIR))
+        assertEquals(setOf(DayOfWeek.MONDAY), b.jours)
+        assertEquals(Quantite.DEMI, b.avecRythme(ChoixRythme.SI_BESOIN).parPrise)
+    }
+
+    @Test
+    fun `une ligne si besoin n'a ni moment ni heure forcée`() {
+        assertFailsWith<IllegalArgumentException> {
+            LigneOrdonnance(LigneId("l1"), "Doliprane", UniteLigne.COMPRIME, Posologie.de(Moment.MATIN to Quantite.unites(1)), Rythme.SiBesoin(Quantite.unites(1)))
+        }
+        assertFailsWith<IllegalArgumentException> { Rythme.SiBesoin(Quantite.ZERO) }
     }
 }
