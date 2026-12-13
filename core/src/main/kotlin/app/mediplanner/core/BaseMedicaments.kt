@@ -16,7 +16,25 @@ interface BaseMedicaments {
 
     fun specialite(cis: String): Specialite?
     fun groupe(code: String): GroupeGenerique?
+
+    /** La boîte identifiée par ce CIP13, null si la base ne la connaît pas. */
+    fun presentation(cip13: String): Presentation?
+
+    /** Le groupe générique de la spécialité, null si elle n'est dans aucun groupe. */
+    fun groupeDeLaSpecialite(cis: String): GroupeGenerique?
+
+    /** Les spécialités du groupe, en marquant le princeps (la spécialité de référence). */
+    fun membres(codeGroupe: String): List<MembreGroupe>
 }
+
+/**
+ * Une présentation de la base : une boîte d'une spécialité, identifiée par son CIP13.
+ * [conditionnement] : le libellé de la boîte (« plaquette(s) PVC aluminium de 30 comprimé(s) »).
+ * [unites] : unités par boîte, null quand la base ne permet pas de les calculer.
+ */
+data class Presentation(val cip13: String, val cis: String, val conditionnement: String, val unites: Int?)
+
+data class MembreGroupe(val specialite: Specialite, val princeps: Boolean)
 
 /** Une entrée de la base à laquelle une ligne peut être rattachée. */
 sealed interface EntreeMedicament {

@@ -122,3 +122,64 @@ class TraitementTest {
         assertEquals(listOf("Kardégic", "Levothyrox"), ordonnances.traitement.map { it.libelle })
     }
 }
+
+class ScanPendantLaSaisieTest {
+    private val base = BaseMedicamentsEnMemoire.demo()
+    private val biogaran = base.lireBoite(CIP_RAMIPRIL_BIOGARAN)!!
+
+    private fun avecLigne(ligne: BrouillonLigne) = BrouillonOrdonnance.nouvelle(AUJOURDHUI)
+        .avecPrescripteur("Dr Martin")
+        .avecFinDeValidite(LocalDate(2027, 12, 13))
+        .ajouterLigne(ligne.plus(Moment.SOIR))
+
+    @Test
+    fun `la ligne prend le nom choisi parmi les substituables et se rattache à sa spécialité`() {
+        val triatec = biogaran.substituables[1]
+        val ligne = BrouillonLigne.depuisBoite(biogaran, triatec)
+        assertEquals("Triatec 5 mg", ligne.libelle)
+        assertEquals(Rattachement.Specialite("60001"), ligne.rattachement)
+        assertEquals(UniteLigne.COMPRIME, ligne.unite)
+        assertEquals(biogaran.produit, ligne.produitScanne)
+    }
+
+    @Test
+    fun `une boîte sans groupe préremplit la ligne avec son produit, et le nom reste modifiable`() {
+        val levothyrox = base.lireBoite(CIP_LEVOTHYROX)!!
+        val ligne = BrouillonLigne.depuisBoite(levothyrox).avecLibelle("Levothyrox 75")
+        assertEquals("Levothyrox 75", ligne.libelle)
+        assertEquals(Rattachement.Specialite("60005"), ligne.rattachement)
+        assertEquals(levothyrox.produit, ligne.produitScanne)
+    }
+
+    @Test
+    fun `à la validation, le produit scanné et son équivalence avec la ligne, de ratio 1, sont créés`() {
+        val brouillon = avecLigne(BrouillonLigne.depuisBoite(biogaran, biogaran.substituables[1]))
+        val resultat = Ordonnances(emptyList()).creer(brouillon, identifiants())
+        val o = resultat.ordonnances.liste.single()
+        assertEquals(
+            listOf(
+                Effet.OrdonnanceCreee(o),
+                Effet.ProduitCree(biogaran.produit),
+                Effet.EquivalenceCreee(Equivalence(CIP_RAMIPRIL_BIOGARAN, LigneId("l1"), Quantite.unites(1))),
+                Effet.PrisesARecalculer,
+            ),
+            resultat.effets,
+        )
+    }
+
+    @Test
+    fun `une même boîte scannée pour deux lignes ne crée qu'un produit, et une équivalence par ligne`() {
+        val brouillon = avecLigne(BrouillonLigne.depuisBoite(biogaran))
+            .ajouterLigne(BrouillonLigne.depuisBoite(biogaran, biogaran.substituables[1]).plus(Moment.MATIN))
+        val effets = Ordonnances(emptyList()).creer(brouillon, identifiants()).effets
+        assertEquals(1, effets.count { it is Effet.ProduitCree })
+        assertEquals(listOf(LigneId("l1"), LigneId("l2")), effets.filterIsInstance<Effet.EquivalenceCreee>().map { it.equivalence.ligne })
+    }
+
+    @Test
+    fun `une ligne trouvée par la recherche ne crée ni produit ni équivalence`() {
+        val brouillon = avecLigne(BrouillonLigne.depuis(base.groupe("101")!!))
+        val effets = Ordonnances(emptyList()).creer(brouillon, identifiants()).effets
+        assertTrue(effets.none { it is Effet.ProduitCree || it is Effet.EquivalenceCreee })
+    }
+}

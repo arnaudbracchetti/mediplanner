@@ -1,5 +1,6 @@
 package app.mediplanner.ui.ordonnances
 
+import app.mediplanner.core.BoiteScannee
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.EntreeMedicament
@@ -9,6 +10,7 @@ import app.mediplanner.core.Moment
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Resultat
+import app.mediplanner.core.Specialite
 import app.mediplanner.core.UniteLigne
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -17,8 +19,31 @@ import kotlinx.datetime.LocalTime
 sealed interface Etape {
     /** En-tête de l'ordonnance et lignes déjà ajoutées. */
     data object EnTete : Etape
-    /** [resultats] : dernière réponse de la base médicaments pour [texte]. */
-    data class Recherche(val texte: String, val resultats: List<EntreeMedicament> = emptyList()) : Etape
+    /** [resultats] : dernière réponse de la base médicaments pour [texte]. [message] : « Boîte non reconnue » après un scan. */
+    data class Recherche(
+        val texte: String,
+        val resultats: List<EntreeMedicament> = emptyList(),
+        val message: String? = null,
+    ) : Etape
+
+    /** L'appareil photo cherche le Data Matrix d'une boîte. [texteRecherche] : rendu à la recherche au retour. */
+    data class Scan(val texteRecherche: String) : Etape
+
+    /**
+     * Les médicaments substituables à la boîte scannée, pour retrouver le nom écrit sur l'ordonnance.
+     * [choisie] : la spécialité touchée, la boîte scannée au départ.
+     */
+    data class Substituables(
+        val boite: BoiteScannee,
+        val texteRecherche: String,
+        val choisie: Specialite = boite.specialite,
+        val filtre: String = "",
+    ) : Etape {
+        val visibles: List<Specialite> get() = boite.substituables(filtre)
+
+        /** La spécialité choisie si le filtre la laisse visible, sinon la première visible. */
+        val selection: Specialite? get() = choisie.takeIf { it in visibles } ?: visibles.firstOrNull()
+    }
 
     /** [entree] : l'entrée de la base choisie, null pour une ligne libre. */
     data class Posologie(val ligne: BrouillonLigne, val entree: EntreeMedicament? = null) : Etape
@@ -43,7 +68,32 @@ data class SaisieOrdonnance(
 
     /** Les résultats affichés restent jusqu'à l'arrivée de ceux du nouveau texte. */
     fun taper(texte: String) = siEtape<Etape.Recherche> {
-        copy(etape = it.copy(texte = texte, resultats = if (texte.isBlank()) emptyList() else it.resultats))
+        copy(etape = it.copy(texte = texte, resultats = if (texte.isBlank()) emptyList() else it.resultats, message = null))
+    }
+
+    /** « Scanner une boîte », à côté du champ de recherche. */
+    fun ouvrirScan() = siEtape<Etape.Recherche> { copy(etape = Etape.Scan(it.texte)) }
+
+    /**
+     * La boîte lue par le scan, null si son CIP13 est absent de la base : retour à la recherche avec « Boîte non reconnue ».
+     * Une boîte d'un groupe générique ouvre les substituables ; sans groupe, elle préremplit directement la ligne.
+     */
+    fun boiteLue(boite: BoiteScannee?) = siEtape<Etape.Scan> {
+        when {
+            boite == null -> copy(etape = Etape.Recherche(it.texteRecherche, message = BOITE_NON_RECONNUE))
+            boite.groupe == null -> copy(etape = Etape.Posologie(BrouillonLigne.depuisBoite(boite), boite.specialite))
+            else -> copy(etape = Etape.Substituables(boite, it.texteRecherche))
+        }
+    }
+
+    fun filtrerSubstituables(texte: String) = siEtape<Etape.Substituables> { copy(etape = it.copy(filtre = texte)) }
+
+    fun selectionner(specialite: Specialite) = siEtape<Etape.Substituables> { copy(etape = it.copy(choisie = specialite)) }
+
+    /** La ligne prend le nom de la spécialité sélectionnée et s'y rattache ; sans sélection visible, rien ne change. */
+    fun choisirSubstituable() = siEtape<Etape.Substituables> {
+        val choisie = it.selection ?: return@siEtape this
+        copy(etape = Etape.Posologie(BrouillonLigne.depuisBoite(it.boite, choisie), choisie))
     }
 
     /** Résultats de la base pour [texte] ; ignorés si l'utilisateur a tapé autre chose entre-temps. */
@@ -76,6 +126,8 @@ data class SaisieOrdonnance(
     fun retour(): SaisieOrdonnance? = when (val e = etape) {
         Etape.EnTete -> null
         is Etape.Recherche -> copy(etape = Etape.EnTete)
+        is Etape.Scan -> copy(etape = Etape.Recherche(e.texteRecherche))
+        is Etape.Substituables -> copy(etape = Etape.Recherche(e.texteRecherche))
         is Etape.Posologie -> copy(etape = Etape.Recherche(e.ligne.libelle))
     }
 
@@ -88,6 +140,8 @@ data class SaisieOrdonnance(
         (etape as? E)?.let { f(it) } ?: this
 
     companion object {
+        const val BOITE_NON_RECONNUE = "Boîte non reconnue"
+
         fun nouvelle(aujourdhui: LocalDate) = SaisieOrdonnance(BrouillonOrdonnance.nouvelle(aujourdhui))
     }
 }

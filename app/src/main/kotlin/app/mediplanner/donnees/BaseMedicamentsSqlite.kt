@@ -5,6 +5,8 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.GroupeGenerique
+import app.mediplanner.core.MembreGroupe
+import app.mediplanner.core.Presentation
 import app.mediplanner.core.Specialite
 import app.mediplanner.core.nomDeLaDenomination
 import app.mediplanner.core.normaliser
@@ -53,6 +55,29 @@ class BaseMedicamentsSqlite(private val fichier: () -> File) : BaseMedicaments {
     override fun groupe(code: String): GroupeGenerique? =
         groupes("SELECT code_groupe, libelle FROM groupe_generique WHERE code_groupe = ?", code).firstOrNull()
 
+    override fun presentation(cip13: String): Presentation? =
+        lignes("SELECT cip, cis, denomination, unites FROM presentation WHERE cip = ?", cip13) {
+            Presentation(it.getString(0), it.getString(1), it.getString(2), if (it.isNull(3)) null else it.getInt(3))
+        }.firstOrNull()
+
+    override fun groupeDeLaSpecialite(cis: String): GroupeGenerique? = groupes(
+        """
+        SELECT g.code_groupe, g.libelle FROM groupe_generique g
+        JOIN specialite_groupe_generique sg ON sg.code_groupe = g.code_groupe
+        WHERE sg.cis = ? ORDER BY g.code_groupe LIMIT 1
+        """,
+        cis,
+    ).firstOrNull()
+
+    override fun membres(codeGroupe: String): List<MembreGroupe> = lignes(
+        """
+        SELECT s.cis, s.denomination, sg.role FROM specialite_groupe_generique sg
+        JOIN specialite s ON s.cis = sg.cis
+        WHERE sg.code_groupe = ? ORDER BY s.denomination
+        """,
+        codeGroupe,
+    ) { MembreGroupe(Specialite(it.getString(0), it.getString(1)), princeps = it.getString(2) == ROLE_PRINCEPS) }
+
     private fun debutDeMot(texte: String) = "% $texte%"
 
     private fun specialites(sql: String, argument: String) = lignes(sql, argument) { Specialite(it.getString(0), it.getString(1)) }
@@ -63,6 +88,7 @@ class BaseMedicamentsSqlite(private val fichier: () -> File) : BaseMedicaments {
 
     private companion object {
         const val LIMITE = 50
+        const val ROLE_PRINCEPS = "REFERENCE"
     }
 }
 
@@ -71,7 +97,7 @@ class BaseMedicamentsSqlite(private val fichier: () -> File) : BaseMedicaments {
  * des assets, puis remplit les colonnes de recherche avec [normaliser]. Réinstallée quand [VERSION] change.
  */
 object BaseMedicamentsDemo {
-    private const val VERSION = 1
+    private const val VERSION = 2 // 2 : boîtes à scanner, avec leurs unités (ticket #18)
     private const val SCRIPT = "medicaments-demo.sql"
 
     @Synchronized

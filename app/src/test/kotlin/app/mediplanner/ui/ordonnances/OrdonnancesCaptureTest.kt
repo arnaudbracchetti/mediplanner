@@ -7,7 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import app.mediplanner.core.BoiteScannee
 import app.mediplanner.core.BrouillonLigne
+import app.mediplanner.core.Presentation
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.GroupeGenerique
@@ -87,7 +89,33 @@ class OrdonnancesCaptureTest {
             GroupeGenerique("9001", "RAMIPRIL 5 mg - TRIATEC 5 mg, comprimé sécable"),
             Specialite("69000003", "RAMIPRIL BIOGARAN 5 mg, comprimé sécable"),
         )
-        RechercheEcran("rami", rechercheEtat("rami", resultats), {}, {}, {}, {})
+        RechercheEcran("rami", rechercheEtat("rami", resultats), {}, {}, {}, {}, {})
+    }
+
+    @Test
+    fun rechercheBoiteNonReconnue() = capture("ordonnance-11-boite-non-reconnue") {
+        RechercheEcran("", rechercheEtat("", emptyList(), SaisieOrdonnance.BOITE_NON_RECONNUE), {}, {}, {}, {}, {})
+    }
+
+    @Test
+    fun substituables() = capture("ordonnance-10-substituables") {
+        val ramipril = GroupeGenerique("9001", "RAMIPRIL 5 mg - TRIATEC 5 mg, comprimé sécable")
+        val triatec = Specialite("69000001", "TRIATEC 5 mg, comprimé sécable")
+        val biogaran = Specialite("69000003", "RAMIPRIL BIOGARAN 5 mg, comprimé sécable")
+        val boite = BoiteScannee(
+            Presentation("3400930000038", biogaran.cis, "plaquette(s) PVC aluminium de 90 comprimé(s)", 90),
+            biogaran,
+            ramipril,
+            listOf(
+                biogaran,
+                triatec,
+                Specialite("69000009", "RAMIPRIL ARROW 5 mg, comprimé sécable"),
+                Specialite("69000010", "RAMIPRIL EG 5 mg, comprimé sécable"),
+                Specialite("69000011", "RAMIPRIL TEVA 5 mg, comprimé sécable"),
+            ),
+            triatec,
+        )
+        SubstituablesEcran(substituablesEtat(Etape.Substituables(boite, "")), "", {}, {}, {}, {})
     }
 
     @Test

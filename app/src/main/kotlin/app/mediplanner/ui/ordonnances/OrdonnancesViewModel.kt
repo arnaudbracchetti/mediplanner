@@ -7,6 +7,8 @@ import app.mediplanner.core.Effet
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.cip13DuCode
+import app.mediplanner.core.lireBoite
 import app.mediplanner.core.rechercher
 import app.mediplanner.donnees.DepotOrdonnances
 import android.database.SQLException
@@ -36,6 +38,7 @@ class OrdonnancesViewModel(
     private val _erreur = MutableStateFlow<String?>(null)
     private var enregistrement: Job? = null
     private var recherche: Job? = null
+    private var lecture: Job? = null
     private var texteCherche: String? = null
 
     /** null tant que la base n'est pas lue. */
@@ -83,6 +86,25 @@ class OrdonnancesViewModel(
                 emptyList()
             }
             _saisie.update { it?.avecResultats(texte, resultats) }
+        }
+    }
+
+    /**
+     * Un code lu par le scan. Les codes qui ne sont pas un CIP13 (autre code-barres sur la boîte) sont ignorés
+     * et le scan continue ; le premier CIP13 est cherché dans la base, les lectures suivantes sont ignorées.
+     * Une base illisible se traite comme une boîte non reconnue : la recherche reste possible.
+     */
+    fun codeLu(texte: String) {
+        val cip13 = cip13DuCode(texte) ?: return
+        if (_saisie.value?.etape !is Etape.Scan || lecture?.isActive == true) return
+        lecture = viewModelScope.launch {
+            val boite = try {
+                withContext(Dispatchers.IO) { base.lireBoite(cip13) }
+            } catch (e: SQLException) {
+                null
+            }
+            _saisie.update { it?.boiteLue(boite) }
+            rechercherSiBesoin()
         }
     }
 

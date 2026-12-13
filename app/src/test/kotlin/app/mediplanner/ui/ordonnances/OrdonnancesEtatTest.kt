@@ -1,6 +1,8 @@
 package app.mediplanner.ui.ordonnances
 
+import app.mediplanner.core.BoiteScannee
 import app.mediplanner.core.BrouillonLigne
+import app.mediplanner.core.Presentation
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.Identifiants
@@ -219,5 +221,47 @@ class PosologieCompleteEtatTest {
             BrouillonLigne.libre("Ramipril 5 mg").choisir(Moment.MATIN, Quantite.QUART).avecHeure(Moment.MATIN, LocalTime(7, 15), heures),
         )
         assertEquals("¼ comprimé le matin à 7h15", saisieEtat(b).lignes.single().posologie)
+    }
+}
+
+class SubstituablesEtatTest {
+    private val ramipril = GroupeGenerique("9001", "RAMIPRIL 5 mg - TRIATEC 5 mg, comprimé sécable")
+    private val triatec = Specialite("69000001", "TRIATEC 5 mg, comprimé sécable")
+    private val biogaran = Specialite("69000003", "RAMIPRIL BIOGARAN 5 mg, comprimé sécable")
+    private val arrow = Specialite("69000009", "RAMIPRIL ARROW 5 mg, comprimé sécable")
+
+    private fun boite(scannee: Specialite) = BoiteScannee(
+        Presentation("3400930000038", scannee.cis, "plaquette(s) de 90 comprimé(s)", 90),
+        scannee,
+        ramipril,
+        listOf(scannee) + listOf(triatec, arrow, biogaran).filter { it != scannee },
+        triatec,
+    )
+
+    @Test
+    fun `la boîte scannée vient en premier, présélectionnée, puis le princeps et les autres génériques`() {
+        val e = substituablesEtat(Etape.Substituables(boite(biogaran), ""))
+        assertEquals(listOf("Ramipril biogaran 5 mg", "Triatec 5 mg", "Ramipril arrow 5 mg"), e.options.map { it.libelle })
+        assertEquals(listOf("la boîte scannée", "princeps", "générique"), e.options.map { it.detail })
+        assertEquals(listOf(true, false, false), e.options.map { it.choisie })
+        assertEquals("Choisir Ramipril biogaran 5 mg", e.bouton)
+        assertTrue(e.peutChoisir)
+        assertNull(e.siVide)
+    }
+
+    @Test
+    fun `un princeps scanné le dit, et un filtre sans résultat désactive le choix`() {
+        val e = substituablesEtat(Etape.Substituables(boite(triatec), ""))
+        assertEquals("la boîte scannée · princeps", e.options.first().detail)
+        val vide = substituablesEtat(Etape.Substituables(boite(triatec), "", filtre = "kardegic"))
+        assertTrue(vide.options.isEmpty())
+        assertFalse(vide.peutChoisir)
+        assertEquals("Aucun médicament ne correspond à « kardegic ».", vide.siVide)
+    }
+
+    @Test
+    fun `après un scan non reconnu, la recherche affiche le message`() {
+        assertEquals("Boîte non reconnue", rechercheEtat("rami", emptyList(), "Boîte non reconnue").message)
+        assertNull(rechercheEtat("rami", emptyList()).message)
     }
 }

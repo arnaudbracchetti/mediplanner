@@ -28,9 +28,16 @@ interface Identifiants {
     fun ligne(): LigneId
 }
 
+/** Lien mémorisé entre un produit, désigné par son CIP13, et une ligne d'ordonnance, avec son ratio. */
+data class Equivalence(val cip13: String, val ligne: LigneId, val ratio: Quantite)
+
 /** Ce que la persistance et la planification doivent exécuter après une commande. */
 sealed interface Effet {
     data class OrdonnanceCreee(val ordonnance: Ordonnance) : Effet
+
+    /** Produit copié depuis la base médicaments ; sans effet si un produit de même CIP13 existe déjà. */
+    data class ProduitCree(val produit: Produit) : Effet
+    data class EquivalenceCreee(val equivalence: Equivalence) : Effet
     data object PrisesARecalculer : Effet
 }
 
@@ -48,17 +55,27 @@ data class Ordonnances(val liste: List<Ordonnance>) {
 
     fun ordonnance(id: OrdonnanceId): Ordonnance? = liste.firstOrNull { it.id == id }
 
-    /** Valide un brouillon de première saisie : l'ordonnance démarre tout de suite. */
+    /**
+     * Valide un brouillon de première saisie : l'ordonnance démarre tout de suite.
+     * Chaque boîte scannée pendant la saisie donne son produit et une équivalence de ratio 1 avec sa ligne.
+     */
     fun creer(brouillon: BrouillonOrdonnance, identifiants: Identifiants): Resultat {
         check(brouillon.peutValider) { "Brouillon d'ordonnance incomplet" }
+        val id = identifiants.ordonnance()
+        val lignes = brouillon.lignes.map { it to it.ligne(identifiants.ligne()) }
+        val scannees = lignes.mapNotNull { (b, ligne) -> b.produitScanne?.let { it to ligne.id } }
         val ordonnance = Ordonnance(
-            id = identifiants.ordonnance(),
+            id = id,
             date = brouillon.date,
             prescripteur = brouillon.prescripteur.trim(),
             nature = Nature.ARenouveler(brouillon.finDeValidite!!),
             statut = StatutOrdonnance.ACTIVE,
-            lignes = brouillon.lignes.map { it.ligne(identifiants.ligne()) },
+            lignes = lignes.map { it.second },
         )
-        return Resultat(Ordonnances(liste + ordonnance), listOf(Effet.OrdonnanceCreee(ordonnance), Effet.PrisesARecalculer))
+        val effets = listOf(Effet.OrdonnanceCreee(ordonnance)) +
+            scannees.map { it.first }.distinct().map { Effet.ProduitCree(it) } +
+            scannees.map { (produit, ligne) -> Effet.EquivalenceCreee(Equivalence(produit.cip13, ligne, Quantite.unites(1))) } +
+            Effet.PrisesARecalculer
+        return Resultat(Ordonnances(liste + ordonnance), effets)
     }
 }

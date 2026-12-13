@@ -1,6 +1,10 @@
 package app.mediplanner.ui.ordonnances
 
+import app.mediplanner.core.BoiteScannee
 import app.mediplanner.core.Effet
+import app.mediplanner.core.Equivalence
+import app.mediplanner.core.Presentation
+import app.mediplanner.core.Specialite
 import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.Rattachement
 import app.mediplanner.core.Identifiants
@@ -111,5 +115,88 @@ class SaisieOrdonnanceTest {
             .avecHeure(Moment.MATIN, LocalTime(7, 0))
             .avecHeure(Moment.MATIN, LocalTime(8, 0))
         assertNull((s.etape as Etape.Posologie).ligne.heureForcee(Moment.MATIN))
+    }
+
+    private val triatec = Specialite("69000001", "TRIATEC 5 mg, comprimé sécable")
+    private val biogaran = Specialite("69000003", "RAMIPRIL BIOGARAN 5 mg, comprimé sécable")
+    private val arrow = Specialite("69000009", "RAMIPRIL ARROW 5 mg, comprimé sécable")
+    private val boiteBiogaran = BoiteScannee(
+        Presentation("3400930000038", biogaran.cis, "plaquette(s) PVC aluminium de 90 comprimé(s)", 90),
+        biogaran,
+        ramipril,
+        listOf(biogaran, triatec, arrow),
+        triatec,
+    )
+    private val levothyrox = Specialite("69000007", "LEVOTHYROX 75 microgrammes, comprimé sécable")
+    private val boiteLevothyrox = BoiteScannee(
+        Presentation("3400930000021", levothyrox.cis, "plaquette(s) de 30 comprimé(s)", 30),
+        levothyrox,
+        null,
+        listOf(levothyrox),
+        null,
+    )
+
+    private fun scan() = enTeteRemplie().ouvrirRecherche().taper("rami").ouvrirScan()
+
+    @Test
+    fun `Scanner une boîte ouvre le scan depuis la recherche, et le retour y ramène sans perdre le texte`() {
+        val s = scan()
+        assertEquals(Etape.Scan("rami"), s.etape)
+        assertEquals(Etape.Recherche("rami"), s.retour()!!.etape)
+    }
+
+    @Test
+    fun `une boîte inconnue affiche Boîte non reconnue et revient à la recherche, d'où l'on peut rescanner`() {
+        val s = scan().boiteLue(null)
+        val recherche = assertIs<Etape.Recherche>(s.etape)
+        assertEquals("rami", recherche.texte)
+        assertEquals("Boîte non reconnue", recherche.message)
+        assertEquals(Etape.Scan("rami"), s.ouvrirScan().etape)
+        assertNull((s.taper("ramip").etape as Etape.Recherche).message)
+    }
+
+    @Test
+    fun `une boîte d'un groupe générique ouvre les substituables, la boîte scannée présélectionnée`() {
+        val etape = assertIs<Etape.Substituables>(scan().boiteLue(boiteBiogaran).etape)
+        assertEquals(boiteBiogaran, etape.boite)
+        assertEquals(biogaran, etape.choisie)
+        assertEquals("", etape.filtre)
+    }
+
+    @Test
+    fun `choisir le princeps dans les substituables ouvre la posologie de la ligne, rattachée au princeps`() {
+        val s = scan().boiteLue(boiteBiogaran).selectionner(triatec).choisirSubstituable()
+        val etape = assertIs<Etape.Posologie>(s.etape)
+        assertEquals("Triatec 5 mg", etape.ligne.libelle)
+        assertEquals(Rattachement.Specialite("69000001"), etape.ligne.rattachement)
+        assertEquals(triatec, etape.entree)
+        assertEquals(boiteBiogaran.produit, etape.ligne.produitScanne)
+    }
+
+    @Test
+    fun `le filtre garde la sélection tant qu'elle reste visible, sinon sélectionne le premier visible`() {
+        val s = scan().boiteLue(boiteBiogaran).filtrerSubstituables("tri")
+        assertEquals(triatec, (s.etape as Etape.Substituables).selection)
+        val aucun = s.filtrerSubstituables("kardegic")
+        assertNull((aucun.etape as Etape.Substituables).selection)
+        assertIs<Etape.Substituables>(aucun.choisirSubstituable().etape)
+        assertEquals(biogaran, (s.filtrerSubstituables("").etape as Etape.Substituables).selection)
+    }
+
+    @Test
+    fun `une boîte sans groupe préremplit directement la ligne avec ce produit`() {
+        val etape = assertIs<Etape.Posologie>(scan().boiteLue(boiteLevothyrox).etape)
+        assertEquals("Levothyrox 75 microgrammes", etape.ligne.libelle)
+        assertEquals(boiteLevothyrox.produit, etape.ligne.produitScanne)
+    }
+
+    @Test
+    fun `la boîte scannée devient un produit et une équivalence à la validation seulement`() {
+        val saisie = scan().boiteLue(boiteBiogaran).choisirSubstituable().plus(Moment.SOIR).ajouterLigne()
+        assertNull(saisie.retour())
+        val effets = saisie.valider(Ordonnances(emptyList()), ids).effets
+        val ligne = effets.filterIsInstance<Effet.OrdonnanceCreee>().single().ordonnance.lignes.single()
+        assertEquals(Effet.ProduitCree(boiteBiogaran.produit), effets[1])
+        assertEquals(Effet.EquivalenceCreee(Equivalence("3400930000038", ligne.id, Quantite.unites(1))), effets[2])
     }
 }

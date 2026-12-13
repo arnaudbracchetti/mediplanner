@@ -3,7 +3,10 @@ package app.mediplanner.core
 /** Une spécialité du faux, avec les substances de sa composition. */
 data class SpecialiteFaux(val cis: String, val denomination: String, val substances: List<String>)
 
+/** [membres] : CIS des spécialités du groupe, le princeps en premier. */
 data class GroupeFaux(val code: String, val libelle: String, val membres: List<String>)
+
+data class PresentationFaux(val cip13: String, val cis: String, val conditionnement: String, val unites: Int?)
 
 /**
  * Faux en mémoire de la base médicaments, pour les tests du module métier.
@@ -12,6 +15,7 @@ data class GroupeFaux(val code: String, val libelle: String, val membres: List<S
 class BaseMedicamentsEnMemoire(
     private val specialites: List<SpecialiteFaux>,
     private val groupes: List<GroupeFaux>,
+    private val presentations: List<PresentationFaux> = emptyList(),
 ) : BaseMedicaments {
 
     override fun groupesParSubstance(texte: String): List<GroupeGenerique> {
@@ -34,10 +38,24 @@ class BaseMedicamentsEnMemoire(
     override fun groupe(code: String): GroupeGenerique? =
         groupes.firstOrNull { it.code == code }?.let { GroupeGenerique(it.code, it.libelle) }
 
+    override fun presentation(cip13: String): Presentation? =
+        presentations.firstOrNull { it.cip13 == cip13 }?.let { Presentation(it.cip13, it.cis, it.conditionnement, it.unites) }
+
+    override fun groupeDeLaSpecialite(cis: String): GroupeGenerique? =
+        groupes.firstOrNull { cis in it.membres }?.let { GroupeGenerique(it.code, it.libelle) }
+
+    override fun membres(codeGroupe: String): List<MembreGroupe> {
+        val groupe = groupes.firstOrNull { it.code == codeGroupe } ?: return emptyList()
+        return groupe.membres.mapIndexedNotNull { i, cis -> specialite(cis)?.let { MembreGroupe(it, princeps = i == 0) } }
+    }
+
     private fun correspond(texte: String, recherche: String) = " ${normaliser(texte)}".contains(" ${normaliser(recherche)}")
 
     companion object {
-        /** Le jeu de démonstration du ticket : Triatec et ramipril, Kardégic, Levothyrox sans groupe. */
+        /**
+         * Le jeu de démonstration : Triatec et ramipril, Kardégic, Levothyrox sans groupe,
+         * des boîtes à scanner, un CIP13 inconnu et une boîte dont la spécialité a disparu.
+         */
         fun demo() = BaseMedicamentsEnMemoire(
             specialites = listOf(
                 SpecialiteFaux("60001", "TRIATEC 5 mg, comprimé sécable", listOf("ramipril")),
@@ -49,9 +67,10 @@ class BaseMedicamentsEnMemoire(
                     listOf("acétylsalicylate de lysine", "acide acétylsalicylique"),
                 ),
                 SpecialiteFaux("60005", "LEVOTHYROX 75 microgrammes, comprimé sécable", listOf("lévothyroxine sodique")),
+                SpecialiteFaux("60006", "RAMIPRIL ARROW 5 mg, comprimé sécable", listOf("ramipril")),
             ),
             groupes = listOf(
-                GroupeFaux("101", "RAMIPRIL 5 mg - TRIATEC 5 mg, comprimé sécable", listOf("60001", "60003")),
+                GroupeFaux("101", "RAMIPRIL 5 mg - TRIATEC 5 mg, comprimé sécable", listOf("60001", "60006", "60003")),
                 GroupeFaux("102", "RAMIPRIL 2,5 mg - TRIATEC 2,5 mg, comprimé sécable", listOf("60002")),
                 GroupeFaux(
                     "103",
@@ -59,6 +78,21 @@ class BaseMedicamentsEnMemoire(
                     listOf("60004"),
                 ),
             ),
+            presentations = listOf(
+                PresentationFaux(CIP_TRIATEC, "60001", "plaquette(s) PVC aluminium de 30 comprimé(s)", 30),
+                PresentationFaux(CIP_RAMIPRIL_BIOGARAN, "60003", "plaquette(s) PVC aluminium de 90 comprimé(s)", 90),
+                PresentationFaux(CIP_LEVOTHYROX, "60005", "plaquette(s) PVC aluminium de 30 comprimé(s)", null),
+                PresentationFaux(CIP_KARDEGIC, "60004", "30 sachet(s)-dose(s) papier aluminium", 30),
+                PresentationFaux(CIP_SPECIALITE_DISPARUE, "69999", "flacon(s) de 100 ml", 1),
+            ),
         )
     }
 }
+
+/** CIP13 fictifs mais valides (clé de contrôle EAN-13). */
+const val CIP_TRIATEC = "3400930000014"
+const val CIP_LEVOTHYROX = "3400930000021"
+const val CIP_RAMIPRIL_BIOGARAN = "3400930000038"
+const val CIP_KARDEGIC = "3400930000045"
+const val CIP_SPECIALITE_DISPARUE = "3400930000052"
+const val CIP_INCONNU = "3400930000090"

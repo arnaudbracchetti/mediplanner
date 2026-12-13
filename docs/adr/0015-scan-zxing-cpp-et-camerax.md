@@ -1,0 +1,5 @@
+# Scan des boîtes avec zxing-cpp et CameraX
+
+Le Data Matrix des boîtes est lu sur le téléphone, sans réseau, par zxing-cpp (bibliothèque native sous licence Apache 2.0, paquet `io.github.zxing-cpp:android`) sur les images de CameraX. Elle lit le Data Matrix et l'EAN-13 des anciennes boîtes, sans dépendre des services Google, ce qui va avec une appli installée hors Play Store (ADR 0002) et un dépôt public (ADR 0008). Le texte lu est ensuite interprété par le module métier (`cip13DuCode`), qui extrait le CIP13 de l'identifiant GS1 01 et vérifie sa clé : le lecteur reste remplaçable.
+
+On a écarté ZXing en Java, dont le détecteur de Data Matrix tient mal les petits codes imprimés sur une boîte au milieu d'une image chargée. On a écarté ML Kit, qui marche hors ligne dans sa version embarquée mais reste un composant Google fermé, et Google Code Scanner, qui exige les services Google Play. Si la lecture se révèle mauvaise sur le téléphone, ML Kit embarqué est la solution de repli : seul l'écran de scan change.

@@ -26,10 +26,12 @@ CREATE TABLE specialite_groupe_generique (
     role TEXT NOT NULL
 );
 
+-- unites : total d'unités de la boîte, déjà calculé (nombre × quantité du récipient ANSM), null si inconnu.
 CREATE TABLE presentation (
     cip TEXT PRIMARY KEY,
     cis TEXT NOT NULL REFERENCES specialite(cis),
-    denomination TEXT NOT NULL
+    denomination TEXT NOT NULL,
+    unites INTEGER
 );
 
 CREATE INDEX composant_cis ON composant(cis);
@@ -70,5 +72,12 @@ INSERT INTO specialite_groupe_generique (code_groupe, cis, role) VALUES
     ('9003', '69000005', 'REFERENCE'),
     ('9003', '69000006', 'GENERIQUE');
 
-INSERT INTO presentation (cip, cis, denomination) VALUES
-    ('3400930000014', '69000001', 'plaquette(s) PVC aluminium de 30 comprimé(s)');
+INSERT INTO presentation (cip, cis, denomination, unites) VALUES
+    ('3400930000014', '69000001', 'plaquette(s) PVC aluminium de 30 comprimé(s)', 30),
+    ('3400930000021', '69000002', 'plaquette(s) PVC aluminium de 30 comprimé(s)', 30),
+    ('3400930000038', '69000003', 'plaquette(s) PVC aluminium de 90 comprimé(s)', 90),
+    ('3400930000045', '69000004', 'plaquette(s) PVC aluminium de 30 comprimé(s)', 30),
+    ('3400930000052', '69000005', '30 sachet(s)-dose(s) papier aluminium', 30),
+    ('3400930000069', '69000006', '30 sachet(s)-dose(s) papier aluminium', 30),
+    ('3400930000076', '69000007', 'plaquette(s) PVC aluminium de 30 comprimé(s)', 30),
+    ('3400930000083', '69000008', 'plaquette(s) PVC aluminium de 30 comprimé(s)', NULL);

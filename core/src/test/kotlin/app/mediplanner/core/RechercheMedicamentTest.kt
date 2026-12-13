@@ -13,10 +13,10 @@ class RechercheMedicamentTest {
     fun `une substance tapée propose d'abord ses groupes génériques, puis les spécialités dont le nom correspond`() {
         val r = base.rechercher("rami")
         assertEquals(
-            listOf("Ramipril 2,5 mg", "Ramipril 5 mg", "Ramipril biogaran 5 mg"),
+            listOf("Ramipril 2,5 mg", "Ramipril 5 mg", "Ramipril arrow 5 mg", "Ramipril biogaran 5 mg"),
             r.map { it.libelleCourt },
         )
-        assertEquals(listOf(true, true, false), r.map { it is GroupeGenerique })
+        assertEquals(listOf(true, true, false, false), r.map { it is GroupeGenerique })
     }
 
     @Test
@@ -68,7 +68,7 @@ class RechercheMedicamentTest {
 
     @Test
     fun `les mots suivants affinent la recherche, par exemple le dosage`() {
-        assertEquals(listOf("Ramipril 5 mg", "Ramipril biogaran 5 mg"), base.rechercher("ramipril 5 mg").map { it.libelleCourt })
+        assertEquals(listOf("Ramipril 5 mg", "Ramipril arrow 5 mg", "Ramipril biogaran 5 mg"), base.rechercher("ramipril 5 mg").map { it.libelleCourt })
         assertEquals(listOf("Levothyrox 75 microgrammes"), base.rechercher("lévothyroxine 75").map { it.libelleCourt })
     }
 }

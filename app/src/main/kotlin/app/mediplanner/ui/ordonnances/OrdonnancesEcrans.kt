@@ -28,6 +28,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
 import app.mediplanner.core.EntreeMedicament
+import app.mediplanner.core.Specialite
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import app.mediplanner.core.Moment
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.ui.composants.BarreRetour
@@ -214,6 +218,7 @@ fun RechercheEcran(
     onTaper: (String) -> Unit,
     onChoisir: (EntreeMedicament) -> Unit,
     onTelQuel: () -> Unit,
+    onScanner: () -> Unit,
     onRetour: () -> Unit,
 ) = Page("Ajouter une ligne", onRetour) {
     ChampTexte(
@@ -221,9 +226,16 @@ fun RechercheEcran(
         texte,
         onTaper,
         indication = "Nom tel qu'écrit sur l'ordonnance",
-        focusAuDemarrage = true,
+        // au retour d'un scan non reconnu, le clavier ne cache pas le message
+        focusAuDemarrage = etat.message == null,
         onValider = onTelQuel,
     )
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            if (etat.message != null) Texte(etat.message, Typo.hand, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
+        BoutonPetit("Scanner une boîte", onScanner, icone = R.drawable.ic_scan)
+    }
     // DESIGN.md : 8 dp entre deux cibles
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         etat.resultats.forEach { r ->
@@ -251,6 +263,45 @@ fun RechercheEcran(
                 Texte(etat.telQuel, Typo.action)
             }
         }
+    }
+}
+
+/**
+ * Après le scan d'une boîte d'un groupe générique : choisir le nom écrit sur l'ordonnance parmi les substituables.
+ * La boîte scannée est présélectionnée ; toucher un médicament le sélectionne, le bouton principal valide.
+ */
+@Composable
+fun SubstituablesEcran(
+    etat: SubstituablesEtat,
+    filtre: String,
+    onFiltrer: (String) -> Unit,
+    onSelectionner: (Specialite) -> Unit,
+    onChoisir: () -> Unit,
+    onRetour: () -> Unit,
+) = Page(
+    "Quel nom sur l'ordonnance ?",
+    onRetour,
+    sousTitre = etat.sousTitre,
+    action = { BoutonPrincipal(etat.bouton, onChoisir, Modifier.fillMaxWidth(), actif = etat.peutChoisir) },
+) {
+    ChampTexte("Filtrer", filtre, onFiltrer, indication = "Nom ou dosage")
+    Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        etat.options.forEachIndexed { i, o ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .encre(if (o.choisie) Couleurs.Citron else Couleurs.Blanc, Coins.Carte, Ombre.Petite, graine = i + 11)
+                    .clickable(role = Role.RadioButton, onClick = { onSelectionner(o.specialite) })
+                    .semantics { selected = o.choisie }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Texte(o.libelle, Typo.item)
+                Texte(o.detail, Typo.handSm)
+            }
+        }
+        if (etat.siVide != null) Texte(etat.siVide, Typo.handSm)
     }
 }
 

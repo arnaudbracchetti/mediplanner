@@ -5,7 +5,9 @@ import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.Rattachement
 import app.mediplanner.core.Specialite
 import app.mediplanner.core.UniteLigne
+import app.mediplanner.core.Produit
 import app.mediplanner.core.lire
+import app.mediplanner.core.lireBoite
 import app.mediplanner.core.rechercher
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,6 +62,33 @@ class BaseMedicamentsSqliteTest {
                 assertEquals("Triatec 5 mg", base.specialite(c.getString(0))?.libelleCourt)
             }
         }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class LectureBoiteSqliteTest {
+    private val context = RuntimeEnvironment.getApplication()
+    private val base = BaseMedicamentsSqlite { BaseMedicamentsDemo.installer(context) }
+
+    @Test
+    fun `une boîte de générique propose la boîte, le princeps, puis les autres membres du groupe`() {
+        val boite = base.lireBoite("3400930000038")!!
+        assertEquals(listOf("Ramipril biogaran 5 mg", "Triatec 5 mg"), boite.substituables.map { it.libelleCourt })
+        assertEquals("Triatec 5 mg", boite.princeps?.libelleCourt)
+        assertEquals(Produit("3400930000038", "Ramipril biogaran 5 mg", "plaquette(s) PVC aluminium de 90 comprimé(s)", 90), boite.produit)
+    }
+
+    @Test
+    fun `une boîte sans groupe n'a qu'elle-même, et des unités inconnues restent inconnues`() {
+        val boite = base.lireBoite("3400930000083")!!
+        assertNull(boite.groupe)
+        assertEquals(listOf("Levothyrox 100 microgrammes"), boite.substituables.map { it.libelleCourt })
+        assertNull(boite.produit.unitesParBoite)
+    }
+
+    @Test
+    fun `un CIP13 absent de la base n'est pas reconnu`() {
+        assertNull(base.lireBoite("3400930000090"))
     }
 }
 

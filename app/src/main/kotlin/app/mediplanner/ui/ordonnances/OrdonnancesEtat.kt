@@ -133,10 +133,10 @@ fun saisieEtat(b: BrouillonOrdonnance) = SaisieEtat(
 /** Un résultat de l'autocomplétion : nom et dosage, forme en petit. */
 data class ResultatRecherche(val entree: EntreeMedicament, val affichage: String, val detail: String)
 
-/** Résultats de la base, puis « tel quel » en dernier. */
-data class RechercheEtat(val resultats: List<ResultatRecherche>, val telQuel: String?)
+/** Résultats de la base, puis « tel quel » en dernier. [message] : « Boîte non reconnue » après un scan. */
+data class RechercheEtat(val resultats: List<ResultatRecherche>, val telQuel: String?, val message: String? = null)
 
-fun rechercheEtat(texte: String, resultats: List<EntreeMedicament>) = RechercheEtat(
+fun rechercheEtat(texte: String, resultats: List<EntreeMedicament>, message: String? = null) = RechercheEtat(
     resultats = if (texte.isBlank()) emptyList() else resultats.map {
         val affichage = when (it) {
             is GroupeGenerique -> "${it.libelleCourt} (${generiqueDe(it)})"
@@ -145,7 +145,40 @@ fun rechercheEtat(texte: String, resultats: List<EntreeMedicament>) = RechercheE
         ResultatRecherche(it, affichage, it.forme)
     },
     telQuel = optionTelQuel(texte),
+    message = message,
 )
+
+/** Un médicament substituable à la boîte scannée : nom et dosage, et ce qu'il est par rapport à la boîte. */
+data class OptionSubstituable(val specialite: Specialite, val libelle: String, val detail: String, val choisie: Boolean)
+
+/**
+ * Liste des substituables après un scan. [siVide] : le message quand le filtre ne laisse rien ;
+ * [bouton] : l'action principale, qui nomme la spécialité choisie.
+ */
+data class SubstituablesEtat(
+    val sousTitre: String,
+    val options: List<OptionSubstituable>,
+    val siVide: String?,
+    val bouton: String,
+    val peutChoisir: Boolean,
+)
+
+fun substituablesEtat(e: Etape.Substituables): SubstituablesEtat {
+    val selection = e.selection
+    return SubstituablesEtat(
+        sousTitre = "boîte scannée : ${e.boite.specialite.libelleCourt}",
+        options = e.visibles.map {
+            val detail = listOfNotNull(
+                "la boîte scannée".takeIf { _ -> it == e.boite.specialite },
+                "princeps".takeIf { _ -> it == e.boite.princeps },
+            ).ifEmpty { listOf("générique") }.joinToString(" · ")
+            OptionSubstituable(it, it.libelleCourt, detail, it == selection)
+        },
+        siVide = if (selection == null) "Aucun médicament ne correspond à « ${e.filtre.trim()} »." else null,
+        bouton = selection?.let { "Choisir ${it.libelleCourt}" } ?: "Choisir",
+        peutChoisir = selection != null,
+    )
+}
 
 /** [entree] : l'entrée de la base choisie pour cette ligne, null pour une ligne libre. */
 fun posologieEtat(b: BrouillonLigne, entree: EntreeMedicament? = null, heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT) = PosologieEtat(

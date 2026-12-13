@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mediplanner.core.OrdonnanceId
+import app.mediplanner.ui.scan.ScanEcran
 import app.mediplanner.ui.theme.Couleurs
 
 /**
@@ -65,10 +66,20 @@ private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewMode
         )
         is Etape.Recherche -> RechercheEcran(
             texte = etape.texte,
-            etat = rechercheEtat(etape.texte, etape.resultats),
+            etat = rechercheEtat(etape.texte, etape.resultats, etape.message),
             onTaper = { t -> vm.modifier { it.taper(t) } },
             onChoisir = { e -> vm.modifier { it.choisir(e) } },
             onTelQuel = { vm.modifier { it.utiliserTelQuel() } },
+            onScanner = { vm.modifier { it.ouvrirScan() } },
+            onRetour = onRetour,
+        )
+        is Etape.Scan -> ScanEcran(onCode = vm::codeLu, onRetour = onRetour)
+        is Etape.Substituables -> SubstituablesEcran(
+            etat = substituablesEtat(etape),
+            filtre = etape.filtre,
+            onFiltrer = { t -> vm.modifier { it.filtrerSubstituables(t) } },
+            onSelectionner = { sp -> vm.modifier { it.selectionner(sp) } },
+            onChoisir = { vm.modifier { it.choisirSubstituable() } },
             onRetour = onRetour,
         )
         is Etape.Posologie -> PosologieEcran(

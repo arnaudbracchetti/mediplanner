@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import app.mediplanner.core.Effet
+import app.mediplanner.core.Equivalence
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.LigneOrdonnance
@@ -15,6 +16,7 @@ import app.mediplanner.core.Ordonnance
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
+import app.mediplanner.core.Produit
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Rattachement
 import app.mediplanner.core.Rythme
@@ -37,7 +39,8 @@ object IdentifiantsAleatoires : Identifiants {
 }
 
 /**
- * Base utilisateur (ADR 0005) : ordonnances et lignes. Aucune clé vers la base médicaments,
+ * Base utilisateur (ADR 0005) : ordonnances et lignes, produits et équivalences.
+ * Un produit copie les données de la base médicaments au scan et ne change plus ; un seul produit par CIP13. Aucune clé vers la base médicaments,
  * le rattachement n'en garde que l'identifiant (ADR 0012). Doses en millièmes (ADR 0009).
  * Une heure forcée par moment, null pour l'heure du moment.
  * [nom] null : base en mémoire, pour les tests.
@@ -86,12 +89,49 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             """.trimIndent(),
         )
         db.execSQL("CREATE INDEX ligne_ordonnance ON ligne(ordonnance_id, position)")
+        creerProduits(db)
+    }
+
+    private fun creerProduits(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE produit (
+                id TEXT PRIMARY KEY,
+                cip13 TEXT UNIQUE,
+                nom TEXT NOT NULL,
+                conditionnement TEXT NOT NULL,
+                unites_par_boite INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE equivalence (
+                produit_id TEXT NOT NULL REFERENCES produit(id),
+                ligne_id TEXT NOT NULL REFERENCES ligne(id),
+                ratio INTEGER NOT NULL,
+                PRIMARY KEY (produit_id, ligne_id)
+            )
+            """.trimIndent(),
+        )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, ancienne: Int, nouvelle: Int) {
         // version 2 : heures forcées (ticket #15)
         if (ancienne < 2) COLONNES_HEURE.forEach { (_, colonne) -> db.execSQL("ALTER TABLE ligne ADD COLUMN $colonne TEXT") }
+        // version 3 : produits et équivalences (ticket #18)
+        if (ancienne < 3) creerProduits(db)
     }
+
+    fun produits(): List<Produit> =
+        readableDatabase.rawQuery("SELECT cip13, nom, conditionnement, unites_par_boite FROM produit ORDER BY rowid", null).use { c ->
+            buildList { while (c.moveToNext()) add(Produit(c.getString(0), c.getString(1), c.getString(2), if (c.isNull(3)) null else c.getInt(3))) }
+        }
+
+    fun equivalences(): List<Equivalence> = readableDatabase.rawQuery(
+        "SELECT p.cip13, e.ligne_id, e.ratio FROM equivalence e JOIN produit p ON p.id = e.produit_id ORDER BY e.rowid",
+        null,
+    ).use { c -> buildList { while (c.moveToNext()) add(Equivalence(c.getString(0), LigneId(c.getString(1)), Quantite.milliemes(c.getLong(2)))) } }
 
     override fun lire(): Ordonnances {
         val db = readableDatabase
@@ -111,6 +151,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             effets.forEach { effet ->
                 when (effet) {
                     is Effet.OrdonnanceCreee -> inserer(db, effet.ordonnance)
+                    is Effet.ProduitCree -> inserer(db, effet.produit)
+                    is Effet.EquivalenceCreee -> inserer(db, effet.equivalence)
                     // la génération des prises n'existe pas encore (ADR 0011) : rien à recalculer
                     Effet.PrisesARecalculer -> Unit
                 }
@@ -164,6 +206,32 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         }
     }
 
+    /** Un produit déjà connu par son CIP13 garde sa première copie (ADR 0005). */
+    private fun inserer(db: SQLiteDatabase, p: Produit) {
+        val valeurs = ContentValues().apply {
+            put("id", UUID.randomUUID().toString())
+            put("cip13", p.cip13)
+            put("nom", p.nom)
+            put("conditionnement", p.conditionnement)
+            put("unites_par_boite", p.unitesParBoite)
+        }
+        db.insertWithOnConflict("produit", null, valeurs, SQLiteDatabase.CONFLICT_IGNORE)
+    }
+
+    /** Une équivalence déjà mémorisée entre ce produit et cette ligne n'est pas recréée. */
+    private fun inserer(db: SQLiteDatabase, e: Equivalence) {
+        val produit = db.rawQuery("SELECT id FROM produit WHERE cip13 = ?", arrayOf(e.cip13)).use { c ->
+            check(c.moveToFirst()) { "Équivalence sans produit : ${e.cip13}" }
+            c.getString(0)
+        }
+        val valeurs = ContentValues().apply {
+            put("produit_id", produit)
+            put("ligne_id", e.ligne.valeur)
+            put("ratio", e.ratio.milliemes)
+        }
+        db.insertWithOnConflict("equivalence", null, valeurs, SQLiteDatabase.CONFLICT_IGNORE)
+    }
+
     private fun ordonnance(c: Cursor, lignes: List<LigneOrdonnance>) = Ordonnance(
         id = OrdonnanceId(c.texte("id")),
         date = LocalDate.parse(c.texte("date")),
@@ -204,7 +272,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         getColumnIndexOrThrow(colonne).let { if (isNull(it)) null else getString(it) }
 
     private companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val NATURE_A_RENOUVELER = "A_RENOUVELER"
         const val RYTHME_TOUS_LES_JOURS = "TOUS_LES_JOURS"
         const val RATTACHEMENT_CIS = "CIS"

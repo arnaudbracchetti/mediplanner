@@ -5,11 +5,14 @@ import kotlinx.datetime.LocalTime
 /**
  * L'écran de posologie d'une ligne, tant qu'elle n'est pas ajoutée à l'ordonnance.
  * Valeur immuable : chaque opération renvoie un nouveau brouillon.
+ * [produitScanne] : la boîte scannée pour trouver la ligne ; son équivalence avec la ligne est créée
+ * à la validation de l'ordonnance.
  */
 data class BrouillonLigne(
     val libelle: String,
     val unite: UniteLigne = UniteLigne.COMPRIME,
     val rattachement: Rattachement? = null,
+    val produitScanne: Produit? = null,
     private val doses: Map<Moment, Quantite> = emptyMap(),
     private val heuresForcees: Map<Moment, LocalTime> = emptyMap(),
 ) {
@@ -81,5 +84,14 @@ data class BrouillonLigne(
             unite = entree.unite ?: UniteLigne.COMPRIME,
             rattachement = entree.rattachement,
         )
+
+        /**
+         * Ligne trouvée en scannant une boîte : elle prend le nom de la spécialité [choisie] parmi les substituables,
+         * s'y rattache, et garde le produit de la boîte pour l'équivalence.
+         */
+        fun depuisBoite(boite: BoiteScannee, choisie: Specialite = boite.specialite): BrouillonLigne {
+            require(choisie in boite.substituables) { "Spécialité non substituable à la boîte" }
+            return depuis(choisie).copy(produitScanne = boite.produit)
+        }
     }
 }
