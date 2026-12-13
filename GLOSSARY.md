@@ -8,8 +8,17 @@ Gestion personnelle de la prise de médicaments : stock, passages en pharmacie, 
 Prescription d'un médecin : date, prescripteur, date de fin de validité et liste de lignes. Une seule ordonnance est active, les précédentes sont archivées.
 
 **Ligne d'ordonnance**:
-Un médicament tel qu'écrit sur l'ordonnance (ex. "Kardégic 75 mg"), avec sa posologie et son rythme. Unité de référence pour le stock, la cible d'un contenant et la liste pharmacie.
+Un médicament tel qu'écrit sur l'ordonnance (ex. "Kardégic 75 mg"), avec sa posologie et son rythme. Son libellé lui appartient, même quand elle est rattachée à la base médicaments. Unité de référence pour le stock, la cible d'un contenant et la liste pharmacie.
 _Avoid_: médicament (ambigu entre ligne et produit), traitement
+
+**Rattachement**:
+Lien facultatif entre une ligne d'ordonnance et une entrée de la base médicaments : une spécialité ou un groupe générique. Il sert à suggérer la ligne quand on scanne une boîte.
+
+**Ligne libre**:
+Ligne d'ordonnance sans rattachement, parce que le médicament n'a pas été trouvé dans la base ou que l'utilisateur a gardé son texte tel quel.
+
+**Unité de ligne**:
+Ce que vaut « 1 » dans la posologie d'une ligne : comprimé, gélule, sachet, ml, goutte, pulvérisation, dose ou application.
 
 **Posologie**:
 Dose prise à chaque moment pour une ligne (ex. matin 1, soir 0,5), en unités de ligne.
@@ -31,6 +40,12 @@ Lien mémorisé entre un produit et une ligne d'ordonnance, avec son ratio.
 
 **Ratio**:
 Nombre d'unités de ligne représentées par une unité de produit (1 par défaut).
+
+**Spécialité**:
+Médicament autorisé dans la base médicaments, identifié par son code CIS, avec un nom, un dosage et une forme (ex. "Kardégic 75 mg, poudre pour solution buvable en sachet-dose"). Un même produit appartient à une spécialité ; une spécialité a plusieurs conditionnements.
+
+**Groupe générique**:
+Ensemble de spécialités substituables entre elles (même substance, même dosage), autour d'une spécialité de référence (le princeps).
 
 **Base médicaments**:
 Référentiel embarqué issu de l'open data ANSM, qui donne pour un CIP13 le produit, son conditionnement, ses unités par boîte et son groupe générique.
