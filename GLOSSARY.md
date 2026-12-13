@@ -5,11 +5,29 @@ Gestion personnelle de la prise de médicaments : stock, passages en pharmacie, 
 ## Prescription
 
 **Ordonnance**:
-Prescription d'un médecin : date, prescripteur, date de fin de validité et liste de lignes. Une seule ordonnance est active, les précédentes sont archivées.
+Prescription d'un médecin : date, prescripteur, nature (à renouveler ou ponctuelle) et liste de lignes. Elle est en attente, active ou archivée. Plusieurs ordonnances peuvent être actives en même temps ; seules les ordonnances actives comptent dans le traitement.
+
+**Ordonnance à renouveler**:
+Ordonnance d'un traitement au long cours, avec une date de fin de validité qui déclenche une alerte de renouvellement.
+
+**Ordonnance en attente**:
+Nouvelle ordonnance déjà saisie qui ne compte pas encore dans le traitement, parce que ses médicaments n'ont pas encore été pris en pharmacie. L'ordonnance qu'elle remplace reste active jusqu'à son démarrage.
+
+**Ordonnance ponctuelle**:
+Ordonnance utilisée une seule fois, sans renouvellement, avec une durée de traitement facultative au terme de laquelle elle est archivée.
+
+**Renouvellement**:
+Remplacement d'une ordonnance à renouveler par une nouvelle, qui reprend ses lignes ; l'ordonnance remplacée est archivée quand la nouvelle démarre.
+
+**Traitement**:
+Ensemble des lignes des ordonnances actives.
 
 **Ligne d'ordonnance**:
-Un médicament tel qu'écrit sur l'ordonnance (ex. "Kardégic 75 mg"), avec sa posologie et son rythme. Son libellé lui appartient, même quand elle est rattachée à la base médicaments. Unité de référence pour le stock, la cible d'un contenant et la liste pharmacie.
-_Avoid_: médicament (ambigu entre ligne et produit), traitement
+Un médicament tel qu'écrit sur l'ordonnance (ex. "Kardégic 75 mg"), avec sa posologie et son rythme. Elle appartient à une seule ordonnance. Son libellé lui appartient, même quand elle est rattachée à la base médicaments. Unité de référence pour le stock, la cible d'un contenant et la liste pharmacie.
+_Avoid_: médicament (ambigu entre ligne et produit), traitement (c'est l'ensemble des lignes)
+
+**Ligne reprise**:
+Ligne d'une nouvelle ordonnance qui reprend une ligne de l'ordonnance remplacée : même médicament, posologie et rythme éventuellement modifiés. Quand la nouvelle ordonnance démarre, elle hérite des équivalences de la ligne qu'elle reprend, et donc de son stock.
 
 **Rattachement**:
 Lien facultatif entre une ligne d'ordonnance et une entrée de la base médicaments : une spécialité ou un groupe générique. Il sert à suggérer la ligne quand on scanne une boîte.
@@ -27,7 +45,7 @@ Dose prise à chaque moment pour une ligne (ex. matin 1, soir 0,5), en unités d
 Jours où une ligne se prend : tous les jours, certains jours de la semaine, ou "si besoin".
 
 **Hors traitement**:
-Situation d'un produit encore en stock dont la ligne n'existe plus dans l'ordonnance active.
+Situation d'un produit encore en stock dont la ligne ne fait plus partie du traitement.
 
 ## Produits
 
