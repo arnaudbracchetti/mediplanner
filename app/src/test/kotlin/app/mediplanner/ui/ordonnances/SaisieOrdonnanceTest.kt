@@ -1,6 +1,8 @@
 package app.mediplanner.ui.ordonnances
 
 import app.mediplanner.core.Effet
+import app.mediplanner.core.GroupeGenerique
+import app.mediplanner.core.Rattachement
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
@@ -65,5 +67,26 @@ class SaisieOrdonnanceTest {
         val resultat = s.valider(Ordonnances(emptyList()), ids)
         val creee = resultat.ordonnances.liste.single()
         assertEquals(listOf(Effet.OrdonnanceCreee(creee), Effet.PrisesARecalculer), resultat.effets)
+    }
+
+    private val ramipril = GroupeGenerique("9001", "RAMIPRIL 5 mg - TRIATEC 5 mg, comprimé sécable")
+
+    @Test
+    fun `les résultats arrivés pour un texte déjà remplacé sont ignorés`() {
+        val s = enTeteRemplie().ouvrirRecherche().taper("ram").taper("rami")
+        assertEquals(emptyList(), (s.avecResultats("ram", listOf(ramipril)).etape as Etape.Recherche).resultats)
+        assertEquals(listOf(ramipril), (s.avecResultats("rami", listOf(ramipril)).etape as Etape.Recherche).resultats)
+    }
+
+    @Test
+    fun `choisir un résultat ouvre la posologie préremplie, avec un libellé qu'on peut corriger`() {
+        val s = enTeteRemplie().ouvrirRecherche().taper("rami").avecResultats("rami", listOf(ramipril)).choisir(ramipril)
+        val etape = assertIs<Etape.Posologie>(s.etape)
+        assertEquals("Ramipril 5 mg", etape.ligne.libelle)
+        assertEquals(Rattachement.GroupeGenerique("9001"), etape.ligne.rattachement)
+        assertEquals(ramipril, etape.entree)
+        val corrige = s.avecLibelle("Ramipril 5mg Biogaran").plus(Moment.SOIR).ajouterLigne()
+        assertEquals("Ramipril 5mg Biogaran", corrige.brouillon.lignes.single().libelle)
+        assertEquals(Rattachement.GroupeGenerique("9001"), corrige.brouillon.lignes.single().rattachement)
     }
 }

@@ -2,10 +2,12 @@ package app.mediplanner.ui.ordonnances
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.Effet
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.rechercher
 import app.mediplanner.donnees.DepotOrdonnances
 import android.database.SQLException
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +26,7 @@ import kotlinx.datetime.LocalDate
  */
 class OrdonnancesViewModel(
     private val depot: DepotOrdonnances,
+    private val base: BaseMedicaments,
     private val identifiants: Identifiants,
     private val aujourdhui: () -> LocalDate,
 ) : ViewModel() {
@@ -32,6 +35,8 @@ class OrdonnancesViewModel(
     private val _saisie = MutableStateFlow<SaisieOrdonnance?>(null)
     private val _erreur = MutableStateFlow<String?>(null)
     private var enregistrement: Job? = null
+    private var recherche: Job? = null
+    private var texteCherche: String? = null
 
     /** null tant que la base n'est pas lue. */
     val ordonnances: StateFlow<Ordonnances?> = _ordonnances.asStateFlow()
@@ -50,10 +55,36 @@ class OrdonnancesViewModel(
     }
 
     /** Applique un geste de l'utilisateur au brouillon. */
-    fun modifier(f: (SaisieOrdonnance) -> SaisieOrdonnance) = _saisie.update { it?.let(f) }
+    fun modifier(f: (SaisieOrdonnance) -> SaisieOrdonnance) {
+        _saisie.update { it?.let(f) }
+        rechercherSiBesoin()
+    }
 
     /** Étape précédente, ou abandon de la saisie depuis l'en-tête : rien n'est enregistré. */
-    fun retour() = _saisie.update { it?.retour() }
+    fun retour() {
+        _saisie.update { it?.retour() }
+        rechercherSiBesoin()
+    }
+
+    /**
+     * Interroge la base médicaments quand le texte de la recherche a changé, y compris au retour de la posologie.
+     * Une base illisible ne bloque pas la saisie : il reste « tel quel ».
+     */
+    private fun rechercherSiBesoin() {
+        val texte = (_saisie.value?.etape as? Etape.Recherche)?.texte
+        if (texte == texteCherche) return
+        texteCherche = texte
+        recherche?.cancel()
+        if (texte == null) return
+        recherche = viewModelScope.launch {
+            val resultats = try {
+                withContext(Dispatchers.IO) { base.rechercher(texte) }
+            } catch (e: SQLException) {
+                emptyList()
+            }
+            _saisie.update { it?.avecResultats(texte, resultats) }
+        }
+    }
 
     /**
      * Enregistre l'ordonnance saisie dans la base, puis seulement l'affiche et appelle [onEnregistree].

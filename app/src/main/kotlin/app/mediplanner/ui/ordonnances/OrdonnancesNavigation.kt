@@ -65,13 +65,15 @@ private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewMode
         )
         is Etape.Recherche -> RechercheEcran(
             texte = etape.texte,
-            option = optionTelQuel(etape.texte),
+            etat = rechercheEtat(etape.texte, etape.resultats),
             onTaper = { t -> vm.modifier { it.taper(t) } },
+            onChoisir = { e -> vm.modifier { it.choisir(e) } },
             onTelQuel = { vm.modifier { it.utiliserTelQuel() } },
             onRetour = onRetour,
         )
         is Etape.Posologie -> PosologieEcran(
-            etat = posologieEtat(etape.ligne),
+            etat = posologieEtat(etape.ligne, etape.entree),
+            onLibelle = { t -> vm.modifier { it.avecLibelle(t) } },
             onPlus = { m -> vm.modifier { it.plus(m) } },
             onMoins = { m -> vm.modifier { it.moins(m) } },
             onAjouter = { vm.modifier { it.ajouterLigne() } },

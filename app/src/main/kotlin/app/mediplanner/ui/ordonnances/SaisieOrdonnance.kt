@@ -2,6 +2,7 @@ package app.mediplanner.ui.ordonnances
 
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.Moment
 import app.mediplanner.core.Ordonnances
@@ -12,8 +13,11 @@ import kotlinx.datetime.LocalDate
 sealed interface Etape {
     /** En-tête de l'ordonnance et lignes déjà ajoutées. */
     data object EnTete : Etape
-    data class Recherche(val texte: String) : Etape
-    data class Posologie(val ligne: BrouillonLigne) : Etape
+    /** [resultats] : dernière réponse de la base médicaments pour [texte]. */
+    data class Recherche(val texte: String, val resultats: List<EntreeMedicament> = emptyList()) : Etape
+
+    /** [entree] : l'entrée de la base choisie, null pour une ligne libre. */
+    data class Posologie(val ligne: BrouillonLigne, val entree: EntreeMedicament? = null) : Etape
 }
 
 /**
@@ -28,15 +32,29 @@ data class SaisieOrdonnance(val brouillon: BrouillonOrdonnance, val etape: Etape
 
     fun ouvrirRecherche() = copy(etape = Etape.Recherche(""))
 
-    fun taper(texte: String) = siEtape<Etape.Recherche> { copy(etape = Etape.Recherche(texte)) }
+    /** Les résultats affichés restent jusqu'à l'arrivée de ceux du nouveau texte. */
+    fun taper(texte: String) = siEtape<Etape.Recherche> {
+        copy(etape = it.copy(texte = texte, resultats = if (texte.isBlank()) emptyList() else it.resultats))
+    }
+
+    /** Résultats de la base pour [texte] ; ignorés si l'utilisateur a tapé autre chose entre-temps. */
+    fun avecResultats(texte: String, resultats: List<EntreeMedicament>) = siEtape<Etape.Recherche> {
+        if (it.texte != texte) this else copy(etape = it.copy(resultats = resultats))
+    }
+
+    /** Le résultat choisi préremplit la ligne : libellé court, unité, rattachement. */
+    fun choisir(entree: EntreeMedicament) = siEtape<Etape.Recherche> {
+        copy(etape = Etape.Posologie(BrouillonLigne.depuis(entree), entree))
+    }
 
     /** Le texte tapé devient le libellé d'une ligne libre. */
     fun utiliserTelQuel() = siEtape<Etape.Recherche> {
         if (it.texte.isBlank()) this else copy(etape = Etape.Posologie(BrouillonLigne.libre(it.texte)))
     }
 
-    fun plus(moment: Moment) = siEtape<Etape.Posologie> { copy(etape = Etape.Posologie(it.ligne.plus(moment))) }
-    fun moins(moment: Moment) = siEtape<Etape.Posologie> { copy(etape = Etape.Posologie(it.ligne.moins(moment))) }
+    fun avecLibelle(texte: String) = siEtape<Etape.Posologie> { copy(etape = it.copy(ligne = it.ligne.avecLibelle(texte))) }
+    fun plus(moment: Moment) = siEtape<Etape.Posologie> { copy(etape = it.copy(ligne = it.ligne.plus(moment))) }
+    fun moins(moment: Moment) = siEtape<Etape.Posologie> { copy(etape = it.copy(ligne = it.ligne.moins(moment))) }
 
     fun ajouterLigne() = siEtape<Etape.Posologie> {
         if (!it.ligne.peutAjouter) this else copy(brouillon = brouillon.ajouterLigne(it.ligne), etape = Etape.EnTete)

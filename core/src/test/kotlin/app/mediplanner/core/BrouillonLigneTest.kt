@@ -42,4 +42,23 @@ class BrouillonLigneTest {
         assertEquals(Quantite.unites(1), ligne.posologie.dose(Moment.MATIN))
         assertEquals(listOf(Moment.MATIN), ligne.posologie.moments)
     }
+
+    @Test
+    fun `une ligne choisie dans un groupe prend son libellé court, son unité et son rattachement`() {
+        val b = BrouillonLigne.depuis(GroupeGenerique("103", "ACIDE ACETYLSALICYLIQUE 75 mg - KARDEGIC 75 mg, poudre pour solution buvable en sachet-dose"))
+        assertEquals("Acide acetylsalicylique 75 mg", b.libelle)
+        assertEquals(UniteLigne.SACHET, b.unite)
+        assertEquals(Rattachement.GroupeGenerique("103"), b.rattachement)
+    }
+
+    @Test
+    fun `sans forme reconnue l'unité reste comprimé, et le libellé se corrige sans perdre le rattachement`() {
+        val b = BrouillonLigne.depuis(Specialite("60009", "INSULINE TRUC 100 unités/ml, solution injectable"))
+        assertEquals(UniteLigne.COMPRIME, b.unite)
+        val corrige = b.avecLibelle("Insuline Truc").plus(Moment.MATIN)
+        val ligne = corrige.ligne(LigneId("l1"))
+        assertEquals("Insuline Truc", ligne.libelle)
+        assertEquals(Rattachement.Specialite("60009"), ligne.rattachement)
+        assertFalse(b.avecLibelle("  ").plus(Moment.MATIN).peutAjouter)
+    }
 }

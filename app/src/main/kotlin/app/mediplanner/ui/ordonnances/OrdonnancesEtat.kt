@@ -2,12 +2,15 @@ package app.mediplanner.ui.ordonnances
 
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.EntreeMedicament
+import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.Moment
 import app.mediplanner.core.Nature
 import app.mediplanner.core.Ordonnance
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Quantite
+import app.mediplanner.core.Specialite
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.ui.dateAvecAnnee
@@ -52,8 +55,10 @@ data class ColonneDose(
     val description: String,
 )
 
+/** Barre du haut : [libelle] modifiable, [rattachement] en petit dessous. */
 data class PosologieEtat(
     val libelle: String,
+    val rattachement: String,
     val colonnes: List<ColonneDose>,
     val peutAjouter: Boolean,
     val resume: String,
@@ -100,8 +105,31 @@ fun saisieEtat(b: BrouillonOrdonnance) = SaisieEtat(
     },
 )
 
-fun posologieEtat(b: BrouillonLigne) = PosologieEtat(
+/** Un résultat de l'autocomplétion : nom et dosage, forme en petit. */
+data class ResultatRecherche(val entree: EntreeMedicament, val affichage: String, val detail: String)
+
+/** Résultats de la base, puis « tel quel » en dernier. */
+data class RechercheEtat(val resultats: List<ResultatRecherche>, val telQuel: String?)
+
+fun rechercheEtat(texte: String, resultats: List<EntreeMedicament>) = RechercheEtat(
+    resultats = if (texte.isBlank()) emptyList() else resultats.map {
+        val affichage = when (it) {
+            is GroupeGenerique -> "${it.libelleCourt} (${generiqueDe(it)})"
+            is Specialite -> it.libelleCourt
+        }
+        ResultatRecherche(it, affichage, it.forme)
+    },
+    telQuel = optionTelQuel(texte),
+)
+
+/** [entree] : l'entrée de la base choisie pour cette ligne, null pour une ligne libre. */
+fun posologieEtat(b: BrouillonLigne, entree: EntreeMedicament? = null) = PosologieEtat(
     libelle = b.libelle,
+    rattachement = when (entree) {
+        is GroupeGenerique -> generiqueDe(entree)
+        is Specialite -> "spécialité"
+        null -> "ligne libre"
+    },
     colonnes = Moment.entries.map {
         val dose = b.dose(it)
         ColonneDose(
@@ -117,8 +145,10 @@ fun posologieEtat(b: BrouillonLigne) = PosologieEtat(
     resume = if (b.peutAjouter) posologieTexte(b.unite, b::dose) else "Choisis au moins une dose.",
 )
 
+private fun generiqueDe(g: GroupeGenerique) = "générique de ${g.princeps}"
+
 /** Dernier résultat de la recherche : garder le texte tapé, qui donne une ligne libre. */
-fun optionTelQuel(texte: String): String? =
+private fun optionTelQuel(texte: String): String? =
     texte.trim().takeIf { it.isNotEmpty() }?.let { "Utiliser \"$it\" tel quel" }
 
 /** "½ comprimé le matin, 1 le soir" : l'unité n'est écrite qu'une fois, sur la première dose. */

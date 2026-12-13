@@ -7,11 +7,14 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -20,11 +23,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
@@ -98,15 +104,46 @@ fun BoutonRond(icone: Int, description: String, actif: Boolean, onClick: () -> U
 @Composable
 fun BarreRetour(titre: String, onRetour: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier
-                .size(48.dp)
-                .clickable(role = Role.Button, onClickLabel = "Retour", onClick = onRetour)
-                .semantics { contentDescription = "Retour" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(painterResource(R.drawable.ic_arrow), null, Modifier.size(26.dp).rotate(180f))
-        }
+        BoutonRetour(onRetour)
         Texte(titre, Typo.headline, Modifier.padding(start = 4.dp).weight(1f), maxLignes = 2)
+    }
+}
+
+/** Barre du haut dont le titre se modifie sur place, avec un [sousTitre] en petit dessous. */
+@Composable
+fun BarreRetourModifiable(
+    titre: String,
+    onTitre: (String) -> Unit,
+    onRetour: () -> Unit,
+    modifier: Modifier = Modifier,
+    sousTitre: String? = null,
+) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        BoutonRetour(onRetour)
+        Column(Modifier.padding(start = 4.dp).weight(1f)) {
+            BasicTextField(
+                value = titre,
+                onValueChange = onTitre,
+                textStyle = Typo.headline,
+                maxLines = 2,
+                cursorBrush = SolidColor(Couleurs.Encre),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Libellé de la ligne" },
+            )
+            if (sousTitre != null) Texte(sousTitre, Typo.handSm)
+        }
+    }
+}
+
+@Composable
+private fun BoutonRetour(onRetour: () -> Unit) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .clickable(role = Role.Button, onClickLabel = "Retour", onClick = onRetour)
+            .semantics { contentDescription = "Retour" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(painterResource(R.drawable.ic_arrow), null, Modifier.size(26.dp).rotate(180f))
     }
 }

@@ -27,9 +27,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
+import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.Moment
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.ui.composants.BarreRetour
+import app.mediplanner.ui.composants.BarreRetourModifiable
 import app.mediplanner.ui.composants.BoutonPetit
 import app.mediplanner.ui.composants.BoutonPrincipal
 import app.mediplanner.ui.composants.BoutonRond
@@ -49,6 +51,9 @@ private fun Page(
     titre: String,
     onRetour: () -> Unit,
     action: (@Composable () -> Unit)? = null,
+    barre: @Composable () -> Unit = {
+        BarreRetour(titre, onRetour, Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp).semantics { heading() })
+    },
     contenu: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -58,7 +63,7 @@ private fun Page(
             .windowInsetsPadding(WindowInsets.navigationBars)
             .imePadding(),
     ) {
-        BarreRetour(titre, onRetour, Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp).semantics { heading() })
+        barre()
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             content = contenu,
@@ -159,8 +164,9 @@ fun SaisieEnTeteEcran(
 @Composable
 fun RechercheEcran(
     texte: String,
-    option: String?,
+    etat: RechercheEtat,
     onTaper: (String) -> Unit,
+    onChoisir: (EntreeMedicament) -> Unit,
     onTelQuel: () -> Unit,
     onRetour: () -> Unit,
 ) = Page("Ajouter une ligne", onRetour) {
@@ -172,17 +178,32 @@ fun RechercheEcran(
         focusAuDemarrage = true,
         onValider = onTelQuel,
     )
-    if (option != null) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 16.dp)
-                .heightIn(min = 48.dp)
-                .clickable(role = Role.Button, onClick = onTelQuel)
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Texte(option, Typo.action)
+    // DESIGN.md : 8 dp entre deux cibles
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        etat.resultats.forEach { r ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClick = { onChoisir(r.entree) })
+                    .padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Texte(r.affichage, Typo.item)
+                if (r.detail.isNotEmpty()) Texte(r.detail, Typo.caption.copy(color = Couleurs.Encre.copy(alpha = .6f)))
+            }
+        }
+        if (etat.telQuel != null) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClick = onTelQuel)
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Texte(etat.telQuel, Typo.action)
+            }
         }
     }
 }
@@ -190,6 +211,7 @@ fun RechercheEcran(
 @Composable
 fun PosologieEcran(
     etat: PosologieEtat,
+    onLibelle: (String) -> Unit,
     onPlus: (Moment) -> Unit,
     onMoins: (Moment) -> Unit,
     onAjouter: () -> Unit,
@@ -198,6 +220,15 @@ fun PosologieEcran(
     etat.libelle,
     onRetour,
     action = { BoutonPrincipal("Ajouter la ligne", onAjouter, Modifier.fillMaxWidth(), actif = etat.peutAjouter) },
+    barre = {
+        BarreRetourModifiable(
+            etat.libelle,
+            onLibelle,
+            onRetour,
+            Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp).semantics { heading() },
+            sousTitre = etat.rattachement,
+        )
+    },
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         etat.colonnes.forEachIndexed { i, colonne ->

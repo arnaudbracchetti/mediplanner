@@ -9,11 +9,13 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.Specialite
 import app.mediplanner.ui.theme.Couleurs
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.datetime.LocalDate
@@ -48,7 +50,23 @@ class OrdonnancesCaptureTest {
 
     @Test
     fun posologieCasCourant() = capture("ordonnance-1-posologie") {
-        PosologieEcran(posologieEtat(BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN).plus(Moment.MATIN)), {}, {}, {}, {})
+        PosologieEcran(posologieEtat(BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN).plus(Moment.MATIN)), {}, {}, {}, {}, {})
+    }
+
+    @Test
+    fun recherche() = capture("ordonnance-4-recherche") {
+        val resultats = listOf(
+            GroupeGenerique("9002", "RAMIPRIL 2,5 mg - TRIATEC 2,5 mg, comprimé sécable"),
+            GroupeGenerique("9001", "RAMIPRIL 5 mg - TRIATEC 5 mg, comprimé sécable"),
+            Specialite("69000003", "RAMIPRIL BIOGARAN 5 mg, comprimé sécable"),
+        )
+        RechercheEcran("rami", rechercheEtat("rami", resultats), {}, {}, {}, {})
+    }
+
+    @Test
+    fun posologieGenerique() = capture("ordonnance-5-posologie-generique") {
+        val ramipril = GroupeGenerique("9001", "RAMIPRIL 5 mg - TRIATEC 5 mg, comprimé sécable")
+        PosologieEcran(posologieEtat(BrouillonLigne.depuis(ramipril).plus(Moment.SOIR), ramipril), {}, {}, {}, {}, {})
     }
 
     @Test

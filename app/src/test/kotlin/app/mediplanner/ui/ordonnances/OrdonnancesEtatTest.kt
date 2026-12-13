@@ -2,7 +2,9 @@ package app.mediplanner.ui.ordonnances
 
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.Identifiants
+import app.mediplanner.core.Specialite
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
 import app.mediplanner.core.OrdonnanceId
@@ -51,14 +53,6 @@ class PosologieEtatTest {
         assertTrue(e.peutAjouter)
         assertEquals("½ comprimé le matin, 1 le soir", e.resume)
         assertEquals("Matin : ½ comprimé", e.colonnes[0].description)
-    }
-}
-
-class RechercheEtatTest {
-    @Test
-    fun `le texte tapé est proposé tel quel, rien tant que le champ est vide`() {
-        assertEquals("Utiliser \"Préparation magistrale\" tel quel", optionTelQuel("  Préparation magistrale "))
-        assertNull(optionTelQuel("   "))
     }
 }
 
@@ -132,5 +126,37 @@ class ListeEtFicheTest {
     fun `une ligne au coucher ou en plusieurs unités s'écrit au pluriel et au coucher`() {
         val b = BrouillonLigne.libre("Seresta").plus(Moment.COUCHER).plus(Moment.COUCHER).plus(Moment.COUCHER).plus(Moment.COUCHER)
         assertEquals("2 comprimés au coucher", posologieEtat(b).resume)
+    }
+}
+
+class RechercheEtatTest {
+    private val ramipril = GroupeGenerique("9001", "RAMIPRIL 5 mg - TRIATEC 5 mg, comprimé sécable")
+    private val triatec = Specialite("69000001", "TRIATEC 5 mg, comprimé sécable")
+
+    @Test
+    fun `un groupe s'affiche avec sa spécialité de référence, une spécialité par nom et dosage, et tel quel vient en dernier`() {
+        val e = rechercheEtat("rami ", listOf(ramipril, triatec))
+        assertEquals(listOf("Ramipril 5 mg (générique de Triatec)", "Triatec 5 mg"), e.resultats.map { it.affichage })
+        assertEquals(listOf("comprimé sécable", "comprimé sécable"), e.resultats.map { it.detail })
+        assertEquals("Utiliser \"rami\" tel quel", e.telQuel)
+    }
+
+    @Test
+    fun `le texte tapé est proposé tel quel, rien tant que le champ est vide`() {
+        assertEquals("Utiliser \"Préparation magistrale\" tel quel", rechercheEtat("  Préparation magistrale ", emptyList()).telQuel)
+    }
+
+    @Test
+    fun `sans texte, ni résultat ni option tel quel`() {
+        val e = rechercheEtat("  ", emptyList())
+        assertTrue(e.resultats.isEmpty())
+        assertNull(e.telQuel)
+    }
+
+    @Test
+    fun `la barre de posologie dit à quoi la ligne est rattachée`() {
+        assertEquals("générique de Triatec", posologieEtat(BrouillonLigne.depuis(ramipril), ramipril).rattachement)
+        assertEquals("spécialité", posologieEtat(BrouillonLigne.depuis(triatec), triatec).rattachement)
+        assertEquals("ligne libre", posologieEtat(BrouillonLigne.libre("Préparation"), null).rattachement)
     }
 }

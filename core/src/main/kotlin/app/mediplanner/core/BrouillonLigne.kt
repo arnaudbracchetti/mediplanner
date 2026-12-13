@@ -12,6 +12,9 @@ data class BrouillonLigne(
 ) {
     fun dose(moment: Moment): Quantite = doses[moment] ?: Quantite.ZERO
 
+    /** Le libellé se corrige à tout moment ; le rattachement ne change pas. */
+    fun avecLibelle(texte: String) = copy(libelle = texte)
+
     fun plus(moment: Moment) = avecDose(moment, dose(moment) + unite.pas)
 
     /** Garde le même pas que +, et s'arrête à 0. */
@@ -24,7 +27,7 @@ data class BrouillonLigne(
         check(peutAjouter) { "Ligne sans dose" }
         return LigneOrdonnance(
             id = id,
-            libelle = libelle,
+            libelle = libelle.trim(),
             unite = unite,
             posologie = Posologie(doses.filterValues { !it.estZero }),
             rattachement = rattachement,
@@ -36,5 +39,12 @@ data class BrouillonLigne(
     companion object {
         /** Ligne libre : le texte tapé devient le libellé, sans rattachement. */
         fun libre(texte: String) = BrouillonLigne(libelle = texte.trim())
+
+        /** Ligne choisie dans la base : libellé court, unité déduite de la forme sinon comprimé, rattachement (ADR 0012). */
+        fun depuis(entree: EntreeMedicament) = BrouillonLigne(
+            libelle = entree.libelleCourt,
+            unite = entree.unite ?: UniteLigne.COMPRIME,
+            rattachement = entree.rattachement,
+        )
     }
 }

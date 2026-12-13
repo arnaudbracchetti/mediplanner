@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.mediplanner.donnees.BaseMedicamentsDemo
+import app.mediplanner.donnees.BaseMedicamentsSqlite
 import app.mediplanner.donnees.BaseUtilisateur
 import app.mediplanner.donnees.IdentifiantsAleatoires
 import app.mediplanner.ui.accueil.AccueilEcran
@@ -71,7 +73,12 @@ private fun Accueil(onOrdonnances: () -> Unit) {
 private fun Ordonnances(onFermer: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val vm = viewModel {
-        OrdonnancesViewModel(BaseUtilisateur(context), IdentifiantsAleatoires, aujourdhui = { heureDuTelephone().date })
+        OrdonnancesViewModel(
+            BaseUtilisateur(context),
+            BaseMedicamentsSqlite { BaseMedicamentsDemo.installer(context) },
+            IdentifiantsAleatoires,
+            aujourdhui = { heureDuTelephone().date },
+        )
     }
     OrdonnancesNavigation(vm, onFermer)
 }
