@@ -75,6 +75,13 @@ class OrdonnancesCaptureTest {
     }
 
     @Test
+    fun enTeteSixLignes() = capture("ordonnance-6-en-tete-six-lignes") {
+        val six = listOf("Kardégic 75 mg", "Bisoprolol 2,5 mg", "Atorvastatine 20 mg", "Metformine 1000 mg")
+            .fold(brouillon) { b, nom -> b.ajouterLigne(BrouillonLigne.libre(nom).plus(Moment.SOIR).plus(Moment.SOIR)) }
+        SaisieEnTeteEcran(saisieEtat(six), six.date, six.finDeValidite, {}, {}, {}, {}, {}, {})
+    }
+
+    @Test
     fun fiche() {
         val ids = object : Identifiants {
             var n = 0

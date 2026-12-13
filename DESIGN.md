@@ -348,6 +348,8 @@ Tout est dessiné à main levée : contour de 2,5 dp couleur encre qui ondule l�
 - **Case à cocher :** carré de 30 dp aux coins irréguliers, fond blanc, coche dessinée qui apparaît en tournant. Décochée, le nom à côté est barré et atténué.
 - **Tuile médicament :** comprimé dessiné, nom (750), dosage et quantité manuscrite. Cochée = blanche. Décochée = fond jaune pastille, nom barré, étiquette corail "pas pris" en biais dans le coin.
 - **Champs texte :** pas encore dessinés. Même contour et même ombre petite que le sélecteur, fond blanc, libellé au-dessus en Label.
+- **Panneau de champs :** pour un formulaire court (en-tête d'ordonnance), les champs se regroupent dans une seule carte blanche, ombre petite. Une rangée de 48 dp par champ, libellé en Label à gauche, valeur à droite, filet d'encre léger entre deux rangées. Une rangée de date se touche en entier et finit par un chevron.
+- **Liste dans une carte :** les lignes d'une même liste (lignes d'ordonnance en saisie) partagent une carte blanche, séparées par le même filet, plutôt qu'une carte chacune.
 
 ### Navigation
 - **Barre du bas :** 4 onglets (Aujourd'hui, Stock, Pharmacie, Historique), fond de la couleur de l'écran, filet d'encre de 2,5 dp au-dessus, icône 26 dp et libellé 12 sp.

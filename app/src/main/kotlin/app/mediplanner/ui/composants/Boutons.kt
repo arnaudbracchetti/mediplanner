@@ -100,12 +100,15 @@ fun BoutonRond(icone: Int, description: String, actif: Boolean, onClick: () -> U
     }
 }
 
-/** Barre du haut d'un écran secondaire : retour, puis titre. */
+/** Barre du haut d'un écran secondaire : retour, puis titre, avec un [sousTitre] en petit dessous. */
 @Composable
-fun BarreRetour(titre: String, onRetour: () -> Unit, modifier: Modifier = Modifier) {
+fun BarreRetour(titre: String, onRetour: () -> Unit, modifier: Modifier = Modifier, sousTitre: String? = null) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         BoutonRetour(onRetour)
-        Texte(titre, Typo.headline, Modifier.padding(start = 4.dp).weight(1f), maxLignes = 2)
+        Column(Modifier.padding(start = 4.dp).weight(1f)) {
+            Texte(titre, Typo.headline, maxLignes = 2)
+            if (sousTitre != null) Texte(sousTitre, Typo.handSm)
+        }
     }
 }
 

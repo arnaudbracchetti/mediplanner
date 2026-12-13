@@ -1,6 +1,17 @@
 package app.mediplanner.ui.composants
 
 import android.app.DatePickerDialog
+import android.content.Context
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.res.painterResource
+import app.mediplanner.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,42 +99,86 @@ fun ChampTexte(
     }
 }
 
-/** Champ date : affiche [texte] (vide = [indication]) et ouvre le sélecteur de date d'Android. */
+private fun choisirDate(context: Context, d: LocalDate, onChoisir: (LocalDate) -> Unit) =
+    DatePickerDialog(
+        context,
+        { _, annee, mois, jour -> onChoisir(LocalDate(annee, mois + 1, jour)) },
+        d.year, d.month.ordinal, d.day,
+    ).show()
+
+/**
+ * Panneau de champs compact : une carte blanche, une rangée de 48 dp par champ, libellé à gauche et valeur à droite,
+ * séparées par un filet. Pour les formulaires courts qu'on veut voir d'un coup d'oeil.
+ */
 @Composable
-fun ChampDate(
+fun PanneauChamps(modifier: Modifier = Modifier, rangees: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .encre(Couleurs.Blanc, Coins.Carte, Ombre.Petite, graine = 7)
+            .padding(horizontal = 14.dp, vertical = 2.dp),
+        content = rangees,
+    )
+}
+
+/** Filet entre deux rangées d'un panneau ou d'une liste dans une carte. */
+@Composable
+fun Filet() = Box(Modifier.fillMaxWidth().height(1.5.dp).background(Couleurs.Encre.copy(alpha = .12f)))
+
+@Composable
+private fun Rangee(libelle: String, modifier: Modifier = Modifier, valeur: @Composable RowScope.() -> Unit) {
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Texte(libelle, Typo.label, Modifier.width(112.dp))
+        valeur()
+    }
+}
+
+/** Rangée de saisie de texte d'un [PanneauChamps]. */
+@Composable
+fun RangeeTexte(libelle: String, valeur: String, onChange: (String) -> Unit, indication: String = "") {
+    Rangee(libelle) {
+        BasicTextField(
+            value = valeur,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = Typo.body,
+            cursorBrush = SolidColor(Couleurs.Encre),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            modifier = Modifier.weight(1f).semantics { contentDescription = libelle },
+            decorationBox = { champ ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (valeur.isEmpty() && indication.isNotEmpty()) {
+                        Texte(indication, Typo.body.copy(color = Couleurs.Encre.copy(alpha = .5f)))
+                    }
+                    champ()
+                }
+            },
+        )
+    }
+}
+
+/** Rangée de date d'un [PanneauChamps] : toute la rangée ouvre le sélecteur de date d'Android. */
+@Composable
+fun RangeeDate(
     libelle: String,
     texte: String,
     date: LocalDate?,
     parDefaut: LocalDate,
     onChoisir: (LocalDate) -> Unit,
-    modifier: Modifier = Modifier,
-    indication: String = "Choisir une date",
+    indication: String = "Choisir",
 ) {
     val context = LocalContext.current
-    Column(modifier) {
-        Texte(libelle, Typo.label, Modifier.padding(bottom = 6.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .encre(Couleurs.Blanc, Coins.Carte, Ombre.Petite, graine = libelle.length)
-                .clickable(role = Role.Button, onClickLabel = "Choisir la date") {
-                    val d = date ?: parDefaut
-                    DatePickerDialog(
-                        context,
-                        { _, annee, mois, jour -> onChoisir(LocalDate(annee, mois + 1, jour)) },
-                        d.year, d.month.ordinal, d.day,
-                    ).show()
-                }
-                .semantics { contentDescription = "$libelle : ${texte.ifEmpty { "à choisir" }}" }
-                .padding(horizontal = 14.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (texte.isEmpty()) {
-                Texte(indication, Typo.body.copy(color = Couleurs.Encre.copy(alpha = .5f)))
-            } else {
-                Texte(texte, Typo.body)
-            }
-        }
+    Rangee(
+        libelle,
+        Modifier
+            .clickable(role = Role.Button, onClickLabel = "Choisir la date") { choisirDate(context, date ?: parDefaut, onChoisir) }
+            .semantics(mergeDescendants = true) { contentDescription = "$libelle : ${texte.ifEmpty { "à choisir" }}" },
+    ) {
+        Texte(
+            texte.ifEmpty { indication },
+            Typo.body.copy(color = if (texte.isEmpty()) Couleurs.Encre.copy(alpha = .5f) else Couleurs.Encre),
+            Modifier.weight(1f),
+        )
+        Image(painterResource(R.drawable.ic_chev), null, Modifier.size(18.dp))
     }
 }

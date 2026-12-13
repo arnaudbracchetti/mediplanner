@@ -35,7 +35,10 @@ import app.mediplanner.ui.composants.BarreRetourModifiable
 import app.mediplanner.ui.composants.BoutonPetit
 import app.mediplanner.ui.composants.BoutonPrincipal
 import app.mediplanner.ui.composants.BoutonRond
-import app.mediplanner.ui.composants.ChampDate
+import app.mediplanner.ui.composants.Filet
+import app.mediplanner.ui.composants.PanneauChamps
+import app.mediplanner.ui.composants.RangeeDate
+import app.mediplanner.ui.composants.RangeeTexte
 import app.mediplanner.ui.composants.ChampTexte
 import app.mediplanner.ui.composants.Texte
 import app.mediplanner.ui.theme.Coins
@@ -51,8 +54,9 @@ private fun Page(
     titre: String,
     onRetour: () -> Unit,
     action: (@Composable () -> Unit)? = null,
+    sousTitre: String? = null,
     barre: @Composable () -> Unit = {
-        BarreRetour(titre, onRetour, Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp).semantics { heading() })
+        BarreRetour(titre, onRetour, Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp).semantics { heading() }, sousTitre)
     },
     contenu: @Composable ColumnScope.() -> Unit,
 ) {
@@ -145,6 +149,7 @@ fun SaisieEnTeteEcran(
 ) = Page(
     "Nouvelle ordonnance",
     onRetour,
+    sousTitre = "à renouveler",
     action = {
         if (etat.aide != null) {
             Texte(etat.aide, Typo.handSm.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth().padding(bottom = 8.dp))
@@ -152,13 +157,35 @@ fun SaisieEnTeteEcran(
         BoutonPrincipal("Valider l'ordonnance", onValider, Modifier.fillMaxWidth(), actif = etat.peutValider)
     },
 ) {
-    Texte("À renouveler", Typo.handTag, Modifier.padding(bottom = 16.dp))
-    ChampDate("Date de l'ordonnance", etat.date, date, date, onDate)
-    ChampTexte("Prescripteur", etat.prescripteur, onPrescripteur, Modifier.padding(top = 16.dp), indication = "Dr Martin")
-    ChampDate("Fin de validité", etat.finDeValidite, finDeValidite, date, onFinDeValidite, Modifier.padding(top = 16.dp))
-    Texte("Lignes", Typo.title, Modifier.padding(top = 24.dp, bottom = 12.dp).semantics { heading() })
-    etat.lignes.forEachIndexed { i, ligne -> CarteLigne(ligne, i) }
-    BoutonPetit("Ajouter une ligne", onAjouterLigne, Modifier.fillMaxWidth(), icone = R.drawable.ic_plus)
+    PanneauChamps {
+        RangeeDate("Date", etat.date, date, date, onDate)
+        Filet()
+        RangeeTexte("Prescripteur", etat.prescripteur, onPrescripteur, indication = "Dr Martin")
+        Filet()
+        RangeeDate("Valable jusqu'au", etat.finDeValidite, finDeValidite, date, onFinDeValidite)
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Texte("Lignes", Typo.title, Modifier.weight(1f).semantics { heading() })
+        BoutonPetit("Ajouter", onAjouterLigne, icone = R.drawable.ic_plus)
+    }
+    if (etat.lignes.isEmpty()) {
+        Texte("Aucune ligne pour l'instant. Ajoute les médicaments de l'ordonnance un par un.", Typo.handSm)
+    } else {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = 5)
+                .padding(horizontal = 14.dp, vertical = 2.dp),
+        ) {
+            etat.lignes.forEachIndexed { i, ligne ->
+                if (i > 0) Filet()
+                Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                    Texte(ligne.libelle, Typo.item)
+                    Texte(ligne.posologie, Typo.handSm, Modifier.padding(top = 2.dp))
+                }
+            }
+        }
+    }
 }
 
 @Composable
