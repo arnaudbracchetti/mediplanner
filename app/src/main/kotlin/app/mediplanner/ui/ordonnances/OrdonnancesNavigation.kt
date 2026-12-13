@@ -1,0 +1,81 @@
+package app.mediplanner.ui.ordonnances
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mediplanner.core.OrdonnanceId
+import app.mediplanner.ui.theme.Couleurs
+
+/**
+ * Les ordonnances, ouvertes depuis l'écran Aujourd'hui : liste, fiche et saisie.
+ * Le retour système remonte d'un écran ; depuis la liste, il ferme les ordonnances.
+ */
+@Composable
+fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
+    val ordonnances by vm.ordonnances.collectAsStateWithLifecycle()
+    val saisie by vm.saisie.collectAsStateWithLifecycle()
+    val erreur by vm.erreur.collectAsStateWithLifecycle()
+    // identifiant de l'ordonnance dont la fiche est ouverte
+    var fiche by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val retour: () -> Unit = when {
+        saisie != null -> vm::retour
+        fiche != null -> { { fiche = null } }
+        else -> onFermer
+    }
+    BackHandler(onBack = retour)
+
+    Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+        val s = saisie
+        val ouverte = fiche?.let { id -> ordonnances?.ordonnance(OrdonnanceId(id)) }
+        when {
+            s != null -> Saisie(s, erreur, vm, onEnregistree = { fiche = it.valeur }, onRetour = retour)
+            ouverte != null -> FicheOrdonnanceEcran(ficheOrdonnance(ouverte), retour)
+            else -> ListeOrdonnancesEcran(
+                cartes = ordonnances?.let(::listeOrdonnances).orEmpty(),
+                onNouvelle = vm::commencerSaisie,
+                onOuvrir = { fiche = it.valeur },
+                onRetour = retour,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewModel, onEnregistree: (OrdonnanceId) -> Unit, onRetour: () -> Unit) {
+    when (val etape = s.etape) {
+        Etape.EnTete -> SaisieEnTeteEcran(
+            etat = saisieEtat(s.brouillon).let { if (erreur != null) it.copy(aide = erreur) else it },
+            date = s.brouillon.date,
+            finDeValidite = s.brouillon.finDeValidite,
+            onDate = { d -> vm.modifier { it.avecDate(d) } },
+            onPrescripteur = { t -> vm.modifier { it.avecPrescripteur(t) } },
+            onFinDeValidite = { d -> vm.modifier { it.avecFinDeValidite(d) } },
+            onAjouterLigne = { vm.modifier { it.ouvrirRecherche() } },
+            onValider = { vm.valider(onEnregistree) },
+            onRetour = onRetour,
+        )
+        is Etape.Recherche -> RechercheEcran(
+            texte = etape.texte,
+            option = optionTelQuel(etape.texte),
+            onTaper = { t -> vm.modifier { it.taper(t) } },
+            onTelQuel = { vm.modifier { it.utiliserTelQuel() } },
+            onRetour = onRetour,
+        )
+        is Etape.Posologie -> PosologieEcran(
+            etat = posologieEtat(etape.ligne),
+            onPlus = { m -> vm.modifier { it.plus(m) } },
+            onMoins = { m -> vm.modifier { it.moins(m) } },
+            onAjouter = { vm.modifier { it.ajouterLigne() } },
+            onRetour = onRetour,
+        )
+    }
+}

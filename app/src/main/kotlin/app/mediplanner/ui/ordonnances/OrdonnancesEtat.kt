@@ -1,0 +1,163 @@
+package app.mediplanner.ui.ordonnances
+
+import app.mediplanner.core.BrouillonLigne
+import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.Moment
+import app.mediplanner.core.Nature
+import app.mediplanner.core.Ordonnance
+import app.mediplanner.core.OrdonnanceId
+import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.Quantite
+import app.mediplanner.core.StatutOrdonnance
+import app.mediplanner.core.UniteLigne
+import app.mediplanner.ui.dateAvecAnnee
+
+/** Une ligne d'ordonnance mise en mots : libellé et posologie manuscrite. */
+data class LigneEtat(val libelle: String, val posologie: String)
+
+/** Une ordonnance dans la liste des ordonnances. */
+data class CarteOrdonnance(
+    val id: OrdonnanceId,
+    val prescripteur: String,
+    val detail: String,
+    val validite: String,
+    val statut: String,
+)
+
+data class FicheOrdonnanceEtat(
+    val prescripteur: String,
+    val detail: String,
+    val validite: String,
+    val statut: String,
+    val lignes: List<LigneEtat>,
+)
+
+/** En-tête et lignes d'une ordonnance en cours de saisie. [aide] dit ce qui manque pour valider. */
+data class SaisieEtat(
+    val date: String,
+    val prescripteur: String,
+    val finDeValidite: String,
+    val lignes: List<LigneEtat>,
+    val peutValider: Boolean,
+    val aide: String?,
+)
+
+/** Une colonne de l'écran de posologie. */
+data class ColonneDose(
+    val moment: Moment,
+    val nom: String,
+    val valeur: String,
+    val active: Boolean,
+    val moinsActif: Boolean,
+    val description: String,
+)
+
+data class PosologieEtat(
+    val libelle: String,
+    val colonnes: List<ColonneDose>,
+    val peutAjouter: Boolean,
+    val resume: String,
+)
+
+/** Actives d'abord, puis en attente, puis archivées ; les plus récentes en premier. */
+fun listeOrdonnances(ordonnances: Ordonnances): List<CarteOrdonnance> =
+    ordonnances.liste
+        .sortedWith(compareBy<Ordonnance> { ordreStatut(it.statut) }.thenByDescending { it.date })
+        .map {
+            CarteOrdonnance(
+                id = it.id,
+                prescripteur = it.prescripteur,
+                detail = "du ${dateAvecAnnee(it.date)} · ${nbLignes(it.lignes.count { l -> !l.estRetiree })}",
+                validite = validite(it.nature),
+                statut = statut(it.statut),
+            )
+        }
+
+fun ficheOrdonnance(o: Ordonnance) = FicheOrdonnanceEtat(
+    prescripteur = o.prescripteur,
+    detail = "${nature(o.nature)} du ${dateAvecAnnee(o.date)}",
+    validite = validite(o.nature),
+    statut = statut(o.statut),
+    // une ligne retirée reste sur l'ordonnance, pour l'historique (GLOSSARY.md, Ligne retirée)
+    lignes = o.lignes.map {
+        val retiree = it.retireeLe
+        LigneEtat(it.libelle, if (retiree != null) "retirée le ${dateAvecAnnee(retiree)}" else posologieTexte(it.unite, it.posologie::dose))
+    },
+)
+
+fun saisieEtat(b: BrouillonOrdonnance) = SaisieEtat(
+    date = dateAvecAnnee(b.date),
+    prescripteur = b.prescripteur,
+    finDeValidite = b.finDeValidite?.let(::dateAvecAnnee).orEmpty(),
+    lignes = b.lignes.map { LigneEtat(it.libelle, posologieTexte(it.unite, it::dose)) },
+    peutValider = b.peutValider,
+    aide = when {
+        b.prescripteur.isBlank() -> "Indique le prescripteur."
+        b.finDeValidite == null -> "Indique la date de fin de validité."
+        b.finDeValidite!! < b.date -> "La fin de validité ne peut pas précéder la date de l'ordonnance."
+        b.lignes.isEmpty() -> "Ajoute au moins une ligne."
+        else -> null
+    },
+)
+
+fun posologieEtat(b: BrouillonLigne) = PosologieEtat(
+    libelle = b.libelle,
+    colonnes = Moment.entries.map {
+        val dose = b.dose(it)
+        ColonneDose(
+            moment = it,
+            nom = it.libelle,
+            valeur = dose.affichage(),
+            active = !dose.estZero,
+            moinsActif = !dose.estZero,
+            description = "${it.libelle} : ${quantiteUnite(dose, b.unite)}",
+        )
+    },
+    peutAjouter = b.peutAjouter,
+    resume = if (b.peutAjouter) posologieTexte(b.unite, b::dose) else "Choisis au moins une dose.",
+)
+
+/** Dernier résultat de la recherche : garder le texte tapé, qui donne une ligne libre. */
+fun optionTelQuel(texte: String): String? =
+    texte.trim().takeIf { it.isNotEmpty() }?.let { "Utiliser \"$it\" tel quel" }
+
+/** "½ comprimé le matin, 1 le soir" : l'unité n'est écrite qu'une fois, sur la première dose. */
+private fun posologieTexte(unite: UniteLigne, dose: (Moment) -> Quantite): String =
+    Moment.entries.filter { !dose(it).estZero }.mapIndexed { i, m ->
+        val q = if (i == 0) quantiteUnite(dose(m), unite) else dose(m).affichage()
+        "$q ${quand(m)}"
+    }.joinToString(", ")
+
+private fun quantiteUnite(q: Quantite, unite: UniteLigne): String {
+    val pluriel = q > Quantite.unites(1) && unite != UniteLigne.ML && unite != UniteLigne.AUTRE
+    return "${q.affichage()} ${unite.libelle}" + if (pluriel) "s" else ""
+}
+
+private fun quand(m: Moment) = when (m) {
+    Moment.MATIN -> "le matin"
+    Moment.MIDI -> "le midi"
+    Moment.SOIR -> "le soir"
+    Moment.COUCHER -> "au coucher"
+}
+
+private fun nbLignes(n: Int) = if (n <= 1) "$n ligne" else "$n lignes"
+
+private fun nature(n: Nature) = when (n) {
+    is Nature.ARenouveler -> "Ordonnance à renouveler"
+}
+
+private fun validite(n: Nature) = when (n) {
+    is Nature.ARenouveler -> "valable jusqu'au ${dateAvecAnnee(n.finDeValidite)}"
+}
+
+private fun statut(s: StatutOrdonnance) = when (s) {
+    StatutOrdonnance.EN_ATTENTE -> "en attente"
+    StatutOrdonnance.ACTIVE -> "active"
+    StatutOrdonnance.ARCHIVEE -> "archivée"
+}
+
+private fun ordreStatut(s: StatutOrdonnance) = when (s) {
+    StatutOrdonnance.ACTIVE -> 0
+    StatutOrdonnance.EN_ATTENTE -> 1
+    StatutOrdonnance.ARCHIVEE -> 2
+}

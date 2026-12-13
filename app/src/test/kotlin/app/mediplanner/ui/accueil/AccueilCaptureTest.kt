@@ -38,7 +38,7 @@ class AccueilCaptureTest {
     @Composable
     private fun Ecran(etat: AccueilEtat?, confirmation: String? = null) {
         Column(Modifier.fillMaxSize().background(Couleurs.JaunePastille)) {
-            Box(Modifier.weight(1f)) { AccueilEcran(etat, confirmation, {}, {}, {}) }
+            Box(Modifier.weight(1f)) { AccueilEcran(etat, confirmation, {}, {}, {}, {}) }
             BarreNavigation(Onglet.AUJOURDHUI, Couleurs.JaunePastille, Demo.LIGNES_EN_STOCK_BAS, {})
         }
     }

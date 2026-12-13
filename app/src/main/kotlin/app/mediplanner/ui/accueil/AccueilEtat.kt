@@ -6,9 +6,9 @@ import app.mediplanner.core.Forme
 import app.mediplanner.core.Journee
 import app.mediplanner.core.Moment
 import app.mediplanner.core.Prise
-import kotlinx.datetime.LocalDate
+import app.mediplanner.ui.dateCourte
+import app.mediplanner.ui.heure
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.LocalTime
 
 /** Tout ce que l'écran Aujourd'hui affiche, déjà mis en mots. */
 data class AccueilEtat(
@@ -112,13 +112,6 @@ fun messageConfirmation(prise: Prise): String {
         "${prise.moment.libelle} noté, sans ${manquants.joinToString(", ") { it.nom }}"
     }
 }
-
-private val JOURS = listOf("Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim.")
-private val MOIS = listOf("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
-
-internal fun dateCourte(d: LocalDate) = "${JOURS[d.dayOfWeek.ordinal]} ${d.day} ${MOIS[d.month.ordinal]}"
-
-internal fun heure(t: LocalTime) = "${t.hour}h" + t.minute.toString().padStart(2, '0')
 
 private fun retardTexte(minutes: Int) =
     if (minutes < 60) "$minutes min" else "${minutes / 60}h" + (minutes % 60).toString().padStart(2, '0')

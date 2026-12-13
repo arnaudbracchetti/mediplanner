@@ -22,6 +22,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.mediplanner.R
+import app.mediplanner.ui.composants.BoutonPetit
 import app.mediplanner.ui.composants.Confirmation
 import app.mediplanner.ui.composants.EtiquetteEtat
 import app.mediplanner.ui.composants.Frise
@@ -42,17 +44,17 @@ fun AccueilEcran(
     onBasculer: (String) -> Unit,
     onNoter: () -> Unit,
     onAnnuler: () -> Unit,
+    onOrdonnances: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
         if (etat == null) {
-            Texte(
-                "Aucune prise prévue aujourd'hui.",
-                Typo.hand.copy(textAlign = TextAlign.Center),
-                Modifier.align(Alignment.Center).padding(20.dp),
-            )
+            Column(Modifier.align(Alignment.Center).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Texte("Aucune prise prévue aujourd'hui.", Typo.hand.copy(textAlign = TextAlign.Center))
+                LienOrdonnances(onOrdonnances, Modifier.padding(top = 16.dp))
+            }
         } else {
-            Contenu(etat, onBasculer, onNoter)
+            Contenu(etat, onBasculer, onNoter, onOrdonnances)
         }
         Confirmation(
             confirmation,
@@ -63,7 +65,7 @@ fun AccueilEcran(
 }
 
 @Composable
-private fun Contenu(etat: AccueilEtat, onBasculer: (String) -> Unit, onNoter: () -> Unit) {
+private fun Contenu(etat: AccueilEtat, onBasculer: (String) -> Unit, onNoter: () -> Unit, onOrdonnances: () -> Unit) {
     val notee = etat.pastille.notee
     Column(
         Modifier
@@ -100,7 +102,13 @@ private fun Contenu(etat: AccueilEtat, onBasculer: (String) -> Unit, onNoter: ()
             Modifier.fillMaxWidth().padding(top = 12.dp),
         )
         Frise(etat.frise, Modifier.padding(top = 18.dp))
+        LienOrdonnances(onOrdonnances, Modifier.align(Alignment.CenterHorizontally).padding(top = 20.dp))
         // place pour la snackbar quand elle recouvre le bas
         Spacer(Modifier.height(72.dp))
     }
 }
+
+/** Accès aux ordonnances, sous la frise : la saisie est rare, elle ne prend pas la place de la prise. */
+@Composable
+private fun LienOrdonnances(onClick: () -> Unit, modifier: Modifier = Modifier) =
+    BoutonPetit("Mes ordonnances", onClick, modifier, icone = R.drawable.ic_doc)

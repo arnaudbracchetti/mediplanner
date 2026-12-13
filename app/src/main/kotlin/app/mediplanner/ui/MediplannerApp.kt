@@ -14,10 +14,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.mediplanner.donnees.BaseUtilisateur
+import app.mediplanner.donnees.IdentifiantsAleatoires
 import app.mediplanner.ui.accueil.AccueilEcran
+import app.mediplanner.ui.ordonnances.OrdonnancesNavigation
+import app.mediplanner.ui.ordonnances.OrdonnancesViewModel
 import app.mediplanner.ui.accueil.AccueilViewModel
 import app.mediplanner.ui.accueil.Demo
 import app.mediplanner.ui.composants.BarreNavigation
@@ -36,12 +41,17 @@ fun heureDuTelephone(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZ
 @Composable
 fun MediplannerApp() {
     var onglet by rememberSaveable { mutableStateOf(Onglet.AUJOURDHUI) }
+    var ordonnancesOuvertes by rememberSaveable { mutableStateOf(false) }
+    if (ordonnancesOuvertes) {
+        Ordonnances(onFermer = { ordonnancesOuvertes = false })
+        return
+    }
     // Chaque onglet a son fond plein. Seul celui d'Aujourd'hui est défini dans DESIGN.md pour l'instant.
     val fond = if (onglet == Onglet.AUJOURDHUI) Couleurs.JaunePastille else Couleurs.Papier
     Column(Modifier.fillMaxSize().background(fond)) {
         Box(Modifier.weight(1f)) {
             when (onglet) {
-                Onglet.AUJOURDHUI -> Accueil()
+                Onglet.AUJOURDHUI -> Accueil(onOrdonnances = { ordonnancesOuvertes = true })
                 else -> EcranProvisoire(onglet.libelle)
             }
         }
@@ -50,11 +60,20 @@ fun MediplannerApp() {
 }
 
 @Composable
-private fun Accueil() {
+private fun Accueil(onOrdonnances: () -> Unit) {
     val vm = viewModel { AccueilViewModel(::heureDuTelephone, Demo.journee(heureDuTelephone().date)) }
     val etat by vm.etat.collectAsStateWithLifecycle()
     val confirmation by vm.confirmation.collectAsStateWithLifecycle()
-    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::annuler)
+    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::annuler, onOrdonnances)
+}
+
+@Composable
+private fun Ordonnances(onFermer: () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val vm = viewModel {
+        OrdonnancesViewModel(BaseUtilisateur(context), IdentifiantsAleatoires, aujourdhui = { heureDuTelephone().date })
+    }
+    OrdonnancesNavigation(vm, onFermer)
 }
 
 @Composable

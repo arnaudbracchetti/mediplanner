@@ -1,0 +1,81 @@
+package app.mediplanner.ui.ordonnances
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.mediplanner.core.Effet
+import app.mediplanner.core.Identifiants
+import app.mediplanner.core.OrdonnanceId
+import app.mediplanner.core.Ordonnances
+import app.mediplanner.donnees.DepotOrdonnances
+import android.database.SQLException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+
+/**
+ * Tient les ordonnances lues dans la base utilisateur et la saisie en cours.
+ * La saisie reste en mémoire : seule [valider] écrit dans la base.
+ */
+class OrdonnancesViewModel(
+    private val depot: DepotOrdonnances,
+    private val identifiants: Identifiants,
+    private val aujourdhui: () -> LocalDate,
+) : ViewModel() {
+
+    private val _ordonnances = MutableStateFlow<Ordonnances?>(null)
+    private val _saisie = MutableStateFlow<SaisieOrdonnance?>(null)
+    private val _erreur = MutableStateFlow<String?>(null)
+    private var enregistrement: Job? = null
+
+    /** null tant que la base n'est pas lue. */
+    val ordonnances: StateFlow<Ordonnances?> = _ordonnances.asStateFlow()
+    val saisie: StateFlow<SaisieOrdonnance?> = _saisie.asStateFlow()
+
+    /** Message affiché si l'enregistrement a échoué ; la saisie est gardée pour réessayer. */
+    val erreur: StateFlow<String?> = _erreur.asStateFlow()
+
+    init {
+        viewModelScope.launch { _ordonnances.value = withContext(Dispatchers.IO) { depot.lire() } }
+    }
+
+    fun commencerSaisie() {
+        _erreur.value = null
+        _saisie.value = SaisieOrdonnance.nouvelle(aujourdhui())
+    }
+
+    /** Applique un geste de l'utilisateur au brouillon. */
+    fun modifier(f: (SaisieOrdonnance) -> SaisieOrdonnance) = _saisie.update { it?.let(f) }
+
+    /** Étape précédente, ou abandon de la saisie depuis l'en-tête : rien n'est enregistré. */
+    fun retour() = _saisie.update { it?.retour() }
+
+    /**
+     * Enregistre l'ordonnance saisie dans la base, puis seulement l'affiche et appelle [onEnregistree].
+     * En cas d'échec, rien n'est affiché comme enregistré et la saisie reste ouverte.
+     */
+    fun valider(onEnregistree: (OrdonnanceId) -> Unit) {
+        if (enregistrement?.isActive == true) return
+        val saisie = _saisie.value ?: return
+        val ordonnances = _ordonnances.value ?: return
+        if (!saisie.brouillon.peutValider) return
+        val resultat = saisie.valider(ordonnances, identifiants)
+        enregistrement = viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { depot.executer(resultat.effets) }
+            } catch (e: SQLException) {
+                _erreur.value = "L'ordonnance n'a pas pu être enregistrée. Réessaie."
+                return@launch
+            }
+            _erreur.value = null
+            _ordonnances.value = resultat.ordonnances
+            _saisie.value = null
+            resultat.effets.filterIsInstance<Effet.OrdonnanceCreee>().firstOrNull()?.let { onEnregistree(it.ordonnance.id) }
+        }
+    }
+}

@@ -37,6 +37,7 @@ const MP_SPRITE = String.raw`<svg xmlns="http://www.w3.org/2000/svg" width="0" h
 <!-- actions -->
 <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 13.5c2 1.6 3.6 3.4 5 5.6C11.6 13 15.8 8 20.5 4.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4.5v15M4.5 12.2h15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M4.5 12.2c5-.3 10-.3 15 0" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></symbol>
 <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6.2c4 3.6 8 7.6 12 11.6M18 6c-4.2 4-8 8-12 12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
 <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9.5c2.2 1.8 4 3.7 6 6 1.9-2.4 3.8-4.3 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3.5 12.4c5.4-.3 10.8-.5 16-.2M14 6.5c2.2 1.8 4 3.6 6 5.8-2 2-3.9 3.6-6.1 5.4" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
