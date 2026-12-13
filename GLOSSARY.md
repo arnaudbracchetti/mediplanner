@@ -20,11 +20,14 @@ Ordonnance utilisée une seule fois, sans renouvellement, avec une durée de tra
 Remplacement d'une ordonnance à renouveler par une nouvelle, qui reprend ses lignes ; l'ordonnance remplacée est archivée quand la nouvelle démarre.
 
 **Traitement**:
-Ensemble des lignes des ordonnances actives.
+Ensemble des lignes non retirées des ordonnances actives.
 
 **Ligne d'ordonnance**:
 Un médicament tel qu'écrit sur l'ordonnance (ex. "Kardégic 75 mg"), avec sa posologie et son rythme. Elle appartient à une seule ordonnance. Son libellé lui appartient, même quand elle est rattachée à la base médicaments. Unité de référence pour le stock, la cible d'un contenant et la liste pharmacie.
 _Avoid_: médicament (ambigu entre ligne et produit), traitement (c'est l'ensemble des lignes)
+
+**Ligne retirée**:
+Ligne qu'on a retirée d'une ordonnance active en cours de route. Elle reste sur l'ordonnance, avec sa date de retrait, pour l'historique des prises, mais ne compte plus dans le traitement.
 
 **Ligne reprise**:
 Ligne d'une nouvelle ordonnance qui reprend une ligne de l'ordonnance remplacée : même médicament, posologie et rythme éventuellement modifiés. Quand la nouvelle ordonnance démarre, elle hérite des équivalences de la ligne qu'elle reprend, et donc de son stock.
