@@ -4,6 +4,7 @@ import app.mediplanner.core.ProduitReconnu
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.Presentation
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.DelaiAlerteValidite
 import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.Specialite
@@ -101,7 +102,7 @@ class ListeEtFicheTest {
 
     @Test
     fun `la liste des ordonnances affiche l'en-tête de chacune`() {
-        val carte = listeOrdonnances(ordonnances).single()
+        val carte = listeOrdonnances(ordonnances, AUJOURDHUI).single()
         assertEquals(OrdonnanceId("o1"), carte.id)
         assertEquals("Dr Martin", carte.prescripteur)
         assertEquals("du 13 déc. 2026 · 2 lignes", carte.detail)
@@ -111,7 +112,7 @@ class ListeEtFicheTest {
 
     @Test
     fun `la fiche d'ordonnance affiche l'en-tête et les lignes avec leur posologie`() {
-        val fiche = ficheOrdonnance(ordonnances.liste.single())
+        val fiche = ficheOrdonnance(ordonnances.liste.single(), AUJOURDHUI)
         assertEquals("Dr Martin", fiche.prescripteur)
         assertEquals("Ordonnance à renouveler du 13 déc. 2026", fiche.detail)
         assertEquals("valable 12 mois, jusqu'au 12 déc. 2027", fiche.validite)
@@ -126,8 +127,8 @@ class ListeEtFicheTest {
     fun `une ligne retirée reste sur la fiche avec sa date de retrait, mais ne compte plus dans la liste`() {
         val o = ordonnances.liste.single()
         val retiree = o.copy(lignes = listOf(o.lignes[0], o.lignes[1].copy(retireeLe = LocalDate(2027, 2, 1))))
-        assertEquals(LigneEtat("Ramipril 5 mg", "retirée le 1 févr. 2027"), ficheOrdonnance(retiree).lignes[1])
-        assertEquals("du 13 déc. 2026 · 1 ligne", listeOrdonnances(Ordonnances(listOf(retiree))).single().detail)
+        assertEquals(LigneEtat("Ramipril 5 mg", "retirée le 1er févr. 2027"), ficheOrdonnance(retiree, AUJOURDHUI).lignes[1])
+        assertEquals("du 13 déc. 2026 · 1 ligne", listeOrdonnances(Ordonnances(listOf(retiree)), AUJOURDHUI).single().detail)
     }
 
     @Test
@@ -311,21 +312,21 @@ class OrdonnancePonctuelleEtatTest {
     @Test
     fun `une ordonnance ponctuelle dit sa durée et son dernier jour, ou qu'elle n'en a pas`() {
         val ordonnances = Ordonnances(emptyList()).creer(brouillonPonctuel(7), ids()).ordonnances
-        val carte = listeOrdonnances(ordonnances).single()
+        val carte = listeOrdonnances(ordonnances, AUJOURDHUI).single()
         assertEquals("pendant 7 jours, jusqu'au 19 déc. 2026", carte.validite)
-        val fiche = ficheOrdonnance(ordonnances.liste.single())
+        val fiche = ficheOrdonnance(ordonnances.liste.single(), AUJOURDHUI)
         assertEquals("Ordonnance ponctuelle du 13 déc. 2026", fiche.detail)
         val sansDuree = Ordonnances(emptyList()).creer(brouillonPonctuel(null), ids()).ordonnances.liste.single()
-        assertEquals("sans durée", ficheOrdonnance(sansDuree).validite)
+        assertEquals("sans durée", ficheOrdonnance(sansDuree, AUJOURDHUI).validite)
         val unJour = Ordonnances(emptyList()).creer(brouillonPonctuel(1), ids()).ordonnances.liste.single()
-        assertEquals("pendant 1 jour, jusqu'au 13 déc. 2026", ficheOrdonnance(unJour).validite)
+        assertEquals("pendant 1 jour, jusqu'au 13 déc. 2026", ficheOrdonnance(unJour, AUJOURDHUI).validite)
         val unMois = Ordonnances(emptyList()).creer(brouillonPonctuel(1).avecUniteDuree(UniteDuree.MOIS), ids()).ordonnances.liste.single()
-        assertEquals("pendant 1 mois, jusqu'au 12 janv. 2027", ficheOrdonnance(unMois).validite)
+        assertEquals("pendant 1 mois, jusqu'au 12 janv. 2027", ficheOrdonnance(unMois, AUJOURDHUI).validite)
     }
 
     @Test
     fun `la fiche d'une ordonnance active propose de l'archiver, avec une confirmation`() {
-        val fiche = ficheOrdonnance(Ordonnances(emptyList()).creer(brouillonDrMartin(), ids()).ordonnances.liste.single())
+        val fiche = ficheOrdonnance(Ordonnances(emptyList()).creer(brouillonDrMartin(), ids()).ordonnances.liste.single(), AUJOURDHUI)
         assertTrue(fiche.peutArchiver)
         assertEquals("Archiver l'ordonnance du Dr Martin du 13 déc. 2026 ?", fiche.confirmationArchivage)
         assertEquals("Ses lignes sortent du traitement. Une ordonnance archivée ne se réactive pas.", fiche.consequenceArchivage)
@@ -335,9 +336,59 @@ class OrdonnancePonctuelleEtatTest {
     fun `la fiche d'une ordonnance archivée est en lecture seule et dit depuis quand`() {
         val ordonnances = Ordonnances(emptyList()).creer(brouillonDrMartin(), ids()).ordonnances
             .archiver(OrdonnanceId("o1"), LocalDate(2027, 2, 1)).ordonnances
-        val fiche = ficheOrdonnance(ordonnances.liste.single())
+        val fiche = ficheOrdonnance(ordonnances.liste.single(), AUJOURDHUI)
         assertFalse(fiche.peutArchiver)
-        assertEquals("archivée le 1 févr. 2027", fiche.statut)
-        assertEquals("archivée le 1 févr. 2027", listeOrdonnances(ordonnances).single().statut)
+        assertEquals("archivée le 1er févr. 2027", fiche.statut)
+        assertEquals("archivée le 1er févr. 2027", listeOrdonnances(ordonnances, AUJOURDHUI).single().statut)
+    }
+}
+
+/** Ordonnance du Dr Martin du 13 décembre 2026, valable 12 mois : dernier jour le 12 décembre 2027. */
+class AlerteFinDeValiditeEtatTest {
+    private val ordonnances = Ordonnances(emptyList()).creer(brouillonDrMartin(), ids()).ordonnances
+
+    private fun alerte(le: LocalDate) = listeOrdonnances(ordonnances, le).single().alerte
+
+    @Test
+    fun `hors du délai, la carte n'a pas d'alerte`() {
+        assertNull(alerte(LocalDate(2027, 11, 11)))
+    }
+
+    @Test
+    fun `dans le délai, l'alerte nomme le prescripteur et dit dans combien de jours arrive son dernier jour de validité`() {
+        assertEquals(AlerteEtat("Dr Martin", "ordonnance qui expire dans 30 jours"), alerte(LocalDate(2027, 11, 12)))
+        assertEquals("ordonnance qui expire dans 2 jours", alerte(LocalDate(2027, 12, 10))?.texte)
+        assertEquals("ordonnance qui expire demain", alerte(LocalDate(2027, 12, 11))?.texte)
+        assertEquals("ordonnance qui expire aujourd'hui", alerte(LocalDate(2027, 12, 12))?.texte)
+    }
+
+    @Test
+    fun `après le dernier jour, l'alerte dit que l'ordonnance est expirée et depuis quand`() {
+        assertEquals("ordonnance expirée depuis le 13 déc. 2027", alerte(LocalDate(2027, 12, 13))?.texte)
+        assertEquals("ordonnance expirée depuis le 13 déc. 2027", alerte(LocalDate(2028, 3, 1))?.texte)
+        assertEquals("active", listeOrdonnances(ordonnances, LocalDate(2028, 3, 1)).single().statut)
+    }
+
+    @Test
+    fun `la fiche montre la même alerte que la carte`() {
+        val le = LocalDate(2027, 12, 1)
+        assertEquals(alerte(le), ficheOrdonnance(ordonnances.liste.single(), le).alerte)
+        assertEquals("ordonnance qui expire dans 11 jours", ficheOrdonnance(ordonnances.liste.single(), le).alerte?.texte)
+    }
+
+    @Test
+    fun `le délai réglé décide quand l'alerte apparaît`() {
+        val le = LocalDate(2027, 11, 20)
+        assertNull(listeOrdonnances(ordonnances, le, DelaiAlerteValidite(10)).single().alerte)
+        assertNull(ficheOrdonnance(ordonnances.liste.single(), le, DelaiAlerteValidite(10)).alerte)
+    }
+
+    @Test
+    fun `une ordonnance ponctuelle ou archivée n'a pas d'alerte`() {
+        val ponctuelle = Ordonnances(emptyList()).creer(brouillonPonctuel(7), ids()).ordonnances
+        assertNull(listeOrdonnances(ponctuelle, LocalDate(2026, 12, 19)).single().alerte)
+        val archivee = ordonnances.archiver(OrdonnanceId("o1"), LocalDate(2027, 12, 1)).ordonnances
+        assertNull(listeOrdonnances(archivee, LocalDate(2027, 12, 1)).single().alerte)
+        assertNull(ficheOrdonnance(archivee.liste.single(), LocalDate(2027, 12, 1)).alerte)
     }
 }

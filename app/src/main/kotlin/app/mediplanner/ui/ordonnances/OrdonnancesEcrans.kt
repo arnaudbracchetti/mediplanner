@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import app.mediplanner.core.Moment
 import app.mediplanner.core.OrdonnanceId
+import app.mediplanner.ui.composants.AutocollantOrdonnance
 import app.mediplanner.ui.composants.BarreRetour
 import app.mediplanner.ui.composants.BarreRetourModifiable
 import app.mediplanner.ui.composants.BoutonEncre
@@ -146,6 +147,7 @@ fun ListeOrdonnancesEcran(
             }
             Texte(carte.detail, Typo.label, Modifier.padding(top = 4.dp))
             Texte(carte.validite, Typo.handSm, Modifier.padding(top = 2.dp))
+            carte.alerte?.let { AutocollantOrdonnance(it.titre, it.texte, Modifier.fillMaxWidth().padding(top = 10.dp), graine = i + 7) }
         }
     }
 }
@@ -179,6 +181,7 @@ fun FicheOrdonnanceEcran(
             Texte(etat.detail, Typo.body)
             Texte(etat.validite, Typo.handSm, Modifier.padding(top = 4.dp))
             Texte(etat.statut, Typo.handSm, Modifier.padding(top = 2.dp, bottom = 20.dp))
+            etat.alerte?.let { AutocollantOrdonnance(it.titre, it.texte, Modifier.fillMaxWidth().padding(bottom = 20.dp), graine = 9) }
             Texte("Lignes", Typo.title, Modifier.padding(bottom = 12.dp).semantics { heading() })
             etat.lignes.forEachIndexed { i, ligne -> CarteLigne(ligne, i) }
         }

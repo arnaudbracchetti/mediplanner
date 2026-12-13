@@ -151,7 +151,7 @@ class OrdonnancesCaptureTest {
     @Test
     fun fiche() {
         val o = Ordonnances(emptyList()).creer(brouillon, ids()).ordonnances
-        capture("ordonnance-3-liste") { ListeOrdonnancesEcran(listeOrdonnances(o), {}, {}, {}) }
+        capture("ordonnance-3-liste") { ListeOrdonnancesEcran(listeOrdonnances(o, aujourdhui), {}, {}, {}) }
     }
 
     @Test
@@ -167,12 +167,37 @@ class OrdonnancesCaptureTest {
     @Test
     fun ficheConfirmationArchivage() {
         val o = Ordonnances(emptyList()).creer(ponctuelle, ids()).ordonnances.liste.single()
-        capture("ordonnance-13-archiver") { FicheOrdonnanceEcran(ficheOrdonnance(o), null, {}, {}, confirmationInitiale = true) }
+        capture("ordonnance-13-archiver") { FicheOrdonnanceEcran(ficheOrdonnance(o, aujourdhui), null, {}, {}, confirmationInitiale = true) }
     }
 
     @Test
     fun ficheArchivee() {
         val o = Ordonnances(emptyList()).creer(ponctuelle, ids()).ordonnances.archiverEnFinDeDuree(LocalDate(2026, 12, 20)).ordonnances
-        capture("ordonnance-14-archivee") { FicheOrdonnanceEcran(ficheOrdonnance(o.liste.single()), null, {}, {}) }
+        capture("ordonnance-14-archivee") { FicheOrdonnanceEcran(ficheOrdonnance(o.liste.single(), LocalDate(2026, 12, 20)), null, {}, {}) }
+    }
+
+    /** Le 1er décembre 2027 : Dr Leroy expirée depuis le 1er, Dr Martin dans le délai, la ponctuelle sans alerte. */
+    private fun troisOrdonnances(): Ordonnances {
+        val leroy = BrouillonOrdonnance.nouvelle(LocalDate(2027, 9, 1))
+            .avecPrescripteur("Dr Leroy")
+            .avecDuree(3)
+            .ajouterLigne(BrouillonLigne.libre("Metformine 500 mg").plus(Moment.MATIN).plus(Moment.MATIN))
+        val ids = ids()
+        return Ordonnances(emptyList()).creer(brouillon, ids).ordonnances
+            .creer(leroy, ids).ordonnances
+            .creer(ponctuelle.avecDate(LocalDate(2027, 11, 28)), ids).ordonnances
+    }
+
+    private val premierDecembre = LocalDate(2027, 12, 1)
+
+    @Test
+    fun listeAvecAlertes() = capture("ordonnance-16-liste-alertes") {
+        ListeOrdonnancesEcran(listeOrdonnances(troisOrdonnances(), premierDecembre), {}, {}, {})
+    }
+
+    @Test
+    fun ficheAvecAlerte() {
+        val martin = troisOrdonnances().ordonnance(OrdonnanceId("o1"))!!
+        capture("ordonnance-17-fiche-alerte") { FicheOrdonnanceEcran(ficheOrdonnance(martin, premierDecembre), null, {}, {}) }
     }
 }

@@ -1,7 +1,9 @@
 package app.mediplanner.ui.ordonnances
 
 import app.mediplanner.core.BrouillonLigne
+import app.mediplanner.core.AlerteFinDeValidite
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.DelaiAlerteValidite
 import app.mediplanner.core.Duree
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.GroupeGenerique
@@ -16,20 +18,29 @@ import app.mediplanner.core.Specialite
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
+import app.mediplanner.core.alerteFinDeValidite
 import app.mediplanner.ui.dateAvecAnnee
 import app.mediplanner.ui.heure
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.daysUntil
+import kotlinx.datetime.plus
 
 /** Une ligne d'ordonnance mise en mots : libellé et posologie manuscrite. */
 data class LigneEtat(val libelle: String, val posologie: String)
 
-/** Une ordonnance dans la liste des ordonnances. */
+/** Alerte de fin de validité mise en mots : [titre] est le prescripteur, [texte] dit quand l'ordonnance expire. */
+data class AlerteEtat(val titre: String, val texte: String)
+
+/** Une ordonnance dans la liste des ordonnances. [alerte] : sa fin de validité approche ou est passée. */
 data class CarteOrdonnance(
     val id: OrdonnanceId,
     val prescripteur: String,
     val detail: String,
     val validite: String,
     val statut: String,
+    val alerte: AlerteEtat? = null,
 )
 
 /**
@@ -41,6 +52,7 @@ data class FicheOrdonnanceEtat(
     val detail: String,
     val validite: String,
     val statut: String,
+    val alerte: AlerteEtat?,
     val lignes: List<LigneEtat>,
     val peutArchiver: Boolean,
     val confirmationArchivage: String,
@@ -112,8 +124,15 @@ data class OptionValeur(val quantite: Quantite, val texte: String, val choisie: 
 /** Feuille du choix fin, ouverte en touchant la valeur d'un moment. */
 data class ChoixFinEtat(val titre: String, val valeurs: List<OptionValeur>)
 
-/** Actives d'abord, puis en attente, puis archivées ; les plus récentes en premier. */
-fun listeOrdonnances(ordonnances: Ordonnances): List<CarteOrdonnance> =
+/**
+ * Actives d'abord, puis en attente, puis archivées ; les plus récentes en premier.
+ * L'alerte de fin de validité se calcule pour [aujourdhui], avec le [delai] réglé.
+ */
+fun listeOrdonnances(
+    ordonnances: Ordonnances,
+    aujourdhui: LocalDate,
+    delai: DelaiAlerteValidite = DelaiAlerteValidite.PAR_DEFAUT,
+): List<CarteOrdonnance> =
     ordonnances.liste
         .sortedWith(compareBy<Ordonnance> { ordreStatut(it.statut) }.thenByDescending { it.date })
         .map {
@@ -123,14 +142,16 @@ fun listeOrdonnances(ordonnances: Ordonnances): List<CarteOrdonnance> =
                 detail = "du ${dateAvecAnnee(it.date)} · ${nbLignes(it.lignes.count { l -> !l.estRetiree })}",
                 validite = validite(it),
                 statut = statut(it),
+                alerte = it.alerteFinDeValidite(aujourdhui, delai)?.let { a -> alerteEtat(a, aujourdhui) },
             )
         }
 
-fun ficheOrdonnance(o: Ordonnance) = FicheOrdonnanceEtat(
+fun ficheOrdonnance(o: Ordonnance, aujourdhui: LocalDate, delai: DelaiAlerteValidite = DelaiAlerteValidite.PAR_DEFAUT) = FicheOrdonnanceEtat(
     prescripteur = o.prescripteur,
     detail = "${nature(o.nature)} du ${dateAvecAnnee(o.date)}",
     validite = validite(o),
     statut = statut(o),
+    alerte = o.alerteFinDeValidite(aujourdhui, delai)?.let { alerteEtat(it, aujourdhui) },
     // une ligne retirée reste sur l'ordonnance, pour l'historique (GLOSSARY.md, Ligne retirée)
     lignes = o.lignes.map {
         val retiree = it.retireeLe
@@ -288,6 +309,23 @@ private fun nature(n: Nature) = when (n) {
 private fun validite(o: Ordonnance) = when (val n = o.nature) {
     is Nature.ARenouveler -> "valable ${duree(n.validite)}, jusqu'au ${dateAvecAnnee(n.validite.dernierJour(o.date))}"
     is Nature.Ponctuelle -> n.duree?.let { "pendant ${duree(it)}, jusqu'au ${dateAvecAnnee(it.dernierJour(o.date))}" } ?: "sans durée"
+}
+
+/**
+ * Les jours se comptent jusqu'au dernier jour de validité : ce jour-là, elle « expire aujourd'hui » ;
+ * le lendemain, elle est « expirée depuis » ce lendemain.
+ */
+private fun alerteEtat(a: AlerteFinDeValidite, aujourdhui: LocalDate): AlerteEtat {
+    val texte = if (a.expiree) {
+        "ordonnance expirée depuis le ${dateAvecAnnee(a.finDeValidite.plus(DatePeriod(days = 1)))}"
+    } else {
+        when (val jours = aujourdhui.daysUntil(a.finDeValidite)) {
+            0 -> "ordonnance qui expire aujourd'hui"
+            1 -> "ordonnance qui expire demain"
+            else -> "ordonnance qui expire dans $jours jours"
+        }
+    }
+    return AlerteEtat(a.prescripteur, texte)
 }
 
 private fun duree(d: Duree) = "${d.nombre} ${unite(d.unite, d.nombre)}"

@@ -8,7 +8,10 @@ Gestion personnelle de la prise de médicaments : stock, passages en pharmacie, 
 Prescription d'un médecin : date, prescripteur, nature (à renouveler ou ponctuelle) et liste de lignes. Elle est en attente, active ou archivée. Plusieurs ordonnances peuvent être actives en même temps ; seules les ordonnances actives comptent dans le traitement.
 
 **Ordonnance à renouveler**:
-Ordonnance d'un traitement au long cours, avec une durée de validité (en jours ou en mois, comptée à partir de sa date, qui est le premier jour) dont le dernier jour déclenche une alerte de renouvellement.
+Ordonnance d'un traitement au long cours, avec une durée de validité (en jours ou en mois, comptée à partir de sa date, qui est le premier jour) dont la fin déclenche une alerte de fin de validité.
+
+**Alerte de fin de validité**:
+Avertissement affiché pour une ordonnance à renouveler active, avec son prescripteur, à partir de son dernier jour de validité moins un délai unique pour toutes les ordonnances (30 jours par défaut). Après ce dernier jour, elle reste affichée comme « expirée » jusqu'au renouvellement ou à l'archivage : l'ordonnance reste active.
 
 **Ordonnance en attente**:
 Nouvelle ordonnance déjà saisie qui ne compte pas encore dans le traitement, parce que ses médicaments n'ont pas encore été pris en pharmacie. L'ordonnance qu'elle remplace reste active jusqu'à son démarrage.

@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -59,6 +60,27 @@ fun EtiquetteEtat(etiquette: Etiquette, modifier: Modifier = Modifier) {
             .border(2.dp, Couleurs.Encre, FormeEtiquette)
             .padding(horizontal = 9.dp, vertical = 1.dp),
     )
+}
+
+/**
+ * Autocollant rose d'une ordonnance qui expire (DESIGN.md, sticker-ordonnance) : icône ordonnance,
+ * [titre] en gras, [texte] dessous. Sans fusion d'accessibilité : dans une carte cliquable, la carte lit tout.
+ */
+@Composable
+fun AutocollantOrdonnance(titre: String, texte: String, modifier: Modifier = Modifier, graine: Int = 0) {
+    Row(
+        modifier
+            .encre(Couleurs.Rose, Coins.Carte, Ombre.Moyenne, graine = graine)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Image(painterResource(R.drawable.ic_doc), null, Modifier.size(24.dp))
+        Column {
+            Texte(titre, Typo.small.copy(fontWeight = FontWeight(750)))
+            Texte(texte, Typo.small)
+        }
+    }
 }
 
 /** Sélecteur de contenant : pilule blanche avec chevron. Ouvrira la liste des contenants. */

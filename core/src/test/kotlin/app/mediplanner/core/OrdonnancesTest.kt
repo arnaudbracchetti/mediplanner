@@ -304,3 +304,84 @@ class ArchivageEnFinDeDureeTest {
         assertEquals(emptyList<Effet>(), resultat.effets)
     }
 }
+
+/** Ordonnance à renouveler du Dr Martin, du 13 décembre 2026, valable 12 mois : dernier jour le 12 décembre 2027. */
+class AlerteFinDeValiditeTest {
+    private val ids = identifiants()
+    private val martin = Ordonnances(emptyList()).creer(brouillonComplet(), ids).ordonnances
+    private val delai = DelaiAlerteValidite.PAR_DEFAUT
+
+    @Test
+    fun `aucune alerte avant les 30 jours qui précèdent la fin de validité`() {
+        assertEquals(emptyList(), martin.alertesFinDeValidite(LocalDate(2027, 11, 11), delai))
+    }
+
+    @Test
+    fun `l'alerte apparaît 30 jours avant le dernier jour de validité, avec le prescripteur`() {
+        assertEquals(
+            listOf(AlerteFinDeValidite(OrdonnanceId("o1"), "Dr Martin", LocalDate(2027, 12, 12), expiree = false)),
+            martin.alertesFinDeValidite(LocalDate(2027, 11, 12), delai),
+        )
+    }
+
+    @Test
+    fun `le dernier jour de validité, l'alerte n'est pas encore expirée`() {
+        assertEquals(listOf(false), martin.alertesFinDeValidite(LocalDate(2027, 12, 12), delai).map { it.expiree })
+    }
+
+    @Test
+    fun `après le dernier jour, l'alerte est expirée et reste affichée, l'ordonnance restant active`() {
+        assertEquals(listOf(true), martin.alertesFinDeValidite(LocalDate(2027, 12, 13), delai).map { it.expiree })
+        assertEquals(listOf(true), martin.alertesFinDeValidite(LocalDate(2028, 6, 1), delai).map { it.expiree })
+        assertEquals(StatutOrdonnance.ACTIVE, martin.archiverEnFinDeDuree(LocalDate(2028, 6, 1)).ordonnances.liste.single().statut)
+    }
+
+    @Test
+    fun `un délai réglé à 10 jours fait apparaître l'alerte plus tard`() {
+        val dixJours = DelaiAlerteValidite(10)
+        assertEquals(emptyList(), martin.alertesFinDeValidite(LocalDate(2027, 12, 1), dixJours))
+        assertEquals(1, martin.alertesFinDeValidite(LocalDate(2027, 12, 2), dixJours).size)
+    }
+
+    @Test
+    fun `une ordonnance ponctuelle n'a jamais d'alerte, avec ou sans durée`() {
+        val ponctuelles = Ordonnances(emptyList())
+            .creer(brouillonPonctuel(7), ids).ordonnances
+            .creer(brouillonPonctuel(), ids).ordonnances
+        assertEquals(emptyList(), ponctuelles.alertesFinDeValidite(LocalDate(2026, 12, 19), delai))
+        assertEquals(emptyList(), ponctuelles.alertesFinDeValidite(LocalDate(2030, 1, 1), delai))
+    }
+
+    @Test
+    fun `une ordonnance archivée n'a plus d'alerte, même expirée`() {
+        val archivee = martin.archiver(OrdonnanceId("o1"), LocalDate(2027, 12, 20)).ordonnances
+        assertEquals(emptyList(), archivee.alertesFinDeValidite(LocalDate(2027, 12, 20), delai))
+    }
+
+    @Test
+    fun `plusieurs ordonnances de prescripteurs différents ont chacune leur alerte, la plus proche d'abord`() {
+        val cardiologue = BrouillonOrdonnance.nouvelle(LocalDate(2027, 1, 10))
+            .avecPrescripteur("Dr Benali")
+            .avecUniteDuree(UniteDuree.JOURS)
+            .avecDuree(365)
+            .ajouterLigne(unLeMatin("Bisoprolol 2,5 mg"))
+        val generaliste = BrouillonOrdonnance.nouvelle(LocalDate(2027, 9, 1))
+            .avecPrescripteur("Dr Leroy")
+            .avecDuree(3)
+            .ajouterLigne(unLeMatin("Metformine 500 mg"))
+        val trois = martin.creer(cardiologue, ids).ordonnances.creer(generaliste, ids).ordonnances
+        // le 1er décembre 2027 : Dr Leroy (fin le 30 nov.) expirée, Dr Martin (12 déc.) dans le délai,
+        // Dr Benali (fin le 9 janv. 2028) pas encore
+        assertEquals(
+            listOf(
+                AlerteFinDeValidite(OrdonnanceId("o3"), "Dr Leroy", LocalDate(2027, 11, 30), expiree = true),
+                AlerteFinDeValidite(OrdonnanceId("o1"), "Dr Martin", LocalDate(2027, 12, 12), expiree = false),
+            ),
+            trois.alertesFinDeValidite(LocalDate(2027, 12, 1), delai),
+        )
+        assertEquals(
+            listOf("Dr Leroy", "Dr Martin", "Dr Benali"),
+            trois.alertesFinDeValidite(LocalDate(2027, 12, 10), delai).map { it.prescripteur },
+        )
+    }
+}

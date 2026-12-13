@@ -3,6 +3,7 @@ package app.mediplanner.ui.ordonnances
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.mediplanner.core.BaseMedicaments
+import app.mediplanner.core.DelaiAlerteValidite
 import app.mediplanner.core.Effet
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.OrdonnanceId
@@ -33,11 +34,14 @@ class OrdonnancesViewModel(
     private val base: BaseMedicaments,
     private val identifiants: Identifiants,
     private val aujourdhui: () -> LocalDate,
+    /** Délai de l'alerte de fin de validité, un seul pour toutes les ordonnances (REG-1). */
+    val delaiAlerte: DelaiAlerteValidite = DelaiAlerteValidite.PAR_DEFAUT,
 ) : ViewModel() {
 
     private val _ordonnances = MutableStateFlow<Ordonnances?>(null)
     private val _saisie = MutableStateFlow<SaisieOrdonnance?>(null)
     private val _erreur = MutableStateFlow<String?>(null)
+    private val _jour = MutableStateFlow(aujourdhui())
     private var enregistrement: Job? = null
     private var recherche: Job? = null
     private var lecture: Job? = null
@@ -48,16 +52,27 @@ class OrdonnancesViewModel(
     val ordonnances: StateFlow<Ordonnances?> = _ordonnances.asStateFlow()
     val saisie: StateFlow<SaisieOrdonnance?> = _saisie.asStateFlow()
 
+    /** Le jour des alertes de fin de validité, relu avec les ordonnances par [relire]. */
+    val jour: StateFlow<LocalDate> = _jour.asStateFlow()
+
     /** Message affiché si l'enregistrement a échoué ; la saisie est gardée pour réessayer. */
     val erreur: StateFlow<String?> = _erreur.asStateFlow()
 
     /**
-     * Relit la base en archivant les ordonnances ponctuelles dont la durée est écoulée.
+     * Relit la base en archivant les ordonnances ponctuelles dont la durée est écoulée,
+     * et reprend la date du jour pour les alertes de fin de validité.
      * Appelée chaque fois que les ordonnances reviennent au premier plan.
      */
     fun relire() {
-        if (relecture?.isActive == true || enregistrement?.isActive == true) return
-        relecture = viewModelScope.launch { _ordonnances.value = withContext(Dispatchers.IO) { depot.lireAJour(aujourdhui()) } }
+        val jour = aujourdhui()
+        if (relecture?.isActive == true || enregistrement?.isActive == true) {
+            _jour.value = jour
+            return
+        }
+        relecture = viewModelScope.launch {
+            _ordonnances.value = withContext(Dispatchers.IO) { depot.lireAJour(jour) }
+            _jour.value = jour
+        }
     }
 
     fun commencerSaisie() {

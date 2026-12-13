@@ -25,6 +25,7 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
     val ordonnances by vm.ordonnances.collectAsStateWithLifecycle()
     val saisie by vm.saisie.collectAsStateWithLifecycle()
     val erreur by vm.erreur.collectAsStateWithLifecycle()
+    val jour by vm.jour.collectAsStateWithLifecycle()
     // identifiant de l'ordonnance dont la fiche est ouverte
     var fiche by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -34,7 +35,8 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
         else -> onFermer
     }
     BackHandler(onBack = retour)
-    // ouverture et retour au premier plan : les ordonnances arrivées au bout de leur durée sont archivées
+    // ouverture et retour au premier plan : les ordonnances arrivées au bout de leur durée sont archivées,
+    // et les alertes de fin de validité prennent la date du jour
     LifecycleStartEffect(vm) {
         vm.relire()
         onStopOrDispose { }
@@ -45,9 +47,9 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
         val ouverte = fiche?.let { id -> ordonnances?.ordonnance(OrdonnanceId(id)) }
         when {
             s != null -> Saisie(s, erreur, vm, onEnregistree = { fiche = it.valeur }, onRetour = retour)
-            ouverte != null -> FicheOrdonnanceEcran(ficheOrdonnance(ouverte), erreur, { vm.archiver(ouverte.id) }, retour)
+            ouverte != null -> FicheOrdonnanceEcran(ficheOrdonnance(ouverte, jour, vm.delaiAlerte), erreur, { vm.archiver(ouverte.id) }, retour)
             else -> ListeOrdonnancesEcran(
-                cartes = ordonnances?.let(::listeOrdonnances).orEmpty(),
+                cartes = ordonnances?.let { listeOrdonnances(it, jour, vm.delaiAlerte) }.orEmpty(),
                 onNouvelle = vm::commencerSaisie,
                 onOuvrir = { fiche = it.valeur },
                 onRetour = retour,
