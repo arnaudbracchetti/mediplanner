@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Avant chaque push : tests JVM des deux modules et captures Roborazzi.
+# Activé par : git config core.hooksPath .githooks
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+echo "pre-push : ./gradlew test :app:verifyRoborazziDebug"
+./gradlew test :app:verifyRoborazziDebug -q
