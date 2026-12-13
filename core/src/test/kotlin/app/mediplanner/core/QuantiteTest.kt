@@ -25,8 +25,16 @@ class QuantiteAffichageTest {
         assertEquals("1", Quantite.unites(1).affichage())
         assertEquals("½", Quantite.DEMI.affichage())
         assertEquals("1½", Quantite.parse("1,5").affichage())
-        assertEquals("0,25", Quantite.parse("0,25").affichage())
         assertEquals("2,333", Quantite.parse("2,333").affichage())
+        assertEquals("0,125", Quantite.parse("0,125").affichage())
+    }
+
+    @Test
+    fun `les quarts s'écrivent avec les caractères quart et trois quarts, partie entière collée`() {
+        assertEquals("¼", Quantite.parse("0,25").affichage())
+        assertEquals("¾", Quantite.parse("0,75").affichage())
+        assertEquals("1¼", Quantite.parse("1,25").affichage())
+        assertEquals("2¾", Quantite.parse("2,75").affichage())
     }
 }
 

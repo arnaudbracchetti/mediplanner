@@ -1,23 +1,34 @@
 package app.mediplanner.core
 
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
 @JvmInline
 value class LigneId(val valeur: String)
 
 /**
- * Ce que vaut « 1 » dans la posologie d'une ligne, avec le pas des boutons + et −.
+ * Ce que vaut « 1 » dans la posologie d'une ligne (ticket #11) : [pas] des boutons + et −,
+ * [finesse] des valeurs du choix fin (quarts pour le comprimé seulement) et [maximum] de la dose d'un moment.
  */
-enum class UniteLigne(val libelle: String, val pas: Quantite) {
-    COMPRIME("comprimé", Quantite.DEMI),
-    GELULE("gélule", Quantite.unites(1)),
-    SACHET("sachet", Quantite.DEMI),
-    ML("ml", Quantite.DEMI),
-    GOUTTE("goutte", Quantite.unites(1)),
-    PULVERISATION("pulvérisation", Quantite.unites(1)),
-    DOSE("dose", Quantite.unites(1)),
-    APPLICATION("application", Quantite.unites(1)),
-    AUTRE("autre", Quantite.unites(1)),
+enum class UniteLigne(val libelle: String, val pas: Quantite, val finesse: Quantite, val maximum: Quantite) {
+    COMPRIME("comprimé", Quantite.DEMI, Quantite.QUART, Quantite.unites(4)),
+    GELULE("gélule", Quantite.unites(1), Quantite.unites(1), Quantite.unites(6)),
+    SACHET("sachet", Quantite.DEMI, Quantite.DEMI, Quantite.unites(4)),
+    ML("ml", Quantite.DEMI, Quantite.DEMI, Quantite.unites(20)),
+    GOUTTE("goutte", Quantite.unites(1), Quantite.unites(1), Quantite.unites(40)),
+    PULVERISATION("pulvérisation", Quantite.unites(1), Quantite.unites(1), Quantite.unites(6)),
+    DOSE("dose", Quantite.unites(1), Quantite.unites(1), Quantite.unites(6)),
+    APPLICATION("application", Quantite.unites(1), Quantite.unites(1), Quantite.unites(4)),
+    AUTRE("autre", Quantite.unites(1), Quantite.unites(1), Quantite.unites(10)),
+    ;
+
+    /** La valeur du choix fin juste en dessous de [q] (ou égale), sans dépasser le maximum. */
+    fun arrondir(q: Quantite): Quantite =
+        minOf(maximum, Quantite.milliemes(q.milliemes / finesse.milliemes * finesse.milliemes))
+
+    /** Les valeurs du choix fin, de 0 au maximum. */
+    val valeurs: List<Quantite>
+        get() = generateSequence(Quantite.ZERO) { it + finesse }.takeWhile { it <= maximum }.toList()
 }
 
 /**
@@ -50,13 +61,17 @@ data class Posologie(private val doses: Map<Moment, Quantite>) {
     }
 }
 
-/** Un médicament tel qu'écrit sur l'ordonnance, avec sa posologie et son rythme. */
+/**
+ * Un médicament tel qu'écrit sur l'ordonnance, avec sa posologie et son rythme.
+ * [heuresForcees] : heure propre à la ligne pour certains moments, à la place de l'heure du moment.
+ */
 data class LigneOrdonnance(
     val id: LigneId,
     val libelle: String,
     val unite: UniteLigne,
     val posologie: Posologie,
     val rythme: Rythme = Rythme.TousLesJours,
+    val heuresForcees: Map<Moment, LocalTime> = emptyMap(),
     val rattachement: Rattachement? = null,
     val retireeLe: LocalDate? = null,
 ) {

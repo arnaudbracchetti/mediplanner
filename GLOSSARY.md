@@ -106,5 +106,8 @@ Lignes d'ordonnance à demander au pharmacien, avec le nombre de boîtes conseil
 **Moment**:
 Créneau global (matin, midi, soir, coucher) auquel l'utilisateur associe une heure.
 
+**Heure forcée**:
+Heure propre à une ligne pour un moment, à la place de l'heure du moment (ex. Levothyrox le matin à 7h00, à jeun). S'efface quand on remet l'heure du moment ou que la dose de ce moment revient à 0.
+
 **Prise**:
 Occurrence planifiée d'un moment un jour donné, avec les lignes à prendre. Statuts : à venir, prise, en retard, manquée.

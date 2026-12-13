@@ -4,6 +4,7 @@ import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.GroupeGenerique
+import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Moment
 import app.mediplanner.core.Nature
 import app.mediplanner.core.Ordonnance
@@ -14,6 +15,8 @@ import app.mediplanner.core.Specialite
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.ui.dateAvecAnnee
+import app.mediplanner.ui.heure
+import kotlinx.datetime.LocalTime
 
 /** Une ligne d'ordonnance mise en mots : libellé et posologie manuscrite. */
 data class LigneEtat(val libelle: String, val posologie: String)
@@ -45,24 +48,46 @@ data class SaisieEtat(
     val aide: String?,
 )
 
-/** Une colonne de l'écran de posologie. */
+/**
+ * Une colonne de l'écran de posologie. [heure] : l'heure forcée si [heureForcee], sinon celle du moment ;
+ * [heureActuelle] ouvre le sélecteur d'heure, permis seulement si [heureModifiable] (le moment a une dose).
+ */
 data class ColonneDose(
     val moment: Moment,
     val nom: String,
     val valeur: String,
     val active: Boolean,
+    val plusActif: Boolean,
     val moinsActif: Boolean,
     val description: String,
+    val heure: String,
+    val heureActuelle: LocalTime,
+    val heureForcee: Boolean,
+    val heureModifiable: Boolean,
 )
 
-/** Barre du haut : [libelle] modifiable, [rattachement] en petit dessous. */
+/** Une unité de la liste courte, [choisie] si c'est celle de la ligne. */
+data class OptionUnite(val unite: UniteLigne, val libelle: String, val choisie: Boolean)
+
+/**
+ * Barre du haut : [libelle] modifiable, [rattachement] en petit dessous.
+ * [unite] : la pilule à droite de « Combien, et quand ? », qui ouvre [unites].
+ */
 data class PosologieEtat(
     val libelle: String,
     val rattachement: String,
+    val unite: String,
+    val unites: List<OptionUnite>,
     val colonnes: List<ColonneDose>,
     val peutAjouter: Boolean,
     val resume: String,
 )
+
+/** Une valeur du choix fin, [choisie] si c'est la dose du moment. */
+data class OptionValeur(val quantite: Quantite, val texte: String, val choisie: Boolean)
+
+/** Feuille du choix fin, ouverte en touchant la valeur d'un moment. */
+data class ChoixFinEtat(val titre: String, val valeurs: List<OptionValeur>)
 
 /** Actives d'abord, puis en attente, puis archivées ; les plus récentes en premier. */
 fun listeOrdonnances(ordonnances: Ordonnances): List<CarteOrdonnance> =
@@ -86,7 +111,7 @@ fun ficheOrdonnance(o: Ordonnance) = FicheOrdonnanceEtat(
     // une ligne retirée reste sur l'ordonnance, pour l'historique (GLOSSARY.md, Ligne retirée)
     lignes = o.lignes.map {
         val retiree = it.retireeLe
-        LigneEtat(it.libelle, if (retiree != null) "retirée le ${dateAvecAnnee(retiree)}" else posologieTexte(it.unite, it.posologie::dose))
+        LigneEtat(it.libelle, if (retiree != null) "retirée le ${dateAvecAnnee(retiree)}" else posologieTexte(it.unite, it.posologie::dose, it.heuresForcees::get))
     },
 )
 
@@ -94,7 +119,7 @@ fun saisieEtat(b: BrouillonOrdonnance) = SaisieEtat(
     date = dateAvecAnnee(b.date),
     prescripteur = b.prescripteur,
     finDeValidite = b.finDeValidite?.let(::dateAvecAnnee).orEmpty(),
-    lignes = b.lignes.map { LigneEtat(it.libelle, posologieTexte(it.unite, it::dose)) },
+    lignes = b.lignes.map { LigneEtat(it.libelle, posologieTexte(it.unite, it::dose, it::heureForcee)) },
     peutValider = b.peutValider,
     aide = when {
         b.prescripteur.isBlank() -> "Indique le prescripteur."
@@ -123,26 +148,40 @@ fun rechercheEtat(texte: String, resultats: List<EntreeMedicament>) = RechercheE
 )
 
 /** [entree] : l'entrée de la base choisie pour cette ligne, null pour une ligne libre. */
-fun posologieEtat(b: BrouillonLigne, entree: EntreeMedicament? = null) = PosologieEtat(
+fun posologieEtat(b: BrouillonLigne, entree: EntreeMedicament? = null, heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT) = PosologieEtat(
     libelle = b.libelle,
     rattachement = when (entree) {
         is GroupeGenerique -> generiqueDe(entree)
         is Specialite -> "spécialité"
         null -> "ligne libre"
     },
+    unite = b.unite.libelle,
+    unites = UniteLigne.entries.map { OptionUnite(it, it.libelle, it == b.unite) },
     colonnes = Moment.entries.map {
         val dose = b.dose(it)
+        val forcee = b.heureForcee(it)
+        val heureActuelle = forcee ?: heures.heure(it)
         ColonneDose(
             moment = it,
             nom = it.libelle,
             valeur = dose.affichage(),
             active = !dose.estZero,
+            plusActif = b.peutPlus(it),
             moinsActif = !dose.estZero,
             description = "${it.libelle} : ${quantiteUnite(dose, b.unite)}",
+            heure = heure(heureActuelle),
+            heureActuelle = heureActuelle,
+            heureForcee = forcee != null,
+            heureModifiable = !dose.estZero,
         )
     },
     peutAjouter = b.peutAjouter,
-    resume = if (b.peutAjouter) posologieTexte(b.unite, b::dose) else "Choisis au moins une dose.",
+    resume = if (b.peutAjouter) posologieTexte(b.unite, b::dose, b::heureForcee) else "Choisis au moins une dose.",
+)
+
+fun choixFin(b: BrouillonLigne, moment: Moment) = ChoixFinEtat(
+    titre = "Combien ${quand(moment)} ?",
+    valeurs = b.valeursProposees.map { OptionValeur(it, it.affichage(), it == b.dose(moment)) },
 )
 
 private fun generiqueDe(g: GroupeGenerique) = "générique de ${g.princeps}"
@@ -151,11 +190,14 @@ private fun generiqueDe(g: GroupeGenerique) = "générique de ${g.princeps}"
 private fun optionTelQuel(texte: String): String? =
     texte.trim().takeIf { it.isNotEmpty() }?.let { "Utiliser \"$it\" tel quel" }
 
-/** "½ comprimé le matin, 1 le soir" : l'unité n'est écrite qu'une fois, sur la première dose. */
-private fun posologieTexte(unite: UniteLigne, dose: (Moment) -> Quantite): String =
+/**
+ * "½ comprimé le matin à 7h00, 1 le soir" : l'unité n'est écrite qu'une fois, sur la première dose,
+ * et l'heure seulement quand elle est forcée.
+ */
+private fun posologieTexte(unite: UniteLigne, dose: (Moment) -> Quantite, heureForcee: (Moment) -> LocalTime?): String =
     Moment.entries.filter { !dose(it).estZero }.mapIndexed { i, m ->
         val q = if (i == 0) quantiteUnite(dose(m), unite) else dose(m).affichage()
-        "$q ${quand(m)}"
+        "$q ${quand(m)}" + heureForcee(m)?.let { " à ${heure(it)}" }.orEmpty()
     }.joinToString(", ")
 
 private fun quantiteUnite(q: Quantite, unite: UniteLigne): String {

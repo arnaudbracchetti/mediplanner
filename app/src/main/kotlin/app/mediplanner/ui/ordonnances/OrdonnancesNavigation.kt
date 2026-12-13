@@ -72,10 +72,14 @@ private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewMode
             onRetour = onRetour,
         )
         is Etape.Posologie -> PosologieEcran(
-            etat = posologieEtat(etape.ligne, etape.entree),
+            etat = posologieEtat(etape.ligne, etape.entree, s.heures),
+            choixFin = { m -> choixFin(etape.ligne, m) },
             onLibelle = { t -> vm.modifier { it.avecLibelle(t) } },
+            onUnite = { u -> vm.modifier { it.avecUnite(u) } },
             onPlus = { m -> vm.modifier { it.plus(m) } },
             onMoins = { m -> vm.modifier { it.moins(m) } },
+            onChoisir = { m, q -> vm.modifier { it.choisir(m, q) } },
+            onHeure = { m, h -> vm.modifier { it.avecHeure(m, h) } },
             onAjouter = { vm.modifier { it.ajouterLigne() } },
             onRetour = onRetour,
         )

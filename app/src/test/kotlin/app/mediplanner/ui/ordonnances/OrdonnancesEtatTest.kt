@@ -9,7 +9,11 @@ import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.HeuresDesMoments
+import app.mediplanner.core.Quantite
+import app.mediplanner.core.UniteLigne
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -158,5 +162,62 @@ class RechercheEtatTest {
         assertEquals("générique de Triatec", posologieEtat(BrouillonLigne.depuis(ramipril), ramipril).rattachement)
         assertEquals("spécialité", posologieEtat(BrouillonLigne.depuis(triatec), triatec).rattachement)
         assertEquals("ligne libre", posologieEtat(BrouillonLigne.libre("Préparation"), null).rattachement)
+    }
+}
+
+class PosologieCompleteEtatTest {
+    private val heures = HeuresDesMoments.PAR_DEFAUT
+    private val demiMatinEtSoir = BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN).plus(Moment.SOIR)
+
+    @Test
+    fun `chaque colonne montre l'heure du moment, modifiable seulement si le moment a une dose`() {
+        val e = posologieEtat(demiMatinEtSoir)
+        assertEquals(listOf("8h00", "12h30", "19h30", "22h30"), e.colonnes.map { it.heure })
+        assertEquals(listOf(true, false, true, false), e.colonnes.map { it.heureModifiable })
+        assertTrue(e.colonnes.none { it.heureForcee })
+    }
+
+    @Test
+    fun `une heure forcée remplace l'heure du moment dans sa colonne et dans le résumé`() {
+        val e = posologieEtat(demiMatinEtSoir.avecHeure(Moment.MATIN, LocalTime(7, 0), heures))
+        val matin = e.colonnes.first()
+        assertEquals("7h00", matin.heure)
+        assertTrue(matin.heureForcee)
+        assertEquals(LocalTime(7, 0), matin.heureActuelle)
+        assertEquals(LocalTime(19, 30), e.colonnes[2].heureActuelle)
+        assertEquals("½ comprimé le matin à 7h00, ½ le soir", e.resume)
+    }
+
+    @Test
+    fun `l'unité de ligne s'affiche en pilule et se choisit dans la liste courte`() {
+        val e = posologieEtat(demiMatinEtSoir.avecUnite(UniteLigne.SACHET))
+        assertEquals("sachet", e.unite)
+        assertEquals(
+            listOf("comprimé", "gélule", "sachet", "ml", "goutte", "pulvérisation", "dose", "application", "autre"),
+            e.unites.map { it.libelle },
+        )
+        assertEquals(listOf(UniteLigne.SACHET), e.unites.filter { it.choisie }.map { it.unite })
+    }
+
+    @Test
+    fun `le plus se grise à la valeur maximale de l'unité`() {
+        val e = posologieEtat(BrouillonLigne.libre("Ramipril 5 mg").choisir(Moment.MATIN, Quantite.unites(4)))
+        assertEquals(listOf(false, true, true, true), e.colonnes.map { it.plusActif })
+    }
+
+    @Test
+    fun `le choix fin d'un comprimé propose les quarts et marque la dose du moment`() {
+        val c = choixFin(BrouillonLigne.libre("Ramipril 5 mg").choisir(Moment.MATIN, Quantite.parse("0,75")), Moment.MATIN)
+        assertEquals("Combien le matin ?", c.titre)
+        assertEquals(listOf("0", "¼", "½", "¾", "1"), c.valeurs.take(5).map { it.texte })
+        assertEquals(listOf("¾"), c.valeurs.filter { it.choisie }.map { it.texte })
+    }
+
+    @Test
+    fun `les quarts et les heures forcées s'écrivent aussi sur les lignes de l'en-tête`() {
+        val b = BrouillonOrdonnance.nouvelle(AUJOURDHUI).ajouterLigne(
+            BrouillonLigne.libre("Ramipril 5 mg").choisir(Moment.MATIN, Quantite.QUART).avecHeure(Moment.MATIN, LocalTime(7, 15), heures),
+        )
+        assertEquals("¼ comprimé le matin à 7h15", saisieEtat(b).lignes.single().posologie)
     }
 }

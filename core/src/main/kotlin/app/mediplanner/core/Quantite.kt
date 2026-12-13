@@ -13,7 +13,7 @@ value class Quantite private constructor(val milliemes: Long) : Comparable<Quant
 
     val estZero: Boolean get() = milliemes == 0L
 
-    /** "1", "½", "1½", "0,25" : arrondi seulement ici, à l'affichage. */
+    /** "1", "½", "1½", "¼", "2¾", "0,333" : arrondi seulement ici, à l'affichage. */
     fun affichage(): String {
         val signe = if (milliemes < 0) "-" else ""
         val absolu = kotlin.math.abs(milliemes)
@@ -21,7 +21,7 @@ value class Quantite private constructor(val milliemes: Long) : Comparable<Quant
         val reste = absolu % 1000
         val corps = when {
             reste == 0L -> "$entier"
-            reste == 500L -> if (entier == 0L) "½" else "$entier½"
+            reste in FRACTIONS -> (if (entier == 0L) "" else "$entier") + FRACTIONS.getValue(reste)
             else -> "$entier," + reste.toString().padStart(3, '0').trimEnd('0')
         }
         return signe + corps
@@ -29,7 +29,11 @@ value class Quantite private constructor(val milliemes: Long) : Comparable<Quant
 
     companion object {
         val ZERO = Quantite(0)
+        val QUART = Quantite(250)
         val DEMI = Quantite(500)
+
+        /** Fractions écrites comme sur une ordonnance (ticket #11) ; les autres restent en décimal. */
+        private val FRACTIONS = mapOf(250L to "¼", 500L to "½", 750L to "¾")
 
         fun unites(n: Long) = Quantite(n * 1000)
         fun unites(n: Int) = unites(n.toLong())

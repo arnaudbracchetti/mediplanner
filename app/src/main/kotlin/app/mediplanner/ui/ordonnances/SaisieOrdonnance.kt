@@ -3,11 +3,15 @@ package app.mediplanner.ui.ordonnances
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.EntreeMedicament
+import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.Moment
+import app.mediplanner.core.Quantite
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Resultat
+import app.mediplanner.core.UniteLigne
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
 /** Écran affiché pendant la saisie d'une ordonnance. */
 sealed interface Etape {
@@ -23,8 +27,13 @@ sealed interface Etape {
 /**
  * Le parcours de saisie : brouillon d'ordonnance et étape affichée.
  * Rien n'est enregistré avant [valider] ; quitter la saisie, c'est oublier cette valeur.
+ * [heures] : l'heure de chaque moment, que l'heure forcée d'une ligne remplace.
  */
-data class SaisieOrdonnance(val brouillon: BrouillonOrdonnance, val etape: Etape = Etape.EnTete) {
+data class SaisieOrdonnance(
+    val brouillon: BrouillonOrdonnance,
+    val etape: Etape = Etape.EnTete,
+    val heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT,
+) {
 
     fun avecDate(date: LocalDate) = copy(brouillon = brouillon.avecDate(date))
     fun avecPrescripteur(texte: String) = copy(brouillon = brouillon.avecPrescripteur(texte))
@@ -52,9 +61,12 @@ data class SaisieOrdonnance(val brouillon: BrouillonOrdonnance, val etape: Etape
         if (it.texte.isBlank()) this else copy(etape = Etape.Posologie(BrouillonLigne.libre(it.texte)))
     }
 
-    fun avecLibelle(texte: String) = siEtape<Etape.Posologie> { copy(etape = it.copy(ligne = it.ligne.avecLibelle(texte))) }
-    fun plus(moment: Moment) = siEtape<Etape.Posologie> { copy(etape = it.copy(ligne = it.ligne.plus(moment))) }
-    fun moins(moment: Moment) = siEtape<Etape.Posologie> { copy(etape = it.copy(ligne = it.ligne.moins(moment))) }
+    fun avecLibelle(texte: String) = surLigne { it.avecLibelle(texte) }
+    fun avecUnite(unite: UniteLigne) = surLigne { it.avecUnite(unite) }
+    fun plus(moment: Moment) = surLigne { it.plus(moment) }
+    fun moins(moment: Moment) = surLigne { it.moins(moment) }
+    fun choisir(moment: Moment, valeur: Quantite) = surLigne { it.choisir(moment, valeur) }
+    fun avecHeure(moment: Moment, heure: LocalTime) = surLigne { it.avecHeure(moment, heure, heures) }
 
     fun ajouterLigne() = siEtape<Etape.Posologie> {
         if (!it.ligne.peutAjouter) this else copy(brouillon = brouillon.ajouterLigne(it.ligne), etape = Etape.EnTete)
@@ -68,6 +80,9 @@ data class SaisieOrdonnance(val brouillon: BrouillonOrdonnance, val etape: Etape
     }
 
     fun valider(ordonnances: Ordonnances, identifiants: Identifiants): Resultat = ordonnances.creer(brouillon, identifiants)
+
+    private inline fun surLigne(f: (BrouillonLigne) -> BrouillonLigne) =
+        siEtape<Etape.Posologie> { copy(etape = it.copy(ligne = f(it.ligne))) }
 
     private inline fun <reified E : Etape> siEtape(f: SaisieOrdonnance.(E) -> SaisieOrdonnance): SaisieOrdonnance =
         (etape as? E)?.let { f(it) } ?: this

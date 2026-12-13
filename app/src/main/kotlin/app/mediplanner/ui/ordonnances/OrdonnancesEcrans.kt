@@ -47,6 +47,25 @@ import app.mediplanner.ui.theme.Ombre
 import app.mediplanner.ui.theme.Typo
 import app.mediplanner.ui.theme.encre
 import kotlinx.datetime.LocalDate
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import app.mediplanner.core.Quantite
+import app.mediplanner.core.UniteLigne
+import app.mediplanner.ui.composants.BoutonValeur
+import app.mediplanner.ui.composants.FeuilleDuBas
+import app.mediplanner.ui.composants.OptionFeuille
+import app.mediplanner.ui.composants.PiluleChoix
+import app.mediplanner.ui.composants.choisirHeure
+import kotlinx.datetime.LocalTime
 
 /** Écran secondaire : barre de retour, contenu qui défile, action principale fixe en bas. */
 @Composable
@@ -235,50 +254,166 @@ fun RechercheEcran(
     }
 }
 
+/** Feuille ouverte sur l'écran de posologie : l'unité de ligne, ou le choix fin d'un moment. */
+sealed interface FeuillePosologie {
+    data object Unite : FeuillePosologie
+    data class ChoixFin(val moment: Moment) : FeuillePosologie
+}
+
+/** La feuille ouverte se garde à la rotation de l'écran, sous forme de texte. */
+private val SauvegardeFeuille = Saver<FeuillePosologie?, String>(
+    save = { f -> when (f) { null -> ""; FeuillePosologie.Unite -> "unite"; is FeuillePosologie.ChoixFin -> f.moment.name } },
+    restore = { t -> when (t) { "" -> null; "unite" -> FeuillePosologie.Unite; else -> FeuillePosologie.ChoixFin(Moment.valueOf(t)) } },
+)
+
+/**
+ * Écran de posologie d'une ligne, variante « A repliée » (#7) : il tient sans défiler sur 360 × 780.
+ * [choixFin] donne la feuille du choix fin d'un moment ; [feuilleInitiale] sert aux captures.
+ */
 @Composable
 fun PosologieEcran(
     etat: PosologieEtat,
+    choixFin: (Moment) -> ChoixFinEtat,
     onLibelle: (String) -> Unit,
+    onUnite: (UniteLigne) -> Unit,
     onPlus: (Moment) -> Unit,
     onMoins: (Moment) -> Unit,
+    onChoisir: (Moment, Quantite) -> Unit,
+    onHeure: (Moment, LocalTime) -> Unit,
     onAjouter: () -> Unit,
     onRetour: () -> Unit,
-) = Page(
-    etat.libelle,
-    onRetour,
-    action = { BoutonPrincipal("Ajouter la ligne", onAjouter, Modifier.fillMaxWidth(), actif = etat.peutAjouter) },
-    barre = {
-        BarreRetourModifiable(
-            etat.libelle,
-            onLibelle,
-            onRetour,
-            Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp).semantics { heading() },
-            sousTitre = etat.rattachement,
-        )
-    },
+    feuilleInitiale: FeuillePosologie? = null,
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        etat.colonnes.forEachIndexed { i, colonne ->
-            Column(
-                Modifier
-                    .weight(1f)
-                    .encre(if (colonne.active) Couleurs.Citron else Couleurs.Blanc, Coins.Carte, Ombre.Petite, graine = i + 11)
-                    .padding(vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Texte(colonne.nom, Typo.caption)
-                BoutonRond(R.drawable.ic_plus, "Plus ${colonne.nom.lowercase()}", true, { onPlus(colonne.moment) })
-                Texte(
-                    colonne.valeur,
-                    Typo.handLg.copy(color = Couleurs.Encre.copy(alpha = if (colonne.active) 1f else .4f)),
-                    Modifier.semantics { contentDescription = colonne.description },
+    var feuille by rememberSaveable(stateSaver = SauvegardeFeuille) { mutableStateOf(feuilleInitiale) }
+    val context = LocalContext.current
+    Box(Modifier.fillMaxSize()) {
+        Page(
+            etat.libelle,
+            onRetour,
+            action = { BoutonPrincipal("Ajouter la ligne", onAjouter, Modifier.fillMaxWidth(), actif = etat.peutAjouter) },
+            barre = {
+                BarreRetourModifiable(
+                    etat.libelle,
+                    onLibelle,
+                    onRetour,
+                    Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp).semantics { heading() },
+                    sousTitre = etat.rattachement,
                 )
-                BoutonRond(R.drawable.ic_minus, "Moins ${colonne.nom.lowercase()}", colonne.moinsActif, { onMoins(colonne.moment) })
+            },
+        ) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Texte("Combien, et quand ?", Typo.item, Modifier.weight(1f).semantics { heading() })
+                PiluleChoix(etat.unite, "Choisir l'unité de ligne", { feuille = FeuillePosologie.Unite })
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                etat.colonnes.forEachIndexed { i, colonne ->
+                    ColonneMoment(
+                        colonne,
+                        graine = i + 11,
+                        onPlus = { onPlus(colonne.moment) },
+                        onMoins = { onMoins(colonne.moment) },
+                        onValeur = { feuille = FeuillePosologie.ChoixFin(colonne.moment) },
+                        onHeure = { choisirHeure(context, colonne.heureActuelle) { h -> onHeure(colonne.moment, h) } },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Texte("Tous les jours", Typo.body, Modifier.padding(top = 20.dp))
+            Texte(etat.resume, Typo.hand, Modifier.padding(top = 8.dp))
+            Spacer(Modifier.heightIn(min = 8.dp))
+        }
+        when (val f = feuille) {
+            null -> Unit
+            FeuillePosologie.Unite -> FeuilleDuBas("Unité de ligne", { feuille = null }) {
+                etat.unites.forEach { option ->
+                    OptionFeuille(option.libelle, option.choisie, { onUnite(option.unite); feuille = null })
+                }
+            }
+            is FeuillePosologie.ChoixFin -> {
+                val choix = choixFin(f.moment)
+                FeuilleDuBas(choix.titre, { feuille = null }) {
+                    choix.valeurs.chunked(4).forEach { rangee ->
+                        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rangee.forEach { v ->
+                                BoutonValeur(v.texte, v.choisie, { onChoisir(f.moment, v.quantite); feuille = null }, Modifier.weight(1f))
+                            }
+                            repeat(4 - rangee.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
             }
         }
     }
-    Texte("Tous les jours", Typo.body, Modifier.padding(top = 20.dp))
-    Texte(etat.resume, Typo.hand, Modifier.padding(top = 8.dp))
-    Spacer(Modifier.heightIn(min = 8.dp))
+}
+
+/** Une colonne de moment : nom, heure, +, valeur, −. Citron quand le moment a une dose. */
+@Composable
+private fun ColonneMoment(
+    colonne: ColonneDose,
+    graine: Int,
+    onPlus: () -> Unit,
+    onMoins: () -> Unit,
+    onValeur: () -> Unit,
+    onHeure: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val nom = colonne.nom.lowercase()
+    Column(
+        modifier
+            .encre(if (colonne.active) Couleurs.Citron else Couleurs.Blanc, Coins.Carte, Ombre.Petite, graine = graine)
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        // DESIGN.md : 8 dp entre deux cibles
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Texte(colonne.nom, Typo.caption)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .then(
+                    if (colonne.heureModifiable) Modifier.clickable(role = Role.Button, onClickLabel = "Changer l'heure", onClick = onHeure) else Modifier,
+                )
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Heure du $nom : ${colonne.heure}" + if (colonne.heureForcee) ", fixe" else ""
+                },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Texte(
+                colonne.heure,
+                if (colonne.heureForcee) Typo.hand.copy(fontWeight = FontWeight(700))
+                else Typo.hand.copy(color = Couleurs.Encre.copy(alpha = if (colonne.heureModifiable) 1f else .6f)),
+                soulignementHeure(colonne),
+            )
+            if (colonne.heureForcee) Texte("fixe", Typo.handXs.copy(fontWeight = FontWeight(700)))
+        }
+        BoutonRond(R.drawable.ic_plus, "Plus $nom", colonne.plusActif, onPlus)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClickLabel = "Choisir la dose", onClick = onValeur)
+                .semantics { contentDescription = colonne.description },
+            contentAlignment = Alignment.Center,
+        ) {
+            Texte(colonne.valeur, Typo.handLg.copy(color = Couleurs.Encre.copy(alpha = if (colonne.active) 1f else .4f)))
+        }
+        BoutonRond(R.drawable.ic_minus, "Moins $nom", colonne.moinsActif, onMoins)
+    }
+}
+
+/** L'heure d'un moment actif se souligne de pointillés : elle se touche pour la changer. */
+private fun soulignementHeure(colonne: ColonneDose): Modifier =
+    if (colonne.heureModifiable && !colonne.heureForcee) Modifier.pointilles() else Modifier
+
+private fun Modifier.pointilles(): Modifier = drawBehind {
+    val y = size.height - 1.dp.toPx()
+    drawLine(
+        Couleurs.Encre,
+        Offset(0f, y),
+        Offset(size.width, y),
+        strokeWidth = 1.5.dp.toPx(),
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())),
+    )
 }

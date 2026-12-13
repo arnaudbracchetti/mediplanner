@@ -21,6 +21,7 @@ import app.mediplanner.core.Rythme
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.UniteLigne
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import java.util.UUID
 
 /** Lit les ordonnances et exécute les effets rendus par le module métier. */
@@ -38,6 +39,7 @@ object IdentifiantsAleatoires : Identifiants {
 /**
  * Base utilisateur (ADR 0005) : ordonnances et lignes. Aucune clé vers la base médicaments,
  * le rattachement n'en garde que l'identifiant (ADR 0012). Doses en millièmes (ADR 0009).
+ * Une heure forcée par moment, null pour l'heure du moment.
  * [nom] null : base en mémoire, pour les tests.
  */
 class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
@@ -75,14 +77,21 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                 dose_soir INTEGER NOT NULL,
                 dose_coucher INTEGER NOT NULL,
                 rythme TEXT NOT NULL,
-                retiree_le TEXT
+                retiree_le TEXT,
+                heure_matin TEXT,
+                heure_midi TEXT,
+                heure_soir TEXT,
+                heure_coucher TEXT
             )
             """.trimIndent(),
         )
         db.execSQL("CREATE INDEX ligne_ordonnance ON ligne(ordonnance_id, position)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, ancienne: Int, nouvelle: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, ancienne: Int, nouvelle: Int) {
+        // version 2 : heures forcées (ticket #15)
+        if (ancienne < 2) COLONNES_HEURE.forEach { (_, colonne) -> db.execSQL("ALTER TABLE ligne ADD COLUMN $colonne TEXT") }
+    }
 
     override fun lire(): Ordonnances {
         val db = readableDatabase
@@ -149,6 +158,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                     COLONNES_DOSE.forEach { (moment, colonne) -> put(colonne, l.posologie.dose(moment).milliemes) }
                     put("rythme", when (l.rythme) { Rythme.TousLesJours -> RYTHME_TOUS_LES_JOURS })
                     put("retiree_le", l.retireeLe?.toString())
+                    COLONNES_HEURE.forEach { (moment, colonne) -> put(colonne, l.heuresForcees[moment]?.toString()) }
                 },
             )
         }
@@ -186,6 +196,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             }
         },
         retireeLe = c.texteOuNull("retiree_le")?.let(LocalDate::parse),
+        heuresForcees = COLONNES_HEURE.mapNotNull { (moment, colonne) -> c.texteOuNull(colonne)?.let { moment to LocalTime.parse(it) } }.toMap(),
     )
 
     private fun Cursor.texte(colonne: String): String = getString(getColumnIndexOrThrow(colonne))
@@ -193,7 +204,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         getColumnIndexOrThrow(colonne).let { if (isNull(it)) null else getString(it) }
 
     private companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val NATURE_A_RENOUVELER = "A_RENOUVELER"
         const val RYTHME_TOUS_LES_JOURS = "TOUS_LES_JOURS"
         const val RATTACHEMENT_CIS = "CIS"
@@ -203,6 +214,12 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             Moment.MIDI to "dose_midi",
             Moment.SOIR to "dose_soir",
             Moment.COUCHER to "dose_coucher",
+        )
+        val COLONNES_HEURE = listOf(
+            Moment.MATIN to "heure_matin",
+            Moment.MIDI to "heure_midi",
+            Moment.SOIR to "heure_soir",
+            Moment.COUCHER to "heure_coucher",
         )
     }
 }

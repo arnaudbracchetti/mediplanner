@@ -9,7 +9,9 @@ import app.mediplanner.core.Moment
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Quantite
+import app.mediplanner.core.UniteLigne
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -88,5 +90,26 @@ class SaisieOrdonnanceTest {
         val corrige = s.avecLibelle("Ramipril 5mg Biogaran").plus(Moment.SOIR).ajouterLigne()
         assertEquals("Ramipril 5mg Biogaran", corrige.brouillon.lignes.single().libelle)
         assertEquals(Rattachement.GroupeGenerique("9001"), corrige.brouillon.lignes.single().rattachement)
+    }
+
+    @Test
+    fun `unité, choix fin et heure forcée passent de l'écran de posologie à la ligne ajoutée`() {
+        val s = enTeteRemplie().ouvrirRecherche().taper("Kardégic 75 mg").utiliserTelQuel()
+            .avecUnite(UniteLigne.SACHET)
+            .choisir(Moment.MIDI, Quantite.unites(2))
+            .avecHeure(Moment.MIDI, LocalTime(13, 0))
+            .ajouterLigne()
+        val ligne = s.brouillon.lignes.single()
+        assertEquals(UniteLigne.SACHET, ligne.unite)
+        assertEquals(Quantite.unites(2), ligne.dose(Moment.MIDI))
+        assertEquals(LocalTime(13, 0), ligne.heureForcee(Moment.MIDI))
+    }
+
+    @Test
+    fun `remettre l'heure du moment réglée annule l'heure forcée`() {
+        val s = enTeteRemplie().ouvrirRecherche().taper("Levothyrox 75").utiliserTelQuel().plus(Moment.MATIN)
+            .avecHeure(Moment.MATIN, LocalTime(7, 0))
+            .avecHeure(Moment.MATIN, LocalTime(8, 0))
+        assertNull((s.etape as Etape.Posologie).ligne.heureForcee(Moment.MATIN))
     }
 }

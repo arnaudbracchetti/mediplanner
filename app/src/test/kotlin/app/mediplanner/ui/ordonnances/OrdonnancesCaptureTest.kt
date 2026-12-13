@@ -9,16 +9,21 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.GroupeGenerique
+import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.Quantite
 import app.mediplanner.core.Specialite
+import app.mediplanner.core.UniteLigne
 import app.mediplanner.ui.theme.Couleurs
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,9 +53,31 @@ class OrdonnancesCaptureTest {
         compose.onRoot().captureRoboImage("src/test/captures/$nom.png")
     }
 
+    @Composable
+    private fun Posologie(ligne: BrouillonLigne, entree: EntreeMedicament? = null, feuille: FeuillePosologie? = null) =
+        PosologieEcran(posologieEtat(ligne, entree), { choixFin(ligne, it) }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}, {}, feuille)
+
     @Test
     fun posologieCasCourant() = capture("ordonnance-1-posologie") {
-        PosologieEcran(posologieEtat(BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN).plus(Moment.MATIN)), {}, {}, {}, {}, {})
+        Posologie(BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN).plus(Moment.MATIN))
+    }
+
+    @Test
+    fun posologieHeureForcee() = capture("ordonnance-7-posologie-heure-forcee") {
+        Posologie(
+            BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN).plus(Moment.SOIR)
+                .avecHeure(Moment.MATIN, LocalTime(7, 0), HeuresDesMoments.PAR_DEFAUT),
+        )
+    }
+
+    @Test
+    fun posologieChoixFin() = capture("ordonnance-8-posologie-choix-fin") {
+        Posologie(BrouillonLigne.libre("Ramipril 5 mg").choisir(Moment.MATIN, Quantite.parse("0,75")), feuille = FeuillePosologie.ChoixFin(Moment.MATIN))
+    }
+
+    @Test
+    fun posologieUnite() = capture("ordonnance-9-posologie-unite") {
+        Posologie(BrouillonLigne.libre("Kardégic 75 mg").avecUnite(UniteLigne.SACHET), feuille = FeuillePosologie.Unite)
     }
 
     @Test
@@ -66,7 +93,7 @@ class OrdonnancesCaptureTest {
     @Test
     fun posologieGenerique() = capture("ordonnance-5-posologie-generique") {
         val ramipril = GroupeGenerique("9001", "RAMIPRIL 5 mg - TRIATEC 5 mg, comprimé sécable")
-        PosologieEcran(posologieEtat(BrouillonLigne.depuis(ramipril).plus(Moment.SOIR), ramipril), {}, {}, {}, {}, {})
+        Posologie(BrouillonLigne.depuis(ramipril).plus(Moment.SOIR), ramipril)
     }
 
     @Test
