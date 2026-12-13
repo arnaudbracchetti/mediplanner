@@ -3,8 +3,8 @@ package app.mediplanner.core
 /** Une spécialité du faux, avec les substances de sa composition. */
 data class SpecialiteFaux(val cis: String, val denomination: String, val substances: List<String>)
 
-/** [membres] : CIS des spécialités du groupe, le princeps en premier. */
-data class GroupeFaux(val code: String, val libelle: String, val membres: List<String>)
+/** [membres] : CIS des spécialités du groupe ; [princeps] : le premier membre, sauf mention contraire. */
+data class GroupeFaux(val code: String, val libelle: String, val membres: List<String>, val princeps: Set<String> = setOf(membres.first()))
 
 data class PresentationFaux(val cip13: String, val cis: String, val conditionnement: String, val unites: Int?)
 
@@ -46,7 +46,7 @@ class BaseMedicamentsEnMemoire(
 
     override fun membres(codeGroupe: String): List<MembreGroupe> {
         val groupe = groupes.firstOrNull { it.code == codeGroupe } ?: return emptyList()
-        return groupe.membres.mapIndexedNotNull { i, cis -> specialite(cis)?.let { MembreGroupe(it, princeps = i == 0) } }
+        return groupe.membres.mapNotNull { cis -> specialite(cis)?.let { MembreGroupe(it, princeps = cis in groupe.princeps) } }
     }
 
     private fun correspond(texte: String, recherche: String) = " ${normaliser(texte)}".contains(" ${normaliser(recherche)}")
@@ -54,7 +54,7 @@ class BaseMedicamentsEnMemoire(
     companion object {
         /**
          * Le jeu de démonstration : Triatec et ramipril, Kardégic, Levothyrox sans groupe,
-         * des boîtes à scanner, un CIP13 inconnu et une boîte dont la spécialité a disparu.
+         * des présentations à scanner, un CIP13 inconnu et une présentation dont la spécialité a disparu.
          */
         fun demo() = BaseMedicamentsEnMemoire(
             specialites = listOf(

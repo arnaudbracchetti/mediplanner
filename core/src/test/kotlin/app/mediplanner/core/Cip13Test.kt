@@ -6,7 +6,7 @@ import kotlin.test.assertNull
 
 private const val GS = '\u001D'
 
-class CodeBoiteTest {
+class Cip13Test {
     @Test
     fun `le Data Matrix lu en clair donne le CIP13 de la boîte`() {
         assertEquals("3400930000014", cip13DuCode("(01)03400930000014(17)280131(10)LOT42(21)ABC123"))

@@ -7,16 +7,16 @@ package app.mediplanner.core
 data class Produit(val cip13: String, val nom: String, val conditionnement: String, val unitesParBoite: Int?)
 
 /**
- * Une boîte scannée, lue dans la base médicaments. [substituables] : la spécialité de la boîte,
- * puis le princeps, puis les autres membres de son groupe générique ; la seule spécialité de la boîte
- * quand elle n'a pas de groupe. [princeps] : la spécialité de référence du groupe, si la base la connaît.
+ * Un produit reconnu dans la base médicaments par son CIP13, au scan. [substituables] : la spécialité du produit,
+ * puis le princeps, puis les autres membres de son groupe générique ; la seule spécialité du produit
+ * quand elle n'a pas de groupe. [princeps] : les spécialités de référence du groupe (parfois plusieurs, ex. Eupantol et Inipomp).
  */
-data class BoiteScannee(
+data class ProduitReconnu(
     val presentation: Presentation,
     val specialite: Specialite,
     val groupe: GroupeGenerique?,
     val substituables: List<Specialite>,
-    val princeps: Specialite?,
+    val princeps: List<Specialite>,
 ) {
     val produit: Produit
         get() = Produit(presentation.cip13, specialite.libelleCourt, presentation.conditionnement, presentation.unites)
@@ -28,14 +28,14 @@ data class BoiteScannee(
     }
 }
 
-/** La boîte de ce CIP13 ; null si le CIP13 est absent de la base, ou si sa spécialité a disparu. */
-fun BaseMedicaments.lireBoite(cip13: String): BoiteScannee? {
+/** Le produit de ce CIP13 ; null si le CIP13 est absent de la base, ou si sa spécialité a disparu. */
+fun BaseMedicaments.reconnaitre(cip13: String): ProduitReconnu? {
     val presentation = presentation(cip13) ?: return null
     val specialite = specialite(presentation.cis) ?: return null
     val groupe = groupeDeLaSpecialite(specialite.cis)
     val membres = groupe?.let { membres(it.code) }.orEmpty()
-    val princeps = membres.firstOrNull { it.princeps }?.specialite
-    val autres = membres.map { it.specialite }.filter { it != specialite && it != princeps }.sortedBy { it.libelleCourt }
-    val substituables = (listOf(specialite) + listOfNotNull(princeps) + autres).distinct()
-    return BoiteScannee(presentation, specialite, groupe, substituables, princeps)
+    val princeps = membres.filter { it.princeps }.map { it.specialite }.sortedBy { it.libelleCourt }
+    val autres = membres.map { it.specialite }.filter { it != specialite && it !in princeps }.sortedBy { it.libelleCourt }
+    val substituables = (listOf(specialite) + princeps + autres).distinct()
+    return ProduitReconnu(presentation, specialite, groupe, substituables, princeps)
 }

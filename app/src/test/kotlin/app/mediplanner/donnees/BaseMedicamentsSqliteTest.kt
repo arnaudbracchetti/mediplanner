@@ -6,8 +6,9 @@ import app.mediplanner.core.Rattachement
 import app.mediplanner.core.Specialite
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.Produit
+import app.mediplanner.core.cip13DuCode
 import app.mediplanner.core.lire
-import app.mediplanner.core.lireBoite
+import app.mediplanner.core.reconnaitre
 import app.mediplanner.core.rechercher
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,31 +67,44 @@ class BaseMedicamentsSqliteTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-class LectureBoiteSqliteTest {
+class ReconnaissanceProduitSqliteTest {
     private val context = RuntimeEnvironment.getApplication()
     private val base = BaseMedicamentsSqlite { BaseMedicamentsDemo.installer(context) }
 
     @Test
-    fun `une boîte de générique propose la boîte, le princeps, puis les autres membres du groupe`() {
-        val boite = base.lireBoite("3400930000038")!!
-        assertEquals(listOf("Ramipril biogaran 5 mg", "Triatec 5 mg"), boite.substituables.map { it.libelleCourt })
-        assertEquals("Triatec 5 mg", boite.princeps?.libelleCourt)
-        assertEquals(Produit("3400930000038", "Ramipril biogaran 5 mg", "plaquette(s) PVC aluminium de 90 comprimé(s)", 90), boite.produit)
+    fun `un générique scanné propose le produit, le princeps, puis les autres membres du groupe`() {
+        val reconnu = base.reconnaitre("3400930000038")!!
+        assertEquals(listOf("Ramipril biogaran 5 mg", "Triatec 5 mg"), reconnu.substituables.map { it.libelleCourt })
+        assertEquals(listOf("Triatec 5 mg"), reconnu.princeps.map { it.libelleCourt })
+        assertEquals(Produit("3400930000038", "Ramipril biogaran 5 mg", "plaquette(s) PVC aluminium de 90 comprimé(s)", 90), reconnu.produit)
     }
 
     @Test
-    fun `une boîte sans groupe n'a qu'elle-même, et des unités inconnues restent inconnues`() {
-        val boite = base.lireBoite("3400930000083")!!
-        assertNull(boite.groupe)
-        assertEquals(listOf("Levothyrox 100 microgrammes"), boite.substituables.map { it.libelleCourt })
-        assertNull(boite.produit.unitesParBoite)
+    fun `un produit sans groupe n'a que sa spécialité, et des unités inconnues restent inconnues`() {
+        val reconnu = base.reconnaitre("3400930000083")!!
+        assertNull(reconnu.groupe)
+        assertEquals(listOf("Levothyrox 100 microgrammes"), reconnu.substituables.map { it.libelleCourt })
+        assertNull(reconnu.produit.unitesParBoite)
+    }
+
+    @Test
+    fun `un vrai pantoprazole 20 mg scanné propose ses princeps, puis les génériques`() {
+        val reconnu = base.reconnaitre(cip13DuCode("(01)03400939322186(17)280131(10)A1")!!)!!
+        assertEquals(Produit("3400939322186", "Pantoprazole biogaran 20 mg", "plaquette(s) aluminium de 28 comprimé(s)", 28), reconnu.produit)
+        assertEquals(listOf("Eupantol 20 mg", "Inipomp 20 mg"), reconnu.princeps.map { it.libelleCourt })
+        assertEquals(
+            listOf("Pantoprazole biogaran 20 mg", "Eupantol 20 mg", "Inipomp 20 mg", "Ipraalox 20 mg"),
+            reconnu.substituables.take(4).map { it.libelleCourt },
+        )
+        assertEquals(24, reconnu.substituables.size)
+        assertEquals(UniteLigne.COMPRIME, reconnu.specialite.unite)
     }
 
     @Test
     fun `un CIP13 absent de la base n'est pas reconnu`() {
-        assertNull(base.lireBoite("3400930000090"))
+        assertNull(base.reconnaitre("3400930000090"))
     }
 }
 
-/** CIP13 fictif mais valide (clé de contrôle EAN-13), d'une boîte de Triatec 5 mg. */
+/** CIP13 fictif mais valide (clé de contrôle EAN-13), d'une présentation de Triatec 5 mg. */
 private const val CIP_DEMO = "3400930000014"

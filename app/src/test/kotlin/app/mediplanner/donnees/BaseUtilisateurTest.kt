@@ -79,7 +79,7 @@ class BaseUtilisateurTest {
     ) { b, libelle -> b.ajouterLigne(BrouillonLigne(libelle, produitScanne = produit).plus(Moment.SOIR)) }
 
     @Test
-    fun `la boîte scannée est enregistrée une seule fois, avec une équivalence de ratio 1 par ligne`() {
+    fun `le produit scanné est enregistré une seule fois, avec une équivalence de ratio 1 par ligne`() {
         val base = BaseUtilisateur(context, nom = null)
         val premiere = Ordonnances(emptyList()).creer(brouillonScanne("Triatec 5 mg"), ids)
         base.executer(premiere.effets)

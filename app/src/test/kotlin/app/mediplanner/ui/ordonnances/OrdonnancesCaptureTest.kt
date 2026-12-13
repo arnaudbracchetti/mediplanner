@@ -7,7 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
-import app.mediplanner.core.BoiteScannee
+import app.mediplanner.core.ProduitReconnu
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.Presentation
 import app.mediplanner.core.BrouillonOrdonnance
@@ -102,7 +102,7 @@ class OrdonnancesCaptureTest {
         val ramipril = GroupeGenerique("9001", "RAMIPRIL 5 mg - TRIATEC 5 mg, comprimé sécable")
         val triatec = Specialite("69000001", "TRIATEC 5 mg, comprimé sécable")
         val biogaran = Specialite("69000003", "RAMIPRIL BIOGARAN 5 mg, comprimé sécable")
-        val boite = BoiteScannee(
+        val reconnu = ProduitReconnu(
             Presentation("3400930000038", biogaran.cis, "plaquette(s) PVC aluminium de 90 comprimé(s)", 90),
             biogaran,
             ramipril,
@@ -113,9 +113,9 @@ class OrdonnancesCaptureTest {
                 Specialite("69000010", "RAMIPRIL EG 5 mg, comprimé sécable"),
                 Specialite("69000011", "RAMIPRIL TEVA 5 mg, comprimé sécable"),
             ),
-            triatec,
+            listOf(triatec),
         )
-        SubstituablesEcran(substituablesEtat(Etape.Substituables(boite, "")), "", {}, {}, {}, {})
+        SubstituablesEcran(substituablesEtat(Etape.Substituables(reconnu, "")), "", {}, {}, {}, {})
     }
 
     @Test

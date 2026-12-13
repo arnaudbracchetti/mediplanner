@@ -1,7 +1,7 @@
 package app.mediplanner.core
 
 /**
- * Le CIP13 d'une boîte, lu dans le texte rendu par le scanner ; null si ce n'est pas un médicament français.
+ * Le CIP13 d'un produit, lu sur sa boîte dans le texte rendu par le scanner ; null si ce n'est pas un médicament français.
  * Data Matrix GS1 (« (01)03400930000014(17)... » en clair, ou brut avec ses séparateurs) :
  * le GTIN de l'identifiant 01 est le CIP13 précédé d'un 0. Les anciennes boîtes portent le CIP13 en EAN-13.
  * La clé de contrôle est vérifiée.

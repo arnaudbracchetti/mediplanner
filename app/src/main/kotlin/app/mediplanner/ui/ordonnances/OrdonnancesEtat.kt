@@ -148,7 +148,7 @@ fun rechercheEtat(texte: String, resultats: List<EntreeMedicament>, message: Str
     message = message,
 )
 
-/** Un médicament substituable à la boîte scannée : nom et dosage, et ce qu'il est par rapport à la boîte. */
+/** Un médicament substituable au produit scanné : nom et dosage, et ce qu'il est par rapport à ce produit. */
 data class OptionSubstituable(val specialite: Specialite, val libelle: String, val detail: String, val choisie: Boolean)
 
 /**
@@ -166,11 +166,11 @@ data class SubstituablesEtat(
 fun substituablesEtat(e: Etape.Substituables): SubstituablesEtat {
     val selection = e.selection
     return SubstituablesEtat(
-        sousTitre = "boîte scannée : ${e.boite.specialite.libelleCourt}",
+        sousTitre = "même substance, même dosage",
         options = e.visibles.map {
             val detail = listOfNotNull(
-                "la boîte scannée".takeIf { _ -> it == e.boite.specialite },
-                "princeps".takeIf { _ -> it == e.boite.princeps },
+                "le produit scanné".takeIf { _ -> it == e.reconnu.specialite },
+                "princeps".takeIf { _ -> it in e.reconnu.princeps },
             ).ifEmpty { listOf("générique") }.joinToString(" · ")
             OptionSubstituable(it, it.libelleCourt, detail, it == selection)
         },

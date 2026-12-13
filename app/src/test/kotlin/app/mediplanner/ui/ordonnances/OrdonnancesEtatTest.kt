@@ -1,6 +1,6 @@
 package app.mediplanner.ui.ordonnances
 
-import app.mediplanner.core.BoiteScannee
+import app.mediplanner.core.ProduitReconnu
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.Presentation
 import app.mediplanner.core.BrouillonOrdonnance
@@ -230,19 +230,19 @@ class SubstituablesEtatTest {
     private val biogaran = Specialite("69000003", "RAMIPRIL BIOGARAN 5 mg, comprimé sécable")
     private val arrow = Specialite("69000009", "RAMIPRIL ARROW 5 mg, comprimé sécable")
 
-    private fun boite(scannee: Specialite) = BoiteScannee(
+    private fun reconnu(scannee: Specialite) = ProduitReconnu(
         Presentation("3400930000038", scannee.cis, "plaquette(s) de 90 comprimé(s)", 90),
         scannee,
         ramipril,
         listOf(scannee) + listOf(triatec, arrow, biogaran).filter { it != scannee },
-        triatec,
+        listOf(triatec),
     )
 
     @Test
-    fun `la boîte scannée vient en premier, présélectionnée, puis le princeps et les autres génériques`() {
-        val e = substituablesEtat(Etape.Substituables(boite(biogaran), ""))
+    fun `le produit scanné vient en premier, présélectionné, puis le princeps et les autres génériques`() {
+        val e = substituablesEtat(Etape.Substituables(reconnu(biogaran), ""))
         assertEquals(listOf("Ramipril biogaran 5 mg", "Triatec 5 mg", "Ramipril arrow 5 mg"), e.options.map { it.libelle })
-        assertEquals(listOf("la boîte scannée", "princeps", "générique"), e.options.map { it.detail })
+        assertEquals(listOf("le produit scanné", "princeps", "générique"), e.options.map { it.detail })
         assertEquals(listOf(true, false, false), e.options.map { it.choisie })
         assertEquals("Choisir Ramipril biogaran 5 mg", e.bouton)
         assertTrue(e.peutChoisir)
@@ -251,9 +251,9 @@ class SubstituablesEtatTest {
 
     @Test
     fun `un princeps scanné le dit, et un filtre sans résultat désactive le choix`() {
-        val e = substituablesEtat(Etape.Substituables(boite(triatec), ""))
-        assertEquals("la boîte scannée · princeps", e.options.first().detail)
-        val vide = substituablesEtat(Etape.Substituables(boite(triatec), "", filtre = "kardegic"))
+        val e = substituablesEtat(Etape.Substituables(reconnu(triatec), ""))
+        assertEquals("le produit scanné · princeps", e.options.first().detail)
+        val vide = substituablesEtat(Etape.Substituables(reconnu(triatec), "", filtre = "kardegic"))
         assertTrue(vide.options.isEmpty())
         assertFalse(vide.peutChoisir)
         assertEquals("Aucun médicament ne correspond à « kardegic ».", vide.siVide)

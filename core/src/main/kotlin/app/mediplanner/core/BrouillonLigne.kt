@@ -5,7 +5,7 @@ import kotlinx.datetime.LocalTime
 /**
  * L'écran de posologie d'une ligne, tant qu'elle n'est pas ajoutée à l'ordonnance.
  * Valeur immuable : chaque opération renvoie un nouveau brouillon.
- * [produitScanne] : la boîte scannée pour trouver la ligne ; son équivalence avec la ligne est créée
+ * [produitScanne] : le produit scanné pour trouver la ligne ; son équivalence avec la ligne est créée
  * à la validation de l'ordonnance.
  */
 data class BrouillonLigne(
@@ -86,12 +86,12 @@ data class BrouillonLigne(
         )
 
         /**
-         * Ligne trouvée en scannant une boîte : elle prend le nom de la spécialité [choisie] parmi les substituables,
-         * s'y rattache, et garde le produit de la boîte pour l'équivalence.
+         * Ligne trouvée par un scan : elle prend le nom de la spécialité [choisie] parmi les substituables
+         * du produit reconnu, s'y rattache, et garde le produit pour l'équivalence.
          */
-        fun depuisBoite(boite: BoiteScannee, choisie: Specialite = boite.specialite): BrouillonLigne {
-            require(choisie in boite.substituables) { "Spécialité non substituable à la boîte" }
-            return depuis(choisie).copy(produitScanne = boite.produit)
+        fun depuisProduit(reconnu: ProduitReconnu, choisie: Specialite = reconnu.specialite): BrouillonLigne {
+            require(choisie in reconnu.substituables) { "Spécialité non substituable au produit scanné" }
+            return depuis(choisie).copy(produitScanne = reconnu.produit)
         }
     }
 }

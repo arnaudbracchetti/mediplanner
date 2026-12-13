@@ -57,7 +57,7 @@ data class Ordonnances(val liste: List<Ordonnance>) {
 
     /**
      * Valide un brouillon de première saisie : l'ordonnance démarre tout de suite.
-     * Chaque boîte scannée pendant la saisie donne son produit et une équivalence de ratio 1 avec sa ligne.
+     * Chaque produit scanné pendant la saisie est créé, avec une équivalence de ratio 1 avec sa ligne.
      */
     fun creer(brouillon: BrouillonOrdonnance, identifiants: Identifiants): Resultat {
         check(brouillon.peutValider) { "Brouillon d'ordonnance incomplet" }

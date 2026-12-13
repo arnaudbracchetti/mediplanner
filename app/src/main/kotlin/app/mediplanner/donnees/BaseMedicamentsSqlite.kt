@@ -97,7 +97,7 @@ class BaseMedicamentsSqlite(private val fichier: () -> File) : BaseMedicaments {
  * des assets, puis remplit les colonnes de recherche avec [normaliser]. Réinstallée quand [VERSION] change.
  */
 object BaseMedicamentsDemo {
-    private const val VERSION = 2 // 2 : boîtes à scanner, avec leurs unités (ticket #18)
+    private const val VERSION = 3 // 2 : présentations à scanner (ticket #18) ; 3 : pantoprazole 20 mg réel
     private const val SCRIPT = "medicaments-demo.sql"
 
     @Synchronized

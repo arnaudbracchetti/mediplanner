@@ -267,8 +267,8 @@ fun RechercheEcran(
 }
 
 /**
- * Après le scan d'une boîte d'un groupe générique : choisir le nom écrit sur l'ordonnance parmi les substituables.
- * La boîte scannée est présélectionnée ; toucher un médicament le sélectionne, le bouton principal valide.
+ * Après le scan d'un produit d'un groupe générique : choisir le nom écrit sur l'ordonnance parmi les substituables.
+ * Le produit scanné est présélectionné ; toucher un médicament le sélectionne, le bouton principal valide.
  */
 @Composable
 fun SubstituablesEcran(

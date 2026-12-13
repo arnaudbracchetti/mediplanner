@@ -1,6 +1,6 @@
 package app.mediplanner.ui.ordonnances
 
-import app.mediplanner.core.BoiteScannee
+import app.mediplanner.core.ProduitReconnu
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.EntreeMedicament
@@ -30,16 +30,16 @@ sealed interface Etape {
     data class Scan(val texteRecherche: String) : Etape
 
     /**
-     * Les médicaments substituables à la boîte scannée, pour retrouver le nom écrit sur l'ordonnance.
-     * [choisie] : la spécialité touchée, la boîte scannée au départ.
+     * Les médicaments substituables au produit scanné, pour retrouver le nom écrit sur l'ordonnance.
+     * [choisie] : la spécialité touchée, celle du produit scanné au départ.
      */
     data class Substituables(
-        val boite: BoiteScannee,
+        val reconnu: ProduitReconnu,
         val texteRecherche: String,
-        val choisie: Specialite = boite.specialite,
+        val choisie: Specialite = reconnu.specialite,
         val filtre: String = "",
     ) : Etape {
-        val visibles: List<Specialite> get() = boite.substituables(filtre)
+        val visibles: List<Specialite> get() = reconnu.substituables(filtre)
 
         /** La spécialité choisie si le filtre la laisse visible, sinon la première visible. */
         val selection: Specialite? get() = choisie.takeIf { it in visibles } ?: visibles.firstOrNull()
@@ -75,14 +75,14 @@ data class SaisieOrdonnance(
     fun ouvrirScan() = siEtape<Etape.Recherche> { copy(etape = Etape.Scan(it.texte)) }
 
     /**
-     * La boîte lue par le scan, null si son CIP13 est absent de la base : retour à la recherche avec « Boîte non reconnue ».
-     * Une boîte d'un groupe générique ouvre les substituables ; sans groupe, elle préremplit directement la ligne.
+     * Le produit reconnu par le scan, null si son CIP13 est absent de la base : retour à la recherche avec « Boîte non reconnue ».
+     * Un produit d'un groupe générique ouvre les substituables ; sans groupe, il préremplit directement la ligne.
      */
-    fun boiteLue(boite: BoiteScannee?) = siEtape<Etape.Scan> {
+    fun produitLu(reconnu: ProduitReconnu?) = siEtape<Etape.Scan> {
         when {
-            boite == null -> copy(etape = Etape.Recherche(it.texteRecherche, message = BOITE_NON_RECONNUE))
-            boite.groupe == null -> copy(etape = Etape.Posologie(BrouillonLigne.depuisBoite(boite), boite.specialite))
-            else -> copy(etape = Etape.Substituables(boite, it.texteRecherche))
+            reconnu == null -> copy(etape = Etape.Recherche(it.texteRecherche, message = BOITE_NON_RECONNUE))
+            reconnu.groupe == null -> copy(etape = Etape.Posologie(BrouillonLigne.depuisProduit(reconnu), reconnu.specialite))
+            else -> copy(etape = Etape.Substituables(reconnu, it.texteRecherche))
         }
     }
 
@@ -93,7 +93,7 @@ data class SaisieOrdonnance(
     /** La ligne prend le nom de la spécialité sélectionnée et s'y rattache ; sans sélection visible, rien ne change. */
     fun choisirSubstituable() = siEtape<Etape.Substituables> {
         val choisie = it.selection ?: return@siEtape this
-        copy(etape = Etape.Posologie(BrouillonLigne.depuisBoite(it.boite, choisie), choisie))
+        copy(etape = Etape.Posologie(BrouillonLigne.depuisProduit(it.reconnu, choisie), choisie))
     }
 
     /** Résultats de la base pour [texte] ; ignorés si l'utilisateur a tapé autre chose entre-temps. */
