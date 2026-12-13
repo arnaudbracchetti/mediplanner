@@ -46,7 +46,7 @@ class OrdonnancesCaptureTest {
     private val aujourdhui = LocalDate(2026, 12, 13)
     private val brouillon = BrouillonOrdonnance.nouvelle(aujourdhui)
         .avecPrescripteur("Dr Martin")
-        .avecFinDeValidite(LocalDate(2027, 12, 13))
+        .avecDuree(12)
         .ajouterLigne(BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN).plus(Moment.MATIN))
         .ajouterLigne(BrouillonLigne.libre("Ramipril 5 mg").plus(Moment.MATIN).plus(Moment.SOIR))
 
@@ -126,24 +126,53 @@ class OrdonnancesCaptureTest {
 
     @Test
     fun enTete() = capture("ordonnance-2-en-tete") {
-        SaisieEnTeteEcran(saisieEtat(brouillon), brouillon.date, brouillon.finDeValidite, {}, {}, {}, {}, {}, {})
+        SaisieEnTeteEcran(saisieEtat(brouillon), brouillon.date, {}, {}, {}, {}, {}, {}, {}, {})
     }
 
     @Test
     fun enTeteSixLignes() = capture("ordonnance-6-en-tete-six-lignes") {
         val six = listOf("Kardégic 75 mg", "Bisoprolol 2,5 mg", "Atorvastatine 20 mg", "Metformine 1000 mg")
             .fold(brouillon) { b, nom -> b.ajouterLigne(BrouillonLigne.libre(nom).plus(Moment.SOIR).plus(Moment.SOIR)) }
-        SaisieEnTeteEcran(saisieEtat(six), six.date, six.finDeValidite, {}, {}, {}, {}, {}, {})
+        SaisieEnTeteEcran(saisieEtat(six), six.date, {}, {}, {}, {}, {}, {}, {}, {})
     }
+
+    private fun ids() = object : Identifiants {
+        var n = 0
+        override fun ordonnance() = OrdonnanceId("o${++n}")
+        override fun ligne() = LigneId("l${++n}")
+    }
+
+    private val ponctuelle = BrouillonOrdonnance.nouvelle(aujourdhui)
+        .avecPrescripteur("Dr Durand")
+        .ponctuelle()
+        .avecDuree(7)
+        .ajouterLigne(BrouillonLigne.libre("Amoxicilline 1 g").plus(Moment.MATIN).plus(Moment.MATIN).plus(Moment.SOIR).plus(Moment.SOIR))
 
     @Test
     fun fiche() {
-        val ids = object : Identifiants {
-            var n = 0
-            override fun ordonnance() = OrdonnanceId("o${++n}")
-            override fun ligne() = LigneId("l${++n}")
-        }
-        val o = Ordonnances(emptyList()).creer(brouillon, ids).ordonnances
+        val o = Ordonnances(emptyList()).creer(brouillon, ids()).ordonnances
         capture("ordonnance-3-liste") { ListeOrdonnancesEcran(listeOrdonnances(o), {}, {}, {}) }
+    }
+
+    @Test
+    fun enTetePonctuelle() = capture("ordonnance-12-en-tete-ponctuelle") {
+        SaisieEnTeteEcran(saisieEtat(ponctuelle), ponctuelle.date, {}, {}, {}, {}, {}, {}, {}, {})
+    }
+
+    @Test
+    fun enTeteUniteDuree() = capture("ordonnance-15-unite-duree") {
+        SaisieEnTeteEcran(saisieEtat(brouillon), brouillon.date, {}, {}, {}, {}, {}, {}, {}, {}, feuilleUniteInitiale = true)
+    }
+
+    @Test
+    fun ficheConfirmationArchivage() {
+        val o = Ordonnances(emptyList()).creer(ponctuelle, ids()).ordonnances.liste.single()
+        capture("ordonnance-13-archiver") { FicheOrdonnanceEcran(ficheOrdonnance(o), null, {}, {}, confirmationInitiale = true) }
+    }
+
+    @Test
+    fun ficheArchivee() {
+        val o = Ordonnances(emptyList()).creer(ponctuelle, ids()).ordonnances.archiverEnFinDeDuree(LocalDate(2026, 12, 20)).ordonnances
+        capture("ordonnance-14-archivee") { FicheOrdonnanceEcran(ficheOrdonnance(o.liste.single()), null, {}, {}) }
     }
 }

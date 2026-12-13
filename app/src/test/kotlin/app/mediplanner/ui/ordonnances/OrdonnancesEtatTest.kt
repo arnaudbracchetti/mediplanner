@@ -13,6 +13,7 @@ import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Quantite
+import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -34,7 +35,7 @@ private fun unLeMatin(libelle: String) = BrouillonLigne.libre(libelle).plus(Mome
 
 private fun brouillonDrMartin() = BrouillonOrdonnance.nouvelle(AUJOURDHUI)
     .avecPrescripteur("Dr Martin")
-    .avecFinDeValidite(LocalDate(2027, 12, 13))
+    .avecDuree(12)
     .ajouterLigne(unLeMatin("Levothyrox 75"))
     .ajouterLigne(BrouillonLigne.libre("Ramipril 5 mg").plus(Moment.MATIN).plus(Moment.SOIR).plus(Moment.SOIR).plus(Moment.SOIR).plus(Moment.SOIR))
 
@@ -67,7 +68,10 @@ class SaisieEtatTest {
     fun `l'en-tête vide explique ce qui manque avant de valider`() {
         val e = saisieEtat(BrouillonOrdonnance.nouvelle(AUJOURDHUI))
         assertEquals("13 déc. 2026", e.date)
-        assertEquals("", e.finDeValidite)
+        assertEquals("Valable", e.libelleDuree)
+        assertEquals("", e.duree)
+        assertEquals("mois", e.uniteDuree)
+        assertNull(e.echeance)
         assertFalse(e.peutValider)
         assertEquals("Indique le prescripteur.", e.aide)
     }
@@ -75,18 +79,16 @@ class SaisieEtatTest {
     @Test
     fun `l'aide suit les champs manquants dans l'ordre de l'écran`() {
         val b = BrouillonOrdonnance.nouvelle(AUJOURDHUI).avecPrescripteur("Dr Martin")
-        assertEquals("Indique la date de fin de validité.", saisieEtat(b).aide)
-        assertEquals(
-            "La fin de validité ne peut pas précéder la date de l'ordonnance.",
-            saisieEtat(b.avecFinDeValidite(LocalDate(2026, 1, 1))).aide,
-        )
-        assertEquals("Ajoute au moins une ligne.", saisieEtat(b.avecFinDeValidite(LocalDate(2027, 12, 13))).aide)
+        assertEquals("Indique la durée de validité.", saisieEtat(b).aide)
+        assertEquals("La durée ne peut pas être nulle.", saisieEtat(b.avecDuree(0)).aide)
+        assertEquals("Ajoute au moins une ligne.", saisieEtat(b.avecDuree(3)).aide)
     }
 
     @Test
     fun `un brouillon complet liste ses lignes et se valide`() {
         val e = saisieEtat(brouillonDrMartin())
-        assertEquals("13 déc. 2027", e.finDeValidite)
+        assertEquals("12", e.duree)
+        assertEquals("valable jusqu'au 12 déc. 2027", e.echeance)
         assertEquals(listOf("Levothyrox 75", "Ramipril 5 mg"), e.lignes.map { it.libelle })
         assertEquals(listOf("1 comprimé le matin", "½ comprimé le matin, 2 le soir"), e.lignes.map { it.posologie })
         assertTrue(e.peutValider)
@@ -103,7 +105,7 @@ class ListeEtFicheTest {
         assertEquals(OrdonnanceId("o1"), carte.id)
         assertEquals("Dr Martin", carte.prescripteur)
         assertEquals("du 13 déc. 2026 · 2 lignes", carte.detail)
-        assertEquals("valable jusqu'au 13 déc. 2027", carte.validite)
+        assertEquals("valable 12 mois, jusqu'au 12 déc. 2027", carte.validite)
         assertEquals("active", carte.statut)
     }
 
@@ -112,7 +114,7 @@ class ListeEtFicheTest {
         val fiche = ficheOrdonnance(ordonnances.liste.single())
         assertEquals("Dr Martin", fiche.prescripteur)
         assertEquals("Ordonnance à renouveler du 13 déc. 2026", fiche.detail)
-        assertEquals("valable jusqu'au 13 déc. 2027", fiche.validite)
+        assertEquals("valable 12 mois, jusqu'au 12 déc. 2027", fiche.validite)
         assertEquals("active", fiche.statut)
         assertEquals(
             listOf(LigneEtat("Levothyrox 75", "1 comprimé le matin"), LigneEtat("Ramipril 5 mg", "½ comprimé le matin, 2 le soir")),
@@ -263,5 +265,79 @@ class SubstituablesEtatTest {
     fun `après un scan non reconnu, la recherche affiche le message`() {
         assertEquals("Boîte non reconnue", rechercheEtat("rami", emptyList(), "Boîte non reconnue").message)
         assertNull(rechercheEtat("rami", emptyList()).message)
+    }
+}
+
+private fun brouillonPonctuel(duree: Int?) = BrouillonOrdonnance.nouvelle(AUJOURDHUI)
+    .avecPrescripteur("Dr Durand")
+    .ponctuelle()
+    .avecDuree(duree)
+    .ajouterLigne(unLeMatin("Amoxicilline 1 g"))
+
+class OrdonnancePonctuelleEtatTest {
+    @Test
+    fun `la saisie propose la nature, à renouveler par défaut`() {
+        val e = saisieEtat(BrouillonOrdonnance.nouvelle(AUJOURDHUI))
+        assertFalse(e.ponctuelle)
+        assertEquals("à renouveler", e.nature)
+    }
+
+    @Test
+    fun `une saisie ponctuelle demande une durée de traitement facultative, en jours`() {
+        val e = saisieEtat(brouillonPonctuel(null))
+        assertTrue(e.ponctuelle)
+        assertEquals("ponctuelle", e.nature)
+        assertEquals("Durée", e.libelleDuree)
+        assertEquals("", e.duree)
+        assertNull(e.echeance)
+        assertTrue(e.peutValider)
+        assertNull(e.aide)
+        val sept = saisieEtat(brouillonPonctuel(7))
+        assertEquals("7", sept.duree)
+        assertEquals("jours", sept.uniteDuree)
+        assertEquals("jusqu'au 19 déc. 2026", sept.echeance)
+        assertEquals("jour", saisieEtat(brouillonPonctuel(1)).uniteDuree)
+        assertEquals("La durée ne peut pas être nulle.", saisieEtat(brouillonPonctuel(0)).aide)
+    }
+
+    @Test
+    fun `l'unité de la durée se choisit entre jours et mois`() {
+        val e = saisieEtat(brouillonPonctuel(2).avecUniteDuree(UniteDuree.MOIS))
+        assertEquals("mois", e.uniteDuree)
+        assertEquals(listOf("jours" to false, "mois" to true), e.unitesDuree.map { it.libelle to it.choisie })
+        assertEquals("jusqu'au 12 févr. 2027", e.echeance)
+    }
+
+    @Test
+    fun `une ordonnance ponctuelle dit sa durée et son dernier jour, ou qu'elle n'en a pas`() {
+        val ordonnances = Ordonnances(emptyList()).creer(brouillonPonctuel(7), ids()).ordonnances
+        val carte = listeOrdonnances(ordonnances).single()
+        assertEquals("pendant 7 jours, jusqu'au 19 déc. 2026", carte.validite)
+        val fiche = ficheOrdonnance(ordonnances.liste.single())
+        assertEquals("Ordonnance ponctuelle du 13 déc. 2026", fiche.detail)
+        val sansDuree = Ordonnances(emptyList()).creer(brouillonPonctuel(null), ids()).ordonnances.liste.single()
+        assertEquals("sans durée", ficheOrdonnance(sansDuree).validite)
+        val unJour = Ordonnances(emptyList()).creer(brouillonPonctuel(1), ids()).ordonnances.liste.single()
+        assertEquals("pendant 1 jour, jusqu'au 13 déc. 2026", ficheOrdonnance(unJour).validite)
+        val unMois = Ordonnances(emptyList()).creer(brouillonPonctuel(1).avecUniteDuree(UniteDuree.MOIS), ids()).ordonnances.liste.single()
+        assertEquals("pendant 1 mois, jusqu'au 12 janv. 2027", ficheOrdonnance(unMois).validite)
+    }
+
+    @Test
+    fun `la fiche d'une ordonnance active propose de l'archiver, avec une confirmation`() {
+        val fiche = ficheOrdonnance(Ordonnances(emptyList()).creer(brouillonDrMartin(), ids()).ordonnances.liste.single())
+        assertTrue(fiche.peutArchiver)
+        assertEquals("Archiver l'ordonnance du Dr Martin du 13 déc. 2026 ?", fiche.confirmationArchivage)
+        assertEquals("Ses lignes sortent du traitement. Une ordonnance archivée ne se réactive pas.", fiche.consequenceArchivage)
+    }
+
+    @Test
+    fun `la fiche d'une ordonnance archivée est en lecture seule et dit depuis quand`() {
+        val ordonnances = Ordonnances(emptyList()).creer(brouillonDrMartin(), ids()).ordonnances
+            .archiver(OrdonnanceId("o1"), LocalDate(2027, 2, 1)).ordonnances
+        val fiche = ficheOrdonnance(ordonnances.liste.single())
+        assertFalse(fiche.peutArchiver)
+        assertEquals("archivée le 1 févr. 2027", fiche.statut)
+        assertEquals("archivée le 1 févr. 2027", listeOrdonnances(ordonnances).single().statut)
     }
 }

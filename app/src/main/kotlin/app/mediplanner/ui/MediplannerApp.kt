@@ -74,7 +74,7 @@ private fun Ordonnances(onFermer: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val vm = viewModel {
         OrdonnancesViewModel(
-            BaseUtilisateur(context),
+            BaseUtilisateur.de(context),
             BaseMedicamentsSqlite { BaseMedicamentsDemo.installer(context) },
             IdentifiantsAleatoires,
             aujourdhui = { heureDuTelephone().date },

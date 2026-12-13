@@ -31,7 +31,7 @@ class SaisieOrdonnanceTest {
 
     private fun enTeteRemplie() = SaisieOrdonnance.nouvelle(aujourdhui)
         .avecPrescripteur("Dr Martin")
-        .avecFinDeValidite(LocalDate(2027, 12, 13))
+        .avecDuree("12")
 
     @Test
     fun `Ajouter une ligne ouvre la recherche vide`() {
@@ -198,5 +198,14 @@ class SaisieOrdonnanceTest {
         val ligne = effets.filterIsInstance<Effet.OrdonnanceCreee>().single().ordonnance.lignes.single()
         assertEquals(Effet.ProduitCree(biogaranReconnu.produit), effets[1])
         assertEquals(Effet.EquivalenceCreee(Equivalence("3400930000038", ligne.id, Quantite.unites(1))), effets[2])
+    }
+
+    @Test
+    fun `la durée se tape en chiffres, vide pour une ordonnance ponctuelle sans durée`() {
+        val s = SaisieOrdonnance.nouvelle(aujourdhui).ponctuelle()
+        assertEquals(7, s.avecDuree("7").brouillon.dureeNombre)
+        assertEquals(10, s.avecDuree("1 0 j").brouillon.dureeNombre)
+        assertNull(s.avecDuree("").brouillon.dureeNombre)
+        assertEquals(999, s.avecDuree("99999").brouillon.dureeNombre)
     }
 }

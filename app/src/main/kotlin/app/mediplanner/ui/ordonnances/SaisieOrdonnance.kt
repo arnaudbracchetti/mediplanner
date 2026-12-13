@@ -11,6 +11,7 @@ import app.mediplanner.core.Quantite
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Resultat
 import app.mediplanner.core.Specialite
+import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -62,7 +63,13 @@ data class SaisieOrdonnance(
 
     fun avecDate(date: LocalDate) = copy(brouillon = brouillon.avecDate(date))
     fun avecPrescripteur(texte: String) = copy(brouillon = brouillon.avecPrescripteur(texte))
-    fun avecFinDeValidite(date: LocalDate?) = copy(brouillon = brouillon.avecFinDeValidite(date))
+    fun ponctuelle() = copy(brouillon = brouillon.ponctuelle())
+    fun aRenouveler() = copy(brouillon = brouillon.aRenouveler())
+
+    /** Durée tapée au clavier : seuls les chiffres comptent, trois au plus ; vide pour une ordonnance sans durée. */
+    fun avecDuree(texte: String) =
+        copy(brouillon = brouillon.avecDuree(texte.filter(Char::isDigit).take(3).toIntOrNull()))
+    fun avecUniteDuree(unite: UniteDuree) = copy(brouillon = brouillon.avecUniteDuree(unite))
 
     fun ouvrirRecherche() = copy(etape = Etape.Recherche(""))
 

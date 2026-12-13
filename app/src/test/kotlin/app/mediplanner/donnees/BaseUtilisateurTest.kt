@@ -11,6 +11,10 @@ import app.mediplanner.core.Moment
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Quantite
+import app.mediplanner.core.StatutOrdonnance
+import app.mediplanner.core.Nature
+import app.mediplanner.core.Duree
+import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -38,7 +42,7 @@ class BaseUtilisateurTest {
         val ramipril = BrouillonLigne.libre("Ramipril 5 mg").choisir(Moment.SOIR, Quantite.parse("0,75"))
         val brouillon = BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13))
             .avecPrescripteur("Dr Martin")
-            .avecFinDeValidite(LocalDate(2027, 12, 13))
+            .avecDuree(12)
             .ajouterLigne(kardegic)
             .ajouterLigne(ramipril)
         val resultat = Ordonnances(emptyList()).creer(brouillon, ids)
@@ -72,10 +76,33 @@ class BaseUtilisateurTest {
         assertEquals(emptyMap(), ligne.heuresForcees)
     }
 
+    @Test
+    fun `une ordonnance saisie avec une date de fin de validité garde ce dernier jour, en durée de jours`() {
+        val nom = "utilisateur-v3.db"
+        context.deleteDatabase(nom)
+        context.openOrCreateDatabase(nom, 0, null).use { db ->
+            db.execSQL("CREATE TABLE ordonnance (id TEXT PRIMARY KEY, date TEXT NOT NULL, prescripteur TEXT NOT NULL, nature TEXT NOT NULL, fin_validite TEXT, statut TEXT NOT NULL)")
+            db.execSQL(
+                "CREATE TABLE ligne (id TEXT PRIMARY KEY, ordonnance_id TEXT NOT NULL REFERENCES ordonnance(id), position INTEGER NOT NULL, " +
+                    "libelle TEXT NOT NULL, unite TEXT NOT NULL, rattachement_type TEXT, rattachement_code TEXT, dose_matin INTEGER NOT NULL, " +
+                    "dose_midi INTEGER NOT NULL, dose_soir INTEGER NOT NULL, dose_coucher INTEGER NOT NULL, rythme TEXT NOT NULL, retiree_le TEXT, " +
+                    "heure_matin TEXT, heure_midi TEXT, heure_soir TEXT, heure_coucher TEXT)",
+            )
+            db.execSQL("INSERT INTO ordonnance VALUES ('o1', '2026-12-13', 'Dr Martin', 'A_RENOUVELER', '2027-03-12', 'ACTIVE')")
+            db.execSQL("INSERT INTO ligne VALUES ('l1', 'o1', 0, 'Levothyrox 75', 'COMPRIME', NULL, NULL, 1000, 0, 0, 0, 'TOUS_LES_JOURS', NULL, NULL, NULL, NULL, NULL)")
+            db.version = 3
+        }
+
+        val o = BaseUtilisateur(context, nom).lire().liste.single()
+
+        assertEquals(Nature.ARenouveler(Duree(90, UniteDuree.JOURS)), o.nature)
+        assertEquals(LocalDate(2027, 3, 12), o.finDeValidite)
+    }
+
     private val produit = Produit("3400930000038", "Ramipril biogaran 5 mg", "plaquette(s) PVC aluminium de 90 comprimé(s)", 90)
 
     private fun brouillonScanne(vararg libelles: String) = libelles.fold(
-        BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13)).avecPrescripteur("Dr Martin").avecFinDeValidite(LocalDate(2027, 12, 13)),
+        BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13)).avecPrescripteur("Dr Martin").avecDuree(12),
     ) { b, libelle -> b.ajouterLigne(BrouillonLigne(libelle, produitScanne = produit).plus(Moment.SOIR)) }
 
     @Test
@@ -112,5 +139,36 @@ class BaseUtilisateurTest {
 
         assertEquals(ancienne.ordonnances, base.lire())
         assertEquals(listOf(produit), base.produits())
+    }
+
+    @Test
+    fun `une ordonnance ponctuelle relue garde sa durée, puis son archivage et sa date`() {
+        val sept = BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13)).avecPrescripteur("Dr Durand").ponctuelle().avecDuree(7)
+            .ajouterLigne(BrouillonLigne.libre("Amoxicilline 1 g").plus(Moment.MATIN).plus(Moment.MATIN))
+        val base = BaseUtilisateur(context, nom = null)
+        val premiere = Ordonnances(emptyList()).creer(sept, ids)
+        base.executer(premiere.effets)
+        val seconde = premiere.ordonnances.creer(sept.avecDuree(null), ids)
+        base.executer(seconde.effets)
+        assertEquals(seconde.ordonnances, base.lire())
+
+        val archivees = seconde.ordonnances.archiverEnFinDeDuree(LocalDate(2026, 12, 20))
+        base.executer(archivees.effets)
+
+        assertEquals(archivees.ordonnances, base.lire())
+    }
+
+    @Test
+    fun `à l'ouverture, une ordonnance ponctuelle dont la durée est écoulée est relue archivée`() {
+        val sept = BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13)).avecPrescripteur("Dr Durand").ponctuelle().avecDuree(7)
+            .ajouterLigne(BrouillonLigne.libre("Amoxicilline 1 g").plus(Moment.MATIN).plus(Moment.MATIN))
+        val base = BaseUtilisateur(context, nom = null)
+        base.executer(Ordonnances(emptyList()).creer(sept, ids).effets)
+
+        assertEquals(StatutOrdonnance.ACTIVE, base.lireAJour(LocalDate(2026, 12, 19)).liste.single().statut)
+        val ouverte = base.lireAJour(LocalDate(2026, 12, 20))
+
+        assertEquals(LocalDate(2026, 12, 20), ouverte.liste.single().archiveeLe)
+        assertEquals(ouverte, base.lire())
     }
 }

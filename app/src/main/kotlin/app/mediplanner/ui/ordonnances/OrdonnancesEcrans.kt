@@ -36,7 +36,9 @@ import app.mediplanner.core.Moment
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.ui.composants.BarreRetour
 import app.mediplanner.ui.composants.BarreRetourModifiable
+import app.mediplanner.ui.composants.BoutonEncre
 import app.mediplanner.ui.composants.BoutonPetit
+import app.mediplanner.ui.composants.RangeeSegments
 import app.mediplanner.ui.composants.BoutonPrincipal
 import app.mediplanner.ui.composants.BoutonRond
 import app.mediplanner.ui.composants.Filet
@@ -63,6 +65,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import app.mediplanner.core.Quantite
+import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.ui.composants.BoutonValeur
 import app.mediplanner.ui.composants.FeuilleDuBas
@@ -147,64 +150,118 @@ fun ListeOrdonnancesEcran(
     }
 }
 
+/**
+ * Fiche d'une ordonnance. Active : « Archiver », après confirmation dans une feuille du bas.
+ * Archivée : lecture seule. [erreur] : l'archivage n'a pas pu être enregistré.
+ */
 @Composable
-fun FicheOrdonnanceEcran(etat: FicheOrdonnanceEtat, onRetour: () -> Unit) = Page(etat.prescripteur, onRetour) {
-    Texte(etat.detail, Typo.body)
-    Row(Modifier.padding(top = 4.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Texte(etat.validite, Typo.handSm)
-        Texte("· ${etat.statut}", Typo.handSm)
+fun FicheOrdonnanceEcran(
+    etat: FicheOrdonnanceEtat,
+    erreur: String?,
+    onArchiver: () -> Unit,
+    onRetour: () -> Unit,
+    confirmationInitiale: Boolean = false,
+) {
+    var confirmation by rememberSaveable { mutableStateOf(confirmationInitiale) }
+    Box(Modifier.fillMaxSize()) {
+        Page(
+            etat.prescripteur,
+            onRetour,
+            action = if (!etat.peutArchiver) null else {
+                {
+                    if (erreur != null) {
+                        Texte(erreur, Typo.handSm.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth().padding(bottom = 8.dp))
+                    }
+                    BoutonPetit("Archiver", { confirmation = true }, Modifier.fillMaxWidth())
+                }
+            },
+        ) {
+            Texte(etat.detail, Typo.body)
+            Texte(etat.validite, Typo.handSm, Modifier.padding(top = 4.dp))
+            Texte(etat.statut, Typo.handSm, Modifier.padding(top = 2.dp, bottom = 20.dp))
+            Texte("Lignes", Typo.title, Modifier.padding(bottom = 12.dp).semantics { heading() })
+            etat.lignes.forEachIndexed { i, ligne -> CarteLigne(ligne, i) }
+        }
+        if (confirmation && etat.peutArchiver) {
+            FeuilleDuBas(etat.confirmationArchivage, { confirmation = false }) {
+                Texte(etat.consequenceArchivage, Typo.body, Modifier.padding(bottom = 20.dp))
+                BoutonEncre("Archiver l'ordonnance", { confirmation = false; onArchiver() }, Modifier.fillMaxWidth())
+                BoutonPetit("Annuler", { confirmation = false }, Modifier.fillMaxWidth().padding(top = 12.dp))
+            }
+        }
     }
-    Texte("Lignes", Typo.title, Modifier.padding(bottom = 12.dp).semantics { heading() })
-    etat.lignes.forEachIndexed { i, ligne -> CarteLigne(ligne, i) }
 }
 
+/**
+ * En-tête de la saisie : nature, date, prescripteur et durée, puis les lignes.
+ * La pilule de l'unité de durée ouvre une feuille du bas ; [feuilleUniteInitiale] sert aux captures.
+ */
 @Composable
 fun SaisieEnTeteEcran(
     etat: SaisieEtat,
     date: LocalDate,
-    finDeValidite: LocalDate?,
     onDate: (LocalDate) -> Unit,
     onPrescripteur: (String) -> Unit,
-    onFinDeValidite: (LocalDate) -> Unit,
+    onPonctuelle: (Boolean) -> Unit,
+    onDuree: (String) -> Unit,
+    onUniteDuree: (UniteDuree) -> Unit,
     onAjouterLigne: () -> Unit,
     onValider: () -> Unit,
     onRetour: () -> Unit,
-) = Page(
-    "Nouvelle ordonnance",
-    onRetour,
-    sousTitre = "à renouveler",
-    action = {
-        if (etat.aide != null) {
-            Texte(etat.aide, Typo.handSm.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth().padding(bottom = 8.dp))
-        }
-        BoutonPrincipal("Valider l'ordonnance", onValider, Modifier.fillMaxWidth(), actif = etat.peutValider)
-    },
+    feuilleUniteInitiale: Boolean = false,
 ) {
-    PanneauChamps {
-        RangeeDate("Date", etat.date, date, date, onDate)
-        Filet()
-        RangeeTexte("Prescripteur", etat.prescripteur, onPrescripteur, indication = "Dr Martin")
-        Filet()
-        RangeeDate("Valable jusqu'au", etat.finDeValidite, finDeValidite, date, onFinDeValidite)
-    }
-    Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Texte("Lignes", Typo.title, Modifier.weight(1f).semantics { heading() })
-        BoutonPetit("Ajouter", onAjouterLigne, icone = R.drawable.ic_plus)
-    }
-    if (etat.lignes.isEmpty()) {
-        Texte("Aucune ligne pour l'instant. Ajoute les médicaments de l'ordonnance un par un.", Typo.handSm)
-    } else {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = 5)
-                .padding(horizontal = 14.dp, vertical = 2.dp),
+    var feuilleUnite by rememberSaveable { mutableStateOf(feuilleUniteInitiale) }
+    Box(Modifier.fillMaxSize()) {
+        Page(
+            "Nouvelle ordonnance",
+            onRetour,
+            sousTitre = etat.nature,
+            action = {
+                if (etat.aide != null) {
+                    Texte(etat.aide, Typo.handSm.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth().padding(bottom = 8.dp))
+                }
+                BoutonPrincipal("Valider l'ordonnance", onValider, Modifier.fillMaxWidth(), actif = etat.peutValider)
+            },
         ) {
-            etat.lignes.forEachIndexed { i, ligne ->
-                if (i > 0) Filet()
-                Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                    Texte(ligne.libelle, Typo.item)
-                    Texte(ligne.posologie, Typo.handSm, Modifier.padding(top = 2.dp))
+            PanneauChamps {
+                RangeeSegments("Nature", listOf("À renouveler", "Ponctuelle"), if (etat.ponctuelle) 1 else 0) { onPonctuelle(it == 1) }
+                Filet()
+                RangeeDate("Date", etat.date, date, date, onDate)
+                Filet()
+                RangeeTexte("Prescripteur", etat.prescripteur, onPrescripteur, indication = "Dr Martin")
+                Filet()
+                RangeeTexte(etat.libelleDuree, etat.duree, onDuree, indication = etat.indicationDuree, chiffres = true) {
+                    PiluleChoix(etat.uniteDuree, "Choisir l'unité de la durée", { feuilleUnite = true }, Modifier.padding(vertical = 6.dp))
+                }
+            }
+            if (etat.echeance != null) Texte(etat.echeance, Typo.handSm, Modifier.padding(start = 14.dp, top = 8.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Texte("Lignes", Typo.title, Modifier.weight(1f).semantics { heading() })
+                BoutonPetit("Ajouter", onAjouterLigne, icone = R.drawable.ic_plus)
+            }
+            if (etat.lignes.isEmpty()) {
+                Texte("Aucune ligne pour l'instant. Ajoute les médicaments de l'ordonnance un par un.", Typo.handSm)
+            } else {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = 5)
+                        .padding(horizontal = 14.dp, vertical = 2.dp),
+                ) {
+                    etat.lignes.forEachIndexed { i, ligne ->
+                        if (i > 0) Filet()
+                        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                            Texte(ligne.libelle, Typo.item)
+                            Texte(ligne.posologie, Typo.handSm, Modifier.padding(top = 2.dp))
+                        }
+                    }
+                }
+            }
+        }
+        if (feuilleUnite) {
+            FeuilleDuBas("Durée en", { feuilleUnite = false }) {
+                etat.unitesDuree.forEach { option ->
+                    OptionFeuille(option.libelle, option.choisie, { onUniteDuree(option.unite); feuilleUnite = false })
                 }
             }
         }

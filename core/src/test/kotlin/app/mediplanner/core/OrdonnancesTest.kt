@@ -19,34 +19,37 @@ private fun identifiants() = object : Identifiants {
 
 private fun unLeMatin(libelle: String) = BrouillonLigne.libre(libelle).plus(Moment.MATIN).plus(Moment.MATIN)
 
+private val UN_AN = Duree(12, UniteDuree.MOIS)
+
 private fun brouillonComplet() = BrouillonOrdonnance.nouvelle(AUJOURDHUI)
     .avecPrescripteur("Dr Martin")
-    .avecFinDeValidite(LocalDate(2027, 12, 13))
+    .avecDuree(12)
     .ajouterLigne(unLeMatin("Levothyrox 75"))
     .ajouterLigne(BrouillonLigne.libre("Ramipril 5 mg").plus(Moment.SOIR))
 
 class BrouillonOrdonnanceTest {
     @Test
-    fun `une nouvelle ordonnance est datée du jour, sans prescripteur ni fin de validité`() {
+    fun `une nouvelle ordonnance est datée du jour, sans prescripteur, avec une durée de validité à saisir en mois`() {
         val b = BrouillonOrdonnance.nouvelle(AUJOURDHUI)
         assertEquals(AUJOURDHUI, b.date)
         assertEquals("", b.prescripteur)
-        assertEquals(null, b.finDeValidite)
+        assertEquals(null, b.dureeNombre)
+        assertEquals(UniteDuree.MOIS, b.dureeUnite)
         assertFalse(b.peutValider)
     }
 
     @Test
-    fun `une ordonnance à renouveler se valide avec prescripteur, fin de validité et au moins une ligne`() {
+    fun `une ordonnance à renouveler se valide avec prescripteur, durée de validité et au moins une ligne`() {
         assertTrue(brouillonComplet().peutValider)
         assertFalse(brouillonComplet().avecPrescripteur("  ").peutValider)
-        assertFalse(brouillonComplet().avecFinDeValidite(null).peutValider)
-        assertFalse(BrouillonOrdonnance.nouvelle(AUJOURDHUI).avecPrescripteur("Dr Martin")
-            .avecFinDeValidite(LocalDate(2027, 12, 13)).peutValider)
+        assertFalse(brouillonComplet().avecDuree(null).peutValider)
+        assertFalse(brouillonComplet().avecDuree(0).peutValider)
+        assertFalse(BrouillonOrdonnance.nouvelle(AUJOURDHUI).avecPrescripteur("Dr Martin").avecDuree(12).peutValider)
     }
 
     @Test
-    fun `la fin de validité ne peut pas précéder la date de l'ordonnance`() {
-        assertFalse(brouillonComplet().avecFinDeValidite(LocalDate(2026, 12, 12)).peutValider)
+    fun `la durée de validité se saisit en mois ou en jours`() {
+        assertEquals(Duree(90, UniteDuree.JOURS), brouillonComplet().avecDuree(90).avecUniteDuree(UniteDuree.JOURS).duree)
     }
 
     @Test
@@ -59,13 +62,14 @@ class BrouillonOrdonnanceTest {
 
 class CreationOrdonnanceTest {
     @Test
-    fun `valider le brouillon crée une ordonnance à renouveler active avec ses lignes`() {
+    fun `valider le brouillon crée une ordonnance à renouveler active, valable jusqu'à la veille du même jour un an plus tard`() {
         val resultat = Ordonnances(emptyList()).creer(brouillonComplet(), identifiants())
         val o = resultat.ordonnances.liste.single()
         assertEquals(OrdonnanceId("o1"), o.id)
         assertEquals(AUJOURDHUI, o.date)
         assertEquals("Dr Martin", o.prescripteur)
-        assertEquals(Nature.ARenouveler(LocalDate(2027, 12, 13)), o.nature)
+        assertEquals(Nature.ARenouveler(UN_AN), o.nature)
+        assertEquals(LocalDate(2027, 12, 12), o.finDeValidite)
         assertEquals(StatutOrdonnance.ACTIVE, o.statut)
         assertEquals(listOf("Levothyrox 75", "Ramipril 5 mg"), o.lignes.map { it.libelle })
         assertEquals(listOf(LigneId("l1"), LigneId("l2")), o.lignes.map { it.id })
@@ -104,7 +108,7 @@ class TraitementTest {
         id = OrdonnanceId(id),
         date = AUJOURDHUI,
         prescripteur = "Dr $id",
-        nature = Nature.ARenouveler(LocalDate(2027, 12, 13)),
+        nature = Nature.ARenouveler(UN_AN),
         statut = statut,
         lignes = lignes.toList(),
     )
@@ -129,7 +133,7 @@ class ScanPendantLaSaisieTest {
 
     private fun avecLigne(ligne: BrouillonLigne) = BrouillonOrdonnance.nouvelle(AUJOURDHUI)
         .avecPrescripteur("Dr Martin")
-        .avecFinDeValidite(LocalDate(2027, 12, 13))
+        .avecDuree(12)
         .ajouterLigne(ligne.plus(Moment.SOIR))
 
     @Test
@@ -181,5 +185,122 @@ class ScanPendantLaSaisieTest {
         val brouillon = avecLigne(BrouillonLigne.depuis(base.groupe("101")!!))
         val effets = Ordonnances(emptyList()).creer(brouillon, identifiants()).effets
         assertTrue(effets.none { it is Effet.ProduitCree || it is Effet.EquivalenceCreee })
+    }
+}
+
+private fun brouillonPonctuel(duree: Int? = null) = BrouillonOrdonnance.nouvelle(AUJOURDHUI)
+    .avecPrescripteur("Dr Durand")
+    .ponctuelle()
+    .avecDuree(duree)
+    .ajouterLigne(unLeMatin("Amoxicilline 1 g"))
+
+private fun jours(n: Int) = Duree(n, UniteDuree.JOURS)
+
+class OrdonnancePonctuelleTest {
+    @Test
+    fun `une nouvelle ordonnance est à renouveler par défaut`() {
+        assertFalse(BrouillonOrdonnance.nouvelle(AUJOURDHUI).estPonctuelle)
+    }
+
+    @Test
+    fun `la durée d'une ordonnance ponctuelle se saisit en jours par défaut, ou en mois`() {
+        assertEquals(UniteDuree.JOURS, brouillonPonctuel(7).dureeUnite)
+        assertEquals(Duree(1, UniteDuree.MOIS), brouillonPonctuel(1).avecUniteDuree(UniteDuree.MOIS).duree)
+    }
+
+    @Test
+    fun `une ordonnance ponctuelle se valide sans durée`() {
+        assertTrue(brouillonPonctuel().peutValider)
+        assertTrue(brouillonPonctuel(7).peutValider)
+        assertFalse(brouillonPonctuel(0).peutValider)
+    }
+
+    @Test
+    fun `valider un brouillon ponctuel crée une ordonnance ponctuelle active, avec sa durée`() {
+        val o = Ordonnances(emptyList()).creer(brouillonPonctuel(7), identifiants()).ordonnances.liste.single()
+        assertEquals(Nature.Ponctuelle(jours(7)), o.nature)
+        assertEquals(StatutOrdonnance.ACTIVE, o.statut)
+        assertEquals(null, o.archiveeLe)
+    }
+
+    @Test
+    fun `revenir à « à renouveler » redemande une durée de validité`() {
+        assertFalse(brouillonPonctuel(null).aRenouveler().peutValider)
+    }
+}
+
+class ArchivageTest {
+    private val ids = identifiants()
+    private val deux = Ordonnances(emptyList()).creer(brouillonComplet(), ids).ordonnances.creer(brouillonPonctuel(), ids).ordonnances
+
+    @Test
+    fun `archiver une ordonnance active la fait sortir du traitement, datée du jour`() {
+        val resultat = deux.archiver(OrdonnanceId("o1"), LocalDate(2027, 2, 1))
+        val o = resultat.ordonnances.ordonnance(OrdonnanceId("o1"))!!
+        assertEquals(StatutOrdonnance.ARCHIVEE, o.statut)
+        assertEquals(LocalDate(2027, 2, 1), o.archiveeLe)
+        assertEquals(listOf("Amoxicilline 1 g"), resultat.ordonnances.traitement.map { it.libelle })
+    }
+
+    @Test
+    fun `l'archivage rend l'ordonnance archivée et les prises à venir à recalculer`() {
+        val effets = deux.archiver(OrdonnanceId("o2"), LocalDate(2027, 2, 1)).effets
+        assertEquals(listOf(Effet.OrdonnanceArchivee(OrdonnanceId("o2"), LocalDate(2027, 2, 1)), Effet.PrisesARecalculer), effets)
+    }
+
+    @Test
+    fun `une ordonnance archivée ne s'archive pas une seconde fois`() {
+        val archivee = deux.archiver(OrdonnanceId("o1"), LocalDate(2027, 2, 1)).ordonnances
+        assertFailsWith<IllegalStateException> { archivee.archiver(OrdonnanceId("o1"), LocalDate(2027, 3, 1)) }
+    }
+}
+
+/** Ordonnance du 13 décembre 2026 : avec 7 jours, son dernier jour est le 19, elle s'archive le 20. */
+class ArchivageEnFinDeDureeTest {
+    private val ids = identifiants()
+    private val ordonnances = Ordonnances(emptyList())
+        .creer(brouillonComplet(), ids).ordonnances
+        .creer(brouillonPonctuel(7), ids).ordonnances
+        .creer(brouillonPonctuel(), ids).ordonnances
+
+    @Test
+    fun `le dernier jour, l'ordonnance ponctuelle reste active`() {
+        val resultat = ordonnances.archiverEnFinDeDuree(LocalDate(2026, 12, 19))
+        assertEquals(ordonnances, resultat.ordonnances)
+        assertEquals(emptyList<Effet>(), resultat.effets)
+    }
+
+    @Test
+    fun `le lendemain du dernier jour, l'ordonnance ponctuelle est archivée et ses lignes sortent du traitement`() {
+        val resultat = ordonnances.archiverEnFinDeDuree(LocalDate(2026, 12, 20))
+        val o = resultat.ordonnances.ordonnance(OrdonnanceId("o2"))!!
+        assertEquals(StatutOrdonnance.ARCHIVEE, o.statut)
+        assertEquals(LocalDate(2026, 12, 20), o.archiveeLe)
+        assertEquals(
+            listOf(Effet.OrdonnanceArchivee(OrdonnanceId("o2"), LocalDate(2026, 12, 20)), Effet.PrisesARecalculer),
+            resultat.effets,
+        )
+        assertEquals(listOf("Levothyrox 75", "Ramipril 5 mg", "Amoxicilline 1 g"), resultat.ordonnances.traitement.map { it.libelle })
+    }
+
+    @Test
+    fun `vérifiée plusieurs jours après, l'ordonnance est archivée au lendemain de son dernier jour`() {
+        val o = ordonnances.archiverEnFinDeDuree(LocalDate(2027, 1, 5)).ordonnances.ordonnance(OrdonnanceId("o2"))!!
+        assertEquals(LocalDate(2026, 12, 20), o.archiveeLe)
+    }
+
+    @Test
+    fun `une ordonnance ponctuelle sans durée et une ordonnance à renouveler expirée restent actives`() {
+        val apres = ordonnances.archiverEnFinDeDuree(LocalDate(2030, 1, 1)).ordonnances
+        assertEquals(StatutOrdonnance.ACTIVE, apres.ordonnance(OrdonnanceId("o1"))!!.statut)
+        assertEquals(StatutOrdonnance.ACTIVE, apres.ordonnance(OrdonnanceId("o3"))!!.statut)
+    }
+
+    @Test
+    fun `une ordonnance déjà archivée à la main n'est pas archivée de nouveau`() {
+        val archivee = ordonnances.archiver(OrdonnanceId("o2"), LocalDate(2026, 12, 15)).ordonnances
+        val resultat = archivee.archiverEnFinDeDuree(LocalDate(2026, 12, 25))
+        assertEquals(archivee, resultat.ordonnances)
+        assertEquals(emptyList<Effet>(), resultat.effets)
     }
 }

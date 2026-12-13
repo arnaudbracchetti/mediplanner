@@ -10,7 +10,9 @@ import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.cip13DuCode
 import app.mediplanner.core.reconnaitre
 import app.mediplanner.core.rechercher
+import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.donnees.DepotOrdonnances
+import app.mediplanner.donnees.lireAJour
 import android.database.SQLException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,6 +41,7 @@ class OrdonnancesViewModel(
     private var enregistrement: Job? = null
     private var recherche: Job? = null
     private var lecture: Job? = null
+    private var relecture: Job? = null
     private var texteCherche: String? = null
 
     /** null tant que la base n'est pas lue. */
@@ -48,8 +51,13 @@ class OrdonnancesViewModel(
     /** Message affiché si l'enregistrement a échoué ; la saisie est gardée pour réessayer. */
     val erreur: StateFlow<String?> = _erreur.asStateFlow()
 
-    init {
-        viewModelScope.launch { _ordonnances.value = withContext(Dispatchers.IO) { depot.lire() } }
+    /**
+     * Relit la base en archivant les ordonnances ponctuelles dont la durée est écoulée.
+     * Appelée chaque fois que les ordonnances reviennent au premier plan.
+     */
+    fun relire() {
+        if (relecture?.isActive == true || enregistrement?.isActive == true) return
+        relecture = viewModelScope.launch { _ordonnances.value = withContext(Dispatchers.IO) { depot.lireAJour(aujourdhui()) } }
     }
 
     fun commencerSaisie() {
@@ -105,6 +113,27 @@ class OrdonnancesViewModel(
             }
             _saisie.update { it?.produitLu(reconnu) }
             rechercherSiBesoin()
+        }
+    }
+
+    /**
+     * « Archiver » sur la fiche, après confirmation : l'ordonnance n'est affichée archivée qu'une fois enregistrée.
+     * Une ordonnance déjà archivée entre-temps (fin de durée) ne l'est pas une seconde fois.
+     */
+    fun archiver(id: OrdonnanceId) {
+        if (enregistrement?.isActive == true) return
+        val ordonnances = _ordonnances.value ?: return
+        if (ordonnances.ordonnance(id)?.statut != StatutOrdonnance.ACTIVE) return
+        val resultat = ordonnances.archiver(id, aujourdhui())
+        enregistrement = viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { depot.executer(resultat.effets) }
+            } catch (e: SQLException) {
+                _erreur.value = "L'ordonnance n'a pas pu être archivée. Réessaie."
+                return@launch
+            }
+            _erreur.value = null
+            _ordonnances.value = resultat.ordonnances
         }
     }
 

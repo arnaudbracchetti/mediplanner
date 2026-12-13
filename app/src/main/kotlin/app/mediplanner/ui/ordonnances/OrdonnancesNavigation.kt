@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.ui.scan.ScanEcran
@@ -33,13 +34,18 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
         else -> onFermer
     }
     BackHandler(onBack = retour)
+    // ouverture et retour au premier plan : les ordonnances arrivées au bout de leur durée sont archivées
+    LifecycleStartEffect(vm) {
+        vm.relire()
+        onStopOrDispose { }
+    }
 
     Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
         val s = saisie
         val ouverte = fiche?.let { id -> ordonnances?.ordonnance(OrdonnanceId(id)) }
         when {
             s != null -> Saisie(s, erreur, vm, onEnregistree = { fiche = it.valeur }, onRetour = retour)
-            ouverte != null -> FicheOrdonnanceEcran(ficheOrdonnance(ouverte), retour)
+            ouverte != null -> FicheOrdonnanceEcran(ficheOrdonnance(ouverte), erreur, { vm.archiver(ouverte.id) }, retour)
             else -> ListeOrdonnancesEcran(
                 cartes = ordonnances?.let(::listeOrdonnances).orEmpty(),
                 onNouvelle = vm::commencerSaisie,
@@ -56,10 +62,11 @@ private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewMode
         Etape.EnTete -> SaisieEnTeteEcran(
             etat = saisieEtat(s.brouillon).let { if (erreur != null) it.copy(aide = erreur) else it },
             date = s.brouillon.date,
-            finDeValidite = s.brouillon.finDeValidite,
             onDate = { d -> vm.modifier { it.avecDate(d) } },
             onPrescripteur = { t -> vm.modifier { it.avecPrescripteur(t) } },
-            onFinDeValidite = { d -> vm.modifier { it.avecFinDeValidite(d) } },
+            onPonctuelle = { p -> vm.modifier { if (p) it.ponctuelle() else it.aRenouveler() } },
+            onDuree = { t -> vm.modifier { it.avecDuree(t) } },
+            onUniteDuree = { u -> vm.modifier { it.avecUniteDuree(u) } },
             onAjouterLigne = { vm.modifier { it.ouvrirRecherche() } },
             onValider = { vm.valider(onEnregistree) },
             onRetour = onRetour,

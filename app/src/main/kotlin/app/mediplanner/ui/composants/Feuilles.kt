@@ -24,7 +24,11 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -48,10 +52,17 @@ import kotlinx.datetime.LocalTime
 /**
  * Feuille du bas (DESIGN.md) : un voile sur l'écran, puis un panneau papier posé à plat en bas.
  * Toucher le voile ou le retour système la ferme. Le [contenu] défile si la feuille est plus haute que l'écran.
+ * Elle s'ouvre souvent pendant une saisie : elle ferme le clavier, qui la cacherait, et reste au-dessus s'il revient.
  */
 @Composable
 fun FeuilleDuBas(titre: String, onFermer: () -> Unit, contenu: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = onFermer)
+    val clavier = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    LaunchedEffect(Unit) {
+        focus.clearFocus()
+        clavier?.hide()
+    }
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -69,6 +80,7 @@ fun FeuilleDuBas(titre: String, onFermer: () -> Unit, contenu: @Composable Colum
                 // le panneau ne se ferme pas quand on le touche
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = {})
                 .windowInsetsPadding(WindowInsets.navigationBars)
+                .imePadding()
                 .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
         ) {
             Texte(titre, Typo.title, Modifier.padding(bottom = 12.dp).semantics { heading() })

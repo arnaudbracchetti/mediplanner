@@ -2,6 +2,7 @@ package app.mediplanner.ui.ordonnances
 
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.Duree
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.HeuresDesMoments
@@ -13,6 +14,7 @@ import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Specialite
 import app.mediplanner.core.StatutOrdonnance
+import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.ui.dateAvecAnnee
 import app.mediplanner.ui.heure
@@ -30,19 +32,40 @@ data class CarteOrdonnance(
     val statut: String,
 )
 
+/**
+ * [peutArchiver] : « Archiver » sur une ordonnance active, après [confirmationArchivage].
+ * Archivée, la fiche est en lecture seule.
+ */
 data class FicheOrdonnanceEtat(
     val prescripteur: String,
     val detail: String,
     val validite: String,
     val statut: String,
     val lignes: List<LigneEtat>,
+    val peutArchiver: Boolean,
+    val confirmationArchivage: String,
+    val consequenceArchivage: String,
 )
 
-/** En-tête et lignes d'une ordonnance en cours de saisie. [aide] dit ce qui manque pour valider. */
+/** Une unité de durée de la feuille du choix, [choisie] si c'est celle de la saisie. */
+data class OptionUniteDuree(val unite: UniteDuree, val libelle: String, val choisie: Boolean)
+
+/**
+ * En-tête et lignes d'une ordonnance en cours de saisie. [aide] dit ce qui manque pour valider.
+ * La durée ([libelleDuree] : validité si à renouveler, traitement si [ponctuelle]) se tape en nombre ([duree])
+ * avec son unité ([uniteDuree], choisie parmi [unitesDuree]). [echeance] : le dernier jour qu'elle donne.
+ */
 data class SaisieEtat(
     val date: String,
     val prescripteur: String,
-    val finDeValidite: String,
+    val ponctuelle: Boolean,
+    val nature: String,
+    val libelleDuree: String,
+    val duree: String,
+    val indicationDuree: String,
+    val uniteDuree: String,
+    val unitesDuree: List<OptionUniteDuree>,
+    val echeance: String?,
     val lignes: List<LigneEtat>,
     val peutValider: Boolean,
     val aide: String?,
@@ -98,33 +121,43 @@ fun listeOrdonnances(ordonnances: Ordonnances): List<CarteOrdonnance> =
                 id = it.id,
                 prescripteur = it.prescripteur,
                 detail = "du ${dateAvecAnnee(it.date)} · ${nbLignes(it.lignes.count { l -> !l.estRetiree })}",
-                validite = validite(it.nature),
-                statut = statut(it.statut),
+                validite = validite(it),
+                statut = statut(it),
             )
         }
 
 fun ficheOrdonnance(o: Ordonnance) = FicheOrdonnanceEtat(
     prescripteur = o.prescripteur,
     detail = "${nature(o.nature)} du ${dateAvecAnnee(o.date)}",
-    validite = validite(o.nature),
-    statut = statut(o.statut),
+    validite = validite(o),
+    statut = statut(o),
     // une ligne retirée reste sur l'ordonnance, pour l'historique (GLOSSARY.md, Ligne retirée)
     lignes = o.lignes.map {
         val retiree = it.retireeLe
         LigneEtat(it.libelle, if (retiree != null) "retirée le ${dateAvecAnnee(retiree)}" else posologieTexte(it.unite, it.posologie::dose, it.heuresForcees::get))
     },
+    peutArchiver = o.statut == StatutOrdonnance.ACTIVE,
+    confirmationArchivage = "Archiver l'ordonnance du ${o.prescripteur} du ${dateAvecAnnee(o.date)} ?",
+    consequenceArchivage = "Ses lignes sortent du traitement. Une ordonnance archivée ne se réactive pas.",
 )
 
 fun saisieEtat(b: BrouillonOrdonnance) = SaisieEtat(
     date = dateAvecAnnee(b.date),
     prescripteur = b.prescripteur,
-    finDeValidite = b.finDeValidite?.let(::dateAvecAnnee).orEmpty(),
+    ponctuelle = b.estPonctuelle,
+    nature = if (b.estPonctuelle) "ponctuelle" else "à renouveler",
+    libelleDuree = if (b.estPonctuelle) "Durée" else "Valable",
+    duree = b.dureeNombre?.toString().orEmpty(),
+    indicationDuree = if (b.estPonctuelle) "Facultative" else "3",
+    uniteDuree = unite(b.dureeUnite, b.dureeNombre ?: 2),
+    unitesDuree = UniteDuree.entries.map { OptionUniteDuree(it, unite(it, 2), it == b.dureeUnite) },
+    echeance = b.duree?.dernierJour(b.date)?.let { (if (b.estPonctuelle) "" else "valable ") + "jusqu'au ${dateAvecAnnee(it)}" },
     lignes = b.lignes.map { LigneEtat(it.libelle, posologieTexte(it.unite, it::dose, it::heureForcee)) },
     peutValider = b.peutValider,
     aide = when {
         b.prescripteur.isBlank() -> "Indique le prescripteur."
-        b.finDeValidite == null -> "Indique la date de fin de validité."
-        b.finDeValidite!! < b.date -> "La fin de validité ne peut pas précéder la date de l'ordonnance."
+        !b.estPonctuelle && b.dureeNombre == null -> "Indique la durée de validité."
+        !b.dureeValide -> "La durée ne peut pas être nulle."
         b.lignes.isEmpty() -> "Ajoute au moins une ligne."
         else -> null
     },
@@ -249,16 +282,25 @@ private fun nbLignes(n: Int) = if (n <= 1) "$n ligne" else "$n lignes"
 
 private fun nature(n: Nature) = when (n) {
     is Nature.ARenouveler -> "Ordonnance à renouveler"
+    is Nature.Ponctuelle -> "Ordonnance ponctuelle"
 }
 
-private fun validite(n: Nature) = when (n) {
-    is Nature.ARenouveler -> "valable jusqu'au ${dateAvecAnnee(n.finDeValidite)}"
+private fun validite(o: Ordonnance) = when (val n = o.nature) {
+    is Nature.ARenouveler -> "valable ${duree(n.validite)}, jusqu'au ${dateAvecAnnee(n.validite.dernierJour(o.date))}"
+    is Nature.Ponctuelle -> n.duree?.let { "pendant ${duree(it)}, jusqu'au ${dateAvecAnnee(it.dernierJour(o.date))}" } ?: "sans durée"
 }
 
-private fun statut(s: StatutOrdonnance) = when (s) {
+private fun duree(d: Duree) = "${d.nombre} ${unite(d.unite, d.nombre)}"
+
+private fun unite(u: UniteDuree, nombre: Int) = when (u) {
+    UniteDuree.JOURS -> if (nombre <= 1) "jour" else "jours"
+    UniteDuree.MOIS -> "mois"
+}
+
+private fun statut(o: Ordonnance) = when (o.statut) {
     StatutOrdonnance.EN_ATTENTE -> "en attente"
     StatutOrdonnance.ACTIVE -> "active"
-    StatutOrdonnance.ARCHIVEE -> "archivée"
+    StatutOrdonnance.ARCHIVEE -> o.archiveeLe?.let { "archivée le ${dateAvecAnnee(it)}" } ?: "archivée"
 }
 
 private fun ordreStatut(s: StatutOrdonnance) = when (s) {

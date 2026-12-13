@@ -8,13 +8,13 @@ Gestion personnelle de la prise de médicaments : stock, passages en pharmacie, 
 Prescription d'un médecin : date, prescripteur, nature (à renouveler ou ponctuelle) et liste de lignes. Elle est en attente, active ou archivée. Plusieurs ordonnances peuvent être actives en même temps ; seules les ordonnances actives comptent dans le traitement.
 
 **Ordonnance à renouveler**:
-Ordonnance d'un traitement au long cours, avec une date de fin de validité qui déclenche une alerte de renouvellement.
+Ordonnance d'un traitement au long cours, avec une durée de validité (en jours ou en mois, comptée à partir de sa date, qui est le premier jour) dont le dernier jour déclenche une alerte de renouvellement.
 
 **Ordonnance en attente**:
 Nouvelle ordonnance déjà saisie qui ne compte pas encore dans le traitement, parce que ses médicaments n'ont pas encore été pris en pharmacie. L'ordonnance qu'elle remplace reste active jusqu'à son démarrage.
 
 **Ordonnance ponctuelle**:
-Ordonnance utilisée une seule fois, sans renouvellement, avec une durée de traitement facultative au terme de laquelle elle est archivée.
+Ordonnance utilisée une seule fois, sans renouvellement, avec une durée de traitement facultative (en jours ou en mois) au terme de laquelle elle est archivée.
 
 **Renouvellement**:
 Remplacement d'une ordonnance à renouveler par une nouvelle, qui reprend ses lignes ; l'ordonnance remplacée est archivée quand la nouvelle démarre.

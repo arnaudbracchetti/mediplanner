@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import app.mediplanner.core.Duree
 import app.mediplanner.core.Effet
 import app.mediplanner.core.Equivalence
 import app.mediplanner.core.Identifiants
@@ -21,6 +22,7 @@ import app.mediplanner.core.Quantite
 import app.mediplanner.core.Rattachement
 import app.mediplanner.core.Rythme
 import app.mediplanner.core.StatutOrdonnance
+import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -30,6 +32,17 @@ import java.util.UUID
 interface DepotOrdonnances {
     fun lire(): Ordonnances
     fun executer(effets: List<Effet>)
+}
+
+/**
+ * Lit les ordonnances après avoir archivé les ordonnances ponctuelles dont la durée est écoulée.
+ * À appeler aux mêmes occasions que la régénération des prises (ADR 0011). Pour l'instant seule l'ouverture de l'appli
+ * l'appelle : minuit et le démarrage du téléphone viendront avec la génération des prises.
+ */
+fun DepotOrdonnances.lireAJour(aujourdhui: LocalDate): Ordonnances {
+    val resultat = lire().archiverEnFinDeDuree(aujourdhui)
+    if (resultat.effets.isNotEmpty()) executer(resultat.effets)
+    return resultat.ordonnances
 }
 
 /** Identifiants uniques, pour que l'export et l'import ne mélangent jamais deux lignes. */
@@ -90,6 +103,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         )
         db.execSQL("CREATE INDEX ligne_ordonnance ON ligne(ordonnance_id, position)")
         creerProduits(db)
+        ajouterDureeEtArchivage(db)
     }
 
     private fun creerProduits(db: SQLiteDatabase) {
@@ -121,6 +135,25 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 2) COLONNES_HEURE.forEach { (_, colonne) -> db.execSQL("ALTER TABLE ligne ADD COLUMN $colonne TEXT") }
         // version 3 : produits et équivalences (ticket #18)
         if (ancienne < 3) creerProduits(db)
+        // version 4 : durée de validité ou de traitement, ordonnance ponctuelle et archivage (ticket #19)
+        if (ancienne < 4) {
+            ajouterDureeEtArchivage(db)
+            // une fin de validité saisie en date devient une durée en jours, qui garde le même dernier jour
+            db.execSQL(
+                "UPDATE ordonnance SET duree_nombre = CAST(julianday(fin_validite) - julianday(date) AS INTEGER) + 1, " +
+                    "duree_unite = '${UniteDuree.JOURS.name}' WHERE nature = '$NATURE_A_RENOUVELER'",
+            )
+        }
+    }
+
+    /**
+     * Durée de validité (à renouveler) ou de traitement (ponctuelle, null sans durée), en jours ou en mois ;
+     * date d'archivage, null si l'ordonnance n'est pas archivée. fin_validite ne se lit plus, elle reste pour mémoire.
+     */
+    private fun ajouterDureeEtArchivage(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE ordonnance ADD COLUMN duree_nombre INTEGER")
+        db.execSQL("ALTER TABLE ordonnance ADD COLUMN duree_unite TEXT")
+        db.execSQL("ALTER TABLE ordonnance ADD COLUMN archivee_le TEXT")
     }
 
     fun produits(): List<Produit> =
@@ -153,6 +186,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                     is Effet.OrdonnanceCreee -> inserer(db, effet.ordonnance)
                     is Effet.ProduitCree -> inserer(db, effet.produit)
                     is Effet.EquivalenceCreee -> inserer(db, effet.equivalence)
+                    is Effet.OrdonnanceArchivee -> archiver(db, effet)
                     // la génération des prises n'existe pas encore (ADR 0011) : rien à recalculer
                     Effet.PrisesARecalculer -> Unit
                 }
@@ -170,13 +204,15 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                 put("id", o.id.valeur)
                 put("date", o.date.toString())
                 put("prescripteur", o.prescripteur)
-                when (val n = o.nature) {
-                    is Nature.ARenouveler -> {
-                        put("nature", NATURE_A_RENOUVELER)
-                        put("fin_validite", n.finDeValidite.toString())
-                    }
+                val duree = when (val n = o.nature) {
+                    is Nature.ARenouveler -> n.validite.also { put("nature", NATURE_A_RENOUVELER) }
+                    is Nature.Ponctuelle -> n.duree.also { put("nature", NATURE_PONCTUELLE) }
                 }
+                put("duree_nombre", duree?.nombre)
+                put("duree_unite", duree?.unite?.name)
+                put("fin_validite", o.finDeValidite?.toString())
                 put("statut", o.statut.name)
+                put("archivee_le", o.archiveeLe?.toString())
             },
         )
         o.lignes.forEachIndexed { position, l ->
@@ -204,6 +240,14 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                 },
             )
         }
+    }
+
+    private fun archiver(db: SQLiteDatabase, a: Effet.OrdonnanceArchivee) {
+        val valeurs = ContentValues().apply {
+            put("statut", StatutOrdonnance.ARCHIVEE.name)
+            put("archivee_le", a.archiveeLe.toString())
+        }
+        check(db.update("ordonnance", valeurs, "id = ?", arrayOf(a.ordonnance.valeur)) == 1) { "Ordonnance inconnue : ${a.ordonnance.valeur}" }
     }
 
     /** Un produit déjà connu par son CIP13 garde sa première copie (ADR 0005). */
@@ -237,12 +281,16 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         date = LocalDate.parse(c.texte("date")),
         prescripteur = c.texte("prescripteur"),
         nature = when (val n = c.texte("nature")) {
-            NATURE_A_RENOUVELER -> Nature.ARenouveler(LocalDate.parse(c.texte("fin_validite")))
+            NATURE_A_RENOUVELER -> Nature.ARenouveler(checkNotNull(duree(c)) { "Ordonnance à renouveler sans durée de validité" })
+            NATURE_PONCTUELLE -> Nature.Ponctuelle(duree(c))
             else -> error("Nature inconnue : $n")
         },
         statut = StatutOrdonnance.valueOf(c.texte("statut")),
         lignes = lignes,
+        archiveeLe = c.texteOuNull("archivee_le")?.let(LocalDate::parse),
     )
+
+    private fun duree(c: Cursor): Duree? = c.texteOuNull("duree_nombre")?.let { Duree(it.toInt(), UniteDuree.valueOf(c.texte("duree_unite"))) }
 
     private fun ligne(c: Cursor) = LigneOrdonnance(
         id = LigneId(c.texte("id")),
@@ -271,19 +319,26 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
     private fun Cursor.texteOuNull(colonne: String): String? =
         getColumnIndexOrThrow(colonne).let { if (isNull(it)) null else getString(it) }
 
-    private companion object {
-        const val VERSION = 3
-        const val NATURE_A_RENOUVELER = "A_RENOUVELER"
-        const val RYTHME_TOUS_LES_JOURS = "TOUS_LES_JOURS"
-        const val RATTACHEMENT_CIS = "CIS"
-        const val RATTACHEMENT_GROUPE = "GROUPE"
-        val COLONNES_DOSE = listOf(
+    companion object {
+        @Volatile private var partagee: BaseUtilisateur? = null
+
+        /** Une seule base ouverte pour toute l'appli : l'activité et les écrans écrivent dans la même connexion. */
+        fun de(context: Context): BaseUtilisateur =
+            partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
+
+        private const val VERSION = 4
+        private const val NATURE_A_RENOUVELER = "A_RENOUVELER"
+        private const val NATURE_PONCTUELLE = "PONCTUELLE"
+        private const val RYTHME_TOUS_LES_JOURS = "TOUS_LES_JOURS"
+        private const val RATTACHEMENT_CIS = "CIS"
+        private const val RATTACHEMENT_GROUPE = "GROUPE"
+        private val COLONNES_DOSE = listOf(
             Moment.MATIN to "dose_matin",
             Moment.MIDI to "dose_midi",
             Moment.SOIR to "dose_soir",
             Moment.COUCHER to "dose_coucher",
         )
-        val COLONNES_HEURE = listOf(
+        private val COLONNES_HEURE = listOf(
             Moment.MATIN to "heure_matin",
             Moment.MIDI to "heure_midi",
             Moment.SOIR to "heure_soir",

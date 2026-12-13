@@ -46,6 +46,11 @@ import app.mediplanner.ui.theme.encre
 fun BoutonPrincipal(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, actif: Boolean = true) =
     Bouton(texte, Couleurs.Citron, Typo.button, 56, Ombre.Moyenne, null, actif, onClick, modifier)
 
+/** Bouton encre : fond encre, texte jaune pastille, sans ombre. Pour valider dans une feuille du bas. */
+@Composable
+fun BoutonEncre(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier) =
+    Bouton(texte, Couleurs.Encre, Typo.button.copy(color = Couleurs.JaunePastille), 56, Ombre.Aucune, null, true, onClick, modifier)
+
 /** Petit bouton : papier, 48 dp, icône à gauche possible. */
 @Composable
 fun BoutonPetit(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, icone: Int? = null) =

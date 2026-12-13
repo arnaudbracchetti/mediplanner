@@ -1,18 +1,23 @@
 package app.mediplanner.core
 
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 
 @JvmInline
 value class OrdonnanceId(val valeur: String)
 
-/** Seule la nature « à renouveler » se saisit pour l'instant ; « ponctuelle » viendra s'ajouter ici. */
 sealed interface Nature {
-    data class ARenouveler(val finDeValidite: LocalDate) : Nature
+    /** Traitement au long cours, [validite] écrite par le médecin (« valable 3 mois »). */
+    data class ARenouveler(val validite: Duree) : Nature
+
+    /** Utilisée une seule fois. [duree] de traitement facultative ; avec elle, l'ordonnance s'archive à la fin. */
+    data class Ponctuelle(val duree: Duree?) : Nature
 }
 
 enum class StatutOrdonnance { EN_ATTENTE, ACTIVE, ARCHIVEE }
 
-/** Prescription d'un médecin : date, prescripteur, nature, statut et lignes. */
+/** Prescription d'un médecin : date, prescripteur, nature, statut et lignes. [archiveeLe] : date d'archivage. */
 data class Ordonnance(
     val id: OrdonnanceId,
     val date: LocalDate,
@@ -20,7 +25,16 @@ data class Ordonnance(
     val nature: Nature,
     val statut: StatutOrdonnance,
     val lignes: List<LigneOrdonnance>,
-)
+    val archiveeLe: LocalDate? = null,
+) {
+    /** Dernier jour de validité d'une ordonnance à renouveler, la date de l'ordonnance comptant comme premier jour. */
+    val finDeValidite: LocalDate?
+        get() = (nature as? Nature.ARenouveler)?.validite?.dernierJour(date)
+
+    /** Dernier jour de traitement d'une ordonnance ponctuelle avec une durée. */
+    val finDeTraitement: LocalDate?
+        get() = (nature as? Nature.Ponctuelle)?.duree?.dernierJour(date)
+}
 
 /** Fabrique les identifiants des ordonnances et des lignes créées. Passée en paramètre, comme l'horloge. */
 interface Identifiants {
@@ -38,6 +52,9 @@ sealed interface Effet {
     /** Produit copié depuis la base médicaments ; sans effet si un produit de même CIP13 existe déjà. */
     data class ProduitCree(val produit: Produit) : Effet
     data class EquivalenceCreee(val equivalence: Equivalence) : Effet
+
+    /** L'ordonnance passe au statut archivée, à la date [archiveeLe] ; ses lignes sortent du traitement. */
+    data class OrdonnanceArchivee(val ordonnance: OrdonnanceId, val archiveeLe: LocalDate) : Effet
     data object PrisesARecalculer : Effet
 }
 
@@ -68,7 +85,7 @@ data class Ordonnances(val liste: List<Ordonnance>) {
             id = id,
             date = brouillon.date,
             prescripteur = brouillon.prescripteur.trim(),
-            nature = Nature.ARenouveler(brouillon.finDeValidite!!),
+            nature = brouillon.nature(),
             statut = StatutOrdonnance.ACTIVE,
             lignes = lignes.map { it.second },
         )
@@ -78,4 +95,34 @@ data class Ordonnances(val liste: List<Ordonnance>) {
             Effet.PrisesARecalculer
         return Resultat(Ordonnances(liste + ordonnance), effets)
     }
+
+    /** « Archiver » sur la fiche d'une ordonnance active, après confirmation. Pas de réactivation. */
+    fun archiver(id: OrdonnanceId, aujourdhui: LocalDate): Resultat {
+        val o = checkNotNull(ordonnance(id)) { "Ordonnance inconnue : ${id.valeur}" }
+        check(o.statut == StatutOrdonnance.ACTIVE) { "Seule une ordonnance active s'archive" }
+        return Resultat(
+            Ordonnances(liste.map { if (it.id == id) it.archivee(aujourdhui) else it }),
+            listOf(Effet.OrdonnanceArchivee(id, aujourdhui), Effet.PrisesARecalculer),
+        )
+    }
+
+    /**
+     * Archive chaque ordonnance ponctuelle active dont la durée est écoulée, au lendemain de son dernier jour,
+     * même vérifiée plus tard. À appeler aux mêmes occasions que la régénération des prises (ADR 0011).
+     * Sans rien à archiver, rend le même état et aucun effet.
+     */
+    fun archiverEnFinDeDuree(aujourdhui: LocalDate): Resultat {
+        val lendemains = liste.mapNotNull { o ->
+            val fin = o.finDeTraitement ?: return@mapNotNull null
+            val lendemain = fin.plus(DatePeriod(days = 1))
+            if (o.statut == StatutOrdonnance.ACTIVE && aujourdhui >= lendemain) o.id to lendemain else null
+        }.toMap()
+        if (lendemains.isEmpty()) return Resultat(this, emptyList())
+        return Resultat(
+            Ordonnances(liste.map { o -> lendemains[o.id]?.let { o.archivee(it) } ?: o }),
+            lendemains.map { (id, le) -> Effet.OrdonnanceArchivee(id, le) } + Effet.PrisesARecalculer,
+        )
+    }
 }
+
+private fun Ordonnance.archivee(le: LocalDate) = copy(statut = StatutOrdonnance.ARCHIVEE, archiveeLe = le)

@@ -36,6 +36,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.unit.dp
 import app.mediplanner.ui.theme.Coins
 import app.mediplanner.ui.theme.Couleurs
@@ -133,9 +136,16 @@ private fun Rangee(libelle: String, modifier: Modifier = Modifier, valeur: @Comp
     }
 }
 
-/** Rangée de saisie de texte d'un [PanneauChamps]. */
+/** Rangée de saisie de texte d'un [PanneauChamps]. [chiffres] : clavier numérique ; [fin] : posé à droite du champ. */
 @Composable
-fun RangeeTexte(libelle: String, valeur: String, onChange: (String) -> Unit, indication: String = "") {
+fun RangeeTexte(
+    libelle: String,
+    valeur: String,
+    onChange: (String) -> Unit,
+    indication: String = "",
+    chiffres: Boolean = false,
+    fin: (@Composable RowScope.() -> Unit)? = null,
+) {
     Rangee(libelle) {
         BasicTextField(
             value = valeur,
@@ -143,7 +153,8 @@ fun RangeeTexte(libelle: String, valeur: String, onChange: (String) -> Unit, ind
             singleLine = true,
             textStyle = Typo.body,
             cursorBrush = SolidColor(Couleurs.Encre),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            keyboardOptions = if (chiffres) KeyboardOptions(keyboardType = KeyboardType.Number)
+            else KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.weight(1f).semantics { contentDescription = libelle },
             decorationBox = { champ ->
                 Box(contentAlignment = Alignment.CenterStart) {
@@ -154,6 +165,33 @@ fun RangeeTexte(libelle: String, valeur: String, onChange: (String) -> Unit, ind
                 }
             },
         )
+        fin?.invoke(this)
+    }
+}
+
+/**
+ * Rangée de choix d'un [PanneauChamps] : des segments côte à côte sur toute la largeur, le segment choisi en pervenche
+ * (DESIGN.md). [libelle] n'est pas affiché, il est lu avec chaque segment.
+ */
+@Composable
+fun RangeeSegments(libelle: String, options: List<String>, choisie: Int, onChoisir: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEachIndexed { i, option ->
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .encre(if (i == choisie) Couleurs.Pervenche else Couleurs.Blanc, Coins.Pilule, Ombre.Petite, graine = i + option.length)
+                    .clickable(role = Role.RadioButton) { onChoisir(i) }
+                    .semantics {
+                        selected = i == choisie
+                        contentDescription = "$libelle : $option"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Texte(option, Typo.small)
+            }
+        }
     }
 }
 
