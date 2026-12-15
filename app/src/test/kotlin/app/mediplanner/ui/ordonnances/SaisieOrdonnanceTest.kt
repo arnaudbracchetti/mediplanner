@@ -80,7 +80,7 @@ class SaisieOrdonnanceTest {
     fun `L'ajouter quand même crée une ligne indépendante, et les deux lignes comptent dans le traitement`() {
         val s = kardegicChezMartin().ajouterQuandMeme()
         assertEquals(Etape.EnTete, s.etape)
-        val traitement = s.valider(durand, ids).ordonnances.traitement
+        val traitement = s.valider(durand, aujourdhui, ids).ordonnances.traitement
         assertEquals(listOf("Kardégic 75 mg", "kardégic 75 mg"), traitement.map { it.libelle })
         assertEquals(2, traitement.map { it.id }.distinct().size)
     }
@@ -113,7 +113,7 @@ class SaisieOrdonnanceTest {
     @Test
     fun `seule la validation produit des effets à enregistrer`() {
         val s = enTeteRemplie().ouvrirRecherche().taper("Levothyrox 75").utiliserTelQuel().plus(Moment.MATIN).ajouterLigne()
-        val resultat = s.valider(Ordonnances(emptyList()), ids)
+        val resultat = s.valider(Ordonnances(emptyList()), aujourdhui, ids)
         val creee = resultat.ordonnances.liste.single()
         assertEquals(listOf(Effet.OrdonnanceCreee(creee), Effet.PrisesARecalculer), resultat.effets)
     }
@@ -237,7 +237,7 @@ class SaisieOrdonnanceTest {
     fun `le produit scanné et son équivalence ne sont créés qu'à la validation`() {
         val saisie = scan().produitLu(biogaranReconnu).choisirSubstituable().plus(Moment.SOIR).ajouterLigne()
         assertNull(saisie.retour())
-        val effets = saisie.valider(Ordonnances(emptyList()), ids).effets
+        val effets = saisie.valider(Ordonnances(emptyList()), aujourdhui, ids).effets
         val ligne = effets.filterIsInstance<Effet.OrdonnanceCreee>().single().ordonnance.lignes.single()
         assertEquals(Effet.ProduitCree(biogaranReconnu.produit), effets[1])
         assertEquals(Effet.EquivalenceCreee(Equivalence("3400930000038", ligne.id, Quantite.unites(1))), effets[2])
@@ -259,7 +259,7 @@ class SaisieOrdonnanceTest {
             .avecRythme(ChoixRythme.CERTAINS_JOURS)
         assertEquals(posologie, posologie.ajouterLigne())
         val s = posologie.basculerJour(DayOfWeek.MONDAY).ajouterLigne()
-        val ligne = s.valider(Ordonnances(emptyList()), ids).ordonnances.liste.single().lignes.single()
+        val ligne = s.valider(Ordonnances(emptyList()), aujourdhui, ids).ordonnances.liste.single().lignes.single()
         assertEquals(Rythme.CertainsJours(setOf(DayOfWeek.MONDAY)), ligne.rythme)
     }
 
@@ -267,7 +267,7 @@ class SaisieOrdonnanceTest {
     fun `en si besoin, le compteur par prise donne la dose de la ligne enregistrée`() {
         val posologie = enTeteRemplie().ouvrirRecherche().taper("Doliprane 1000 mg").utiliserTelQuel().avecRythme(ChoixRythme.SI_BESOIN)
         val s = posologie.plusParPrise().plusParPrise().plusParPrise().moinsParPrise().ajouterLigne()
-        val ligne = s.valider(Ordonnances(emptyList()), ids).ordonnances.liste.single().lignes.single()
+        val ligne = s.valider(Ordonnances(emptyList()), aujourdhui, ids).ordonnances.liste.single().lignes.single()
         assertEquals(Rythme.SiBesoin(Quantite.unites(1)), ligne.rythme)
         val quart = posologie.choisirParPrise(Quantite.QUART)
         assertEquals(Quantite.QUART, assertIs<Etape.Posologie>(quart.etape).ligne.parPrise)

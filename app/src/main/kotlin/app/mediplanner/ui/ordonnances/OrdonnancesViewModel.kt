@@ -178,14 +178,21 @@ class OrdonnancesViewModel(
 
     /**
      * Enregistre l'ordonnance saisie dans la base, puis seulement l'affiche et appelle [onEnregistree].
+     * Un renouvellement démarre dès maintenant et archive l'ordonnance remplacée.
      * En cas d'échec, rien n'est affiché comme enregistré et la saisie reste ouverte.
      */
     fun valider(onEnregistree: (OrdonnanceId) -> Unit) {
         if (enregistrement?.isActive == true) return
         val saisie = _saisie.value ?: return
         val ordonnances = _ordonnances.value ?: return
-        if (!saisie.brouillon.peutValider) return
-        val resultat = saisie.valider(ordonnances, identifiants)
+        if (!saisie.peutValider) return
+        // l'ordonnance remplacée, archivée entre-temps (fin de durée, autre écran), ne se remplace plus
+        val remplacee = saisie.renouvellement?.remplacee?.id
+        if (remplacee != null && ordonnances.ordonnance(remplacee)?.statut != StatutOrdonnance.ACTIVE) {
+            _erreur.value = "L'ordonnance remplacée a été archivée entre-temps. Reviens en arrière et touche « Changer »."
+            return
+        }
+        val resultat = saisie.valider(ordonnances, aujourdhui(), identifiants)
         enregistrement = viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { depot.executer(resultat.effets) }

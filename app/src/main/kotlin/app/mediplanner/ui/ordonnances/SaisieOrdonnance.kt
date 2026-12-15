@@ -1,53 +1,149 @@
 package app.mediplanner.ui.ordonnances
 
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.BrouillonRenouvellement
+import app.mediplanner.core.Demarrage
 import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Identifiants
+import app.mediplanner.core.Ordonnance
+import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Resultat
 import app.mediplanner.core.UniteDuree
 import kotlinx.datetime.LocalDate
 
+/** La réponse à « Elle remplace laquelle ? ». */
+sealed interface Remplacement {
+    /** « Aucune, elle s'ajoute » : la saisie continue comme une première ordonnance. */
+    data object Aucune : Remplacement
+
+    /** Une ordonnance remplacée : la revue de ses lignes reprises remplace la liste des lignes. */
+    data class Renouvellement(val brouillon: BrouillonRenouvellement) : Remplacement
+}
+
 /**
  * Le parcours de saisie : brouillon d'ordonnance et étape affichée.
  * Rien n'est enregistré avant [valider] ; quitter la saisie, c'est oublier cette valeur.
- * [existantes] : les ordonnances déjà enregistrées, pour avertir d'un doublon.
+ * [existantes] : les ordonnances déjà enregistrées, pour la question du remplacement et pour avertir d'un doublon.
+ * [remplacement] : la réponse à « Elle remplace laquelle ? », null tant qu'elle n'est pas donnée.
+ * Pendant un renouvellement, l'en-tête reste dans [brouillon] et les lignes passent par la revue.
  */
 data class SaisieOrdonnance(
     val brouillon: BrouillonOrdonnance,
     override val etape: Etape = Etape.EnTete,
     override val heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT,
     val existantes: Ordonnances = Ordonnances(emptyList()),
+    val remplacement: Remplacement? = null,
 ) : ParcoursLigne<SaisieOrdonnance> {
 
     override fun avecEtape(etape: Etape) = copy(etape = etape)
 
-    fun avecDate(date: LocalDate) = copy(brouillon = brouillon.avecDate(date))
-    fun avecPrescripteur(texte: String) = copy(brouillon = brouillon.avecPrescripteur(texte))
-    fun ponctuelle() = copy(brouillon = brouillon.ponctuelle())
-    fun aRenouveler() = copy(brouillon = brouillon.aRenouveler())
+    val renouvellement: BrouillonRenouvellement? get() = (remplacement as? Remplacement.Renouvellement)?.brouillon
+
+    /**
+     * Les réponses à « Elle remplace laquelle ? », hors « Aucune, elle s'ajoute » ; null quand la question n'est pas posée :
+     * ordonnance ponctuelle, aucune ordonnance à renouveler active, ou réponse déjà donnée.
+     */
+    val question: List<Ordonnance>?
+        get() = if (remplacement != null || brouillon.estPonctuelle) null else existantes.remplacables(brouillon.prescripteur).ifEmpty { null }
+
+    val peutValider: Boolean get() = renouvellement?.peutValider ?: (question == null && brouillon.peutValider)
+
+    fun avecDate(date: LocalDate) = enTete { it.avecDate(date) }
+    fun avecPrescripteur(texte: String) = enTete { it.avecPrescripteur(texte) }
+
+    /** Une ordonnance ponctuelle ne remplace rien : la réponse à la question et la revue sont oubliées. */
+    fun ponctuelle() = copy(remplacement = null).enTete { it.ponctuelle() }
+    fun aRenouveler() = enTete { it.aRenouveler() }
 
     /** Durée tapée au clavier : seuls les chiffres comptent, trois au plus ; vide pour une ordonnance sans durée. */
-    fun avecDuree(texte: String) = copy(brouillon = brouillon.avecDuree(dureeTapee(texte)))
-    fun avecUniteDuree(unite: UniteDuree) = copy(brouillon = brouillon.avecUniteDuree(unite))
+    fun avecDuree(texte: String) = enTete { it.avecDuree(dureeTapee(texte)) }
+    fun avecUniteDuree(unite: UniteDuree) = enTete { it.avecUniteDuree(unite) }
 
-    /** Un médicament déjà sur une ordonnance active ouvre d'abord l'avertissement de doublon. */
+    /** « Aucune, elle s'ajoute ». */
+    fun aucuneRemplacee() = if (question == null) this else copy(remplacement = Remplacement.Aucune)
+
+    /**
+     * L'ordonnance remplacée : ses lignes ouvrent la revue, toutes gardées, suivies des lignes déjà ajoutées
+     * (avant de passer « à renouveler ») ; celles-ci ont été vérifiées contre toutes les ordonnances actives.
+     */
+    fun choisirRemplacee(id: OrdonnanceId): SaisieOrdonnance {
+        val remplacee = question?.firstOrNull { it.id == id } ?: return this
+        val revue = brouillon.lignes.fold(BrouillonRenouvellement.de(brouillon.copy(lignes = emptyList()), remplacee)) { r, l -> r.ajouterLigne(l) }
+        return copy(brouillon = brouillon.copy(lignes = emptyList()), remplacement = Remplacement.Renouvellement(revue))
+    }
+
+    /**
+     * « Changer » : la question revient et toute la revue est oubliée, lignes ajoutées comprises :
+     * elles ont été vérifiées contre les doublons en excluant l'ordonnance qu'on remplaçait, ce qui ne vaut plus.
+     */
+    fun changerRemplacement() = copy(remplacement = null)
+
+    /** « Modifier » sur une ligne de la revue : son écran de posologie, prérempli. */
+    fun modifierLigne(index: Int) = renouvellement?.let { copy(etape = Etape.Posologie(it.revue.lignes[index].brouillon, cible = index)) } ?: this
+
+    fun retirerLigne(index: Int) = surRenouvellement { it.retirerLigne(index) }
+    fun remettreLigne(index: Int) = surRenouvellement { it.remettreLigne(index) }
+
+    /**
+     * Un médicament déjà sur une ordonnance active ouvre d'abord l'avertissement de doublon. Pendant un renouvellement,
+     * une ligne de la revue modifiée y revient, et une ligne ajoutée qui correspond à une ligne reprise retirée
+     * propose d'abord « Remettre la ligne reprise ».
+     */
     override fun ajouterLigne(): SaisieOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
         if (!e.ligne.peutAjouter) return this
-        val doublon = existantes.doublon(e.ligne) ?: return ajouterQuandMeme()
-        return copy(etape = e.copy(doublon = doublon))
+        val r = renouvellement
+        if (r != null && e.cible != null) return surRenouvellement { it.modifierLigne(e.cible, e.ligne) }.copy(etape = Etape.EnTete)
+        val aRemettre = r?.ligneARemettre(e.ligne) ?: return ajouterNouvelleLigne()
+        return copy(etape = e.copy(proposition = aRemettre))
+    }
+
+    /** « Remettre la ligne reprise » : la ligne retirée revient avec la posologie saisie, et reste reliée à la ligne qu'elle reprend. */
+    fun remettreLaLigne(): SaisieOrdonnance {
+        val e = etape as? Etape.Posologie ?: return this
+        val index = e.proposition ?: return this
+        return surRenouvellement { it.remettreAvec(index, e.ligne) }.copy(etape = Etape.EnTete)
+    }
+
+    /** La ligne saisie s'ajoute comme nouvelle, sauf doublon d'une autre ordonnance active que celle qu'on remplace. */
+    fun ajouterNouvelleLigne(): SaisieOrdonnance {
+        val e = etape as? Etape.Posologie ?: return this
+        val doublon = existantes.doublon(e.ligne, sauf = renouvellement?.remplacee?.id) ?: return ajouterQuandMeme()
+        return copy(etape = e.copy(proposition = null, doublon = doublon))
+    }
+
+    fun fermerProposition(): SaisieOrdonnance {
+        val e = etape as? Etape.Posologie ?: return this
+        return copy(etape = e.copy(proposition = null))
     }
 
     override fun ajouterQuandMeme(): SaisieOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
-        return if (!e.ligne.peutAjouter) this else copy(brouillon = brouillon.ajouterLigne(e.ligne), etape = Etape.EnTete)
+        if (!e.ligne.peutAjouter) return this
+        return if (renouvellement != null) surRenouvellement { it.ajouterLigne(e.ligne) }.copy(etape = Etape.EnTete)
+        else copy(brouillon = brouillon.ajouterLigne(e.ligne), etape = Etape.EnTete)
     }
+
+    /** Le récapitulatif d'un renouvellement, avant « Valider l'ordonnance ». */
+    fun ouvrirRecapitulatif() = if (etape == Etape.EnTete && renouvellement?.peutValider == true) copy(etape = Etape.Recapitulatif) else this
 
     /** Étape précédente ; null quand on quitte la saisie depuis l'en-tête. */
     fun retour(): SaisieOrdonnance? = if (etape == Etape.EnTete) null else retourLigne()
 
-    fun valider(ordonnances: Ordonnances, identifiants: Identifiants): Resultat = ordonnances.creer(brouillon, identifiants)
+    /** Un renouvellement démarre dès maintenant : l'ordonnance remplacée est archivée [aujourdhui]. */
+    fun valider(ordonnances: Ordonnances, aujourdhui: LocalDate, identifiants: Identifiants): Resultat =
+        renouvellement?.let { ordonnances.renouveler(it, Demarrage.DES_MAINTENANT, aujourdhui, identifiants) }
+            ?: ordonnances.creer(brouillon, identifiants)
+
+    /** L'en-tête change dans le brouillon, et dans le renouvellement en cours. */
+    private fun enTete(f: (BrouillonOrdonnance) -> BrouillonOrdonnance): SaisieOrdonnance {
+        val b = f(brouillon)
+        return copy(brouillon = b, remplacement = renouvellement?.let { r -> Remplacement.Renouvellement(r.avecEnTete { b }) } ?: remplacement)
+    }
+
+    private fun surRenouvellement(f: (BrouillonRenouvellement) -> BrouillonRenouvellement) =
+        renouvellement?.let { copy(remplacement = Remplacement.Renouvellement(f(it))) } ?: this
 
     companion object {
         fun nouvelle(aujourdhui: LocalDate, existantes: Ordonnances = Ordonnances(emptyList())) =

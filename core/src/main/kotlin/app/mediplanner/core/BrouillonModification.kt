@@ -56,7 +56,8 @@ sealed interface LigneRevue {
     /** [edition] : la ligne passée par l'écran de posologie, null si on n'y a pas touché. */
     data class Existante(val origine: LigneOrdonnance, val edition: BrouillonLigne? = null, val retiree: Boolean = false) : LigneRevue {
         override val brouillon: BrouillonLigne get() = edition ?: BrouillonLigne.depuisLigne(origine)
-        override val actuelle: LigneOrdonnance get() = edition?.ligne(origine.id) ?: origine
+        /** Modifiée, une ligne reprise reste reliée à la ligne qu'elle reprend. */
+        override val actuelle: LigneOrdonnance get() = edition?.ligne(origine.id)?.copy(reprend = origine.reprend) ?: origine
 
         override val mention: Mention
             get() {

@@ -17,7 +17,10 @@ sealed interface Nature {
 
 enum class StatutOrdonnance { EN_ATTENTE, ACTIVE, ARCHIVEE }
 
-/** Prescription d'un médecin : date, prescripteur, nature, statut et lignes. [archiveeLe] : date d'archivage. */
+/**
+ * Prescription d'un médecin : date, prescripteur, nature, statut et lignes. [archiveeLe] : date d'archivage.
+ * [remplace] : l'ordonnance qu'elle a remplacée au renouvellement.
+ */
 data class Ordonnance(
     val id: OrdonnanceId,
     val date: LocalDate,
@@ -26,6 +29,7 @@ data class Ordonnance(
     val statut: StatutOrdonnance,
     val lignes: List<LigneOrdonnance>,
     val archiveeLe: LocalDate? = null,
+    val remplace: OrdonnanceId? = null,
 ) {
     /** Dernier jour de validité d'une ordonnance à renouveler, la date de l'ordonnance comptant comme premier jour. */
     val finDeValidite: LocalDate?
@@ -58,6 +62,12 @@ sealed interface Effet {
 
     /** L'ordonnance passe au statut archivée, à la date [archiveeLe] ; ses lignes sortent du traitement. */
     data class OrdonnanceArchivee(val ordonnance: OrdonnanceId, val archiveeLe: LocalDate) : Effet
+
+    /** Les équivalences de la ligne [de] sont recopiées sur sa ligne reprise [vers], avec leur ratio : son stock la suit. */
+    data class EquivalencesRecopiees(val de: LigneId, val vers: LigneId) : Effet
+
+    /** La cible de chaque contenant pour la ligne [de] passe à sa ligne reprise [vers]. */
+    data class CiblesAReporter(val de: LigneId, val vers: LigneId) : Effet
     data object PrisesARecalculer : Effet
 }
 
@@ -79,6 +89,15 @@ data class Ordonnances(val liste: List<Ordonnance>) {
         get() = liste.filter { it.statut == StatutOrdonnance.ACTIVE }.flatMap { o -> o.lignes.filter { !it.estRetiree } }
 
     fun ordonnance(id: OrdonnanceId): Ordonnance? = liste.firstOrNull { it.id == id }
+
+    /**
+     * Les réponses à « Elle remplace laquelle ? » pour une nouvelle ordonnance à renouveler de ce [prescripteur] :
+     * les ordonnances à renouveler actives, celles du même prescripteur d'abord, la plus récente d'abord dans chaque groupe.
+     * Vide : la question ne se pose pas. Une ordonnance archivée n'est jamais proposée.
+     */
+    fun remplacables(prescripteur: String): List<Ordonnance> = liste
+        .filter { it.statut == StatutOrdonnance.ACTIVE && it.nature is Nature.ARenouveler }
+        .sortedWith(compareBy<Ordonnance> { !memeLibelle(it.prescripteur, prescripteur) }.thenByDescending { it.date })
 
     /**
      * La ligne du traitement qui porte déjà le médicament de [ligne], sur une autre ordonnance active que [sauf] :
@@ -156,6 +175,55 @@ data class Ordonnances(val liste: List<Ordonnance>) {
             archivage +
             Effet.PrisesARecalculer
         return Resultat(Ordonnances(liste.map { if (it.id == id) finale else it }), effets)
+    }
+
+    /**
+     * Valide un renouvellement. Avec [Demarrage.DES_MAINTENANT], la nouvelle ordonnance démarre et l'ordonnance remplacée
+     * est archivée [aujourdhui], quelle que soit la date de la nouvelle, qui ne sert qu'à sa validité.
+     * Chaque ligne gardée devient une ligne reprise : une nouvelle ligne reliée à la ligne qu'elle reprend, qui en hérite
+     * les équivalences et la cible des contenants. Les lignes retirées ne sont pas reprises ; l'historique des prises
+     * reste sur les lignes de l'ordonnance archivée.
+     */
+    fun renouveler(brouillon: BrouillonRenouvellement, demarrage: Demarrage, aujourdhui: LocalDate, identifiants: Identifiants): Resultat {
+        val remplacee = brouillon.remplacee.id
+        check(ordonnance(remplacee)?.let { it.statut == StatutOrdonnance.ACTIVE && it.nature is Nature.ARenouveler } == true) {
+            "Seule une ordonnance à renouveler active se remplace"
+        }
+        check(brouillon.peutValider) { "Renouvellement incomplet" }
+        check(demarrage == Demarrage.DES_MAINTENANT)
+        val lignes = brouillon.revue.restantes.map { revue ->
+            val id = identifiants.ligne()
+            val ligne = when (revue) {
+                is LigneRevue.Existante -> revue.actuelle.copy(id = id, reprend = revue.origine.id)
+                is LigneRevue.Nouvelle -> revue.brouillon.ligne(id)
+            }
+            revue to ligne
+        }
+        val enTete = brouillon.enTete
+        val nouvelle = Ordonnance(
+            id = identifiants.ordonnance(),
+            date = enTete.date,
+            prescripteur = enTete.prescripteur.trim(),
+            nature = enTete.nature(),
+            statut = StatutOrdonnance.ACTIVE,
+            lignes = lignes.map { it.second },
+            remplace = remplacee,
+        )
+        val scannees = lignes.mapNotNull { (revue, ligne) ->
+            val saisie = when (revue) {
+                is LigneRevue.Existante -> revue.edition
+                is LigneRevue.Nouvelle -> revue.brouillon
+            }
+            saisie?.produitScanne?.let { it to ligne.id }
+        }
+        val reprises = lignes.mapNotNull { (_, l) -> l.reprend?.let { it to l.id } }
+        val effets = listOf(Effet.OrdonnanceCreee(nouvelle)) +
+            scannees.map { it.first }.distinct().map { Effet.ProduitCree(it) } +
+            scannees.map { (produit, ligne) -> Effet.EquivalenceCreee(Equivalence(produit.cip13, ligne, Quantite.unites(1))) } +
+            Effet.OrdonnanceArchivee(remplacee, aujourdhui) +
+            reprises.flatMap { (de, vers) -> listOf(Effet.EquivalencesRecopiees(de, vers), Effet.CiblesAReporter(de, vers)) } +
+            Effet.PrisesARecalculer
+        return Resultat(Ordonnances(liste.map { if (it.id == remplacee) it.archivee(aujourdhui) else it } + nouvelle), effets)
     }
 
     /** « Archiver » sur la fiche d'une ordonnance active, après confirmation. Pas de réactivation. */

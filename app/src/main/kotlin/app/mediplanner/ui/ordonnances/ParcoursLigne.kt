@@ -49,7 +49,7 @@ sealed interface Etape {
 
     /**
      * [entree] : l'entrée de la base choisie, null pour une ligne libre ou une ligne déjà dans la revue.
-     * [cible] : la position, dans la revue d'une modification, de la ligne qu'on modifie ; null pour une ligne qu'on ajoute.
+     * [cible] : la position, dans la revue d'une modification ou d'un renouvellement, de la ligne qu'on modifie ; null pour une ligne qu'on ajoute.
      * [proposition] : la position de la ligne retirée à laquelle correspond la ligne qu'on ajoute, pour proposer de la remettre.
      * [doublon] : la ligne d'une autre ordonnance active qui porte déjà ce médicament, pour avertir avant de l'ajouter.
      */

@@ -6,6 +6,9 @@ import app.mediplanner.core.Rythme
 import app.mediplanner.core.AlerteFinDeValidite
 import app.mediplanner.core.BrouillonModification
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.BrouillonRenouvellement
+import app.mediplanner.core.LigneRevue
+import app.mediplanner.core.RevueLignes
 import app.mediplanner.core.Changement
 import app.mediplanner.core.ChangementEnTete
 import app.mediplanner.core.IssueValidation
@@ -93,7 +96,14 @@ data class SaisieEtat(
     val lignes: List<LigneEtat>,
     val peutValider: Boolean,
     val aide: String?,
+    val question: List<OptionRemplacement>? = null,
+    val remplace: String? = null,
+    val reprises: List<LigneRevueEtat>? = null,
+    val bouton: String = "Valider l'ordonnance",
 )
+
+/** Une réponse à « Elle remplace laquelle ? » : une ordonnance à renouveler active. */
+data class OptionRemplacement(val id: OrdonnanceId, val prescripteur: String, val detail: String)
 
 /**
  * Une colonne de l'écran de posologie. [heure] : l'heure forcée si [heureForcee], sinon celle du moment ;
@@ -216,6 +226,35 @@ fun saisieEtat(b: BrouillonOrdonnance) = SaisieEtat(
     aide = aideEnTete(b) ?: if (b.lignes.isEmpty()) "Ajoute au moins une ligne." else null,
 )
 
+/**
+ * La saisie avec la question du remplacement. [SaisieEtat.question] : posée tant qu'elle n'a pas de réponse, à la place des lignes.
+ * Après le choix d'une ordonnance, [SaisieEtat.remplace] la nomme et [SaisieEtat.reprises] remplace les lignes ;
+ * le bouton ouvre le récapitulatif au lieu de valider.
+ */
+fun saisieEtat(s: SaisieOrdonnance, heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT): SaisieEtat {
+    val base = saisieEtat(s.brouillon)
+    val question = s.question
+    val r = s.renouvellement
+    return when {
+        question != null -> base.copy(
+            question = question.map { OptionRemplacement(it.id, it.prescripteur, "du ${dateAvecAnnee(it.date)} · ${nbLignes(it.lignes.count { l -> !l.estRetiree })}") },
+            peutValider = false,
+            aide = aideEnTete(s.brouillon) ?: "Dis quelle ordonnance elle remplace.",
+        )
+        r != null -> base.copy(
+            remplace = "Remplace l'ordonnance ${duPrescripteur(r.remplacee)}",
+            reprises = lignesRevueEtat(r.revue, heures),
+            peutValider = r.peutValider,
+            aide = aideEnTete(s.brouillon) ?: if (r.revue.restantes.isEmpty()) "Garde au moins une ligne." else null,
+            bouton = "Voir le récapitulatif",
+        )
+        else -> base
+    }
+}
+
+/** « du Dr Martin du 13 septembre 2026 ». */
+private fun duPrescripteur(o: Ordonnance) = "du ${o.prescripteur} du ${dateAvecAnnee(o.date)}"
+
 /** Ce qui manque à l'en-tête pour valider. */
 private fun aideEnTete(b: BrouillonOrdonnance): String? = when {
     b.prescripteur.isBlank() -> "Indique le prescripteur."
@@ -234,39 +273,66 @@ data class LigneRevueEtat(val libelle: String, val posologie: String, val mentio
 /** La revue d'une modification : l'en-tête comme à la saisie, puis les lignes. [peutContinuer] ouvre le récapitulatif. */
 data class RevueEtat(val enTete: SaisieEtat, val lignes: List<LigneRevueEtat>, val peutContinuer: Boolean, val aide: String?)
 
-/** Les seuls changements, puis ce que fera [bouton] ; [avertissement] quand la validation archive l'ordonnance. */
-data class RecapitulatifEtat(val enTete: List<String>, val lignes: List<LigneEtat>, val avertissement: String?, val bouton: String)
+/**
+ * Les seuls changements, puis ce que fera [bouton] ; [avertissement] quand la validation archive une ordonnance.
+ * [demarrage] : le bouton pose d'abord « Elle commence quand ? ». [sansChangement] : dit qu'aucune ligne ne change.
+ */
+data class RecapitulatifEtat(
+    val enTete: List<String>,
+    val lignes: List<LigneEtat>,
+    val avertissement: String?,
+    val bouton: String,
+    val demarrage: Boolean = false,
+    val sansChangement: String? = null,
+)
 
 fun revueEtat(m: BrouillonModification, heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT) = RevueEtat(
     enTete = saisieEtat(m.enTete),
-    lignes = m.revue.lignes.map {
-        val l = it.actuelle
-        val mention = it.mention
-        LigneRevueEtat(
-            libelle = l.libelle,
-            posologie = posologieTexte(l),
-            mention = mentionTexte(mention),
-            changements = (mention as? Mention.Modifiee)?.let { mod -> changementsTexte(mod.changements, heures) },
-            barree = mention == Mention.Retiree,
-        )
-    },
+    lignes = lignesRevueEtat(m.revue, heures),
     peutContinuer = m.peutValider,
     aide = aideEnTete(m.enTete) ?: if (!m.aChange) "Aucun changement pour l'instant." else null,
 )
+
+private fun lignesRevueEtat(revue: RevueLignes, heures: HeuresDesMoments) = revue.lignes.map {
+    val l = it.actuelle
+    val mention = it.mention
+    LigneRevueEtat(
+        libelle = l.libelle,
+        posologie = posologieTexte(l),
+        mention = mentionTexte(mention),
+        changements = (mention as? Mention.Modifiee)?.let { mod -> changementsTexte(mod.changements, heures) },
+        barree = mention == Mention.Retiree,
+    )
+}
+
+private fun lignesRecapitulatif(lignes: List<LigneRevue>, heures: HeuresDesMoments) = lignes.map {
+    val l = it.actuelle
+    val detail = when (val mention = it.mention) {
+        is Mention.Modifiee -> "modifiée : " + changementsTexte(mention.changements, heures)
+        Mention.Nouvelle -> "nouvelle : " + posologieTexte(l)
+        else -> mentionTexte(mention)
+    }
+    LigneEtat(l.libelle, detail)
+}
+
+/** Les seuls changements par rapport à l'ordonnance remplacée, puis l'archivage de celle-ci au démarrage. */
+fun recapitulatifEtat(r: BrouillonRenouvellement, heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT): RecapitulatifEtat {
+    val recap = r.recapitulatif()
+    return RecapitulatifEtat(
+        enTete = emptyList(),
+        lignes = lignesRecapitulatif(recap.lignes, heures),
+        sansChangement = if (recap.lignes.isEmpty()) "Toutes les lignes sont reprises telles quelles." else null,
+        avertissement = "L'ordonnance ${duPrescripteur(recap.remplacee)} sera archivée.",
+        bouton = "Valider l'ordonnance",
+        demarrage = true,
+    )
+}
 
 fun recapitulatifEtat(m: BrouillonModification, aujourdhui: LocalDate, heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT): RecapitulatifEtat {
     val r = m.recapitulatif(aujourdhui)
     return RecapitulatifEtat(
         enTete = r.enTete.map(::changementEnTeteTexte),
-        lignes = r.lignes.map {
-            val l = it.actuelle
-            val detail = when (val mention = it.mention) {
-                is Mention.Modifiee -> "modifiée : " + changementsTexte(mention.changements, heures)
-                Mention.Nouvelle -> "nouvelle : " + posologieTexte(l)
-                else -> mentionTexte(mention)
-            }
-            LigneEtat(l.libelle, detail)
-        },
+        lignes = lignesRecapitulatif(r.lignes, heures),
         avertissement = when (r.issue) {
             IssueValidation.MODIFICATION -> null
             IssueValidation.ARCHIVAGE -> "Toutes les lignes sont retirées. L'ordonnance sera archivée, ses lignes sortiront du traitement."

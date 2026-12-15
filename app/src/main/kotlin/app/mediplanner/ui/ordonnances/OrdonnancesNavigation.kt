@@ -19,7 +19,7 @@ import app.mediplanner.ui.theme.Couleurs
 import kotlinx.datetime.LocalDate
 
 /**
- * Les ordonnances, ouvertes depuis l'écran Aujourd'hui : liste, fiche, saisie et modification.
+ * Les ordonnances, ouvertes depuis l'écran Aujourd'hui : liste, fiche, saisie (avec le renouvellement) et modification.
  * Le retour système remonte d'un écran ; depuis la liste, il ferme les ordonnances.
  */
 @Composable
@@ -73,7 +73,7 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
 private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewModel, onEnregistree: (OrdonnanceId) -> Unit, onRetour: () -> Unit) {
     when (s.etape) {
         Etape.EnTete -> SaisieEnTeteEcran(
-            etat = saisieEtat(s.brouillon).let { if (erreur != null) it.copy(aide = erreur) else it },
+            etat = saisieEtat(s, s.heures).let { if (erreur != null) it.copy(aide = erreur) else it },
             date = s.brouillon.date,
             onDate = { d -> vm.modifier { it.avecDate(d) } },
             onPrescripteur = { t -> vm.modifier { it.avecPrescripteur(t) } },
@@ -81,12 +81,36 @@ private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewMode
             onDuree = { t -> vm.modifier { it.avecDuree(t) } },
             onUniteDuree = { u -> vm.modifier { it.avecUniteDuree(u) } },
             onAjouterLigne = { vm.modifier { it.ouvrirRecherche() } },
-            onValider = { vm.valider(onEnregistree) },
+            // un renouvellement passe d'abord par le récapitulatif
+            onValider = { if (s.renouvellement != null) vm.modifier { it.ouvrirRecapitulatif() } else vm.valider(onEnregistree) },
             onRetour = onRetour,
+            remplacement = ActionsRemplacement(
+                onChoisir = { id -> vm.modifier { it.choisirRemplacee(id) } },
+                onAucune = { vm.modifier { it.aucuneRemplacee() } },
+                onChanger = { vm.modifier { it.changerRemplacement() } },
+            ),
+            reprises = ActionsRevue(
+                onAjouter = { vm.modifier { it.ouvrirRecherche() } },
+                onModifier = { i -> vm.modifier { it.modifierLigne(i) } },
+                onRetirer = { i -> vm.modifier { it.retirerLigne(i) } },
+                onRemettre = { i -> vm.modifier { it.remettreLigne(i) } },
+            ),
         )
+        Etape.Recapitulatif -> s.renouvellement?.let { r ->
+            RecapitulatifEcran(recapitulatifEtat(r, s.heures), erreur, { vm.valider(onEnregistree) }, onRetour)
+        }
         else -> Box(Modifier.fillMaxSize()) {
-            EtapeLigne(s.etape, s.heures, vm::modifier, vm::codeLu, onRetour)
-            AvertissementDoublonSiBesoin(s.etape, vm::modifier)
+            val etape = s.etape
+            EtapeLigne(etape, s.heures, vm::modifier, vm::codeLu, onRetour)
+            if (etape is Etape.Posologie && etape.proposition != null) {
+                PropositionRemettre(
+                    onRemettre = { vm.modifier { it.remettreLaLigne() } },
+                    onNouvelle = { vm.modifier { it.ajouterNouvelleLigne() } },
+                    onFermer = { vm.modifier { it.fermerProposition() } },
+                    reprise = true,
+                )
+            }
+            AvertissementDoublonSiBesoin(etape, vm::modifier)
         }
     }
 }

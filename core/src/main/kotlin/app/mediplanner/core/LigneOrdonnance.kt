@@ -79,6 +79,7 @@ data class Posologie(private val doses: Map<Moment, Quantite>) {
 /**
  * Un médicament tel qu'écrit sur l'ordonnance, avec sa posologie et son rythme.
  * [heuresForcees] : heure propre à la ligne pour certains moments, à la place de l'heure du moment.
+ * [reprend] : pour une ligne reprise, la ligne de l'ordonnance remplacée qu'elle reprend (ADR 0014).
  */
 data class LigneOrdonnance(
     val id: LigneId,
@@ -89,6 +90,7 @@ data class LigneOrdonnance(
     val heuresForcees: Map<Moment, LocalTime> = emptyMap(),
     val rattachement: Rattachement? = null,
     val retireeLe: LocalDate? = null,
+    val reprend: LigneId? = null,
 ) {
     init {
         require(rythme !is Rythme.SiBesoin || (posologie.estVide && heuresForcees.isEmpty())) { "Ligne si besoin avec des moments" }

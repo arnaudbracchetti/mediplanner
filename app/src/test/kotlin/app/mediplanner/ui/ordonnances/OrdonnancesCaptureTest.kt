@@ -257,4 +257,40 @@ class OrdonnancesCaptureTest {
     fun recapitulatifModification() = capture("ordonnance-21-recapitulatif") {
         RecapitulatifEcran(recapitulatifEtat(quatreMentions(), LocalDate(2026, 12, 20)), null, {}, {})
     }
+
+    /** Deux ordonnances à renouveler actives, puis une nouvelle du Dr Martin qui en remplace une. */
+    private fun renouvellement(): SaisieOrdonnance {
+        val ids = ids()
+        val existantes = listOf(
+            BrouillonOrdonnance.nouvelle(LocalDate(2026, 10, 2)).avecPrescripteur("Dr Durand").avecDuree(12)
+                .ajouterLigne(BrouillonLigne.libre("Kardégic 75 mg").avecUnite(UniteLigne.SACHET).plus(Moment.MIDI).plus(Moment.MIDI)),
+            BrouillonOrdonnance.nouvelle(LocalDate(2026, 9, 13)).avecPrescripteur("Dr Martin").avecDuree(3)
+                .ajouterLigne(BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN))
+                .ajouterLigne(BrouillonLigne.libre("Ramipril 5 mg").plus(Moment.SOIR).plus(Moment.SOIR))
+                .ajouterLigne(BrouillonLigne.libre("Bisoprolol 2,5 mg").plus(Moment.MATIN)),
+        ).fold(Ordonnances(emptyList())) { o, b -> o.creer(b, ids).ordonnances }
+        return SaisieOrdonnance.nouvelle(aujourdhui, existantes).avecPrescripteur("Dr Martin").avecDuree("3")
+    }
+
+    @Test
+    fun questionRemplacement() = capture("ordonnance-23-elle-remplace-laquelle") {
+        SaisieEnTeteEcran(saisieEtat(renouvellement()), aujourdhui, {}, {}, {}, {}, {}, {}, {}, {})
+    }
+
+    private fun reprisesRevues(): SaisieOrdonnance {
+        val s = renouvellement()
+        return s.choisirRemplacee(s.question!!.first().id).modifierLigne(1).plus(Moment.SOIR).ajouterLigne().retirerLigne(2)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h1000dp-xhdpi")
+    fun revueLignesReprises() = capture("ordonnance-24-lignes-reprises") {
+        SaisieEnTeteEcran(saisieEtat(reprisesRevues()), aujourdhui, {}, {}, {}, {}, {}, {}, {}, {})
+    }
+
+    @Test
+    fun demarrageRenouvellement() = capture("ordonnance-25-elle-commence-quand") {
+        RecapitulatifEcran(recapitulatifEtat(reprisesRevues().renouvellement!!), null, {}, {}, demarrageInitial = true)
+    }
 }
+

@@ -54,6 +54,7 @@ object IdentifiantsAleatoires : Identifiants {
 
 /**
  * Base utilisateur (ADR 0005) : ordonnances et lignes, produits et équivalences.
+ * Une ordonnance garde l'ordonnance qu'elle remplace, une ligne reprise la ligne qu'elle reprend.
  * Un produit copie les données de la base médicaments au scan et ne change plus ; un seul produit par CIP13. Aucune clé vers la base médicaments,
  * le rattachement n'en garde que l'identifiant (ADR 0012). Doses en millièmes (ADR 0009).
  * Une heure forcée par moment, null pour l'heure du moment.
@@ -106,6 +107,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         creerProduits(db)
         ajouterDureeEtArchivage(db)
         ajouterRythmes(db)
+        ajouterRemplacement(db)
     }
 
     private fun creerProduits(db: SQLiteDatabase) {
@@ -148,6 +150,14 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         }
         // version 5 : certains jours et si besoin (ticket #16) ; les lignes déjà là restent prises tous les jours
         if (ancienne < 5) ajouterRythmes(db)
+        // version 6 : renouvellement (ticket #23)
+        if (ancienne < 6) ajouterRemplacement(db)
+    }
+
+    /** L'ordonnance remplacée par une ordonnance au renouvellement, et la ligne que reprend une ligne reprise ; null sinon. */
+    private fun ajouterRemplacement(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE ordonnance ADD COLUMN remplace_id TEXT")
+        db.execSQL("ALTER TABLE ligne ADD COLUMN reprend_id TEXT")
     }
 
     /** Jours d'une ligne « certains jours » (noms anglais, séparés par des virgules) ; dose d'une ligne « si besoin », en millièmes. */
@@ -198,6 +208,9 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                     is Effet.ProduitCree -> inserer(db, effet.produit)
                     is Effet.EquivalenceCreee -> inserer(db, effet.equivalence)
                     is Effet.OrdonnanceArchivee -> archiver(db, effet)
+                    is Effet.EquivalencesRecopiees -> recopier(db, effet)
+                    // les contenants n'existent pas encore : aucune cible à reporter
+                    is Effet.CiblesAReporter -> Unit
                     // la génération des prises n'existe pas encore (ADR 0011) : rien à recalculer
                     Effet.PrisesARecalculer -> Unit
                 }
@@ -237,6 +250,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         put("fin_validite", o.finDeValidite?.toString())
         put("statut", o.statut.name)
         put("archivee_le", o.archiveeLe?.toString())
+        put("remplace_id", o.remplace?.valeur)
     }
 
     /** Toutes les colonnes d'une ligne : celles d'un rythme qu'elle n'a pas sont remises à null. */
@@ -270,6 +284,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             }
         }
         put("retiree_le", l.retireeLe?.toString())
+        put("reprend_id", l.reprend?.valeur)
         COLONNES_HEURE.forEach { (moment, colonne) -> put(colonne, l.heuresForcees[moment]?.toString()) }
     }
 
@@ -279,6 +294,14 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             put("archivee_le", a.archiveeLe.toString())
         }
         check(db.update("ordonnance", valeurs, "id = ?", arrayOf(a.ordonnance.valeur)) == 1) { "Ordonnance inconnue : ${a.ordonnance.valeur}" }
+    }
+
+    /** Les équivalences de la ligne reprise gardent leur ratio ; une équivalence déjà sur la nouvelle ligne n'est pas remplacée. */
+    private fun recopier(db: SQLiteDatabase, e: Effet.EquivalencesRecopiees) {
+        db.execSQL(
+            "INSERT OR IGNORE INTO equivalence (produit_id, ligne_id, ratio) SELECT produit_id, ?, ratio FROM equivalence WHERE ligne_id = ? ORDER BY rowid",
+            arrayOf(e.vers.valeur, e.de.valeur),
+        )
     }
 
     /** Un produit déjà connu par son CIP13 garde sa première copie (ADR 0005). */
@@ -319,6 +342,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         statut = StatutOrdonnance.valueOf(c.texte("statut")),
         lignes = lignes,
         archiveeLe = c.texteOuNull("archivee_le")?.let(LocalDate::parse),
+        remplace = c.texteOuNull("remplace_id")?.let(::OrdonnanceId),
     )
 
     private fun duree(c: Cursor): Duree? = c.texteOuNull("duree_nombre")?.let { Duree(it.toInt(), UniteDuree.valueOf(c.texte("duree_unite"))) }
@@ -345,6 +369,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             }
         },
         retireeLe = c.texteOuNull("retiree_le")?.let(LocalDate::parse),
+        reprend = c.texteOuNull("reprend_id")?.let(::LigneId),
         heuresForcees = COLONNES_HEURE.mapNotNull { (moment, colonne) -> c.texteOuNull(colonne)?.let { moment to LocalTime.parse(it) } }.toMap(),
     )
 
@@ -359,7 +384,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 5
+        private const val VERSION = 6
         private const val NATURE_A_RENOUVELER = "A_RENOUVELER"
         private const val NATURE_PONCTUELLE = "PONCTUELLE"
         private const val RYTHME_TOUS_LES_JOURS = "TOUS_LES_JOURS"

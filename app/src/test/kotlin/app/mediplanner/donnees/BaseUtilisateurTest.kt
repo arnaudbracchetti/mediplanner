@@ -4,6 +4,8 @@ import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonModification
 import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.BrouillonRenouvellement
+import app.mediplanner.core.Demarrage
 import app.mediplanner.core.Equivalence
 import app.mediplanner.core.Produit
 import app.mediplanner.core.HeuresDesMoments
@@ -230,6 +232,8 @@ class BaseUtilisateurTest {
             v4.executer(ancienne.effets)
             v4.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN jours")
             v4.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN dose_par_prise")
+            v4.writableDatabase.execSQL("ALTER TABLE ordonnance DROP COLUMN remplace_id")
+            v4.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN reprend_id")
             v4.writableDatabase.version = 4
         }
         val base = BaseUtilisateur(context, nom)
@@ -238,5 +242,65 @@ class BaseUtilisateurTest {
         base.executer(nouvelle.effets)
 
         assertEquals(nouvelle.ordonnances, base.lire())
+    }
+
+    @Test
+    fun `un renouvellement se relit avec ses liens, et l'équivalence créée au scan suit la ligne reprise avec son ratio`() {
+        val creee = Ordonnances(emptyList()).creer(
+            BrouillonOrdonnance.nouvelle(LocalDate(2026, 9, 13)).avecPrescripteur("Dr Martin").avecDuree(3)
+                .ajouterLigne(BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN))
+                .ajouterLigne(BrouillonLigne("Ramipril 5 mg", produitScanne = produit).plus(Moment.SOIR)),
+            ids,
+        )
+        val base = BaseUtilisateur(context, nom = null)
+        base.executer(creee.effets)
+        val martin = creee.ordonnances.liste.single()
+        val renouvellement = BrouillonRenouvellement.de(
+            BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13)).avecPrescripteur("Dr Martin").avecDuree(3),
+            martin,
+        ).modifierLigne(1, BrouillonLigne.depuisLigne(martin.lignes[1]).plus(Moment.SOIR))
+        val renouvelee = creee.ordonnances.renouveler(renouvellement, Demarrage.DES_MAINTENANT, LocalDate(2026, 12, 20), ids)
+
+        base.executer(renouvelee.effets)
+
+        assertEquals(renouvelee.ordonnances, base.lire())
+        val reprise = renouvelee.ordonnances.liste.last().lignes[1]
+        assertEquals(
+            listOf(
+                Equivalence(produit.cip13, martin.lignes[1].id, Quantite.unites(1)),
+                Equivalence(produit.cip13, reprise.id, Quantite.unites(1)),
+            ),
+            base.equivalences(),
+        )
+    }
+
+    @Test
+    fun `une base de la version 5 reçoit les liens du renouvellement sans perdre ses ordonnances`() {
+        val nom = "utilisateur-v5.db"
+        context.deleteDatabase(nom)
+        val ancienne = Ordonnances(emptyList()).creer(
+            BrouillonOrdonnance.nouvelle(LocalDate(2026, 9, 13)).avecPrescripteur("Dr Martin").avecDuree(3)
+                .ajouterLigne(BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN)),
+            ids,
+        )
+        BaseUtilisateur(context, nom).use { v5 ->
+            v5.executer(ancienne.effets)
+            v5.writableDatabase.execSQL("ALTER TABLE ordonnance DROP COLUMN remplace_id")
+            v5.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN reprend_id")
+            v5.writableDatabase.version = 5
+        }
+        val base = BaseUtilisateur(context, nom)
+        assertEquals(ancienne.ordonnances, base.lire())
+        val martin = ancienne.ordonnances.liste.single()
+        val renouvelee = ancienne.ordonnances.renouveler(
+            BrouillonRenouvellement.de(BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13)).avecPrescripteur("Dr Martin").avecDuree(3), martin),
+            Demarrage.DES_MAINTENANT,
+            LocalDate(2026, 12, 20),
+            ids,
+        )
+
+        base.executer(renouvelee.effets)
+
+        assertEquals(renouvelee.ordonnances, base.lire())
     }
 }

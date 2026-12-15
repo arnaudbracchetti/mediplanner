@@ -219,6 +219,8 @@ fun SaisieEnTeteEcran(
     onValider: () -> Unit,
     onRetour: () -> Unit,
     feuilleUniteInitiale: Boolean = false,
+    remplacement: ActionsRemplacement = ActionsRemplacement({}, {}, {}),
+    reprises: ActionsRevue = ActionsRevue({}, {}, {}, {}),
 ) {
     var feuilleUnite by rememberSaveable { mutableStateOf(feuilleUniteInitiale) }
     Box(Modifier.fillMaxSize()) {
@@ -230,31 +232,88 @@ fun SaisieEnTeteEcran(
                 if (etat.aide != null) {
                     Texte(etat.aide, Typo.handSm.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth().padding(bottom = 8.dp))
                 }
-                BoutonPrincipal("Valider l'ordonnance", onValider, Modifier.fillMaxWidth(), actif = etat.peutValider)
+                BoutonPrincipal(etat.bouton, onValider, Modifier.fillMaxWidth(), actif = etat.peutValider)
             },
         ) {
             ChampsEnTete(etat, date, ActionsEnTete(onDate, onPrescripteur, onPonctuelle, onDuree, onUniteDuree), { feuilleUnite = true })
-            TitreLignes(onAjouterLigne)
-            if (etat.lignes.isEmpty()) {
-                Texte("Aucune ligne pour l'instant. Ajoute les médicaments de l'ordonnance un par un.", Typo.handSm)
-            } else {
+            val question = etat.question
+            val lignesReprises = etat.reprises
+            if (question != null) {
+                QuestionRemplacement(question, remplacement)
+            } else if (lignesReprises != null) {
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Texte(etat.remplace.orEmpty(), Typo.handSm, Modifier.weight(1f))
+                    BoutonLien("Changer", remplacement.onChanger, description = "Changer l'ordonnance remplacée")
+                }
+                TitreLignes(reprises.onAjouter)
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = 5)
                         .padding(horizontal = 14.dp, vertical = 2.dp),
                 ) {
-                    etat.lignes.forEachIndexed { i, ligne ->
+                    lignesReprises.forEachIndexed { i, ligne ->
                         if (i > 0) Filet()
-                        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                            Texte(ligne.libelle, Typo.item)
-                            Texte(ligne.posologie, Typo.handSm, Modifier.padding(top = 2.dp))
-                        }
+                        LigneRevue(ligne, { reprises.onModifier(i) }, { reprises.onRetirer(i) }, { reprises.onRemettre(i) })
                     }
                 }
+            } else {
+                LignesSaisies(etat, onAjouterLigne)
             }
         }
         if (feuilleUnite) FeuilleUniteDuree(etat, onUniteDuree) { feuilleUnite = false }
+    }
+}
+
+/** Ce que fait la question « Elle remplace laquelle ? » : choisir une ordonnance, « Aucune », puis « Changer » la réponse. */
+class ActionsRemplacement(
+    val onChoisir: (OrdonnanceId) -> Unit,
+    val onAucune: () -> Unit,
+    val onChanger: () -> Unit,
+)
+
+/** Une carte par ordonnance remplaçable, « Aucune, elle s'ajoute » en dernier. */
+@Composable
+private fun QuestionRemplacement(options: List<OptionRemplacement>, actions: ActionsRemplacement) {
+    Texte("Elle remplace laquelle ?", Typo.title, Modifier.padding(top = 20.dp, bottom = 12.dp).semantics { heading() })
+    options.forEachIndexed { i, option ->
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp)
+                .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = i + 3)
+                .clickable(role = Role.Button, onClickLabel = "Remplacer cette ordonnance") { actions.onChoisir(option.id) }
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Texte(option.prescripteur, Typo.item)
+            Texte(option.detail, Typo.handSm, Modifier.padding(top = 2.dp))
+        }
+    }
+    BoutonPetit("Aucune, elle s'ajoute", actions.onAucune, Modifier.fillMaxWidth())
+}
+
+/** Les lignes ajoutées à une ordonnance qui ne remplace rien. */
+@Composable
+private fun LignesSaisies(etat: SaisieEtat, onAjouterLigne: () -> Unit) {
+    TitreLignes(onAjouterLigne)
+    if (etat.lignes.isEmpty()) {
+        Texte("Aucune ligne pour l'instant. Ajoute les médicaments de l'ordonnance un par un.", Typo.handSm)
+        return
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = 5)
+            .padding(horizontal = 14.dp, vertical = 2.dp),
+    ) {
+        etat.lignes.forEachIndexed { i, ligne ->
+            if (i > 0) Filet()
+            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                Texte(ligne.libelle, Typo.item)
+                Texte(ligne.posologie, Typo.handSm, Modifier.padding(top = 2.dp))
+            }
+        }
     }
 }
 
@@ -375,9 +434,27 @@ private fun LigneRevue(ligne: LigneRevueEtat, onModifier: () -> Unit, onRetirer:
     }
 }
 
-/** Les seuls changements de la modification, puis « Valider les modifications » (ou l'archivage). [erreur] : l'enregistrement a échoué. */
+/**
+ * Les seuls changements de la modification ou du renouvellement, puis le bouton de validation. [erreur] : l'enregistrement a échoué.
+ * Pour un renouvellement ([RecapitulatifEtat.demarrage]), le bouton ouvre « Elle commence quand ? » ; [demarrageInitial] sert aux captures.
+ */
 @Composable
-fun RecapitulatifEcran(etat: RecapitulatifEtat, erreur: String?, onValider: () -> Unit, onRetour: () -> Unit) = Page(
+fun RecapitulatifEcran(etat: RecapitulatifEtat, erreur: String?, onValider: () -> Unit, onRetour: () -> Unit, demarrageInitial: Boolean = false) {
+    var demarrage by rememberSaveable { mutableStateOf(demarrageInitial) }
+    Box(Modifier.fillMaxSize()) {
+        ContenuRecapitulatif(etat, erreur, if (etat.demarrage) { { demarrage = true } } else onValider, onRetour)
+        if (demarrage && etat.demarrage) {
+            // « Quand j'aurai les médicaments » viendra avec les ordonnances en attente
+            FeuilleDuBas("Elle commence quand ?", { demarrage = false }) {
+                OptionFeuille("Dès maintenant", true, {}, Modifier.padding(bottom = 20.dp))
+                BoutonEncre("Commencer", { demarrage = false; onValider() }, Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContenuRecapitulatif(etat: RecapitulatifEtat, erreur: String?, onValider: () -> Unit, onRetour: () -> Unit) = Page(
     "Récapitulatif",
     onRetour,
     sousTitre = "seuls les changements",
@@ -395,17 +472,26 @@ fun RecapitulatifEcran(etat: RecapitulatifEtat, erreur: String?, onValider: () -
         Texte("Lignes", Typo.title, Modifier.padding(bottom = 12.dp).semantics { heading() })
         etat.lignes.forEachIndexed { i, ligne -> CarteLigne(ligne, i) }
     }
+    if (etat.sansChangement != null) Texte(etat.sansChangement, Typo.hand, Modifier.padding(bottom = 6.dp))
     if (etat.avertissement != null) {
         AutocollantOrdonnance("Attention", etat.avertissement, Modifier.fillMaxWidth().padding(top = 8.dp), graine = 9)
     }
 }
 
-/** Une ligne ajoutée correspond à une ligne retirée pendant la modification : la remettre garde son stock et son historique. */
+/**
+ * Une ligne ajoutée correspond à une ligne retirée pendant la modification, ou à une ligne reprise retirée pendant un renouvellement ([reprise]) :
+ * la remettre garde son stock.
+ */
 @Composable
-fun PropositionRemettre(onRemettre: () -> Unit, onNouvelle: () -> Unit, onFermer: () -> Unit) {
+fun PropositionRemettre(onRemettre: () -> Unit, onNouvelle: () -> Unit, onFermer: () -> Unit, reprise: Boolean = false) {
     FeuilleDuBas("Cette ligne a été retirée", onFermer) {
-        Texte("Tu viens de la retirer de l'ordonnance. La remettre garde son stock et son historique, avec la posologie saisie.", Typo.body, Modifier.padding(bottom = 20.dp))
-        BoutonEncre("Remettre la ligne", onRemettre, Modifier.fillMaxWidth())
+        Texte(
+            if (reprise) "Tu viens de la retirer des lignes reprises. La remettre garde le stock de l'ancienne ligne, avec la posologie saisie."
+            else "Tu viens de la retirer de l'ordonnance. La remettre garde son stock et son historique, avec la posologie saisie.",
+            Typo.body,
+            Modifier.padding(bottom = 20.dp),
+        )
+        BoutonEncre(if (reprise) "Remettre la ligne reprise" else "Remettre la ligne", onRemettre, Modifier.fillMaxWidth())
         BoutonPetit("Ajouter une nouvelle ligne", onNouvelle, Modifier.fillMaxWidth().padding(top = 12.dp))
     }
 }
