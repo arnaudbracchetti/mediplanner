@@ -11,11 +11,13 @@ import kotlinx.datetime.LocalDate
 /**
  * Le parcours de saisie : brouillon d'ordonnance et étape affichée.
  * Rien n'est enregistré avant [valider] ; quitter la saisie, c'est oublier cette valeur.
+ * [existantes] : les ordonnances déjà enregistrées, pour avertir d'un doublon.
  */
 data class SaisieOrdonnance(
     val brouillon: BrouillonOrdonnance,
     override val etape: Etape = Etape.EnTete,
     override val heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT,
+    val existantes: Ordonnances = Ordonnances(emptyList()),
 ) : ParcoursLigne<SaisieOrdonnance> {
 
     override fun avecEtape(etape: Etape) = copy(etape = etape)
@@ -29,7 +31,15 @@ data class SaisieOrdonnance(
     fun avecDuree(texte: String) = copy(brouillon = brouillon.avecDuree(dureeTapee(texte)))
     fun avecUniteDuree(unite: UniteDuree) = copy(brouillon = brouillon.avecUniteDuree(unite))
 
+    /** Un médicament déjà sur une ordonnance active ouvre d'abord l'avertissement de doublon. */
     override fun ajouterLigne(): SaisieOrdonnance {
+        val e = etape as? Etape.Posologie ?: return this
+        if (!e.ligne.peutAjouter) return this
+        val doublon = existantes.doublon(e.ligne) ?: return ajouterQuandMeme()
+        return copy(etape = e.copy(doublon = doublon))
+    }
+
+    override fun ajouterQuandMeme(): SaisieOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
         return if (!e.ligne.peutAjouter) this else copy(brouillon = brouillon.ajouterLigne(e.ligne), etape = Etape.EnTete)
     }
@@ -40,7 +50,8 @@ data class SaisieOrdonnance(
     fun valider(ordonnances: Ordonnances, identifiants: Identifiants): Resultat = ordonnances.creer(brouillon, identifiants)
 
     companion object {
-        fun nouvelle(aujourdhui: LocalDate) = SaisieOrdonnance(BrouillonOrdonnance.nouvelle(aujourdhui))
+        fun nouvelle(aujourdhui: LocalDate, existantes: Ordonnances = Ordonnances(emptyList())) =
+            SaisieOrdonnance(BrouillonOrdonnance.nouvelle(aujourdhui), existantes = existantes)
     }
 }
 

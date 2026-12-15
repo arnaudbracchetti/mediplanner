@@ -50,6 +50,9 @@ Dose prise à chaque moment pour une ligne (ex. matin 1, soir 0,5), en unités d
 **Rythme**:
 Jours où une ligne se prend : tous les jours, certains jours de la semaine, ou "si besoin". Une ligne "si besoin" n'a pas de moment ni d'heure : elle a une seule dose par prise, prise à la demande.
 
+**Doublon**:
+Ligne qu'on ajoute alors que le même médicament figure déjà sur une ligne non retirée d'une autre ordonnance active : même rattachement, ou même libellé quand l'une des deux lignes est libre. L'appli avertit avec le prescripteur de l'autre ordonnance et propose par défaut de ne pas l'ajouter ; « L'ajouter quand même » crée une ligne indépendante.
+
 **Hors traitement**:
 Situation d'un produit encore en stock dont la ligne ne fait plus partie du traitement.
 

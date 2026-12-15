@@ -53,6 +53,45 @@ class SaisieOrdonnanceTest {
         assertEquals(Quantite.DEMI, unSeulToucher.brouillon.lignes.single().dose(Moment.MATIN))
     }
 
+    private val durand = Ordonnances(emptyList()).creer(
+        SaisieOrdonnance.nouvelle(aujourdhui).avecPrescripteur("Dr Durand").avecDuree("12")
+            .ouvrirRecherche().taper("Kardégic 75 mg").utiliserTelQuel().plus(Moment.MIDI).ajouterLigne().brouillon,
+        ids,
+    ).ordonnances
+
+    private fun kardegicChezMartin() = SaisieOrdonnance.nouvelle(aujourdhui, durand).avecPrescripteur("Dr Martin").avecDuree("12")
+        .ouvrirRecherche().taper("kardégic 75 mg").utiliserTelQuel().plus(Moment.MIDI).ajouterLigne()
+
+    @Test
+    fun `un médicament déjà sur une autre ordonnance active avertit avec son prescripteur, sans ajouter la ligne`() {
+        val s = kardegicChezMartin()
+        assertEquals("Dr Durand", assertIs<Etape.Posologie>(s.etape).doublon?.prescripteur)
+        assertEquals(emptyList(), s.brouillon.lignes)
+    }
+
+    @Test
+    fun `C'est le même, la ligne n'est pas ajoutée et on revient à l'en-tête`() {
+        val s = kardegicChezMartin().nePasAjouter()
+        assertEquals(Etape.EnTete, s.etape)
+        assertEquals(emptyList(), s.brouillon.lignes)
+    }
+
+    @Test
+    fun `L'ajouter quand même crée une ligne indépendante, et les deux lignes comptent dans le traitement`() {
+        val s = kardegicChezMartin().ajouterQuandMeme()
+        assertEquals(Etape.EnTete, s.etape)
+        val traitement = s.valider(durand, ids).ordonnances.traitement
+        assertEquals(listOf("Kardégic 75 mg", "kardégic 75 mg"), traitement.map { it.libelle })
+        assertEquals(2, traitement.map { it.id }.distinct().size)
+    }
+
+    @Test
+    fun `fermer l'avertissement laisse sur l'écran de posologie`() {
+        val etape = assertIs<Etape.Posologie>(kardegicChezMartin().fermerDoublon().etape)
+        assertNull(etape.doublon)
+        assertEquals("kardégic 75 mg", etape.ligne.libelle)
+    }
+
     @Test
     fun `Utiliser le texte tel quel ouvre la posologie d'une ligne libre`() {
         val s = enTeteRemplie().ouvrirRecherche().taper("Préparation magistrale ").utiliserTelQuel()

@@ -83,6 +83,49 @@ class ModificationOrdonnanceTest {
         assertNull(assertIs<Etape.Posologie>(posologie.fermerProposition().etape).proposition)
     }
 
+    private val avecDurand = Ordonnances(
+        ordonnances.liste + Ordonnances(emptyList()).creer(
+            BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 1)).avecPrescripteur("Dr Durand").avecDuree(12)
+                .ajouterLigne(BrouillonLigne.libre("Kardégic 75 mg").plus(Moment.MIDI)),
+            ids,
+        ).ordonnances.liste,
+    )
+
+    @Test
+    fun `une ligne ajoutée déjà sur une autre ordonnance active avertit, et L'ajouter quand même la rend nouvelle`() {
+        val posologie = ModificationOrdonnance.de(martin, avecDurand).ouvrirRecherche().taper("Kardégic 75 mg").utiliserTelQuel().plus(Moment.MIDI).ajouterLigne()
+        assertEquals("Dr Durand", assertIs<Etape.Posologie>(posologie.etape).doublon?.prescripteur)
+        assertEquals(2, posologie.brouillon.revue.lignes.size)
+
+        assertEquals(2, posologie.nePasAjouter().brouillon.revue.lignes.size)
+        assertEquals(Mention.Nouvelle, posologie.ajouterQuandMeme().brouillon.revue.lignes[2].mention)
+    }
+
+    @Test
+    fun `l'ordonnance qu'on modifie ne déclenche pas l'avertissement, ni une ligne qu'on modifie`() {
+        val ouverte = ModificationOrdonnance.de(martin, avecDurand)
+        val ajout = ouverte.ouvrirRecherche().taper("Levothyrox 75").utiliserTelQuel().plus(Moment.SOIR).ajouterLigne()
+        assertEquals(Mention.Nouvelle, ajout.brouillon.revue.lignes[2].mention)
+        val modifiee = ouverte.modifierLigne(0).avecLibelle("Kardégic 75 mg").ajouterLigne()
+        assertEquals(Etape.EnTete, modifiee.etape)
+    }
+
+    @Test
+    fun `Ajouter une nouvelle ligne au lieu de la remettre avertit encore d'un doublon`() {
+        val durandAvecRamipril = Ordonnances(
+            ordonnances.liste + Ordonnances(emptyList()).creer(
+                BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 1)).avecPrescripteur("Dr Durand").avecDuree(12)
+                    .ajouterLigne(BrouillonLigne.libre("Ramipril 5 mg").plus(Moment.SOIR)),
+                ids,
+            ).ordonnances.liste,
+        )
+        val posologie = ModificationOrdonnance.de(martin, durandAvecRamipril).retirerLigne(1)
+            .ouvrirRecherche().taper("Ramipril 5 mg").utiliserTelQuel().plus(Moment.SOIR).ajouterLigne()
+        val etape = assertIs<Etape.Posologie>(posologie.ajouterNouvelleLigne().etape)
+        assertNull(etape.proposition)
+        assertEquals("Dr Durand", etape.doublon?.prescripteur)
+    }
+
     @Test
     fun `le récapitulatif s'ouvre seulement s'il y a un changement valide, et le retour y ramène à la revue`() {
         assertEquals(Etape.EnTete, ouverte.ouvrirRecapitulatif().etape)

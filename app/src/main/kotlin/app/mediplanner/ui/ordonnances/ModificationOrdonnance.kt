@@ -13,12 +13,13 @@ import kotlinx.datetime.LocalDate
 /**
  * Le parcours de modification d'une ordonnance active : la revue de ses lignes sous son en-tête ([Etape.EnTete]),
  * l'écran de posologie d'une ligne, puis le récapitulatif. Rien n'est enregistré avant [valider] ;
- * quitter la revue, c'est oublier cette valeur.
+ * quitter la revue, c'est oublier cette valeur. [existantes] : les ordonnances enregistrées, pour avertir d'un doublon.
  */
 data class ModificationOrdonnance(
     val brouillon: BrouillonModification,
     override val etape: Etape = Etape.EnTete,
     override val heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT,
+    val existantes: Ordonnances = Ordonnances(emptyList()),
 ) : ParcoursLigne<ModificationOrdonnance> {
 
     override fun avecEtape(etape: Etape) = copy(etape = etape)
@@ -38,7 +39,8 @@ data class ModificationOrdonnance(
 
     /**
      * La ligne modifiée revient dans la revue. Une ligne ajoutée qui correspond à une ligne retirée
-     * ouvre d'abord la proposition « Remettre la ligne ».
+     * ouvre d'abord la proposition « Remettre la ligne » ; sinon, déjà sur une autre ordonnance active,
+     * l'avertissement de doublon.
      */
     override fun ajouterLigne(): ModificationOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
@@ -55,9 +57,16 @@ data class ModificationOrdonnance(
         return copy(brouillon = brouillon.remettreAvec(index, e.ligne), etape = Etape.EnTete)
     }
 
-    /** La ligne saisie s'ajoute comme nouvelle, même si elle correspond à une ligne retirée. */
+    /** La ligne saisie s'ajoute comme nouvelle, même si elle correspond à une ligne retirée, sauf doublon d'une autre ordonnance. */
     fun ajouterNouvelleLigne(): ModificationOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
+        val doublon = existantes.doublon(e.ligne, sauf = brouillon.ordonnance.id) ?: return ajouterQuandMeme()
+        return copy(etape = e.copy(proposition = null, doublon = doublon))
+    }
+
+    override fun ajouterQuandMeme(): ModificationOrdonnance {
+        val e = etape as? Etape.Posologie ?: return this
+        if (!e.ligne.peutAjouter) return this
         return copy(brouillon = brouillon.ajouterLigne(e.ligne), etape = Etape.EnTete)
     }
 
@@ -78,6 +87,7 @@ data class ModificationOrdonnance(
         copy(brouillon = brouillon.avecEnTete(f))
 
     companion object {
-        fun de(o: Ordonnance) = ModificationOrdonnance(BrouillonModification.de(o))
+        fun de(o: Ordonnance, existantes: Ordonnances = Ordonnances(emptyList())) =
+            ModificationOrdonnance(BrouillonModification.de(o), existantes = existantes)
     }
 }

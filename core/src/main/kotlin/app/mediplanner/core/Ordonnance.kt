@@ -61,6 +61,11 @@ sealed interface Effet {
     data object PrisesARecalculer : Effet
 }
 
+/** Ce qui fait d'une ligne qu'on ajoute un doublon : la [ligne] d'une autre ordonnance active qui porte déjà ce médicament, et son [ordonnance]. */
+data class Doublon(val ordonnance: Ordonnance, val ligne: LigneOrdonnance) {
+    val prescripteur: String get() = ordonnance.prescripteur
+}
+
 /** Nouvel état des ordonnances et effets à exécuter. */
 data class Resultat(val ordonnances: Ordonnances, val effets: List<Effet>)
 
@@ -74,6 +79,19 @@ data class Ordonnances(val liste: List<Ordonnance>) {
         get() = liste.filter { it.statut == StatutOrdonnance.ACTIVE }.flatMap { o -> o.lignes.filter { !it.estRetiree } }
 
     fun ordonnance(id: OrdonnanceId): Ordonnance? = liste.firstOrNull { it.id == id }
+
+    /**
+     * La ligne du traitement qui porte déjà le médicament de [ligne], sur une autre ordonnance active que [sauf] :
+     * même rattachement, ou même libellé (casse et espaces ignorés) quand l'une des deux lignes est libre.
+     * Les ordonnances en attente et archivées, et les lignes retirées, ne comptent pas.
+     */
+    fun doublon(ligne: BrouillonLigne, sauf: OrdonnanceId? = null): Doublon? = liste.asSequence()
+        .filter { it.statut == StatutOrdonnance.ACTIVE && it.id != sauf }
+        .flatMap { o -> o.lignes.asSequence().filter { !it.estRetiree }.map { Doublon(o, it) } }
+        .firstOrNull { (_, l) ->
+            if (l.rattachement != null && ligne.rattachement != null) l.rattachement == ligne.rattachement
+            else memeLibelle(l.libelle, ligne.libelle)
+        }
 
     /**
      * Valide un brouillon de première saisie : l'ordonnance démarre tout de suite.

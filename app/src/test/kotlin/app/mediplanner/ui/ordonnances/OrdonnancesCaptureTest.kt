@@ -106,6 +106,12 @@ class OrdonnancesCaptureTest {
     }
 
     @Test
+    fun avertissementDoublon() = capture("ordonnance-22-doublon") {
+        Posologie(BrouillonLigne.libre("Kardégic 75 mg").plus(Moment.MIDI))
+        AvertissementDoublon("Dr Durand", "Kardégic 75 mg", {}, {}, {})
+    }
+
+    @Test
     fun recherche() = capture("ordonnance-4-recherche") {
         val resultats = listOf(
             GroupeGenerique("9002", "RAMIPRIL 2,5 mg - TRIATEC 2,5 mg, comprimé sécable"),

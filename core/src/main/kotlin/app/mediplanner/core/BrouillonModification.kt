@@ -132,7 +132,7 @@ data class RevueLignes(val lignes: List<LigneRevue>) {
     fun ligneARemettre(ligne: BrouillonLigne): Int? = lignes.indexOfFirst {
         it is LigneRevue.Existante && it.retiree && it.origine.unite == ligne.unite &&
             (it.origine.rattachement != null && it.origine.rattachement == ligne.rattachement ||
-                normaliser(it.origine.libelle) == normaliser(ligne.libelle))
+                memeLibelle(it.origine.libelle, ligne.libelle))
     }.takeIf { it >= 0 }
 
     /**
@@ -144,8 +144,6 @@ data class RevueLignes(val lignes: List<LigneRevue>) {
         val edition = ligne.copy(rattachement = retiree.origine.rattachement, uniteFixe = true)
         return remettre(index).modifier(index, edition)
     }
-
-    private fun normaliser(libelle: String) = libelle.trim().lowercase().split(Regex("\\s+")).joinToString(" ")
 
     private fun remplacer(index: Int, f: (LigneRevue) -> LigneRevue) =
         RevueLignes(lignes.mapIndexed { i, l -> if (i == index) f(l) else l })

@@ -97,3 +97,8 @@ data class LigneOrdonnance(
     val estLibre: Boolean get() = rattachement == null
     val estRetiree: Boolean get() = retireeLe != null
 }
+
+/** Deux libellés désignent le même médicament : casse et espaces ignorés. */
+internal fun memeLibelle(a: String, b: String) = espacesReduits(a) == espacesReduits(b)
+
+private fun espacesReduits(libelle: String) = libelle.trim().lowercase().split(Regex("\\s+")).joinToString(" ")

@@ -2,6 +2,7 @@ package app.mediplanner.ui.ordonnances
 
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.ChoixRythme
+import app.mediplanner.core.Doublon
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Moment
@@ -50,12 +51,14 @@ sealed interface Etape {
      * [entree] : l'entrée de la base choisie, null pour une ligne libre ou une ligne déjà dans la revue.
      * [cible] : la position, dans la revue d'une modification, de la ligne qu'on modifie ; null pour une ligne qu'on ajoute.
      * [proposition] : la position de la ligne retirée à laquelle correspond la ligne qu'on ajoute, pour proposer de la remettre.
+     * [doublon] : la ligne d'une autre ordonnance active qui porte déjà ce médicament, pour avertir avant de l'ajouter.
      */
     data class Posologie(
         val ligne: BrouillonLigne,
         val entree: EntreeMedicament? = null,
         val cible: Int? = null,
         val proposition: Int? = null,
+        val doublon: Doublon? = null,
     ) : Etape
 
     /** Les seuls changements d'une modification, avant de la valider. */
@@ -76,6 +79,15 @@ interface ParcoursLigne<P : ParcoursLigne<P>> {
 
     /** « Ajouter la ligne » sur l'écran de posologie. */
     fun ajouterLigne(): P
+
+    /** « L'ajouter quand même » après l'avertissement de doublon : une ligne indépendante de celle de l'autre ordonnance. */
+    fun ajouterQuandMeme(): P
+
+    /** « C'est le même, ne pas l'ajouter », le choix par défaut de l'avertissement de doublon : la ligne saisie est oubliée. */
+    fun nePasAjouter(): P = (etape as? Etape.Posologie)?.takeIf { it.doublon != null }?.let { avecEtape(Etape.EnTete) } ?: moi
+
+    /** L'avertissement de doublon se ferme sans choix : retour à l'écran de posologie. */
+    fun fermerDoublon(): P = (etape as? Etape.Posologie)?.let { avecEtape(it.copy(doublon = null)) } ?: moi
 
     @Suppress("UNCHECKED_CAST")
     private val moi: P get() = this as P

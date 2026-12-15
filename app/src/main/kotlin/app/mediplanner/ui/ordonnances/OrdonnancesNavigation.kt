@@ -84,11 +84,17 @@ private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewMode
             onValider = { vm.valider(onEnregistree) },
             onRetour = onRetour,
         )
-        else -> EtapeLigne(s.etape, s.heures, vm::modifier, vm::codeLu, onRetour)
+        else -> Box(Modifier.fillMaxSize()) {
+            EtapeLigne(s.etape, s.heures, vm::modifier, vm::codeLu, onRetour)
+            AvertissementDoublonSiBesoin(s.etape, vm::modifier)
+        }
     }
 }
 
-/** La revue sous l'en-tête, l'écran de posologie avec la proposition « Remettre la ligne », puis le récapitulatif. */
+/**
+ * La revue sous l'en-tête, l'écran de posologie avec la proposition « Remettre la ligne » ou l'avertissement de doublon,
+ * puis le récapitulatif.
+ */
 @Composable
 private fun Modification(m: ModificationOrdonnance, erreur: String?, aujourdhui: LocalDate, vm: OrdonnancesViewModel, onRetour: () -> Unit) {
     when (val etape = m.etape) {
@@ -121,8 +127,22 @@ private fun Modification(m: ModificationOrdonnance, erreur: String?, aujourdhui:
                     onFermer = { vm.reviser { it.fermerProposition() } },
                 )
             }
+            AvertissementDoublonSiBesoin(etape, vm::reviser)
         }
     }
+}
+
+/** Sur l'écran de posologie, l'avertissement quand le médicament est déjà sur une autre ordonnance active. */
+@Composable
+private fun <P : ParcoursLigne<P>> AvertissementDoublonSiBesoin(etape: Etape, modifier: ((P) -> P) -> Unit) {
+    val doublon = (etape as? Etape.Posologie)?.doublon ?: return
+    AvertissementDoublon(
+        prescripteur = doublon.prescripteur,
+        libelle = doublon.ligne.libelle,
+        onNePasAjouter = { modifier { it.nePasAjouter() } },
+        onAjouter = { modifier { it.ajouterQuandMeme() } },
+        onFermer = { modifier { it.fermerDoublon() } },
+    )
 }
 
 /** Les écrans qui trouvent un médicament et saisissent sa posologie, communs à la saisie et à la modification. */

@@ -84,7 +84,7 @@ class OrdonnancesViewModel(
 
     fun commencerSaisie() {
         _erreur.value = null
-        _saisie.value = SaisieOrdonnance.nouvelle(aujourdhui())
+        _saisie.value = SaisieOrdonnance.nouvelle(aujourdhui(), _ordonnances.value ?: Ordonnances(emptyList()))
     }
 
     /** Applique un geste de l'utilisateur au brouillon. */
@@ -95,9 +95,10 @@ class OrdonnancesViewModel(
 
     /** « Modifier » sur la fiche d'une ordonnance active : la revue s'ouvre, rien ne change avant la validation. */
     fun commencerModification(id: OrdonnanceId) {
-        val o = _ordonnances.value?.ordonnance(id)?.takeIf { it.statut == StatutOrdonnance.ACTIVE } ?: return
+        val ordonnances = _ordonnances.value ?: return
+        val o = ordonnances.ordonnance(id)?.takeIf { it.statut == StatutOrdonnance.ACTIVE } ?: return
         _erreur.value = null
-        _modification.value = ModificationOrdonnance.de(o)
+        _modification.value = ModificationOrdonnance.de(o, ordonnances)
     }
 
     /** Applique un geste de l'utilisateur à la modification. */

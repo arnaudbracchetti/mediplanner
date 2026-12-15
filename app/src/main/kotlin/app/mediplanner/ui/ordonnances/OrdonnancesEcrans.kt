@@ -410,6 +410,19 @@ fun PropositionRemettre(onRemettre: () -> Unit, onNouvelle: () -> Unit, onFermer
     }
 }
 
+/**
+ * Le médicament qu'on ajoute est déjà sur une autre ordonnance active ([libelle] : la ligne de cette ordonnance).
+ * Le choix mis en avant ne l'ajoute pas, pour ne pas compter deux fois le même médicament.
+ */
+@Composable
+fun AvertissementDoublon(prescripteur: String, libelle: String, onNePasAjouter: () -> Unit, onAjouter: () -> Unit, onFermer: () -> Unit) {
+    FeuilleDuBas("Déjà prescrit par le $prescripteur", onFermer) {
+        Texte("Son ordonnance porte déjà « $libelle ». Si c'est le même médicament, l'ajouter ici le compterait deux fois.", Typo.body, Modifier.padding(bottom = 20.dp))
+        BoutonEncre("C'est le même, ne pas l'ajouter", onNePasAjouter, Modifier.fillMaxWidth())
+        BoutonPetit("L'ajouter quand même", onAjouter, Modifier.fillMaxWidth().padding(top = 12.dp))
+    }
+}
+
 @Composable
 fun RechercheEcran(
     texte: String,
