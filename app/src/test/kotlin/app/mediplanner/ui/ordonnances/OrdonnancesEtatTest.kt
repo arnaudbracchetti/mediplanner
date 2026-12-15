@@ -5,6 +5,7 @@ import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.Presentation
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.BrouillonModification
 import app.mediplanner.core.DelaiAlerteValidite
 import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.Identifiants
@@ -467,5 +468,109 @@ class RythmeEtatTest {
         assertEquals(attendu, saisieEtat(brouillon).lignes)
         val o = Ordonnances(emptyList()).creer(brouillon, ids()).ordonnances.liste.single()
         assertEquals(attendu, ficheOrdonnance(o, AUJOURDHUI).lignes)
+    }
+}
+
+class RevueEtRecapitulatifTest {
+    private val ordonnances = Ordonnances(emptyList()).creer(
+        BrouillonOrdonnance.nouvelle(AUJOURDHUI)
+            .avecPrescripteur("Dr Martin")
+            .avecDuree(12)
+            .ajouterLigne(unLeMatin("Levothyrox 75"))
+            .ajouterLigne(BrouillonLigne.libre("Ramipril 5 mg").plus(Moment.SOIR))
+            .ajouterLigne(BrouillonLigne.libre("Bisoprolol 2,5 mg").plus(Moment.MATIN).plus(Moment.MATIN)),
+        ids(),
+    ).ordonnances
+    private val martin = ordonnances.liste.single()
+
+    /** Levothyrox inchangée, Ramipril modifiée, Bisoprolol retirée, Kardégic nouvelle. */
+    private fun quatreMentions() = BrouillonModification.de(martin)
+        .modifierLigne(1, BrouillonLigne.depuisLigne(martin.lignes[1]).plus(Moment.SOIR).avecHeure(Moment.SOIR, LocalTime(21, 0), HeuresDesMoments.PAR_DEFAUT))
+        .retirerLigne(2)
+        .ajouterLigne(BrouillonLigne.libre("Kardégic 75 mg").avecUnite(UniteLigne.SACHET).plus(Moment.MIDI).plus(Moment.MIDI))
+
+    @Test
+    fun `la revue porte une mention par ligne, l'ancien et le nouveau côte à côte pour une ligne modifiée`() {
+        val revue = revueEtat(quatreMentions())
+        assertEquals(
+            listOf(
+                LigneRevueEtat("Levothyrox 75", "1 comprimé le matin", "inchangée", null, barree = false),
+                LigneRevueEtat("Ramipril 5 mg", "1 comprimé le soir à 21h00", "modifiée", "soir ½ → 1, soir 19h30 → 21h00", barree = false),
+                LigneRevueEtat("Bisoprolol 2,5 mg", "1 comprimé le matin", "retirée", null, barree = true),
+                LigneRevueEtat("Kardégic 75 mg", "1 sachet le midi", "nouvelle", null, barree = false),
+            ),
+            revue.lignes,
+        )
+        assertTrue(revue.peutContinuer)
+        assertNull(revue.aide)
+    }
+
+    @Test
+    fun `sans changement, la revue ne mène pas au récapitulatif`() {
+        val revue = revueEtat(BrouillonModification.de(martin))
+        assertFalse(revue.peutContinuer)
+        assertEquals("Aucun changement pour l'instant.", revue.aide)
+        assertEquals("Indique le prescripteur.", revueEtat(BrouillonModification.de(martin).avecEnTete { it.avecPrescripteur("") }).aide)
+    }
+
+    @Test
+    fun `un changement de rythme ou de libellé se lit en clair`() {
+        val m = BrouillonModification.de(martin)
+            .modifierLigne(0, BrouillonLigne.depuisLigne(martin.lignes[0]).avecLibelle("Levothyrox 75 µg").avecRythme(ChoixRythme.CERTAINS_JOURS).basculerJour(DayOfWeek.MONDAY))
+            .modifierLigne(1, BrouillonLigne.depuisLigne(martin.lignes[1]).avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().plusParPrise())
+        val lignes = revueEtat(m).lignes
+        assertEquals("Levothyrox 75 → Levothyrox 75 µg, tous les jours → le lundi", lignes[0].changements)
+        assertEquals("soir ½ → 0, tous les jours → si besoin, 1 par prise", lignes[1].changements)
+    }
+
+    @Test
+    fun `le récapitulatif liste seulement les changements, puis Valider les modifications`() {
+        val m = quatreMentions().avecEnTete { it.avecPrescripteur("Dr Durand").avecDuree(6) }
+        val r = recapitulatifEtat(m, LocalDate(2026, 12, 20))
+        assertEquals(listOf("Prescripteur : Dr Martin → Dr Durand", "Validité : 12 mois → 6 mois"), r.enTete)
+        assertEquals(
+            listOf(
+                LigneEtat("Ramipril 5 mg", "modifiée : soir ½ → 1, soir 19h30 → 21h00"),
+                LigneEtat("Bisoprolol 2,5 mg", "retirée"),
+                LigneEtat("Kardégic 75 mg", "nouvelle : 1 sachet le midi"),
+            ),
+            r.lignes,
+        )
+        assertNull(r.avertissement)
+        assertEquals("Valider les modifications", r.bouton)
+    }
+
+    @Test
+    fun `toutes les lignes retirées, le récapitulatif propose Archiver l'ordonnance`() {
+        val m = BrouillonModification.de(martin).retirerLigne(0).retirerLigne(1).retirerLigne(2)
+        val r = recapitulatifEtat(m, LocalDate(2026, 12, 20))
+        assertEquals("Archiver l'ordonnance", r.bouton)
+        assertEquals("Toutes les lignes sont retirées. L'ordonnance sera archivée, ses lignes sortiront du traitement.", r.avertissement)
+    }
+
+    @Test
+    fun `une durée raccourcie déjà écoulée annonce l'archivage maintenant`() {
+        val ponctuelle = Ordonnances(emptyList()).creer(
+            BrouillonOrdonnance.nouvelle(AUJOURDHUI).avecPrescripteur("Dr Durand").ponctuelle().avecDuree(14).ajouterLigne(unLeMatin("Amoxicilline 1 g")),
+            ids(),
+        ).ordonnances.liste.single()
+        val r = recapitulatifEtat(BrouillonModification.de(ponctuelle).avecEnTete { it.avecDuree(5) }, LocalDate(2026, 12, 20))
+        assertEquals(listOf("Durée : 14 jours → 5 jours"), r.enTete)
+        assertEquals("L'ordonnance sera archivée maintenant : sa durée de traitement s'est terminée le 17 déc. 2026.", r.avertissement)
+        assertEquals("Valider et archiver", r.bouton)
+    }
+
+    @Test
+    fun `seule une ordonnance active a Modifier sur sa fiche`() {
+        assertTrue(ficheOrdonnance(martin, AUJOURDHUI).peutModifier)
+        assertFalse(ficheOrdonnance(ordonnances.archiver(martin.id, AUJOURDHUI).ordonnances.liste.single(), AUJOURDHUI).peutModifier)
+    }
+
+    @Test
+    fun `l'écran de posologie d'une ligne existante fige l'unité et nomme son bouton`() {
+        val etat = posologieEtat(BrouillonLigne.depuisLigne(martin.lignes[0]), bouton = "Modifier la ligne")
+        assertFalse(etat.uniteModifiable)
+        assertEquals("Modifier la ligne", etat.bouton)
+        assertTrue(posologieEtat(BrouillonLigne.libre("Kardégic")).uniteModifiable)
     }
 }

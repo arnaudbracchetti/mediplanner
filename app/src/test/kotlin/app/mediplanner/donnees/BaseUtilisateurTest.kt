@@ -1,6 +1,7 @@
 package app.mediplanner.donnees
 
 import app.mediplanner.core.BrouillonLigne
+import app.mediplanner.core.BrouillonModification
 import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.Equivalence
@@ -53,6 +54,31 @@ class BaseUtilisateurTest {
         base.executer(resultat.effets)
 
         assertEquals(resultat.ordonnances, base.lire())
+    }
+
+    @Test
+    fun `une ordonnance modifiée se relit en place, avec sa ligne retirée et sa ligne ajoutée, sans perdre les équivalences`() {
+        val ramipril = BrouillonLigne("Ramipril 5 mg", produitScanne = produit).plus(Moment.SOIR)
+        val brouillon = BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13))
+            .avecPrescripteur("Dr Martin")
+            .avecDuree(12)
+            .ajouterLigne(BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN))
+            .ajouterLigne(ramipril)
+        val creee = Ordonnances(emptyList()).creer(brouillon, ids)
+        val base = BaseUtilisateur(context, nom = null)
+        base.executer(creee.effets)
+        val o = creee.ordonnances.liste.single()
+        val modification = BrouillonModification.de(o)
+            .avecEnTete { it.ponctuelle().avecDuree(null).avecPrescripteur("Dr Durand") }
+            .modifierLigne(0, BrouillonLigne.depuisLigne(o.lignes[0]).plus(Moment.MATIN).avecLibelle("Levothyrox 75 µg"))
+            .retirerLigne(1)
+            .ajouterLigne(BrouillonLigne.libre("Kardégic 75 mg").avecUnite(UniteLigne.SACHET).plus(Moment.MIDI).plus(Moment.MIDI))
+        val modifiee = creee.ordonnances.modifier(modification, LocalDate(2026, 12, 20), ids)
+
+        base.executer(modifiee.effets)
+
+        assertEquals(modifiee.ordonnances, base.lire())
+        assertEquals(listOf(o.lignes[1].id), base.equivalences().map { it.ligne })
     }
 
     @Test

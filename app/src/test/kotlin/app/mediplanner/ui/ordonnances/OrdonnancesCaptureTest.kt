@@ -11,6 +11,7 @@ import app.mediplanner.core.ProduitReconnu
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.Presentation
+import app.mediplanner.core.BrouillonModification
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.GroupeGenerique
@@ -116,7 +117,7 @@ class OrdonnancesCaptureTest {
 
     @Test
     fun rechercheBoiteNonReconnue() = capture("ordonnance-11-boite-non-reconnue") {
-        RechercheEcran("", rechercheEtat("", emptyList(), SaisieOrdonnance.BOITE_NON_RECONNUE), {}, {}, {}, {}, {})
+        RechercheEcran("", rechercheEtat("", emptyList(), BOITE_NON_RECONNUE), {}, {}, {}, {}, {})
     }
 
     @Test
@@ -189,13 +190,13 @@ class OrdonnancesCaptureTest {
     @Test
     fun ficheConfirmationArchivage() {
         val o = Ordonnances(emptyList()).creer(ponctuelle, ids()).ordonnances.liste.single()
-        capture("ordonnance-13-archiver") { FicheOrdonnanceEcran(ficheOrdonnance(o, aujourdhui), null, {}, {}, confirmationInitiale = true) }
+        capture("ordonnance-13-archiver") { FicheOrdonnanceEcran(ficheOrdonnance(o, aujourdhui), null, {}, {}, {}, confirmationInitiale = true) }
     }
 
     @Test
     fun ficheArchivee() {
         val o = Ordonnances(emptyList()).creer(ponctuelle, ids()).ordonnances.archiverEnFinDeDuree(LocalDate(2026, 12, 20)).ordonnances
-        capture("ordonnance-14-archivee") { FicheOrdonnanceEcran(ficheOrdonnance(o.liste.single(), LocalDate(2026, 12, 20)), null, {}, {}) }
+        capture("ordonnance-14-archivee") { FicheOrdonnanceEcran(ficheOrdonnance(o.liste.single(), LocalDate(2026, 12, 20)), null, {}, {}, {}) }
     }
 
     /** Le 1er décembre 2027 : Dr Leroy expirée depuis le 1er, Dr Martin dans le délai, la ponctuelle sans alerte. */
@@ -220,6 +221,34 @@ class OrdonnancesCaptureTest {
     @Test
     fun ficheAvecAlerte() {
         val martin = troisOrdonnances().ordonnance(OrdonnanceId("o1"))!!
-        capture("ordonnance-17-fiche-alerte") { FicheOrdonnanceEcran(ficheOrdonnance(martin, premierDecembre), null, {}, {}) }
+        capture("ordonnance-17-fiche-alerte") { FicheOrdonnanceEcran(ficheOrdonnance(martin, premierDecembre), null, {}, {}, {}) }
+    }
+
+    /** Levothyrox inchangée, Ramipril modifiée, Bisoprolol retirée, Kardégic nouvelle, et un prescripteur corrigé. */
+    private fun quatreMentions(): BrouillonModification {
+        val o = Ordonnances(emptyList()).creer(
+            brouillon.ajouterLigne(BrouillonLigne.libre("Bisoprolol 2,5 mg").plus(Moment.MATIN).plus(Moment.MATIN)),
+            ids(),
+        ).ordonnances.liste.single()
+        return BrouillonModification.de(o)
+            .modifierLigne(1, BrouillonLigne.depuisLigne(o.lignes[1]).plus(Moment.MATIN))
+            .retirerLigne(2)
+            .ajouterLigne(BrouillonLigne.libre("Kardégic 75 mg").avecUnite(UniteLigne.SACHET).plus(Moment.MIDI).plus(Moment.MIDI))
+            .avecEnTete { it.avecPrescripteur("Dr Martine") }
+    }
+
+    private val actionsEnTete = ActionsEnTete({}, {}, {}, {}, {})
+
+    /** Écran plus haut, pour voir les quatre mentions d'un coup. */
+    @Test
+    @Config(qualifiers = "w360dp-h1000dp-xhdpi")
+    fun revueModification() = capture("ordonnance-20-revue-modification") {
+        val m = quatreMentions()
+        RevueEcran(revueEtat(m), m.enTete.date, actionsEnTete, ActionsRevue({}, {}, {}, {}), {}, {})
+    }
+
+    @Test
+    fun recapitulatifModification() = capture("ordonnance-21-recapitulatif") {
+        RecapitulatifEcran(recapitulatifEtat(quatreMentions(), LocalDate(2026, 12, 20)), null, {}, {})
     }
 }

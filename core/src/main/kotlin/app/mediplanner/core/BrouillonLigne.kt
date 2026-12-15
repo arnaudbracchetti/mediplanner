@@ -11,6 +11,8 @@ enum class ChoixRythme { TOUS_LES_JOURS, CERTAINS_JOURS, SI_BESOIN }
  * Valeur immuable : chaque opération renvoie un nouveau brouillon.
  * [produitScanne] : le produit scanné pour trouver la ligne ; son équivalence avec la ligne est créée
  * à la validation de l'ordonnance.
+ * [uniteFixe] : ligne déjà sur l'ordonnance, dont l'unité de ligne ne change pas (pour changer de médicament,
+ * on retire la ligne et on en ajoute une nouvelle).
  */
 data class BrouillonLigne(
     val libelle: String,
@@ -22,6 +24,7 @@ data class BrouillonLigne(
     val choixRythme: ChoixRythme = ChoixRythme.TOUS_LES_JOURS,
     val jours: Set<DayOfWeek> = emptySet(),
     val parPrise: Quantite = Quantite.ZERO,
+    val uniteFixe: Boolean = false,
 ) {
     fun dose(moment: Moment): Quantite = doses[moment] ?: Quantite.ZERO
 
@@ -30,9 +33,9 @@ data class BrouillonLigne(
 
     /**
      * Chaque dose déjà saisie est ramenée sur les valeurs de la nouvelle unité (pas de quart de sachet,
-     * pas plus que le maximum). Une dose ramenée à 0 perd son heure forcée.
+     * pas plus que le maximum). Une dose ramenée à 0 perd son heure forcée. Sans effet si l'unité est fixe.
      */
-    fun avecUnite(unite: UniteLigne) =
+    fun avecUnite(unite: UniteLigne) = if (uniteFixe) this else
         Moment.entries.fold(copy(unite = unite, parPrise = unite.arrondir(parPrise))) { b, m -> b.avecDose(m, unite.arrondir(dose(m))) }
 
     /** Ajoute toujours le même pas ; sans effet si ce pas dépasse la valeur maximale de l'unité. */
@@ -125,6 +128,23 @@ data class BrouillonLigne(
             libelle = entree.libelleCourt,
             unite = entree.unite ?: UniteLigne.COMPRIME,
             rattachement = entree.rattachement,
+        )
+
+        /** L'écran de posologie prérempli avec une ligne de l'ordonnance, pour la modifier. */
+        fun depuisLigne(l: LigneOrdonnance) = BrouillonLigne(
+            libelle = l.libelle,
+            unite = l.unite,
+            rattachement = l.rattachement,
+            doses = l.posologie.moments.associateWith(l.posologie::dose),
+            heuresForcees = l.heuresForcees,
+            choixRythme = when (l.rythme) {
+                Rythme.TousLesJours -> ChoixRythme.TOUS_LES_JOURS
+                is Rythme.CertainsJours -> ChoixRythme.CERTAINS_JOURS
+                is Rythme.SiBesoin -> ChoixRythme.SI_BESOIN
+            },
+            jours = (l.rythme as? Rythme.CertainsJours)?.jours.orEmpty(),
+            parPrise = (l.rythme as? Rythme.SiBesoin)?.parPrise ?: Quantite.ZERO,
+            uniteFixe = true,
         )
 
         /**

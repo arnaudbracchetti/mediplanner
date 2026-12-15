@@ -26,8 +26,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 
 /**
- * Tient les ordonnances lues dans la base utilisateur et la saisie en cours.
- * La saisie reste en mémoire : seule [valider] écrit dans la base.
+ * Tient les ordonnances lues dans la base utilisateur, et la saisie ou la modification en cours.
+ * Elles restent en mémoire : seules [valider] et [validerModification] écrivent dans la base.
  */
 class OrdonnancesViewModel(
     private val depot: DepotOrdonnances,
@@ -40,6 +40,7 @@ class OrdonnancesViewModel(
 
     private val _ordonnances = MutableStateFlow<Ordonnances?>(null)
     private val _saisie = MutableStateFlow<SaisieOrdonnance?>(null)
+    private val _modification = MutableStateFlow<ModificationOrdonnance?>(null)
     private val _erreur = MutableStateFlow<String?>(null)
     private val _jour = MutableStateFlow(aujourdhui())
     private var enregistrement: Job? = null
@@ -51,6 +52,12 @@ class OrdonnancesViewModel(
     /** null tant que la base n'est pas lue. */
     val ordonnances: StateFlow<Ordonnances?> = _ordonnances.asStateFlow()
     val saisie: StateFlow<SaisieOrdonnance?> = _saisie.asStateFlow()
+
+    /** La modification d'une ordonnance active, ouverte par « Modifier » sur sa fiche ; jamais en même temps qu'une saisie. */
+    val modification: StateFlow<ModificationOrdonnance?> = _modification.asStateFlow()
+
+    /** L'étape affichée de la saisie ou de la modification ouverte. */
+    private val etape: Etape? get() = _saisie.value?.etape ?: _modification.value?.etape
 
     /** Le jour des alertes de fin de validité, relu avec les ordonnances par [relire]. */
     val jour: StateFlow<LocalDate> = _jour.asStateFlow()
@@ -86,9 +93,23 @@ class OrdonnancesViewModel(
         rechercherSiBesoin()
     }
 
-    /** Étape précédente, ou abandon de la saisie depuis l'en-tête : rien n'est enregistré. */
+    /** « Modifier » sur la fiche d'une ordonnance active : la revue s'ouvre, rien ne change avant la validation. */
+    fun commencerModification(id: OrdonnanceId) {
+        val o = _ordonnances.value?.ordonnance(id)?.takeIf { it.statut == StatutOrdonnance.ACTIVE } ?: return
+        _erreur.value = null
+        _modification.value = ModificationOrdonnance.de(o)
+    }
+
+    /** Applique un geste de l'utilisateur à la modification. */
+    fun reviser(f: (ModificationOrdonnance) -> ModificationOrdonnance) {
+        _modification.update { it?.let(f) }
+        rechercherSiBesoin()
+    }
+
+    /** Étape précédente, ou abandon de la saisie ou de la modification depuis l'en-tête : rien n'est enregistré. */
     fun retour() {
         _saisie.update { it?.retour() }
+        _modification.update { it?.retour() }
         rechercherSiBesoin()
     }
 
@@ -97,7 +118,7 @@ class OrdonnancesViewModel(
      * Une base illisible ne bloque pas la saisie : il reste « tel quel ».
      */
     private fun rechercherSiBesoin() {
-        val texte = (_saisie.value?.etape as? Etape.Recherche)?.texte
+        val texte = (etape as? Etape.Recherche)?.texte
         if (texte == texteCherche) return
         texteCherche = texte
         recherche?.cancel()
@@ -109,6 +130,7 @@ class OrdonnancesViewModel(
                 emptyList()
             }
             _saisie.update { it?.avecResultats(texte, resultats) }
+            _modification.update { it?.avecResultats(texte, resultats) }
         }
     }
 
@@ -119,7 +141,7 @@ class OrdonnancesViewModel(
      */
     fun codeLu(texte: String) {
         val cip13 = cip13DuCode(texte) ?: return
-        if (_saisie.value?.etape !is Etape.Scan || lecture?.isActive == true) return
+        if (etape !is Etape.Scan || lecture?.isActive == true) return
         lecture = viewModelScope.launch {
             val reconnu = try {
                 withContext(Dispatchers.IO) { base.reconnaitre(cip13) }
@@ -127,6 +149,7 @@ class OrdonnancesViewModel(
                 null
             }
             _saisie.update { it?.produitLu(reconnu) }
+            _modification.update { it?.produitLu(reconnu) }
             rechercherSiBesoin()
         }
     }
@@ -173,6 +196,31 @@ class OrdonnancesViewModel(
             _ordonnances.value = resultat.ordonnances
             _saisie.value = null
             resultat.effets.filterIsInstance<Effet.OrdonnanceCreee>().firstOrNull()?.let { onEnregistree(it.ordonnance.id) }
+        }
+    }
+
+    /**
+     * Enregistre la modification validée dans la base, puis seulement l'affiche et ferme la revue.
+     * En cas d'échec, rien n'est affiché comme enregistré et le récapitulatif reste ouvert.
+     */
+    fun validerModification() {
+        if (enregistrement?.isActive == true) return
+        val modification = _modification.value ?: return
+        val ordonnances = _ordonnances.value ?: return
+        val id = modification.brouillon.ordonnance.id
+        // archivée entre-temps (fin de durée) : la modification n'a plus d'objet
+        if (ordonnances.ordonnance(id)?.statut != StatutOrdonnance.ACTIVE || !modification.brouillon.peutValider) return
+        val resultat = modification.valider(ordonnances, aujourdhui(), identifiants)
+        enregistrement = viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { depot.executer(resultat.effets) }
+            } catch (e: SQLException) {
+                _erreur.value = "Les modifications n'ont pas pu être enregistrées. Réessaie."
+                return@launch
+            }
+            _erreur.value = null
+            _ordonnances.value = resultat.ordonnances
+            _modification.value = null
         }
     }
 }

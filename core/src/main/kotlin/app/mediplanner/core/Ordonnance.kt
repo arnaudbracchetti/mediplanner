@@ -49,6 +49,9 @@ data class Equivalence(val cip13: String, val ligne: LigneId, val ratio: Quantit
 sealed interface Effet {
     data class OrdonnanceCreee(val ordonnance: Ordonnance) : Effet
 
+    /** L'en-tête et les lignes de l'ordonnance sont remplacés en place ; les lignes ajoutées sont créées, aucune n'est supprimée. */
+    data class OrdonnanceModifiee(val ordonnance: Ordonnance) : Effet
+
     /** Produit copié depuis la base médicaments ; sans effet si un produit de même CIP13 existe déjà. */
     data class ProduitCree(val produit: Produit) : Effet
     data class EquivalenceCreee(val equivalence: Equivalence) : Effet
@@ -94,6 +97,47 @@ data class Ordonnances(val liste: List<Ordonnance>) {
             scannees.map { (produit, ligne) -> Effet.EquivalenceCreee(Equivalence(produit.cip13, ligne, Quantite.unites(1))) } +
             Effet.PrisesARecalculer
         return Resultat(Ordonnances(liste + ordonnance), effets)
+    }
+
+    /**
+     * Valide une modification d'une ordonnance active, avec effet immédiat : les prises passées ne sont jamais réécrites,
+     * les prises à venir sont recalculées. Une ligne retirée reste sur l'ordonnance, retirée [aujourdhui].
+     * Selon le [Recapitulatif.issue], l'ordonnance est archivée à la place, ou modifiée puis archivée.
+     */
+    fun modifier(brouillon: BrouillonModification, aujourdhui: LocalDate, identifiants: Identifiants): Resultat {
+        val id = brouillon.ordonnance.id
+        check(ordonnance(id)?.statut == StatutOrdonnance.ACTIVE) { "Seule une ordonnance active se modifie" }
+        check(brouillon.peutValider) { "Modification incomplète ou sans changement" }
+        val issue = brouillon.recapitulatif(aujourdhui).issue
+        if (issue == IssueValidation.ARCHIVAGE) return archiver(id, aujourdhui)
+
+        val existantes = brouillon.revue.lignes.filterIsInstance<LigneRevue.Existante>().associateBy { it.origine.id }
+        val gardees = brouillon.ordonnance.lignes.map { l ->
+            val revue = existantes[l.id]
+            when {
+                revue == null -> l
+                revue.retiree -> l.copy(retireeLe = aujourdhui)
+                else -> revue.actuelle
+            }
+        }
+        val ajoutees = brouillon.revue.lignes.filterIsInstance<LigneRevue.Nouvelle>().map { it.brouillon to it.brouillon.ligne(identifiants.ligne()) }
+        val enTete = brouillon.enTete
+        val modifiee = brouillon.ordonnance.copy(
+            date = enTete.date,
+            prescripteur = enTete.prescripteur.trim(),
+            nature = enTete.nature(),
+            lignes = gardees + ajoutees.map { it.second },
+        )
+        val editees = existantes.values.filter { !it.retiree }.mapNotNull { e -> e.edition?.let { it to e.origine.id } }
+        val scannees = (editees + ajoutees.map { (b, l) -> b to l.id }).mapNotNull { (b, ligne) -> b.produitScanne?.let { it to ligne } }
+        val archivage = if (issue == IssueValidation.ARCHIVAGE_FIN_DE_DUREE) listOf(Effet.OrdonnanceArchivee(id, aujourdhui)) else emptyList()
+        val finale = if (archivage.isEmpty()) modifiee else modifiee.archivee(aujourdhui)
+        val effets = listOf(Effet.OrdonnanceModifiee(modifiee)) +
+            scannees.map { it.first }.distinct().map { Effet.ProduitCree(it) } +
+            scannees.map { (produit, ligne) -> Effet.EquivalenceCreee(Equivalence(produit.cip13, ligne, Quantite.unites(1))) } +
+            archivage +
+            Effet.PrisesARecalculer
+        return Resultat(Ordonnances(liste.map { if (it.id == id) finale else it }), effets)
     }
 
     /** « Archiver » sur la fiche d'une ordonnance active, après confirmation. Pas de réactivation. */

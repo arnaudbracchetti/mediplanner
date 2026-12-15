@@ -194,6 +194,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             effets.forEach { effet ->
                 when (effet) {
                     is Effet.OrdonnanceCreee -> inserer(db, effet.ordonnance)
+                    is Effet.OrdonnanceModifiee -> modifier(db, effet.ordonnance)
                     is Effet.ProduitCree -> inserer(db, effet.produit)
                     is Effet.EquivalenceCreee -> inserer(db, effet.equivalence)
                     is Effet.OrdonnanceArchivee -> archiver(db, effet)
@@ -208,58 +209,68 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
     }
 
     private fun inserer(db: SQLiteDatabase, o: Ordonnance) {
-        db.insertOrThrow(
-            "ordonnance", null,
-            ContentValues().apply {
-                put("id", o.id.valeur)
-                put("date", o.date.toString())
-                put("prescripteur", o.prescripteur)
-                val duree = when (val n = o.nature) {
-                    is Nature.ARenouveler -> n.validite.also { put("nature", NATURE_A_RENOUVELER) }
-                    is Nature.Ponctuelle -> n.duree.also { put("nature", NATURE_PONCTUELLE) }
-                }
-                put("duree_nombre", duree?.nombre)
-                put("duree_unite", duree?.unite?.name)
-                put("fin_validite", o.finDeValidite?.toString())
-                put("statut", o.statut.name)
-                put("archivee_le", o.archiveeLe?.toString())
+        db.insertOrThrow("ordonnance", null, valeurs(o).apply { put("id", o.id.valeur) })
+        o.lignes.forEachIndexed { position, l -> db.insertOrThrow("ligne", null, valeurs(o.id, position, l)) }
+    }
+
+    /**
+     * Modification en place : l'en-tête et les lignes existantes sont mis à jour, les lignes ajoutées sont créées.
+     * Aucune ligne n'est supprimée : l'historique des prises et les équivalences pointent vers elles.
+     */
+    private fun modifier(db: SQLiteDatabase, o: Ordonnance) {
+        check(db.update("ordonnance", valeurs(o), "id = ?", arrayOf(o.id.valeur)) == 1) { "Ordonnance inconnue : ${o.id.valeur}" }
+        o.lignes.forEachIndexed { position, l ->
+            val valeurs = valeurs(o.id, position, l)
+            if (db.update("ligne", valeurs, "id = ?", arrayOf(l.id.valeur)) == 0) db.insertOrThrow("ligne", null, valeurs)
+        }
+    }
+
+    private fun valeurs(o: Ordonnance) = ContentValues().apply {
+        put("date", o.date.toString())
+        put("prescripteur", o.prescripteur)
+        val duree = when (val n = o.nature) {
+            is Nature.ARenouveler -> n.validite.also { put("nature", NATURE_A_RENOUVELER) }
+            is Nature.Ponctuelle -> n.duree.also { put("nature", NATURE_PONCTUELLE) }
+        }
+        put("duree_nombre", duree?.nombre)
+        put("duree_unite", duree?.unite?.name)
+        put("fin_validite", o.finDeValidite?.toString())
+        put("statut", o.statut.name)
+        put("archivee_le", o.archiveeLe?.toString())
+    }
+
+    /** Toutes les colonnes d'une ligne : celles d'un rythme qu'elle n'a pas sont remises à null. */
+    private fun valeurs(ordonnance: OrdonnanceId, position: Int, l: LigneOrdonnance) = ContentValues().apply {
+        put("id", l.id.valeur)
+        put("ordonnance_id", ordonnance.valeur)
+        put("position", position)
+        put("libelle", l.libelle)
+        put("unite", l.unite.name)
+        put(
+            "rattachement_type",
+            when (l.rattachement) {
+                is Rattachement.Specialite -> RATTACHEMENT_CIS
+                is Rattachement.GroupeGenerique -> RATTACHEMENT_GROUPE
+                null -> null
             },
         )
-        o.lignes.forEachIndexed { position, l ->
-            db.insertOrThrow(
-                "ligne", null,
-                ContentValues().apply {
-                    put("id", l.id.valeur)
-                    put("ordonnance_id", o.id.valeur)
-                    put("position", position)
-                    put("libelle", l.libelle)
-                    put("unite", l.unite.name)
-                    put(
-                        "rattachement_type",
-                        when (l.rattachement) {
-                            is Rattachement.Specialite -> RATTACHEMENT_CIS
-                            is Rattachement.GroupeGenerique -> RATTACHEMENT_GROUPE
-                            null -> null
-                        },
-                    )
-                    put("rattachement_code", l.rattachement?.code)
-                    COLONNES_DOSE.forEach { (moment, colonne) -> put(colonne, l.posologie.dose(moment).milliemes) }
-                    when (val r = l.rythme) {
-                        Rythme.TousLesJours -> put("rythme", RYTHME_TOUS_LES_JOURS)
-                        is Rythme.CertainsJours -> {
-                            put("rythme", RYTHME_CERTAINS_JOURS)
-                            put("jours", r.jours.sorted().joinToString(",") { it.name })
-                        }
-                        is Rythme.SiBesoin -> {
-                            put("rythme", RYTHME_SI_BESOIN)
-                            put("dose_par_prise", r.parPrise.milliemes)
-                        }
-                    }
-                    put("retiree_le", l.retireeLe?.toString())
-                    COLONNES_HEURE.forEach { (moment, colonne) -> put(colonne, l.heuresForcees[moment]?.toString()) }
-                },
-            )
+        put("rattachement_code", l.rattachement?.code)
+        COLONNES_DOSE.forEach { (moment, colonne) -> put(colonne, l.posologie.dose(moment).milliemes) }
+        putNull("jours")
+        putNull("dose_par_prise")
+        when (val r = l.rythme) {
+            Rythme.TousLesJours -> put("rythme", RYTHME_TOUS_LES_JOURS)
+            is Rythme.CertainsJours -> {
+                put("rythme", RYTHME_CERTAINS_JOURS)
+                put("jours", r.jours.sorted().joinToString(",") { it.name })
+            }
+            is Rythme.SiBesoin -> {
+                put("rythme", RYTHME_SI_BESOIN)
+                put("dose_par_prise", r.parPrise.milliemes)
+            }
         }
+        put("retiree_le", l.retireeLe?.toString())
+        COLONNES_HEURE.forEach { (moment, colonne) -> put(colonne, l.heuresForcees[moment]?.toString()) }
     }
 
     private fun archiver(db: SQLiteDatabase, a: Effet.OrdonnanceArchivee) {

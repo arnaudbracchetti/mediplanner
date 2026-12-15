@@ -12,25 +12,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.ui.scan.ScanEcran
 import app.mediplanner.ui.theme.Couleurs
+import kotlinx.datetime.LocalDate
 
 /**
- * Les ordonnances, ouvertes depuis l'écran Aujourd'hui : liste, fiche et saisie.
+ * Les ordonnances, ouvertes depuis l'écran Aujourd'hui : liste, fiche, saisie et modification.
  * Le retour système remonte d'un écran ; depuis la liste, il ferme les ordonnances.
  */
 @Composable
 fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
     val ordonnances by vm.ordonnances.collectAsStateWithLifecycle()
     val saisie by vm.saisie.collectAsStateWithLifecycle()
+    val modification by vm.modification.collectAsStateWithLifecycle()
     val erreur by vm.erreur.collectAsStateWithLifecycle()
     val jour by vm.jour.collectAsStateWithLifecycle()
     // identifiant de l'ordonnance dont la fiche est ouverte
     var fiche by rememberSaveable { mutableStateOf<String?>(null) }
 
     val retour: () -> Unit = when {
-        saisie != null -> vm::retour
+        saisie != null || modification != null -> vm::retour
         fiche != null -> { { fiche = null } }
         else -> onFermer
     }
@@ -44,10 +47,18 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
 
     Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
         val s = saisie
+        val m = modification
         val ouverte = fiche?.let { id -> ordonnances?.ordonnance(OrdonnanceId(id)) }
         when {
             s != null -> Saisie(s, erreur, vm, onEnregistree = { fiche = it.valeur }, onRetour = retour)
-            ouverte != null -> FicheOrdonnanceEcran(ficheOrdonnance(ouverte, jour, vm.delaiAlerte), erreur, { vm.archiver(ouverte.id) }, retour)
+            m != null -> Modification(m, erreur, jour, vm, onRetour = retour)
+            ouverte != null -> FicheOrdonnanceEcran(
+                ficheOrdonnance(ouverte, jour, vm.delaiAlerte),
+                erreur,
+                onModifier = { vm.commencerModification(ouverte.id) },
+                onArchiver = { vm.archiver(ouverte.id) },
+                onRetour = retour,
+            )
             else -> ListeOrdonnancesEcran(
                 cartes = ordonnances?.let { listeOrdonnances(it, jour, vm.delaiAlerte) }.orEmpty(),
                 onNouvelle = vm::commencerSaisie,
@@ -60,7 +71,7 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
 
 @Composable
 private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewModel, onEnregistree: (OrdonnanceId) -> Unit, onRetour: () -> Unit) {
-    when (val etape = s.etape) {
+    when (s.etape) {
         Etape.EnTete -> SaisieEnTeteEcran(
             etat = saisieEtat(s.brouillon).let { if (erreur != null) it.copy(aide = erreur) else it },
             date = s.brouillon.date,
@@ -73,41 +84,93 @@ private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewMode
             onValider = { vm.valider(onEnregistree) },
             onRetour = onRetour,
         )
+        else -> EtapeLigne(s.etape, s.heures, vm::modifier, vm::codeLu, onRetour)
+    }
+}
+
+/** La revue sous l'en-tête, l'écran de posologie avec la proposition « Remettre la ligne », puis le récapitulatif. */
+@Composable
+private fun Modification(m: ModificationOrdonnance, erreur: String?, aujourdhui: LocalDate, vm: OrdonnancesViewModel, onRetour: () -> Unit) {
+    when (val etape = m.etape) {
+        Etape.EnTete -> RevueEcran(
+            etat = revueEtat(m.brouillon, m.heures),
+            date = m.brouillon.enTete.date,
+            enTete = ActionsEnTete(
+                onDate = { d -> vm.reviser { it.avecDate(d) } },
+                onPrescripteur = { t -> vm.reviser { it.avecPrescripteur(t) } },
+                onPonctuelle = { p -> vm.reviser { if (p) it.ponctuelle() else it.aRenouveler() } },
+                onDuree = { t -> vm.reviser { it.avecDuree(t) } },
+                onUniteDuree = { u -> vm.reviser { it.avecUniteDuree(u) } },
+            ),
+            lignes = ActionsRevue(
+                onAjouter = { vm.reviser { it.ouvrirRecherche() } },
+                onModifier = { i -> vm.reviser { it.modifierLigne(i) } },
+                onRetirer = { i -> vm.reviser { it.retirerLigne(i) } },
+                onRemettre = { i -> vm.reviser { it.remettreLigne(i) } },
+            ),
+            onContinuer = { vm.reviser { it.ouvrirRecapitulatif() } },
+            onRetour = onRetour,
+        )
+        Etape.Recapitulatif -> RecapitulatifEcran(recapitulatifEtat(m.brouillon, aujourdhui, m.heures), erreur, vm::validerModification, onRetour)
+        else -> Box(Modifier.fillMaxSize()) {
+            EtapeLigne(etape, m.heures, vm::reviser, vm::codeLu, onRetour)
+            if (etape is Etape.Posologie && etape.proposition != null) {
+                PropositionRemettre(
+                    onRemettre = { vm.reviser { it.remettreLaLigne() } },
+                    onNouvelle = { vm.reviser { it.ajouterNouvelleLigne() } },
+                    onFermer = { vm.reviser { it.fermerProposition() } },
+                )
+            }
+        }
+    }
+}
+
+/** Les écrans qui trouvent un médicament et saisissent sa posologie, communs à la saisie et à la modification. */
+@Composable
+private fun <P : ParcoursLigne<P>> EtapeLigne(
+    etape: Etape,
+    heures: HeuresDesMoments,
+    modifier: ((P) -> P) -> Unit,
+    onCode: (String) -> Unit,
+    onRetour: () -> Unit,
+) {
+    when (etape) {
+        Etape.EnTete, Etape.Recapitulatif -> Unit
         is Etape.Recherche -> RechercheEcran(
             texte = etape.texte,
             etat = rechercheEtat(etape.texte, etape.resultats, etape.message),
-            onTaper = { t -> vm.modifier { it.taper(t) } },
-            onChoisir = { e -> vm.modifier { it.choisir(e) } },
-            onTelQuel = { vm.modifier { it.utiliserTelQuel() } },
-            onScanner = { vm.modifier { it.ouvrirScan() } },
+            onTaper = { t -> modifier { it.taper(t) } },
+            onChoisir = { e -> modifier { it.choisir(e) } },
+            onTelQuel = { modifier { it.utiliserTelQuel() } },
+            onScanner = { modifier { it.ouvrirScan() } },
             onRetour = onRetour,
         )
-        is Etape.Scan -> ScanEcran(onCode = vm::codeLu, onRetour = onRetour)
+        is Etape.Scan -> ScanEcran(onCode = onCode, onRetour = onRetour)
         is Etape.Substituables -> SubstituablesEcran(
             etat = substituablesEtat(etape),
             filtre = etape.filtre,
-            onFiltrer = { t -> vm.modifier { it.filtrerSubstituables(t) } },
-            onSelectionner = { sp -> vm.modifier { it.selectionner(sp) } },
-            onChoisir = { vm.modifier { it.choisirSubstituable() } },
+            onFiltrer = { t -> modifier { it.filtrerSubstituables(t) } },
+            onSelectionner = { sp -> modifier { it.selectionner(sp) } },
+            onChoisir = { modifier { it.choisirSubstituable() } },
             onRetour = onRetour,
         )
         is Etape.Posologie -> PosologieEcran(
-            etat = posologieEtat(etape.ligne, etape.entree, s.heures),
+            etat = posologieEtat(etape.ligne, etape.entree, heures, if (etape.cible != null) "Modifier la ligne" else "Ajouter la ligne"),
             choixFin = { m -> if (m == null) choixFinParPrise(etape.ligne) else choixFin(etape.ligne, m) },
-            onLibelle = { t -> vm.modifier { it.avecLibelle(t) } },
-            onUnite = { u -> vm.modifier { it.avecUnite(u) } },
-            onPlus = { m -> vm.modifier { it.plus(m) } },
-            onMoins = { m -> vm.modifier { it.moins(m) } },
-            onChoisir = { m, q -> vm.modifier { it.choisir(m, q) } },
-            onHeure = { m, h -> vm.modifier { it.avecHeure(m, h) } },
+            onLibelle = { t -> modifier { it.avecLibelle(t) } },
+            onUnite = { u -> modifier { it.avecUnite(u) } },
+            onPlus = { m -> modifier { it.plus(m) } },
+            onMoins = { m -> modifier { it.moins(m) } },
+            onChoisir = { m, q -> modifier { it.choisir(m, q) } },
+            onHeure = { m, h -> modifier { it.avecHeure(m, h) } },
             rythme = ActionsRythme(
-                onRythme = { r -> vm.modifier { it.avecRythme(r) } },
-                onJour = { j -> vm.modifier { it.basculerJour(j) } },
-                onPlusParPrise = { vm.modifier { it.plusParPrise() } },
-                onMoinsParPrise = { vm.modifier { it.moinsParPrise() } },
-                onChoisirParPrise = { q -> vm.modifier { it.choisirParPrise(q) } },
+                onRythme = { r -> modifier { it.avecRythme(r) } },
+                onJour = { j -> modifier { it.basculerJour(j) } },
+                onPlusParPrise = { modifier { it.plusParPrise() } },
+                onMoinsParPrise = { modifier { it.moinsParPrise() } },
+                onChoisirParPrise = { q -> modifier { it.choisirParPrise(q) } },
             ),
-            onAjouter = { vm.modifier { it.ajouterLigne() } },
+            onAjouter = { modifier { it.ajouterLigne() } },
             onRetour = onRetour,
         )
     }

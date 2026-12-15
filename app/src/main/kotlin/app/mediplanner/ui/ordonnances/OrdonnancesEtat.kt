@@ -4,13 +4,20 @@ import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.Rythme
 import app.mediplanner.core.AlerteFinDeValidite
+import app.mediplanner.core.BrouillonModification
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.Changement
+import app.mediplanner.core.ChangementEnTete
+import app.mediplanner.core.IssueValidation
+import app.mediplanner.core.Mention
+import app.mediplanner.core.Rattachement
 import app.mediplanner.core.DelaiAlerteValidite
 import app.mediplanner.core.Duree
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.LigneId
+import app.mediplanner.core.LigneOrdonnance
 import app.mediplanner.core.Moment
 import app.mediplanner.core.Nature
 import app.mediplanner.core.Ordonnance
@@ -48,7 +55,7 @@ data class CarteOrdonnance(
 )
 
 /**
- * [peutArchiver] : « Archiver » sur une ordonnance active, après [confirmationArchivage].
+ * [peutModifier] et [peutArchiver] : « Modifier » et « Archiver » (après [confirmationArchivage]) sur une ordonnance active.
  * Archivée, la fiche est en lecture seule.
  */
 data class FicheOrdonnanceEtat(
@@ -58,6 +65,7 @@ data class FicheOrdonnanceEtat(
     val statut: String,
     val alerte: AlerteEtat?,
     val lignes: List<LigneEtat>,
+    val peutModifier: Boolean,
     val peutArchiver: Boolean,
     val confirmationArchivage: String,
     val consequenceArchivage: String,
@@ -128,6 +136,7 @@ data class OptionUnite(val unite: UniteLigne, val libelle: String, val choisie: 
  * [unite] : la pilule à droite de « Combien, et quand ? », qui ouvre [unites].
  * [rythme] : la ligne repliée, qui ouvre la feuille des [rythmes] et des [jours].
  * En [siBesoin], le compteur [parPrise] remplace les [colonnes].
+ * [uniteModifiable] : faux pour une ligne déjà sur l'ordonnance. [bouton] : l'action principale.
  */
 data class PosologieEtat(
     val libelle: String,
@@ -142,6 +151,8 @@ data class PosologieEtat(
     val parPrise: CompteurDose,
     val peutAjouter: Boolean,
     val resume: String,
+    val uniteModifiable: Boolean = true,
+    val bouton: String = "Ajouter la ligne",
 )
 
 /** Une valeur du choix fin, [choisie] si c'est la dose du moment. */
@@ -181,8 +192,9 @@ fun ficheOrdonnance(o: Ordonnance, aujourdhui: LocalDate, delai: DelaiAlerteVali
     // une ligne retirée reste sur l'ordonnance, pour l'historique (GLOSSARY.md, Ligne retirée)
     lignes = o.lignes.map {
         val retiree = it.retireeLe
-        LigneEtat(it.libelle, if (retiree != null) "retirée le ${dateAvecAnnee(retiree)}" else posologieTexte(it.unite, it.posologie::dose, it.heuresForcees::get, it.rythme))
+        LigneEtat(it.libelle, if (retiree != null) "retirée le ${dateAvecAnnee(retiree)}" else posologieTexte(it))
     },
+    peutModifier = o.statut == StatutOrdonnance.ACTIVE,
     peutArchiver = o.statut == StatutOrdonnance.ACTIVE,
     confirmationArchivage = "Archiver l'ordonnance du ${o.prescripteur} du ${dateAvecAnnee(o.date)} ?",
     consequenceArchivage = "Ses lignes sortent du traitement. Une ordonnance archivée ne se réactive pas.",
@@ -201,14 +213,126 @@ fun saisieEtat(b: BrouillonOrdonnance) = SaisieEtat(
     echeance = b.duree?.dernierJour(b.date)?.let { (if (b.estPonctuelle) "" else "valable ") + "jusqu'au ${dateAvecAnnee(it)}" },
     lignes = b.lignes.map { LigneEtat(it.libelle, posologieTexte(it)) },
     peutValider = b.peutValider,
-    aide = when {
-        b.prescripteur.isBlank() -> "Indique le prescripteur."
-        !b.estPonctuelle && b.dureeNombre == null -> "Indique la durée de validité."
-        !b.dureeValide -> "La durée ne peut pas être nulle."
-        b.lignes.isEmpty() -> "Ajoute au moins une ligne."
-        else -> null
-    },
+    aide = aideEnTete(b) ?: if (b.lignes.isEmpty()) "Ajoute au moins une ligne." else null,
 )
+
+/** Ce qui manque à l'en-tête pour valider. */
+private fun aideEnTete(b: BrouillonOrdonnance): String? = when {
+    b.prescripteur.isBlank() -> "Indique le prescripteur."
+    !b.estPonctuelle && b.dureeNombre == null -> "Indique la durée de validité."
+    !b.dureeValide -> "La durée ne peut pas être nulle."
+    else -> null
+}
+
+/**
+ * Une ligne de la revue mise en mots. [mention] : inchangée, modifiée, nouvelle ou retirée ;
+ * [changements] : l'ancien et le nouveau côte à côte pour une ligne modifiée (« matin ½ → 1 »).
+ * [barree] : ligne retirée, qui propose « Remettre » au lieu de « Modifier » et « Retirer ».
+ */
+data class LigneRevueEtat(val libelle: String, val posologie: String, val mention: String, val changements: String?, val barree: Boolean)
+
+/** La revue d'une modification : l'en-tête comme à la saisie, puis les lignes. [peutContinuer] ouvre le récapitulatif. */
+data class RevueEtat(val enTete: SaisieEtat, val lignes: List<LigneRevueEtat>, val peutContinuer: Boolean, val aide: String?)
+
+/** Les seuls changements, puis ce que fera [bouton] ; [avertissement] quand la validation archive l'ordonnance. */
+data class RecapitulatifEtat(val enTete: List<String>, val lignes: List<LigneEtat>, val avertissement: String?, val bouton: String)
+
+fun revueEtat(m: BrouillonModification, heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT) = RevueEtat(
+    enTete = saisieEtat(m.enTete),
+    lignes = m.revue.lignes.map {
+        val l = it.actuelle
+        val mention = it.mention
+        LigneRevueEtat(
+            libelle = l.libelle,
+            posologie = posologieTexte(l),
+            mention = mentionTexte(mention),
+            changements = (mention as? Mention.Modifiee)?.let { mod -> changementsTexte(mod.changements, heures) },
+            barree = mention == Mention.Retiree,
+        )
+    },
+    peutContinuer = m.peutValider,
+    aide = aideEnTete(m.enTete) ?: if (!m.aChange) "Aucun changement pour l'instant." else null,
+)
+
+fun recapitulatifEtat(m: BrouillonModification, aujourdhui: LocalDate, heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT): RecapitulatifEtat {
+    val r = m.recapitulatif(aujourdhui)
+    return RecapitulatifEtat(
+        enTete = r.enTete.map(::changementEnTeteTexte),
+        lignes = r.lignes.map {
+            val l = it.actuelle
+            val detail = when (val mention = it.mention) {
+                is Mention.Modifiee -> "modifiée : " + changementsTexte(mention.changements, heures)
+                Mention.Nouvelle -> "nouvelle : " + posologieTexte(l)
+                else -> mentionTexte(mention)
+            }
+            LigneEtat(l.libelle, detail)
+        },
+        avertissement = when (r.issue) {
+            IssueValidation.MODIFICATION -> null
+            IssueValidation.ARCHIVAGE -> "Toutes les lignes sont retirées. L'ordonnance sera archivée, ses lignes sortiront du traitement."
+            IssueValidation.ARCHIVAGE_FIN_DE_DUREE -> {
+                val fin = m.enTete.duree!!.dernierJour(m.enTete.date)
+                "L'ordonnance sera archivée maintenant : sa durée de traitement s'est terminée le ${dateAvecAnnee(fin)}."
+            }
+        },
+        bouton = when (r.issue) {
+            IssueValidation.MODIFICATION -> "Valider les modifications"
+            IssueValidation.ARCHIVAGE -> "Archiver l'ordonnance"
+            IssueValidation.ARCHIVAGE_FIN_DE_DUREE -> "Valider et archiver"
+        },
+    )
+}
+
+private fun mentionTexte(m: Mention) = when (m) {
+    Mention.Inchangee -> "inchangée"
+    is Mention.Modifiee -> "modifiée"
+    Mention.Nouvelle -> "nouvelle"
+    Mention.Retiree -> "retirée"
+}
+
+/** « soir ½ → 1, soir 19h30 → 21h00 » : une heure forcée effacée se lit comme l'heure du moment. */
+private fun changementsTexte(changements: List<Changement>, heures: HeuresDesMoments): String = changements.joinToString(", ") {
+    when (it) {
+        is Changement.Libelle -> "${it.avant} → ${it.apres}"
+        is Changement.Dose -> "${it.moment.libelle.lowercase()} ${it.avant.affichage()} → ${it.apres.affichage()}"
+        is Changement.Heure ->
+            "${it.moment.libelle.lowercase()} ${heure(it.avant ?: heures.heure(it.moment))} → ${heure(it.apres ?: heures.heure(it.moment))}"
+        is Changement.RythmeChange -> {
+            val avant = it.avant
+            val apres = it.apres
+            if (avant is Rythme.SiBesoin && apres is Rythme.SiBesoin) "par prise ${avant.parPrise.affichage()} → ${apres.parPrise.affichage()}"
+            else "${rythmeTexte(avant)} → ${rythmeTexte(apres)}"
+        }
+    }
+}
+
+private fun rythmeTexte(r: Rythme) = when (r) {
+    Rythme.TousLesJours -> "tous les jours"
+    is Rythme.CertainsJours -> joursTexte(r.jours)
+    is Rythme.SiBesoin -> "si besoin, ${r.parPrise.affichage()} par prise"
+}
+
+/** Même nature : seule la durée change ; sinon la nature et sa durée. */
+private fun changementEnTeteTexte(c: ChangementEnTete): String = when (c) {
+    is ChangementEnTete.Date -> "Date : ${dateAvecAnnee(c.avant)} → ${dateAvecAnnee(c.apres)}"
+    is ChangementEnTete.Prescripteur -> "Prescripteur : ${c.avant} → ${c.apres}"
+    is ChangementEnTete.NatureChange -> {
+        val avant = c.avant
+        val apres = c.apres
+        when {
+            avant is Nature.ARenouveler && apres is Nature.ARenouveler -> "Validité : ${duree(avant.validite)} → ${duree(apres.validite)}"
+            avant is Nature.Ponctuelle && apres is Nature.Ponctuelle -> "Durée : ${dureeTraitement(avant)} → ${dureeTraitement(apres)}"
+            else -> "Nature : ${natureTexte(avant)} → ${natureTexte(apres)}"
+        }
+    }
+}
+
+private fun dureeTraitement(n: Nature.Ponctuelle) = n.duree?.let(::duree) ?: "sans durée"
+
+private fun natureTexte(n: Nature) = when (n) {
+    is Nature.ARenouveler -> "à renouveler, valable ${duree(n.validite)}"
+    is Nature.Ponctuelle -> "ponctuelle, " + (n.duree?.let { "pendant ${duree(it)}" } ?: "sans durée")
+}
 
 /** Un résultat de l'autocomplétion : nom et dosage, forme en petit. */
 data class ResultatRecherche(val entree: EntreeMedicament, val affichage: String, val detail: String)
@@ -260,13 +384,25 @@ fun substituablesEtat(e: Etape.Substituables): SubstituablesEtat {
     )
 }
 
-/** [entree] : l'entrée de la base choisie pour cette ligne, null pour une ligne libre. */
-fun posologieEtat(b: BrouillonLigne, entree: EntreeMedicament? = null, heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT) = PosologieEtat(
+/**
+ * [entree] : l'entrée de la base choisie pour cette ligne, null pour une ligne libre ou déjà sur l'ordonnance
+ * (son rattachement n'en garde que le code). [bouton] : « Ajouter la ligne », ou « Modifier la ligne » dans une revue.
+ */
+fun posologieEtat(
+    b: BrouillonLigne,
+    entree: EntreeMedicament? = null,
+    heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT,
+    bouton: String = "Ajouter la ligne",
+) = PosologieEtat(
     libelle = b.libelle,
     rattachement = when (entree) {
         is GroupeGenerique -> generiqueDe(entree)
         is Specialite -> "spécialité"
-        null -> "ligne libre"
+        null -> when (b.rattachement) {
+            is Rattachement.GroupeGenerique -> "générique"
+            is Rattachement.Specialite -> "spécialité"
+            null -> "ligne libre"
+        }
     },
     unite = b.unite.libelle,
     unites = UniteLigne.entries.map { OptionUnite(it, it.libelle, it == b.unite) },
@@ -314,6 +450,8 @@ fun posologieEtat(b: BrouillonLigne, entree: EntreeMedicament? = null, heures: H
         description = "Par prise : ${quantiteUnite(b.parPrise, b.unite)}",
     ),
     peutAjouter = b.peutAjouter,
+    uniteModifiable = !b.uniteFixe,
+    bouton = bouton,
     resume = when {
         b.peutAjouter -> posologieTexte(b)
         b.choixRythme == ChoixRythme.CERTAINS_JOURS && b.jours.isEmpty() && Moment.entries.any { !b.dose(it).estZero } -> "Coche au moins un jour."
@@ -338,10 +476,9 @@ private fun optionTelQuel(texte: String): String? =
     texte.trim().takeIf { it.isNotEmpty() }?.let { "Utiliser \"$it\" tel quel" }
 
 /** Le résumé d'un brouillon de ligne complet, tel qu'il sera enregistré. */
-private fun posologieTexte(b: BrouillonLigne): String {
-    val ligne = b.ligne(LigneId(""))
-    return posologieTexte(ligne.unite, ligne.posologie::dose, ligne.heuresForcees::get, ligne.rythme)
-}
+private fun posologieTexte(b: BrouillonLigne): String = posologieTexte(b.ligne(LigneId("")))
+
+private fun posologieTexte(l: LigneOrdonnance): String = posologieTexte(l.unite, l.posologie::dose, l.heuresForcees::get, l.rythme)
 
 /**
  * "½ comprimé le matin à 7h00, 1 le soir · le lundi" : l'unité n'est écrite qu'une fois, sur la première dose,

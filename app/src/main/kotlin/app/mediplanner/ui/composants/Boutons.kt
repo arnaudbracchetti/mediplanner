@@ -21,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -84,6 +86,30 @@ private fun Bouton(
     ) {
         if (icone != null) Image(painterResource(icone), null, Modifier.size(22.dp))
         Texte(texte, style.copy(textAlign = TextAlign.Center))
+    }
+}
+
+/**
+ * Lien : action de repli en texte souligné de 2 dp (DESIGN.md), 48 dp de haut.
+ * [description] remplace le texte pour la lecture d'écran, pour nommer ce sur quoi porte l'action.
+ */
+@Composable
+fun BoutonLien(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, description: String = texte) {
+    Box(
+        modifier
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Texte(
+            texte,
+            Typo.action,
+            Modifier.drawBehind {
+                val y = size.height + 1.dp.toPx()
+                drawLine(Couleurs.Encre, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx())
+            },
+        )
     }
 }
 

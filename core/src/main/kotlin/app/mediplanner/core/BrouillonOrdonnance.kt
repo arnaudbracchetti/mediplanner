@@ -39,16 +39,38 @@ data class BrouillonOrdonnance(
     val dureeValide: Boolean get() = dureeNombre == null || dureeNombre >= 1
 
     /**
-     * Une ordonnance a un prescripteur et n'est jamais vide. À renouveler, elle a une durée de validité ;
+     * Une ordonnance a un prescripteur. À renouveler, elle a une durée de validité ;
      * ponctuelle, sa durée de traitement est facultative.
      */
-    val peutValider: Boolean
-        get() = prescripteur.isNotBlank() && lignes.isNotEmpty() && dureeValide && (estPonctuelle || dureeNombre != null)
+    val enTeteValide: Boolean
+        get() = prescripteur.isNotBlank() && dureeValide && (estPonctuelle || dureeNombre != null)
 
-    /** La nature saisie ; seulement pour un brouillon qui [peutValider]. */
+    /** Une ordonnance n'est jamais vide. */
+    val peutValider: Boolean get() = enTeteValide && lignes.isNotEmpty()
+
+    /** La nature saisie ; seulement pour un en-tête valide ([enTeteValide]). */
     internal fun nature(): Nature = if (estPonctuelle) Nature.Ponctuelle(duree) else Nature.ARenouveler(duree!!)
 
     companion object {
         fun nouvelle(aujourdhui: LocalDate) = BrouillonOrdonnance(date = aujourdhui)
+
+        /**
+         * L'en-tête d'une ordonnance enregistrée, pour le modifier ; ses lignes passent par la revue, pas par ce brouillon.
+         * Sans durée, l'unité proposée est celle de la nature.
+         */
+        fun enTeteDe(o: Ordonnance): BrouillonOrdonnance {
+            val duree = when (val n = o.nature) {
+                is Nature.ARenouveler -> n.validite
+                is Nature.Ponctuelle -> n.duree
+            }
+            val ponctuelle = o.nature is Nature.Ponctuelle
+            return BrouillonOrdonnance(
+                date = o.date,
+                prescripteur = o.prescripteur,
+                estPonctuelle = ponctuelle,
+                dureeNombre = duree?.nombre,
+                dureeUnite = duree?.unite ?: if (ponctuelle) UniteDuree.JOURS else UniteDuree.MOIS,
+            )
+        }
     }
 }
