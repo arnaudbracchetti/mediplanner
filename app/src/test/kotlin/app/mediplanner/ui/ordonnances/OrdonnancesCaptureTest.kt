@@ -13,6 +13,7 @@ import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.Presentation
 import app.mediplanner.core.BrouillonModification
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.Demarrage
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.HeuresDesMoments
@@ -196,7 +197,7 @@ class OrdonnancesCaptureTest {
     @Test
     fun ficheConfirmationArchivage() {
         val o = Ordonnances(emptyList()).creer(ponctuelle, ids()).ordonnances.liste.single()
-        capture("ordonnance-13-archiver") { FicheOrdonnanceEcran(ficheOrdonnance(o, aujourdhui), null, {}, {}, {}, confirmationInitiale = true) }
+        capture("ordonnance-13-archiver") { FicheOrdonnanceEcran(ficheOrdonnance(o, aujourdhui), null, {}, {}, {}, confirmationInitiale = ConfirmationFiche.ARCHIVER) }
     }
 
     @Test
@@ -290,7 +291,34 @@ class OrdonnancesCaptureTest {
 
     @Test
     fun demarrageRenouvellement() = capture("ordonnance-25-elle-commence-quand") {
-        RecapitulatifEcran(recapitulatifEtat(reprisesRevues().renouvellement!!), null, {}, {}, demarrageInitial = true)
+        RecapitulatifEcran(recapitulatifEtat(reprisesRevues().renouvellement!!), null, {}, {}, demarrageInitial = true, choixInitial = Demarrage.PLUS_TARD)
+    }
+
+    /** Toutes les ordonnances après un renouvellement enregistré en attente le 14 décembre. */
+    private fun avecEnAttente(): Ordonnances {
+        val s = reprisesRevues()
+        val nouveaux = object : Identifiants {
+            var n = 0
+            override fun ordonnance() = OrdonnanceId("n${++n}")
+            override fun ligne() = LigneId("n${++n}")
+        }
+        return s.valider(s.existantes, LocalDate(2026, 12, 14), nouveaux, Demarrage.PLUS_TARD).ordonnances
+    }
+
+    @Test
+    fun ficheEnAttente() = capture("ordonnance-26-fiche-en-attente") {
+        val ordonnances = avecEnAttente()
+        FicheOrdonnanceEcran(ficheOrdonnance(ordonnances.liste.last(), LocalDate(2026, 12, 14), existantes = ordonnances), null, {}, {}, {})
+    }
+
+    @Test
+    fun commencerEnAttente() = capture("ordonnance-27-commencer") {
+        val ordonnances = avecEnAttente()
+        FicheOrdonnanceEcran(
+            ficheOrdonnance(ordonnances.liste.last(), LocalDate(2026, 12, 14), existantes = ordonnances),
+            null, {}, {}, {},
+            confirmationInitiale = ConfirmationFiche.COMMENCER,
+        )
     }
 }
 

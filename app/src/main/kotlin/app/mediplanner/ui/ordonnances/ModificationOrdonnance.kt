@@ -7,11 +7,12 @@ import app.mediplanner.core.Identifiants
 import app.mediplanner.core.Ordonnance
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Resultat
+import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.UniteDuree
 import kotlinx.datetime.LocalDate
 
 /**
- * Le parcours de modification d'une ordonnance active : la revue de ses lignes sous son en-tête ([Etape.EnTete]),
+ * Le parcours de modification d'une ordonnance active ou en attente : la revue de ses lignes sous son en-tête ([Etape.EnTete]),
  * l'écran de posologie d'une ligne, puis le récapitulatif. Rien n'est enregistré avant [valider] ;
  * quitter la revue, c'est oublier cette valeur. [existantes] : les ordonnances enregistrées, pour avertir d'un doublon.
  */
@@ -57,10 +58,14 @@ data class ModificationOrdonnance(
         return copy(brouillon = brouillon.remettreAvec(index, e.ligne), etape = Etape.EnTete)
     }
 
-    /** La ligne saisie s'ajoute comme nouvelle, même si elle correspond à une ligne retirée, sauf doublon d'une autre ordonnance. */
+    /**
+     * La ligne saisie s'ajoute comme nouvelle, même si elle correspond à une ligne retirée, sauf doublon d'une autre ordonnance.
+     * Une ordonnance en attente reprend l'ordonnance qu'elle remplace : celle-ci ne compte pas comme doublon.
+     */
     fun ajouterNouvelleLigne(): ModificationOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
-        val doublon = existantes.doublon(e.ligne, sauf = brouillon.ordonnance.id) ?: return ajouterQuandMeme()
+        val sauf = setOfNotNull(brouillon.ordonnance.id, brouillon.ordonnance.remplace.takeIf { brouillon.ordonnance.statut == StatutOrdonnance.EN_ATTENTE })
+        val doublon = existantes.doublon(e.ligne, sauf) ?: return ajouterQuandMeme()
         return copy(etape = e.copy(proposition = null, doublon = doublon))
     }
 
@@ -88,6 +93,6 @@ data class ModificationOrdonnance(
 
     companion object {
         fun de(o: Ordonnance, existantes: Ordonnances = Ordonnances(emptyList())) =
-            ModificationOrdonnance(BrouillonModification.de(o), existantes = existantes)
+            ModificationOrdonnance(BrouillonModification.de(o, existantes), existantes = existantes)
     }
 }

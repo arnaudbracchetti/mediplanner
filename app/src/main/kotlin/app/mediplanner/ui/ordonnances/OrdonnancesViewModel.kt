@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.DelaiAlerteValidite
+import app.mediplanner.core.Demarrage
 import app.mediplanner.core.Effet
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.Resultat
 import app.mediplanner.core.cip13DuCode
 import app.mediplanner.core.reconnaitre
 import app.mediplanner.core.rechercher
@@ -93,10 +95,10 @@ class OrdonnancesViewModel(
         rechercherSiBesoin()
     }
 
-    /** « Modifier » sur la fiche d'une ordonnance active : la revue s'ouvre, rien ne change avant la validation. */
+    /** « Modifier » sur la fiche d'une ordonnance active ou en attente : la revue s'ouvre, rien ne change avant la validation. */
     fun commencerModification(id: OrdonnanceId) {
         val ordonnances = _ordonnances.value ?: return
-        val o = ordonnances.ordonnance(id)?.takeIf { it.statut == StatutOrdonnance.ACTIVE } ?: return
+        val o = ordonnances.ordonnance(id)?.takeIf { it.statut != StatutOrdonnance.ARCHIVEE } ?: return
         _erreur.value = null
         _modification.value = ModificationOrdonnance.de(o, ordonnances)
     }
@@ -160,28 +162,47 @@ class OrdonnancesViewModel(
      * Une ordonnance déjà archivée entre-temps (fin de durée) ne l'est pas une seconde fois.
      */
     fun archiver(id: OrdonnanceId) {
-        if (enregistrement?.isActive == true) return
         val ordonnances = _ordonnances.value ?: return
         if (ordonnances.ordonnance(id)?.statut != StatutOrdonnance.ACTIVE) return
-        val resultat = ordonnances.archiver(id, aujourdhui())
+        enregistrer(ordonnances.archiver(id, aujourdhui()), "L'ordonnance n'a pas pu être archivée. Réessaie.")
+    }
+
+    /** « Commencer » sur la fiche d'une ordonnance en attente, après confirmation : affichée active une fois enregistrée. */
+    fun demarrer(id: OrdonnanceId) {
+        val ordonnances = _ordonnances.value ?: return
+        if (ordonnances.ordonnance(id)?.statut != StatutOrdonnance.EN_ATTENTE) return
+        enregistrer(ordonnances.demarrer(id, aujourdhui()), "L'ordonnance n'a pas pu commencer. Réessaie.")
+    }
+
+    /** « Supprimer » sur la fiche d'une ordonnance en attente, après confirmation ; [onSupprimee] ferme la fiche une fois enregistré. */
+    fun supprimer(id: OrdonnanceId, onSupprimee: () -> Unit) {
+        val ordonnances = _ordonnances.value ?: return
+        if (ordonnances.ordonnance(id)?.statut != StatutOrdonnance.EN_ATTENTE) return
+        enregistrer(ordonnances.supprimer(id), "L'ordonnance n'a pas pu être supprimée. Réessaie.", onSupprimee)
+    }
+
+    /** Exécute les effets d'une commande de la fiche ; le nouvel état n'est affiché qu'une fois enregistré. */
+    private fun enregistrer(resultat: Resultat, echec: String, ensuite: () -> Unit = {}) {
+        if (enregistrement?.isActive == true) return
         enregistrement = viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { depot.executer(resultat.effets) }
             } catch (e: SQLException) {
-                _erreur.value = "L'ordonnance n'a pas pu être archivée. Réessaie."
+                _erreur.value = echec
                 return@launch
             }
             _erreur.value = null
             _ordonnances.value = resultat.ordonnances
+            ensuite()
         }
     }
 
     /**
      * Enregistre l'ordonnance saisie dans la base, puis seulement l'affiche et appelle [onEnregistree].
-     * Un renouvellement démarre dès maintenant et archive l'ordonnance remplacée.
+     * Un renouvellement démarre selon [demarrage] : dès maintenant, il archive l'ordonnance remplacée ; plus tard, il reste en attente.
      * En cas d'échec, rien n'est affiché comme enregistré et la saisie reste ouverte.
      */
-    fun valider(onEnregistree: (OrdonnanceId) -> Unit) {
+    fun valider(onEnregistree: (OrdonnanceId) -> Unit, demarrage: Demarrage = Demarrage.DES_MAINTENANT) {
         if (enregistrement?.isActive == true) return
         val saisie = _saisie.value ?: return
         val ordonnances = _ordonnances.value ?: return
@@ -192,7 +213,7 @@ class OrdonnancesViewModel(
             _erreur.value = "L'ordonnance remplacée a été archivée entre-temps. Reviens en arrière et touche « Changer »."
             return
         }
-        val resultat = saisie.valider(ordonnances, aujourdhui(), identifiants)
+        val resultat = saisie.valider(ordonnances, aujourdhui(), identifiants, demarrage)
         enregistrement = viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { depot.executer(resultat.effets) }
@@ -216,8 +237,8 @@ class OrdonnancesViewModel(
         val modification = _modification.value ?: return
         val ordonnances = _ordonnances.value ?: return
         val id = modification.brouillon.ordonnance.id
-        // archivée entre-temps (fin de durée) : la modification n'a plus d'objet
-        if (ordonnances.ordonnance(id)?.statut != StatutOrdonnance.ACTIVE || !modification.brouillon.peutValider) return
+        // archivée ou démarrée entre-temps : la modification n'a plus d'objet
+        if (ordonnances.ordonnance(id)?.statut != modification.brouillon.ordonnance.statut || !modification.brouillon.peutValider) return
         val resultat = modification.valider(ordonnances, aujourdhui(), identifiants)
         enregistrement = viewModelScope.launch {
             try {

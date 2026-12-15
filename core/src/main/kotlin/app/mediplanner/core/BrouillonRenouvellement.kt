@@ -7,6 +7,12 @@ data class RecapitulatifRenouvellement(val lignes: List<LigneRevue>, val remplac
 enum class Demarrage {
     /** La nouvelle ordonnance démarre à la validation, l'ordonnance remplacée est archivée aujourd'hui. */
     DES_MAINTENANT,
+
+    /**
+     * « Quand j'aurai les médicaments » : la nouvelle ordonnance reste en attente, hors du traitement, et l'ordonnance remplacée
+     * reste active avec ses prises jusqu'à [Ordonnances.demarrer].
+     */
+    PLUS_TARD,
 }
 
 /**

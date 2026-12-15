@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
 import app.mediplanner.core.ChoixRythme
+import app.mediplanner.core.Demarrage
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.Specialite
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -157,9 +158,13 @@ fun ListeOrdonnancesEcran(
     }
 }
 
+/** La feuille de confirmation ouverte sur la fiche. */
+enum class ConfirmationFiche { ARCHIVER, COMMENCER, SUPPRIMER }
+
 /**
  * Fiche d'une ordonnance. Active : « Modifier », et « Archiver » après confirmation dans une feuille du bas.
- * Archivée : lecture seule. [erreur] : l'archivage n'a pas pu être enregistré.
+ * En attente : « Commencer » et « Supprimer » après confirmation, et « Modifier ».
+ * Archivée : lecture seule. [erreur] : la commande n'a pas pu être enregistrée.
  */
 @Composable
 fun FicheOrdonnanceEcran(
@@ -168,37 +173,61 @@ fun FicheOrdonnanceEcran(
     onModifier: () -> Unit,
     onArchiver: () -> Unit,
     onRetour: () -> Unit,
-    confirmationInitiale: Boolean = false,
+    onCommencer: () -> Unit = {},
+    onSupprimer: () -> Unit = {},
+    confirmationInitiale: ConfirmationFiche? = null,
 ) {
     var confirmation by rememberSaveable { mutableStateOf(confirmationInitiale) }
+    val fermer = { confirmation = null }
     Box(Modifier.fillMaxSize()) {
         Page(
             etat.prescripteur,
             onRetour,
-            action = if (!etat.peutArchiver && !etat.peutModifier) null else {
+            action = if (!etat.peutArchiver && !etat.peutModifier && !etat.peutCommencer) null else {
                 {
                     if (erreur != null) {
                         Texte(erreur, Typo.handSm.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth().padding(bottom = 8.dp))
                     }
-                    if (etat.peutModifier) BoutonPrincipal("Modifier", onModifier, Modifier.fillMaxWidth().padding(bottom = 12.dp))
-                    if (etat.peutArchiver) BoutonPetit("Archiver", { confirmation = true }, Modifier.fillMaxWidth())
+                    if (etat.peutCommencer) {
+                        BoutonPrincipal("Commencer", { confirmation = ConfirmationFiche.COMMENCER }, Modifier.fillMaxWidth().padding(bottom = 12.dp))
+                        if (etat.peutModifier) BoutonPetit("Modifier", onModifier, Modifier.fillMaxWidth().padding(bottom = 12.dp))
+                    } else if (etat.peutModifier) {
+                        BoutonPrincipal("Modifier", onModifier, Modifier.fillMaxWidth().padding(bottom = 12.dp))
+                    }
+                    if (etat.peutArchiver) BoutonPetit("Archiver", { confirmation = ConfirmationFiche.ARCHIVER }, Modifier.fillMaxWidth())
+                    if (etat.peutSupprimer) BoutonPetit("Supprimer", { confirmation = ConfirmationFiche.SUPPRIMER }, Modifier.fillMaxWidth())
                 }
             },
         ) {
             Texte(etat.detail, Typo.body)
             Texte(etat.validite, Typo.handSm, Modifier.padding(top = 4.dp))
-            Texte(etat.statut, Typo.handSm, Modifier.padding(top = 2.dp, bottom = 20.dp))
+            Texte(etat.statut, Typo.handSm, Modifier.padding(top = 2.dp, bottom = if (etat.remplace == null) 20.dp else 2.dp))
+            etat.remplace?.let { Texte(it, Typo.handSm, Modifier.padding(bottom = 20.dp)) }
             etat.alerte?.let { AutocollantOrdonnance(it.titre, it.texte, Modifier.fillMaxWidth().padding(bottom = 20.dp), graine = 9) }
             Texte("Lignes", Typo.title, Modifier.padding(bottom = 12.dp).semantics { heading() })
             etat.lignes.forEachIndexed { i, ligne -> CarteLigne(ligne, i) }
         }
-        if (confirmation && etat.peutArchiver) {
-            FeuilleDuBas(etat.confirmationArchivage, { confirmation = false }) {
-                Texte(etat.consequenceArchivage, Typo.body, Modifier.padding(bottom = 20.dp))
-                BoutonEncre("Archiver l'ordonnance", { confirmation = false; onArchiver() }, Modifier.fillMaxWidth())
-                BoutonPetit("Annuler", { confirmation = false }, Modifier.fillMaxWidth().padding(top = 12.dp))
+        when (confirmation) {
+            ConfirmationFiche.ARCHIVER -> if (etat.peutArchiver) {
+                Confirmation(etat.confirmationArchivage, etat.consequenceArchivage, "Archiver l'ordonnance", fermer) { fermer(); onArchiver() }
             }
+            ConfirmationFiche.COMMENCER -> if (etat.peutCommencer) {
+                Confirmation(etat.confirmationDemarrage, etat.consequenceDemarrage, "Commencer", fermer) { fermer(); onCommencer() }
+            }
+            ConfirmationFiche.SUPPRIMER -> if (etat.peutSupprimer) {
+                Confirmation(etat.confirmationSuppression, etat.consequenceSuppression, "Supprimer l'ordonnance", fermer) { fermer(); onSupprimer() }
+            }
+            null -> Unit
         }
+    }
+}
+
+@Composable
+private fun Confirmation(titre: String, consequence: String, bouton: String, onFermer: () -> Unit, onConfirmer: () -> Unit) {
+    FeuilleDuBas(titre, onFermer) {
+        Texte(consequence, Typo.body, Modifier.padding(bottom = 20.dp))
+        BoutonEncre(bouton, onConfirmer, Modifier.fillMaxWidth())
+        BoutonPetit("Annuler", onFermer, Modifier.fillMaxWidth().padding(top = 12.dp))
     }
 }
 
@@ -436,18 +465,32 @@ private fun LigneRevue(ligne: LigneRevueEtat, onModifier: () -> Unit, onRetirer:
 
 /**
  * Les seuls changements de la modification ou du renouvellement, puis le bouton de validation. [erreur] : l'enregistrement a échoué.
- * Pour un renouvellement ([RecapitulatifEtat.demarrage]), le bouton ouvre « Elle commence quand ? » ; [demarrageInitial] sert aux captures.
+ * Pour un renouvellement ([RecapitulatifEtat.demarrage]), le bouton ouvre « Elle commence quand ? » : « Dès maintenant » par défaut,
+ * ou « Quand j'aurai les médicaments » pour l'enregistrer en attente. [onValider] reçoit la réponse ([Demarrage.DES_MAINTENANT]
+ * pour une modification). [demarrageInitial] et [choixInitial] servent aux captures.
  */
 @Composable
-fun RecapitulatifEcran(etat: RecapitulatifEtat, erreur: String?, onValider: () -> Unit, onRetour: () -> Unit, demarrageInitial: Boolean = false) {
+fun RecapitulatifEcran(
+    etat: RecapitulatifEtat,
+    erreur: String?,
+    onValider: (Demarrage) -> Unit,
+    onRetour: () -> Unit,
+    demarrageInitial: Boolean = false,
+    choixInitial: Demarrage = Demarrage.DES_MAINTENANT,
+) {
     var demarrage by rememberSaveable { mutableStateOf(demarrageInitial) }
+    var choix by rememberSaveable { mutableStateOf(choixInitial) }
     Box(Modifier.fillMaxSize()) {
-        ContenuRecapitulatif(etat, erreur, if (etat.demarrage) { { demarrage = true } } else onValider, onRetour)
+        ContenuRecapitulatif(etat, erreur, if (etat.demarrage) { { demarrage = true } } else { { onValider(Demarrage.DES_MAINTENANT) } }, onRetour)
         if (demarrage && etat.demarrage) {
-            // « Quand j'aurai les médicaments » viendra avec les ordonnances en attente
             FeuilleDuBas("Elle commence quand ?", { demarrage = false }) {
-                OptionFeuille("Dès maintenant", true, {}, Modifier.padding(bottom = 20.dp))
-                BoutonEncre("Commencer", { demarrage = false; onValider() }, Modifier.fillMaxWidth())
+                OptionFeuille("Dès maintenant", choix == Demarrage.DES_MAINTENANT, { choix = Demarrage.DES_MAINTENANT })
+                OptionFeuille("Quand j'aurai les médicaments", choix == Demarrage.PLUS_TARD, { choix = Demarrage.PLUS_TARD }, Modifier.padding(bottom = 20.dp))
+                BoutonEncre(
+                    if (choix == Demarrage.DES_MAINTENANT) "Commencer" else "Enregistrer en attente",
+                    { demarrage = false; onValider(choix) },
+                    Modifier.fillMaxWidth(),
+                )
             }
         }
     }

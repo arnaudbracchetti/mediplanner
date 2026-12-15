@@ -155,11 +155,23 @@ data class RevueLignes(val lignes: List<LigneRevue>) {
     }
 }
 
+/** Pourquoi une ordonnance doit rester à renouveler. */
+enum class RefusPonctuelle {
+    /** Une ordonnance en attente la remplace déjà : il faut d'abord supprimer ou démarrer celle-ci. */
+    REMPLACEE_PAR_UNE_EN_ATTENTE,
+}
+
 /**
- * Modification en place d'une ordonnance active, tenue en mémoire tant qu'elle n'est pas validée.
+ * Modification en place d'une ordonnance active ou en attente, tenue en mémoire tant qu'elle n'est pas validée.
  * Quitter l'écran, c'est oublier cette valeur : rien n'est écrit avant [Ordonnances.modifier].
+ * [remplaceeParUneEnAttente] : une ordonnance en attente remplace celle-ci.
  */
-data class BrouillonModification(val ordonnance: Ordonnance, val enTete: BrouillonOrdonnance, val revue: RevueLignes) {
+data class BrouillonModification(
+    val ordonnance: Ordonnance,
+    val enTete: BrouillonOrdonnance,
+    val revue: RevueLignes,
+    val remplaceeParUneEnAttente: Boolean = false,
+) {
     /** Les changements d'un en-tête valide ; la nature et la durée seulement quand l'en-tête est valide. */
     val changementsEnTete: List<ChangementEnTete>
         get() = buildList {
@@ -176,7 +188,11 @@ data class BrouillonModification(val ordonnance: Ordonnance, val enTete: Brouill
     /** Toutes les lignes retirées : l'ordonnance est archivée à la place, l'en-tête ne compte plus. */
     private val archiveeALaPlace: Boolean get() = revue.restantes.isEmpty()
 
-    val peutValider: Boolean get() = aChange && (enTete.enTeteValide || archiveeALaPlace)
+    /** Le passage à ponctuelle saisi dans l'en-tête, et la raison de son refus ; null s'il est permis ou pas demandé. */
+    val refusPonctuelle: RefusPonctuelle?
+        get() = RefusPonctuelle.REMPLACEE_PAR_UNE_EN_ATTENTE.takeIf { enTete.estPonctuelle && remplaceeParUneEnAttente }
+
+    val peutValider: Boolean get() = aChange && (archiveeALaPlace || enTete.enTeteValide && refusPonctuelle == null)
 
     fun recapitulatif(aujourdhui: LocalDate) = Recapitulatif(
         enTete = if (archiveeALaPlace) emptyList() else changementsEnTete,
@@ -198,6 +214,12 @@ data class BrouillonModification(val ordonnance: Ordonnance, val enTete: Brouill
     fun ajouterLigne(ligne: BrouillonLigne) = copy(revue = revue.ajouter(ligne))
 
     companion object {
-        fun de(o: Ordonnance) = BrouillonModification(o, BrouillonOrdonnance.enTeteDe(o), RevueLignes.de(o.lignes))
+        /** [existantes] : les ordonnances enregistrées, pour savoir si une ordonnance en attente remplace [o]. */
+        fun de(o: Ordonnance, existantes: Ordonnances = Ordonnances(emptyList())) = BrouillonModification(
+            o,
+            BrouillonOrdonnance.enTeteDe(o),
+            RevueLignes.de(o.lignes),
+            remplaceeParUneEnAttente = existantes.remplacanteEnAttente(o.id) != null,
+        )
     }
 }

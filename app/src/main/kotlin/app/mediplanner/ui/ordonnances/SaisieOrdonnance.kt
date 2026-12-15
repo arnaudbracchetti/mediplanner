@@ -109,7 +109,7 @@ data class SaisieOrdonnance(
     /** La ligne saisie s'ajoute comme nouvelle, sauf doublon d'une autre ordonnance active que celle qu'on remplace. */
     fun ajouterNouvelleLigne(): SaisieOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
-        val doublon = existantes.doublon(e.ligne, sauf = renouvellement?.remplacee?.id) ?: return ajouterQuandMeme()
+        val doublon = existantes.doublon(e.ligne, sauf = setOfNotNull(renouvellement?.remplacee?.id)) ?: return ajouterQuandMeme()
         return copy(etape = e.copy(proposition = null, doublon = doublon))
     }
 
@@ -131,9 +131,12 @@ data class SaisieOrdonnance(
     /** Étape précédente ; null quand on quitte la saisie depuis l'en-tête. */
     fun retour(): SaisieOrdonnance? = if (etape == Etape.EnTete) null else retourLigne()
 
-    /** Un renouvellement démarre dès maintenant : l'ordonnance remplacée est archivée [aujourdhui]. */
-    fun valider(ordonnances: Ordonnances, aujourdhui: LocalDate, identifiants: Identifiants): Resultat =
-        renouvellement?.let { ordonnances.renouveler(it, Demarrage.DES_MAINTENANT, aujourdhui, identifiants) }
+    /**
+     * Un renouvellement démarre selon la réponse à « Elle commence quand ? » : dès maintenant, l'ordonnance remplacée
+     * est archivée [aujourdhui] ; plus tard, la nouvelle ordonnance est enregistrée en attente.
+     */
+    fun valider(ordonnances: Ordonnances, aujourdhui: LocalDate, identifiants: Identifiants, demarrage: Demarrage = Demarrage.DES_MAINTENANT): Resultat =
+        renouvellement?.let { ordonnances.renouveler(it, demarrage, aujourdhui, identifiants) }
             ?: ordonnances.creer(brouillon, identifiants)
 
     /** L'en-tête change dans le brouillon, et dans le renouvellement en cours. */

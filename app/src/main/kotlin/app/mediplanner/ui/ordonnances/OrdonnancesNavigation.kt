@@ -53,11 +53,13 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
             s != null -> Saisie(s, erreur, vm, onEnregistree = { fiche = it.valeur }, onRetour = retour)
             m != null -> Modification(m, erreur, jour, vm, onRetour = retour)
             ouverte != null -> FicheOrdonnanceEcran(
-                ficheOrdonnance(ouverte, jour, vm.delaiAlerte),
+                ficheOrdonnance(ouverte, jour, vm.delaiAlerte, existantes = ordonnances!!),
                 erreur,
                 onModifier = { vm.commencerModification(ouverte.id) },
                 onArchiver = { vm.archiver(ouverte.id) },
                 onRetour = retour,
+                onCommencer = { vm.demarrer(ouverte.id) },
+                onSupprimer = { vm.supprimer(ouverte.id) { fiche = null } },
             )
             else -> ListeOrdonnancesEcran(
                 cartes = ordonnances?.let { listeOrdonnances(it, jour, vm.delaiAlerte) }.orEmpty(),
@@ -97,7 +99,7 @@ private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewMode
             ),
         )
         Etape.Recapitulatif -> s.renouvellement?.let { r ->
-            RecapitulatifEcran(recapitulatifEtat(r, s.heures), erreur, { vm.valider(onEnregistree) }, onRetour)
+            RecapitulatifEcran(recapitulatifEtat(r, s.heures), erreur, { d -> vm.valider(onEnregistree, d) }, onRetour)
         }
         else -> Box(Modifier.fillMaxSize()) {
             val etape = s.etape
@@ -141,7 +143,7 @@ private fun Modification(m: ModificationOrdonnance, erreur: String?, aujourdhui:
             onContinuer = { vm.reviser { it.ouvrirRecapitulatif() } },
             onRetour = onRetour,
         )
-        Etape.Recapitulatif -> RecapitulatifEcran(recapitulatifEtat(m.brouillon, aujourdhui, m.heures), erreur, vm::validerModification, onRetour)
+        Etape.Recapitulatif -> RecapitulatifEcran(recapitulatifEtat(m.brouillon, aujourdhui, m.heures), erreur, { vm.validerModification() }, onRetour)
         else -> Box(Modifier.fillMaxSize()) {
             EtapeLigne(etape, m.heures, vm::reviser, vm::codeLu, onRetour)
             if (etape is Etape.Posologie && etape.proposition != null) {

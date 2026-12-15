@@ -74,7 +74,7 @@ class DoublonsTest {
 
     @Test
     fun `l'ordonnance qu'on modifie ne compte pas`() {
-        assertNull(ordonnances.doublon(ajoutee("Kardégic 75", KARDEGIC), sauf = DURAND.id))
+        assertNull(ordonnances.doublon(ajoutee("Kardégic 75", KARDEGIC), sauf = setOf(DURAND.id)))
     }
 
     @Test

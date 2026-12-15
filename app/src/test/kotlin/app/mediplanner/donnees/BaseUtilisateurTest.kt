@@ -275,6 +275,105 @@ class BaseUtilisateurTest {
     }
 
     @Test
+    fun `une ordonnance en attente se relit, puis démarre en héritant des équivalences, même d'une ligne retirée entre-temps`() {
+        val creee = Ordonnances(emptyList()).creer(
+            BrouillonOrdonnance.nouvelle(LocalDate(2026, 9, 13)).avecPrescripteur("Dr Martin").avecDuree(3)
+                .ajouterLigne(BrouillonLigne("Ramipril 5 mg", produitScanne = produit).plus(Moment.SOIR)),
+            ids,
+        )
+        val base = BaseUtilisateur(context, nom = null)
+        base.executer(creee.effets)
+        val martin = creee.ordonnances.liste.single()
+        val enAttente = creee.ordonnances.renouveler(
+            BrouillonRenouvellement.de(BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13)).avecPrescripteur("Dr Martin").avecDuree(3), martin),
+            Demarrage.PLUS_TARD,
+            LocalDate(2026, 12, 14),
+            ids,
+        )
+        base.executer(enAttente.effets)
+        assertEquals(enAttente.ordonnances, base.lire())
+
+        val retrait = enAttente.ordonnances.modifier(
+            BrouillonModification.de(martin).ajouterLigne(BrouillonLigne.libre("Doliprane").plus(Moment.MATIN)).retirerLigne(0),
+            LocalDate(2026, 12, 15),
+            ids,
+        )
+        base.executer(retrait.effets)
+        val nouvelle = enAttente.ordonnances.liste.last()
+        val demarree = retrait.ordonnances.demarrer(nouvelle.id, LocalDate(2026, 12, 18))
+        base.executer(demarree.effets)
+
+        assertEquals(demarree.ordonnances, base.lire())
+        assertEquals(
+            listOf(
+                Equivalence(produit.cip13, martin.lignes[0].id, Quantite.unites(1)),
+                Equivalence(produit.cip13, nouvelle.lignes[0].id, Quantite.unites(1)),
+            ),
+            base.equivalences(),
+        )
+    }
+
+    @Test
+    fun `une ponctuelle en attente démarrée se relit sans lien, et l'ancienne reste active`() {
+        val creee = Ordonnances(emptyList()).creer(
+            BrouillonOrdonnance.nouvelle(LocalDate(2026, 9, 13)).avecPrescripteur("Dr Martin").avecDuree(3)
+                .ajouterLigne(BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN)),
+            ids,
+        )
+        val base = BaseUtilisateur(context, nom = null)
+        base.executer(creee.effets)
+        val martin = creee.ordonnances.liste.single()
+        val enAttente = creee.ordonnances.renouveler(
+            BrouillonRenouvellement.de(BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13)).avecPrescripteur("Dr Martin").avecDuree(3), martin),
+            Demarrage.PLUS_TARD,
+            LocalDate(2026, 12, 14),
+            ids,
+        )
+        base.executer(enAttente.effets)
+        val nouvelle = enAttente.ordonnances.liste.last()
+        val ponctuelle = enAttente.ordonnances.modifier(
+            BrouillonModification.de(nouvelle, enAttente.ordonnances).avecEnTete { it.ponctuelle() },
+            LocalDate(2026, 12, 15),
+            ids,
+        )
+        base.executer(ponctuelle.effets)
+        assertEquals(ponctuelle.ordonnances, base.lire())
+
+        val demarree = ponctuelle.ordonnances.demarrer(nouvelle.id, LocalDate(2026, 12, 18))
+        base.executer(demarree.effets)
+
+        assertEquals(demarree.ordonnances, base.lire())
+        assertEquals(StatutOrdonnance.ACTIVE, base.lire().ordonnance(martin.id)!!.statut)
+    }
+
+    @Test
+    fun `supprimer une ordonnance en attente efface ses lignes et leurs équivalences, et garde l'ancienne`() {
+        val creee = Ordonnances(emptyList()).creer(
+            BrouillonOrdonnance.nouvelle(LocalDate(2026, 9, 13)).avecPrescripteur("Dr Martin").avecDuree(3)
+                .ajouterLigne(BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN)),
+            ids,
+        )
+        val base = BaseUtilisateur(context, nom = null)
+        base.executer(creee.effets)
+        val martin = creee.ordonnances.liste.single()
+        val renouvellement = BrouillonRenouvellement.de(
+            BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13)).avecPrescripteur("Dr Martin").avecDuree(3),
+            martin,
+        ).ajouterLigne(BrouillonLigne("Ramipril 5 mg", produitScanne = produit).plus(Moment.SOIR))
+        val enAttente = creee.ordonnances.renouveler(renouvellement, Demarrage.PLUS_TARD, LocalDate(2026, 12, 14), ids)
+        base.executer(enAttente.effets)
+        assertEquals(1, base.equivalences().size)
+
+        val supprimee = enAttente.ordonnances.supprimer(enAttente.ordonnances.liste.last().id)
+        base.executer(supprimee.effets)
+
+        assertEquals(creee.ordonnances, base.lire())
+        assertEquals(emptyList(), base.equivalences())
+        // le produit copié au scan reste connu
+        assertEquals(listOf(produit), base.produits())
+    }
+
+    @Test
     fun `une base de la version 5 reçoit les liens du renouvellement sans perdre ses ordonnances`() {
         val nom = "utilisateur-v5.db"
         context.deleteDatabase(nom)

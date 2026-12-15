@@ -53,12 +53,18 @@ data class Equivalence(val cip13: String, val ligne: LigneId, val ratio: Quantit
 sealed interface Effet {
     data class OrdonnanceCreee(val ordonnance: Ordonnance) : Effet
 
+    /** L'ordonnance en attente passe au statut active : ses lignes entrent dans le traitement. */
+    data class OrdonnanceDemarree(val ordonnance: OrdonnanceId) : Effet
+
     /** L'en-tête et les lignes de l'ordonnance sont remplacés en place ; les lignes ajoutées sont créées, aucune n'est supprimée. */
     data class OrdonnanceModifiee(val ordonnance: Ordonnance) : Effet
 
     /** Produit copié depuis la base médicaments ; sans effet si un produit de même CIP13 existe déjà. */
     data class ProduitCree(val produit: Produit) : Effet
     data class EquivalenceCreee(val equivalence: Equivalence) : Effet
+
+    /** L'ordonnance en attente disparaît avec ses lignes, et les équivalences de ses lignes. */
+    data class OrdonnanceSupprimee(val ordonnance: OrdonnanceId) : Effet
 
     /** L'ordonnance passe au statut archivée, à la date [archiveeLe] ; ses lignes sortent du traitement. */
     data class OrdonnanceArchivee(val ordonnance: OrdonnanceId, val archiveeLe: LocalDate) : Effet
@@ -93,19 +99,19 @@ data class Ordonnances(val liste: List<Ordonnance>) {
     /**
      * Les réponses à « Elle remplace laquelle ? » pour une nouvelle ordonnance à renouveler de ce [prescripteur] :
      * les ordonnances à renouveler actives, celles du même prescripteur d'abord, la plus récente d'abord dans chaque groupe.
-     * Vide : la question ne se pose pas. Une ordonnance archivée n'est jamais proposée.
+     * Vide : la question ne se pose pas. Une ordonnance archivée, ou déjà remplacée par une ordonnance en attente, n'est jamais proposée.
      */
     fun remplacables(prescripteur: String): List<Ordonnance> = liste
-        .filter { it.statut == StatutOrdonnance.ACTIVE && it.nature is Nature.ARenouveler }
+        .filter { it.statut == StatutOrdonnance.ACTIVE && it.nature is Nature.ARenouveler && remplacanteEnAttente(it.id) == null }
         .sortedWith(compareBy<Ordonnance> { !memeLibelle(it.prescripteur, prescripteur) }.thenByDescending { it.date })
 
     /**
-     * La ligne du traitement qui porte déjà le médicament de [ligne], sur une autre ordonnance active que [sauf] :
+     * La ligne du traitement qui porte déjà le médicament de [ligne], sur une ordonnance active hors de [sauf] :
      * même rattachement, ou même libellé (casse et espaces ignorés) quand l'une des deux lignes est libre.
      * Les ordonnances en attente et archivées, et les lignes retirées, ne comptent pas.
      */
-    fun doublon(ligne: BrouillonLigne, sauf: OrdonnanceId? = null): Doublon? = liste.asSequence()
-        .filter { it.statut == StatutOrdonnance.ACTIVE && it.id != sauf }
+    fun doublon(ligne: BrouillonLigne, sauf: Set<OrdonnanceId> = emptySet()): Doublon? = liste.asSequence()
+        .filter { it.statut == StatutOrdonnance.ACTIVE && it.id !in sauf }
         .flatMap { o -> o.lignes.asSequence().filter { !it.estRetiree }.map { Doublon(o, it) } }
         .firstOrNull { (_, l) ->
             if (l.rattachement != null && ligne.rattachement != null) l.rattachement == ligne.rattachement
@@ -140,13 +146,17 @@ data class Ordonnances(val liste: List<Ordonnance>) {
      * Valide une modification d'une ordonnance active, avec effet immédiat : les prises passées ne sont jamais réécrites,
      * les prises à venir sont recalculées. Une ligne retirée reste sur l'ordonnance, retirée [aujourdhui].
      * Selon le [Recapitulatif.issue], l'ordonnance est archivée à la place, ou modifiée puis archivée.
+     * Une ordonnance en attente se modifie de même, sans prises à recalculer ; elle reste en attente.
+     * L'ordonnance qu'une ordonnance en attente remplace ne passe pas à ponctuelle.
      */
     fun modifier(brouillon: BrouillonModification, aujourdhui: LocalDate, identifiants: Identifiants): Resultat {
         val id = brouillon.ordonnance.id
-        check(ordonnance(id)?.statut == StatutOrdonnance.ACTIVE) { "Seule une ordonnance active se modifie" }
+        val statut = ordonnance(id)?.statut
+        check(statut == StatutOrdonnance.ACTIVE || statut == StatutOrdonnance.EN_ATTENTE) { "Une ordonnance archivée ne se modifie pas" }
         check(brouillon.peutValider) { "Modification incomplète ou sans changement" }
+        check(!brouillon.enTete.estPonctuelle || remplacanteEnAttente(id) == null) { "Une ordonnance en attente remplace celle-ci : elle reste à renouveler" }
         val issue = brouillon.recapitulatif(aujourdhui).issue
-        if (issue == IssueValidation.ARCHIVAGE) return archiver(id, aujourdhui)
+        if (issue == IssueValidation.ARCHIVAGE) return archivage(id, aujourdhui)
 
         val existantes = brouillon.revue.lignes.filterIsInstance<LigneRevue.Existante>().associateBy { it.origine.id }
         val gardees = brouillon.ordonnance.lignes.map { l ->
@@ -173,16 +183,16 @@ data class Ordonnances(val liste: List<Ordonnance>) {
             scannees.map { it.first }.distinct().map { Effet.ProduitCree(it) } +
             scannees.map { (produit, ligne) -> Effet.EquivalenceCreee(Equivalence(produit.cip13, ligne, Quantite.unites(1))) } +
             archivage +
-            Effet.PrisesARecalculer
+            listOfNotNull(Effet.PrisesARecalculer.takeIf { statut == StatutOrdonnance.ACTIVE })
         return Resultat(Ordonnances(liste.map { if (it.id == id) finale else it }), effets)
     }
 
     /**
-     * Valide un renouvellement. Avec [Demarrage.DES_MAINTENANT], la nouvelle ordonnance démarre et l'ordonnance remplacée
-     * est archivée [aujourdhui], quelle que soit la date de la nouvelle, qui ne sert qu'à sa validité.
+     * Valide un renouvellement. Avec [Demarrage.DES_MAINTENANT], la nouvelle ordonnance démarre tout de suite (voir [demarrer]).
+     * Avec [Demarrage.PLUS_TARD], elle est enregistrée en attente : l'ordonnance remplacée reste active et les prises ne changent pas.
      * Chaque ligne gardée devient une ligne reprise : une nouvelle ligne reliée à la ligne qu'elle reprend, qui en hérite
-     * les équivalences et la cible des contenants. Les lignes retirées ne sont pas reprises ; l'historique des prises
-     * reste sur les lignes de l'ordonnance archivée.
+     * au démarrage les équivalences et la cible des contenants. Les lignes retirées ne sont pas reprises.
+     * Un produit scanné pendant la revue est créé dès la validation, avec son équivalence sur la nouvelle ligne.
      */
     fun renouveler(brouillon: BrouillonRenouvellement, demarrage: Demarrage, aujourdhui: LocalDate, identifiants: Identifiants): Resultat {
         val remplacee = brouillon.remplacee.id
@@ -190,7 +200,7 @@ data class Ordonnances(val liste: List<Ordonnance>) {
             "Seule une ordonnance à renouveler active se remplace"
         }
         check(brouillon.peutValider) { "Renouvellement incomplet" }
-        check(demarrage == Demarrage.DES_MAINTENANT)
+        check(remplacanteEnAttente(remplacee) == null) { "Une ordonnance en attente remplace déjà celle-ci" }
         val lignes = brouillon.revue.restantes.map { revue ->
             val id = identifiants.ligne()
             val ligne = when (revue) {
@@ -205,7 +215,7 @@ data class Ordonnances(val liste: List<Ordonnance>) {
             date = enTete.date,
             prescripteur = enTete.prescripteur.trim(),
             nature = enTete.nature(),
-            statut = StatutOrdonnance.ACTIVE,
+            statut = StatutOrdonnance.EN_ATTENTE,
             lignes = lignes.map { it.second },
             remplace = remplacee,
         )
@@ -216,23 +226,82 @@ data class Ordonnances(val liste: List<Ordonnance>) {
             }
             saisie?.produitScanne?.let { it to ligne.id }
         }
-        val reprises = lignes.mapNotNull { (_, l) -> l.reprend?.let { it to l.id } }
-        val effets = listOf(Effet.OrdonnanceCreee(nouvelle)) +
+        val creee = if (demarrage == Demarrage.DES_MAINTENANT) nouvelle.copy(statut = StatutOrdonnance.ACTIVE) else nouvelle
+        val creation = listOf(Effet.OrdonnanceCreee(creee)) +
             scannees.map { it.first }.distinct().map { Effet.ProduitCree(it) } +
-            scannees.map { (produit, ligne) -> Effet.EquivalenceCreee(Equivalence(produit.cip13, ligne, Quantite.unites(1))) } +
-            Effet.OrdonnanceArchivee(remplacee, aujourdhui) +
+            scannees.map { (produit, ligne) -> Effet.EquivalenceCreee(Equivalence(produit.cip13, ligne, Quantite.unites(1))) }
+        val avecNouvelle = Ordonnances(liste + creee)
+        if (demarrage == Demarrage.PLUS_TARD) return Resultat(avecNouvelle, creation)
+        val (ordonnances, effets) = avecNouvelle.demarrage(creee, aujourdhui)
+        return Resultat(ordonnances, creation + effets)
+    }
+
+    /** L'ordonnance en attente qui remplace l'ordonnance [id], null s'il n'y en a pas. */
+    fun remplacanteEnAttente(id: OrdonnanceId): Ordonnance? = liste.firstOrNull { it.statut == StatutOrdonnance.EN_ATTENTE && it.remplace == id }
+
+    /**
+     * L'ordonnance en attente à proposer de commencer quand on scanne la boîte [reconnu] : la première dont une ligne
+     * non retirée est rattachée au groupe générique de la boîte, ou à l'une de ses spécialités substituables. Null sinon.
+     */
+    fun aCommencerAuScan(reconnu: ProduitReconnu): Ordonnance? {
+        val rattachements = reconnu.substituables.map { it.rattachement } + listOfNotNull(reconnu.groupe?.rattachement)
+        return liste.firstOrNull { o ->
+            o.statut == StatutOrdonnance.EN_ATTENTE && o.lignes.any { !it.estRetiree && it.rattachement in rattachements }
+        }
+    }
+
+    /**
+     * « Commencer » sur la fiche d'une ordonnance en attente : elle devient active, et l'ordonnance qu'elle remplace est archivée
+     * [aujourdhui], si elle est encore active. Chaque ligne reprise non retirée hérite des équivalences et de la cible des contenants
+     * de la ligne qu'elle reprend, même retirée entre-temps. L'historique des prises reste sur les lignes de l'ordonnance archivée.
+     * Une ordonnance passée à ponctuelle ne remplace rien : elle gardait son lien au cas où elle repasserait à renouveler,
+     * il est cassé au démarrage (ordonnance et lignes reprises), et l'ancienne ordonnance reste active avec son stock.
+     * Pas d'annulation.
+     */
+    fun demarrer(id: OrdonnanceId, aujourdhui: LocalDate): Resultat {
+        val o = checkNotNull(ordonnance(id)) { "Ordonnance inconnue : ${id.valeur}" }
+        check(o.statut == StatutOrdonnance.EN_ATTENTE) { "Seule une ordonnance en attente démarre" }
+        val sansLien = o.copy(remplace = null, lignes = o.lignes.map { it.copy(reprend = null) })
+            .takeIf { o.nature is Nature.Ponctuelle && o.remplace != null }
+        val active = (sansLien ?: o).copy(statut = StatutOrdonnance.ACTIVE)
+        val (ordonnances, effets) = Ordonnances(liste.map { if (it.id == id) active else it }).demarrage(active, aujourdhui)
+        return Resultat(ordonnances, listOfNotNull(sansLien?.let { Effet.OrdonnanceModifiee(it) }) + Effet.OrdonnanceDemarree(id) + effets)
+    }
+
+    /** L'ordonnance [active] vient de démarrer : archivage de celle qu'elle remplace, héritage des lignes reprises, prises à recalculer. */
+    private fun demarrage(active: Ordonnance, aujourdhui: LocalDate): Resultat {
+        val remplacee = active.remplace?.let(::ordonnance)?.takeIf { it.statut == StatutOrdonnance.ACTIVE }
+        val reprises = active.lignes.filter { !it.estRetiree }.mapNotNull { l -> l.reprend?.let { it to l.id } }
+        val effets = listOfNotNull(remplacee?.let { Effet.OrdonnanceArchivee(it.id, aujourdhui) }) +
             reprises.flatMap { (de, vers) -> listOf(Effet.EquivalencesRecopiees(de, vers), Effet.CiblesAReporter(de, vers)) } +
             Effet.PrisesARecalculer
-        return Resultat(Ordonnances(liste.map { if (it.id == remplacee) it.archivee(aujourdhui) else it } + nouvelle), effets)
+        return Resultat(Ordonnances(liste.map { if (it.id == remplacee?.id) it.archivee(aujourdhui) else it }), effets)
+    }
+
+    /**
+     * « Supprimer » sur la fiche d'une ordonnance en attente, après confirmation : elle disparaît avec ses lignes,
+     * et l'ordonnance qu'elle remplaçait reste telle quelle, alerte de fin de validité comprise.
+     */
+    fun supprimer(id: OrdonnanceId): Resultat {
+        check(ordonnance(id)?.statut == StatutOrdonnance.EN_ATTENTE) { "Seule une ordonnance en attente se supprime" }
+        return Resultat(Ordonnances(liste.filter { it.id != id }), listOf(Effet.OrdonnanceSupprimee(id)))
     }
 
     /** « Archiver » sur la fiche d'une ordonnance active, après confirmation. Pas de réactivation. */
     fun archiver(id: OrdonnanceId, aujourdhui: LocalDate): Resultat {
+        check(ordonnance(id)?.statut == StatutOrdonnance.ACTIVE) { "Seule une ordonnance active s'archive depuis sa fiche" }
+        return archivage(id, aujourdhui)
+    }
+
+    /**
+     * Archive l'ordonnance [id] [aujourdhui]. Une ordonnance en attente, qui n'a jamais compté dans le traitement,
+     * s'archive sans prises à recalculer ; l'ordonnance qu'elle remplaçait retrouve son alerte de fin de validité.
+     */
+    private fun archivage(id: OrdonnanceId, aujourdhui: LocalDate): Resultat {
         val o = checkNotNull(ordonnance(id)) { "Ordonnance inconnue : ${id.valeur}" }
-        check(o.statut == StatutOrdonnance.ACTIVE) { "Seule une ordonnance active s'archive" }
         return Resultat(
             Ordonnances(liste.map { if (it.id == id) it.archivee(aujourdhui) else it }),
-            listOf(Effet.OrdonnanceArchivee(id, aujourdhui), Effet.PrisesARecalculer),
+            listOf(Effet.OrdonnanceArchivee(id, aujourdhui)) + listOfNotNull(Effet.PrisesARecalculer.takeIf { o.statut == StatutOrdonnance.ACTIVE }),
         )
     }
 

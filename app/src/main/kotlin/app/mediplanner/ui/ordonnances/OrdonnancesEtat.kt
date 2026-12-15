@@ -31,6 +31,7 @@ import app.mediplanner.core.Specialite
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
+import app.mediplanner.core.RefusPonctuelle
 import app.mediplanner.core.alerteFinDeValidite
 import app.mediplanner.ui.dateAvecAnnee
 import app.mediplanner.ui.heure
@@ -59,7 +60,8 @@ data class CarteOrdonnance(
 
 /**
  * [peutModifier] et [peutArchiver] : « Modifier » et « Archiver » (après [confirmationArchivage]) sur une ordonnance active.
- * Archivée, la fiche est en lecture seule.
+ * En attente : « Commencer » (après [confirmationDemarrage]), « Modifier » et « Supprimer » (après [confirmationSuppression]) ;
+ * [remplace] nomme l'ordonnance qu'elle remplace. Archivée, la fiche est en lecture seule.
  */
 data class FicheOrdonnanceEtat(
     val prescripteur: String,
@@ -72,6 +74,13 @@ data class FicheOrdonnanceEtat(
     val peutArchiver: Boolean,
     val confirmationArchivage: String,
     val consequenceArchivage: String,
+    val remplace: String? = null,
+    val peutCommencer: Boolean = false,
+    val peutSupprimer: Boolean = false,
+    val confirmationDemarrage: String = "",
+    val consequenceDemarrage: String = "",
+    val confirmationSuppression: String = "",
+    val consequenceSuppression: String = "",
 )
 
 /** Une unité de durée de la feuille du choix, [choisie] si c'est celle de la saisie. */
@@ -189,26 +198,56 @@ fun listeOrdonnances(
                 detail = "du ${dateAvecAnnee(it.date)} · ${nbLignes(it.lignes.count { l -> !l.estRetiree })}",
                 validite = validite(it),
                 statut = statut(it),
-                alerte = it.alerteFinDeValidite(aujourdhui, delai)?.let { a -> alerteEtat(a, aujourdhui) },
+                alerte = ordonnances.alerteFinDeValidite(it.id, aujourdhui, delai)?.let { a -> alerteEtat(a, aujourdhui) },
             )
         }
 
-fun ficheOrdonnance(o: Ordonnance, aujourdhui: LocalDate, delai: DelaiAlerteValidite = DelaiAlerteValidite.PAR_DEFAUT) = FicheOrdonnanceEtat(
-    prescripteur = o.prescripteur,
-    detail = "${nature(o.nature)} du ${dateAvecAnnee(o.date)}",
-    validite = validite(o),
-    statut = statut(o),
-    alerte = o.alerteFinDeValidite(aujourdhui, delai)?.let { alerteEtat(it, aujourdhui) },
-    // une ligne retirée reste sur l'ordonnance, pour l'historique (GLOSSARY.md, Ligne retirée)
-    lignes = o.lignes.map {
-        val retiree = it.retireeLe
-        LigneEtat(it.libelle, if (retiree != null) "retirée le ${dateAvecAnnee(retiree)}" else posologieTexte(it))
-    },
-    peutModifier = o.statut == StatutOrdonnance.ACTIVE,
-    peutArchiver = o.statut == StatutOrdonnance.ACTIVE,
-    confirmationArchivage = "Archiver l'ordonnance du ${o.prescripteur} du ${dateAvecAnnee(o.date)} ?",
-    consequenceArchivage = "Ses lignes sortent du traitement. Une ordonnance archivée ne se réactive pas.",
-)
+/**
+ * [existantes] : toutes les ordonnances, pour l'alerte (qui disparaît quand une ordonnance en attente remplace [o])
+ * et pour nommer l'ordonnance que remplace une ordonnance en attente.
+ */
+fun ficheOrdonnance(
+    o: Ordonnance,
+    aujourdhui: LocalDate,
+    delai: DelaiAlerteValidite = DelaiAlerteValidite.PAR_DEFAUT,
+    existantes: Ordonnances = Ordonnances(listOf(o)),
+): FicheOrdonnanceEtat {
+    val enAttente = o.statut == StatutOrdonnance.EN_ATTENTE
+    val lien = o.remplace?.let(existantes::ordonnance)?.takeIf { enAttente }
+    // passée à ponctuelle, elle garde son lien sans rien remplacer : le démarrage le cassera
+    val ponctuelle = o.nature is Nature.Ponctuelle
+    val remplacee = lien?.takeIf { !ponctuelle }
+    // l'ordonnance remplacée, si elle n'a pas été archivée entre-temps
+    val remplaceeActive = remplacee?.takeIf { it.statut == StatutOrdonnance.ACTIVE }
+    return FicheOrdonnanceEtat(
+        prescripteur = o.prescripteur,
+        detail = "${nature(o.nature)} du ${dateAvecAnnee(o.date)}",
+        validite = validite(o),
+        statut = statut(o),
+        alerte = existantes.alerteFinDeValidite(o.id, aujourdhui, delai)?.let { alerteEtat(it, aujourdhui) },
+        // une ligne retirée reste sur l'ordonnance, pour l'historique (GLOSSARY.md, Ligne retirée)
+        lignes = o.lignes.map {
+            val retiree = it.retireeLe
+            LigneEtat(it.libelle, if (retiree != null) "retirée le ${dateAvecAnnee(retiree)}" else posologieTexte(it))
+        },
+        peutModifier = o.statut == StatutOrdonnance.ACTIVE || enAttente,
+        peutArchiver = o.statut == StatutOrdonnance.ACTIVE,
+        confirmationArchivage = "Archiver l'ordonnance ${duPrescripteur(o)} ?",
+        consequenceArchivage = "Ses lignes sortent du traitement. Une ordonnance archivée ne se réactive pas.",
+        remplace = remplacee?.let { "Remplace l'ordonnance ${duPrescripteur(it)}" },
+        peutCommencer = enAttente,
+        peutSupprimer = enAttente,
+        confirmationDemarrage = "Commencer l'ordonnance ${duPrescripteur(o)} ?",
+        consequenceDemarrage = when {
+            remplaceeActive != null -> "L'ordonnance ${duPrescripteur(remplaceeActive)} sera archivée et les prises suivront la nouvelle. "
+            ponctuelle && lien?.statut == StatutOrdonnance.ACTIVE -> "Ses lignes entrent dans le traitement. L'ordonnance ${duPrescripteur(lien)} reste active. "
+            else -> "Ses lignes entrent dans le traitement. "
+        } + "Ce n'est pas annulable.",
+        confirmationSuppression = "Supprimer l'ordonnance en attente ${duPrescripteur(o)} ?",
+        consequenceSuppression = lien?.takeIf { it.statut == StatutOrdonnance.ACTIVE }?.let { "L'ordonnance ${duPrescripteur(it)} reste active, sans changement." }
+            ?: "Elle disparaît avec ses lignes.",
+    )
+}
 
 fun saisieEtat(b: BrouillonOrdonnance) = SaisieEtat(
     date = dateAvecAnnee(b.date),
@@ -290,7 +329,11 @@ fun revueEtat(m: BrouillonModification, heures: HeuresDesMoments = HeuresDesMome
     enTete = saisieEtat(m.enTete),
     lignes = lignesRevueEtat(m.revue, heures),
     peutContinuer = m.peutValider,
-    aide = aideEnTete(m.enTete) ?: if (!m.aChange) "Aucun changement pour l'instant." else null,
+    aide = aideEnTete(m.enTete) ?: when {
+        m.refusPonctuelle == RefusPonctuelle.REMPLACEE_PAR_UNE_EN_ATTENTE -> "Supprime ou démarre d'abord l'ordonnance en attente."
+        !m.aChange -> "Aucun changement pour l'instant."
+        else -> null
+    },
 )
 
 private fun lignesRevueEtat(revue: RevueLignes, heures: HeuresDesMoments) = revue.lignes.map {
@@ -315,14 +358,14 @@ private fun lignesRecapitulatif(lignes: List<LigneRevue>, heures: HeuresDesMomen
     LigneEtat(l.libelle, detail)
 }
 
-/** Les seuls changements par rapport à l'ordonnance remplacée, puis l'archivage de celle-ci au démarrage. */
+/** Les seuls changements par rapport à l'ordonnance remplacée, puis l'archivage de celle-ci au démarrage, tout de suite ou plus tard. */
 fun recapitulatifEtat(r: BrouillonRenouvellement, heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT): RecapitulatifEtat {
     val recap = r.recapitulatif()
     return RecapitulatifEtat(
         enTete = emptyList(),
         lignes = lignesRecapitulatif(recap.lignes, heures),
         sansChangement = if (recap.lignes.isEmpty()) "Toutes les lignes sont reprises telles quelles." else null,
-        avertissement = "L'ordonnance ${duPrescripteur(recap.remplacee)} sera archivée.",
+        avertissement = "L'ordonnance ${duPrescripteur(recap.remplacee)} sera archivée quand la nouvelle commencera.",
         bouton = "Valider l'ordonnance",
         demarrage = true,
     )
@@ -335,7 +378,9 @@ fun recapitulatifEtat(m: BrouillonModification, aujourdhui: LocalDate, heures: H
         lignes = lignesRecapitulatif(r.lignes, heures),
         avertissement = when (r.issue) {
             IssueValidation.MODIFICATION -> null
-            IssueValidation.ARCHIVAGE -> "Toutes les lignes sont retirées. L'ordonnance sera archivée, ses lignes sortiront du traitement."
+            IssueValidation.ARCHIVAGE ->
+                if (m.ordonnance.statut == StatutOrdonnance.EN_ATTENTE) "Toutes les lignes sont retirées. L'ordonnance en attente sera archivée sans avoir commencé."
+                else "Toutes les lignes sont retirées. L'ordonnance sera archivée, ses lignes sortiront du traitement."
             IssueValidation.ARCHIVAGE_FIN_DE_DUREE -> {
                 val fin = m.enTete.duree!!.dernierJour(m.enTete.date)
                 "L'ordonnance sera archivée maintenant : sa durée de traitement s'est terminée le ${dateAvecAnnee(fin)}."

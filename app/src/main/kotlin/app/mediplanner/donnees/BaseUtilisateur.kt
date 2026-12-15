@@ -207,6 +207,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                     is Effet.OrdonnanceModifiee -> modifier(db, effet.ordonnance)
                     is Effet.ProduitCree -> inserer(db, effet.produit)
                     is Effet.EquivalenceCreee -> inserer(db, effet.equivalence)
+                    is Effet.OrdonnanceDemarree -> demarrer(db, effet.ordonnance)
+                    is Effet.OrdonnanceSupprimee -> supprimer(db, effet.ordonnance)
                     is Effet.OrdonnanceArchivee -> archiver(db, effet)
                     is Effet.EquivalencesRecopiees -> recopier(db, effet)
                     // les contenants n'existent pas encore : aucune cible à reporter
@@ -286,6 +288,22 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         put("retiree_le", l.retireeLe?.toString())
         put("reprend_id", l.reprend?.valeur)
         COLONNES_HEURE.forEach { (moment, colonne) -> put(colonne, l.heuresForcees[moment]?.toString()) }
+    }
+
+    private fun demarrer(db: SQLiteDatabase, id: OrdonnanceId) {
+        val valeurs = ContentValues().apply { put("statut", StatutOrdonnance.ACTIVE.name) }
+        check(db.update("ordonnance", valeurs, "id = ?", arrayOf(id.valeur)) == 1) { "Ordonnance inconnue : ${id.valeur}" }
+    }
+
+    /**
+     * Une ordonnance en attente n'a ni prises ni historique : elle part avec ses lignes et leurs équivalences.
+     * Les produits copiés au scan restent, un produit ne change plus une fois connu (ADR 0005).
+     */
+    private fun supprimer(db: SQLiteDatabase, id: OrdonnanceId) {
+        val ordonnance = arrayOf(id.valeur)
+        db.delete("equivalence", "ligne_id IN (SELECT id FROM ligne WHERE ordonnance_id = ?)", ordonnance)
+        db.delete("ligne", "ordonnance_id = ?", ordonnance)
+        check(db.delete("ordonnance", "id = ?", ordonnance) == 1) { "Ordonnance inconnue : ${id.valeur}" }
     }
 
     private fun archiver(db: SQLiteDatabase, a: Effet.OrdonnanceArchivee) {

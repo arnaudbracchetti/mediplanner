@@ -53,7 +53,7 @@ class RenouvellementEtatTest {
         val r = saisie.choisirRemplacee(martin.id).modifierLigne(0).plus(Moment.MATIN).ajouterLigne().renouvellement!!
         val e = recapitulatifEtat(r)
         assertEquals(listOf(LigneEtat("Levothyrox 75", "modifiée : matin ½ → 1")), e.lignes)
-        assertEquals("L'ordonnance du Dr Martin du 13 sept. 2026 sera archivée.", e.avertissement)
+        assertEquals("L'ordonnance du Dr Martin du 13 sept. 2026 sera archivée quand la nouvelle commencera.", e.avertissement)
         assertEquals("Valider l'ordonnance", e.bouton)
         assertTrue(e.demarrage)
         assertNull(e.sansChangement)
