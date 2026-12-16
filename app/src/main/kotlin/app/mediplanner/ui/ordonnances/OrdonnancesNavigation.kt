@@ -14,6 +14,8 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.OrdonnanceId
+import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.ui.scan.ScanEcran
 import app.mediplanner.ui.theme.Couleurs
 import kotlinx.datetime.LocalDate
@@ -31,10 +33,14 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
     val jour by vm.jour.collectAsStateWithLifecycle()
     // identifiant de l'ordonnance dont la fiche est ouverte
     var fiche by rememberSaveable { mutableStateOf<String?>(null) }
+    // l'écran des archives est ouvert (une fiche peut s'ouvrir par-dessus), avec sa recherche
+    var archives by rememberSaveable { mutableStateOf(false) }
+    var recherche by rememberSaveable { mutableStateOf("") }
 
     val retour: () -> Unit = when {
         saisie != null || modification != null -> vm::retour
         fiche != null -> { { fiche = null } }
+        archives -> { { archives = false; recherche = "" } }
         else -> onFermer
     }
     BackHandler(onBack = retour)
@@ -61,10 +67,22 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
                 onCommencer = { vm.demarrer(ouverte.id) },
                 onSupprimer = { vm.supprimer(ouverte.id) { fiche = null } },
             )
+            archives -> {
+                val toutes = ordonnances ?: Ordonnances(emptyList())
+                ArchivesEcran(
+                    annees = archivesOrdonnances(toutes, recherche),
+                    total = toutes.liste.count { it.statut == StatutOrdonnance.ARCHIVEE },
+                    recherche = recherche,
+                    onRecherche = { recherche = it },
+                    onOuvrir = { fiche = it.valeur },
+                    onRetour = retour,
+                )
+            }
             else -> ListeOrdonnancesEcran(
-                cartes = ordonnances?.let { listeOrdonnances(it, jour, vm.delaiAlerte) }.orEmpty(),
+                etat = listeOrdonnances(ordonnances ?: Ordonnances(emptyList()), jour, vm.delaiAlerte),
                 onNouvelle = vm::commencerSaisie,
                 onOuvrir = { fiche = it.valeur },
+                onArchives = { archives = true },
                 onRetour = retour,
             )
         }

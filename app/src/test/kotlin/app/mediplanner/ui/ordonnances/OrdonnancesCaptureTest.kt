@@ -22,6 +22,7 @@ import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Specialite
 import app.mediplanner.core.UniteLigne
@@ -181,7 +182,7 @@ class OrdonnancesCaptureTest {
     @Test
     fun fiche() {
         val o = Ordonnances(emptyList()).creer(brouillon, ids()).ordonnances
-        capture("ordonnance-3-liste") { ListeOrdonnancesEcran(listeOrdonnances(o, aujourdhui), {}, {}, {}) }
+        capture("ordonnance-3-liste") { ListeOrdonnancesEcran(listeOrdonnances(o, aujourdhui), {}, {}, {}, {}) }
     }
 
     @Test
@@ -222,7 +223,36 @@ class OrdonnancesCaptureTest {
 
     @Test
     fun listeAvecAlertes() = capture("ordonnance-16-liste-alertes") {
-        ListeOrdonnancesEcran(listeOrdonnances(troisOrdonnances(), premierDecembre), {}, {}, {})
+        ListeOrdonnancesEcran(listeOrdonnances(troisOrdonnances(), premierDecembre), {}, {}, {}, {})
+    }
+
+    /** Les trois ordonnances, plus un renouvellement en attente du Dr Martin et deux archivées. */
+    private fun avecPileEtArchives(): Ordonnances {
+        // d'autres identifiants que ceux des trois ordonnances
+        val ids = object : Identifiants {
+            var n = 0
+            override fun ordonnance() = OrdonnanceId("a${++n}")
+            override fun ligne() = LigneId("al${++n}")
+        }
+        val trois = troisOrdonnances()
+        val martin = trois.ordonnance(OrdonnanceId("o1"))!!
+        val nouvelle = martin.copy(id = OrdonnanceId("n1"), date = LocalDate(2027, 11, 30), statut = StatutOrdonnance.EN_ATTENTE, remplace = martin.id)
+        return Ordonnances(trois.liste + nouvelle)
+            .creer(ponctuelle.avecDate(LocalDate(2027, 3, 2)), ids).ordonnances
+            .let { o -> o.archiver(o.liste.last().id, LocalDate(2027, 3, 9)).ordonnances }
+            .creer(brouillon.avecDate(LocalDate(2026, 11, 20)).avecPrescripteur("Dr Petit"), ids).ordonnances
+            .let { o -> o.archiver(o.liste.last().id, LocalDate(2027, 11, 20)).ordonnances }
+    }
+
+    @Test
+    fun listeAvecPile() = capture("ordonnance-28-liste-pile") {
+        ListeOrdonnancesEcran(listeOrdonnances(avecPileEtArchives(), premierDecembre), {}, {}, {}, {})
+    }
+
+    @Test
+    fun archives() = capture("ordonnance-29-archives") {
+        val o = avecPileEtArchives()
+        ArchivesEcran(archivesOrdonnances(o), 2, "", {}, {}, {})
     }
 
     @Test

@@ -48,15 +48,35 @@ data class LigneEtat(val libelle: String, val posologie: String)
 /** Alerte de fin de validité mise en mots : [titre] est le prescripteur, [texte] dit quand l'ordonnance expire. */
 data class AlerteEtat(val titre: String, val texte: String)
 
-/** Une ordonnance dans la liste des ordonnances. [alerte] : sa fin de validité approche ou est passée. */
+/** Le tampon d'une carte de la liste. L'ordre est celui de la liste : ce qui demande une action d'abord. */
+enum class Tampon { EXPIREE, BIENTOT, RENOUVELEE, EN_ATTENTE, ACTIVE }
+
+/**
+ * Une ordonnance active ou en attente dans la liste. [texteTampon] est écrit sur le [tampon] ;
+ * [suite] est la ligne manuscrite sous le détail. [suivante] : l'ordonnance en attente qui la remplace,
+ * empilée sous elle.
+ */
 data class CarteOrdonnance(
     val id: OrdonnanceId,
     val prescripteur: String,
     val detail: String,
-    val validite: String,
-    val statut: String,
-    val alerte: AlerteEtat? = null,
+    val suite: String,
+    val tampon: Tampon,
+    val texteTampon: String,
+    val suivante: CarteSuivante? = null,
 )
+
+/** L'ordonnance en attente empilée sous celle qu'elle remplace. */
+data class CarteSuivante(val id: OrdonnanceId, val titre: String, val detail: String)
+
+/** La liste des ordonnances : les cartes, et le nombre d'archivées, rangées à part. */
+data class ListeOrdonnancesEtat(val cartes: List<CarteOrdonnance>, val archivees: Int)
+
+/** Une ordonnance archivée dans l'écran des archives. */
+data class LigneArchive(val id: OrdonnanceId, val prescripteur: String, val detail: String, val fin: String)
+
+/** Les archivées d'une année (celle de leur date), les plus récentes en premier. */
+data class AnneeArchives(val annee: Int, val lignes: List<LigneArchive>)
 
 /**
  * [peutModifier] et [peutArchiver] : « Modifier » et « Archiver » (après [confirmationArchivage]) sur une ordonnance active.
@@ -181,26 +201,97 @@ data class OptionValeur(val quantite: Quantite, val texte: String, val choisie: 
 data class ChoixFinEtat(val titre: String, val valeurs: List<OptionValeur>)
 
 /**
- * Actives d'abord, puis en attente, puis archivées ; les plus récentes en premier.
+ * Les actives et les en attente, ce qui demande une action d'abord (l'ordre de [Tampon]), puis les plus récentes.
+ * Une ordonnance en attente qui en remplace une active est empilée sous elle, au lieu d'avoir sa propre carte.
+ * Les archivées ne sont que comptées : elles ont leur écran ([archivesOrdonnances]).
  * L'alerte de fin de validité se calcule pour [aujourdhui], avec le [delai] réglé.
  */
 fun listeOrdonnances(
     ordonnances: Ordonnances,
     aujourdhui: LocalDate,
     delai: DelaiAlerteValidite = DelaiAlerteValidite.PAR_DEFAUT,
-): List<CarteOrdonnance> =
-    ordonnances.liste
-        .sortedWith(compareBy<Ordonnance> { ordreStatut(it.statut) }.thenByDescending { it.date })
-        .map {
-            CarteOrdonnance(
-                id = it.id,
-                prescripteur = it.prescripteur,
-                detail = "du ${dateAvecAnnee(it.date)} · ${nbLignes(it.lignes.count { l -> !l.estRetiree })}",
-                validite = validite(it),
-                statut = statut(it),
-                alerte = ordonnances.alerteFinDeValidite(it.id, aujourdhui, delai)?.let { a -> alerteEtat(a, aujourdhui) },
-            )
+): ListeOrdonnancesEtat {
+    // les actives qu'une ordonnance en attente remplacera
+    val remplacees = ordonnances.liste.mapNotNull { remplacee(it, ordonnances)?.id }.toSet()
+    val cartes = ordonnances.liste
+        .filter { it.statut != StatutOrdonnance.ARCHIVEE }
+        .filterNot { it.statut == StatutOrdonnance.EN_ATTENTE && remplacee(it, ordonnances) != null }
+        .map { carte(it, ordonnances, aujourdhui, delai, it.id in remplacees) to it.date }
+        .sortedWith(compareBy<Pair<CarteOrdonnance, LocalDate>> { it.first.tampon }.thenByDescending { it.second })
+        .map { it.first }
+    return ListeOrdonnancesEtat(cartes, ordonnances.liste.count { it.statut == StatutOrdonnance.ARCHIVEE })
+}
+
+/** L'ordonnance active que [o], en attente et à renouveler, remplacera à son démarrage. */
+private fun remplacee(o: Ordonnance, ordonnances: Ordonnances): Ordonnance? =
+    o.takeIf { it.statut == StatutOrdonnance.EN_ATTENTE && it.nature !is Nature.Ponctuelle }
+        ?.remplace?.let(ordonnances::ordonnance)?.takeIf { it.statut == StatutOrdonnance.ACTIVE }
+
+private fun carte(o: Ordonnance, ordonnances: Ordonnances, aujourdhui: LocalDate, delai: DelaiAlerteValidite, estRemplacee: Boolean): CarteOrdonnance {
+    val detail = "${natureCourte(o.nature)} du ${dateAvecAnnee(o.date)} · ${nbLignes(o.lignes.count { !it.estRetiree })}"
+    val base = CarteOrdonnance(o.id, o.prescripteur, detail, validite(o), Tampon.ACTIVE, "active")
+    if (o.statut == StatutOrdonnance.EN_ATTENTE) return base.copy(suite = DEMARRE_APRES_PHARMACIE, tampon = Tampon.EN_ATTENTE, texteTampon = "en attente")
+    val suivante = ordonnances.remplacanteEnAttente(o.id)?.takeIf { estRemplacee }
+    if (suivante != null) {
+        return base.copy(
+            suite = "remplacée par celle du ${dateAvecAnnee(suivante.date)}",
+            tampon = Tampon.RENOUVELEE,
+            texteTampon = "renouvelée",
+            suivante = CarteSuivante(
+                suivante.id,
+                "Nouvelle, du ${dateAvecAnnee(suivante.date)}",
+                "${nbLignes(suivante.lignes.count { !it.estRetiree })} · $DEMARRE_APRES_PHARMACIE",
+            ),
+        )
+    }
+    val alerte = ordonnances.alerteFinDeValidite(o.id, aujourdhui, delai) ?: return base
+    if (alerte.expiree) {
+        return base.copy(
+            suite = "expirée depuis le ${dateAvecAnnee(alerte.finDeValidite.plus(DatePeriod(days = 1)))}",
+            tampon = Tampon.EXPIREE,
+            texteTampon = "expirée",
+        )
+    }
+    val (tampon, suite) = when (val jours = aujourdhui.daysUntil(alerte.finDeValidite)) {
+        0 -> "aujourd'hui" to "expire aujourd'hui"
+        1 -> "demain" to "expire demain"
+        else -> "dans $jours j" to "expire dans $jours jours"
+    }
+    return base.copy(suite = suite, tampon = Tampon.BIENTOT, texteTampon = tampon)
+}
+
+private const val DEMARRE_APRES_PHARMACIE = "démarre après la pharmacie"
+
+/**
+ * Les archivées, par année de leur date puis de la plus récente à la plus ancienne. [recherche] garde celles dont
+ * le prescripteur ou une ligne la contient, sans tenir compte des majuscules ni des accents.
+ */
+fun archivesOrdonnances(ordonnances: Ordonnances, recherche: String = ""): List<AnneeArchives> {
+    val cherche = sansAccents(recherche.trim())
+    return ordonnances.liste
+        .filter { it.statut == StatutOrdonnance.ARCHIVEE }
+        .filter { o -> cherche.isEmpty() || (listOf(o.prescripteur) + o.lignes.map { it.libelle }).any { sansAccents(it).contains(cherche) } }
+        .sortedByDescending { it.date }
+        .groupBy { it.date.year }
+        .map { (annee, liste) ->
+            AnneeArchives(annee, liste.map {
+                LigneArchive(
+                    it.id,
+                    it.prescripteur,
+                    "${natureCourte(it.nature)} du ${dateAvecAnnee(it.date)} · ${nbLignes(it.lignes.count { l -> !l.estRetiree })}",
+                    statut(it),
+                )
+            })
         }
+}
+
+private fun sansAccents(texte: String) =
+    java.text.Normalizer.normalize(texte, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase()
+
+private fun natureCourte(n: Nature) = when (n) {
+    is Nature.ARenouveler -> "à renouveler"
+    is Nature.Ponctuelle -> "ponctuelle"
+}
 
 /**
  * [existantes] : toutes les ordonnances, pour l'alerte (qui disparaît quand une ordonnance en attente remplace [o])
@@ -670,10 +761,4 @@ private fun statut(o: Ordonnance) = when (o.statut) {
     StatutOrdonnance.EN_ATTENTE -> "en attente"
     StatutOrdonnance.ACTIVE -> "active"
     StatutOrdonnance.ARCHIVEE -> o.archiveeLe?.let { "archivée le ${dateAvecAnnee(it)}" } ?: "archivée"
-}
-
-private fun ordreStatut(s: StatutOrdonnance) = when (s) {
-    StatutOrdonnance.ACTIVE -> 0
-    StatutOrdonnance.EN_ATTENTE -> 1
-    StatutOrdonnance.ARCHIVEE -> 2
 }

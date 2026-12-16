@@ -75,10 +75,10 @@ class EnAttenteEtatTest {
     @Test
     fun `l'alerte de l'ancienne ordonnance disparaît de la fiche et de la liste, et revient après la suppression`() {
         assertNull(ficheOrdonnance(martin, aujourdhui, existantes = ordonnances).alerte)
-        assertNull(listeOrdonnances(ordonnances, aujourdhui).first { it.id == martin.id }.alerte)
+        assertEquals(Tampon.RENOUVELEE, listeOrdonnances(ordonnances, aujourdhui).cartes.single().tampon)
         val apres = ordonnances.supprimer(enAttente.id).ordonnances
         assertNotNull(ficheOrdonnance(martin, aujourdhui, existantes = apres).alerte)
-        assertNotNull(listeOrdonnances(apres, aujourdhui).single().alerte)
+        assertEquals(Tampon.EXPIREE, listeOrdonnances(apres, aujourdhui).cartes.single().tampon)
     }
 
     @Test

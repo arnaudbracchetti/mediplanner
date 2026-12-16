@@ -1,5 +1,22 @@
 package app.mediplanner.ui.ordonnances
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -124,36 +141,193 @@ private fun CarteLigne(ligne: LigneEtat, graine: Int) {
     }
 }
 
+/**
+ * Liste des ordonnances actives et en attente. Chaque carte porte un tampon de couleur qui dit son état ;
+ * une ordonnance en attente est empilée sous celle qu'elle remplace. Les archivées sont derrière le bouton
+ * « Archives » de l'en-tête, qui n'apparaît que s'il y en a.
+ */
 @Composable
 fun ListeOrdonnancesEcran(
-    cartes: List<CarteOrdonnance>,
+    etat: ListeOrdonnancesEtat,
     onNouvelle: () -> Unit,
     onOuvrir: (OrdonnanceId) -> Unit,
+    onArchives: () -> Unit,
     onRetour: () -> Unit,
-) = Page("Ordonnances", onRetour, action = { BoutonPrincipal("Nouvelle ordonnance", onNouvelle, Modifier.fillMaxWidth()) }) {
-    if (cartes.isEmpty()) {
+) = Page(
+    "Ordonnances",
+    onRetour,
+    action = { BoutonPrincipal("Nouvelle ordonnance", onNouvelle, Modifier.fillMaxWidth()) },
+    barre = {
+        Row(Modifier.padding(start = 8.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            BarreRetour("Ordonnances", onRetour, Modifier.weight(1f).semantics { heading() })
+            if (etat.archivees > 0) BoutonArchives(etat.archivees, onArchives)
+        }
+    },
+) {
+    if (etat.cartes.isEmpty()) {
         Texte(
-            "Aucune ordonnance pour l'instant. Saisis la première pour que l'appli connaisse ton traitement.",
+            if (etat.archivees == 0) "Aucune ordonnance pour l'instant. Saisis la première pour que l'appli connaisse ton traitement."
+            else "Aucune ordonnance en cours. Les anciennes sont dans les archives.",
             Typo.hand,
             Modifier.padding(top = 8.dp),
         )
     }
-    cartes.forEachIndexed { i, carte ->
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp)
-                .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = i + 3)
-                .clickable(role = Role.Button, onClickLabel = "Ouvrir l'ordonnance") { onOuvrir(carte.id) }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Texte(carte.prescripteur, Typo.item, Modifier.weight(1f))
-                Texte(carte.statut, Typo.handTag)
+    etat.cartes.forEachIndexed { i, carte ->
+        val suivante = carte.suivante
+        if (suivante == null) {
+            CarteListe(carte, i, onOuvrir, Modifier.padding(bottom = 18.dp))
+        } else {
+            Box(Modifier.padding(bottom = 22.dp)) {
+                Column {
+                    CarteListe(carte, i, onOuvrir)
+                    CarteSuivanteListe(suivante, i, onOuvrir)
+                }
+                FlecheSuivante(Modifier.align(Alignment.BottomStart).padding(start = 2.dp, bottom = 30.dp))
             }
-            Texte(carte.detail, Typo.label, Modifier.padding(top = 4.dp))
-            Texte(carte.validite, Typo.handSm, Modifier.padding(top = 2.dp))
-            carte.alerte?.let { AutocollantOrdonnance(it.titre, it.texte, Modifier.fillMaxWidth().padding(top = 10.dp), graine = i + 7) }
+        }
+    }
+}
+
+@Composable
+private fun CarteListe(carte: CarteOrdonnance, graine: Int, onOuvrir: (OrdonnanceId) -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = graine + 3)
+            .clickable(role = Role.Button, onClickLabel = "Ouvrir l'ordonnance") { onOuvrir(carte.id) },
+    ) {
+        // le tampon ne prend que la place de la première ligne
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 13.dp)) {
+            Texte(carte.prescripteur, Typo.item, Modifier.padding(end = 104.dp))
+            Texte(carte.detail, Typo.label, Modifier.padding(top = 6.dp))
+            Texte(carte.suite, Typo.handSm, Modifier.padding(top = 2.dp))
+        }
+        TamponEtat(carte.tampon, carte.texteTampon, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 10.dp))
+    }
+}
+
+@Composable
+private fun CarteSuivanteListe(suivante: CarteSuivante, graine: Int, onOuvrir: (OrdonnanceId) -> Unit) {
+    Box(
+        Modifier
+            .padding(start = 22.dp)
+            .offset(y = (-6).dp)
+            .rotate(-1f)
+            .fillMaxWidth()
+            .encre(Couleurs.Papier, Coins.Carte, Ombre.Moyenne, graine = graine + 11)
+            .clickable(role = Role.Button, onClickLabel = "Ouvrir l'ordonnance en attente") { onOuvrir(suivante.id) },
+    ) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp)) {
+            Texte(suivante.titre, Typo.item, Modifier.padding(end = 104.dp))
+            Texte(suivante.detail, Typo.label, Modifier.padding(top = 6.dp))
+        }
+        TamponEtat(Tampon.EN_ATTENTE, "en attente", Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 10.dp))
+    }
+}
+
+/** Petite flèche dessinée qui va de l'ordonnance remplacée à celle en attente. */
+@Composable
+private fun FlecheSuivante(modifier: Modifier) {
+    Box(
+        modifier.size(width = 22.dp, height = 30.dp).drawBehind {
+            val trait = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val x = size.width / 22f
+            val y = size.height / 30f
+            drawPath(Path().apply { moveTo(5 * x, 2 * y); cubicTo(5 * x, 11 * y, 6 * x, 18 * y, 16 * x, 22 * y) }, Couleurs.Encre, style = trait)
+            drawPath(Path().apply { moveTo(11 * x, 17 * y); lineTo(16 * x, 22 * y); lineTo(10 * x, 25 * y) }, Couleurs.Encre, style = trait)
+        },
+    )
+}
+
+/** Tampon d'état, un peu de travers, en capitales manuscrites. En attente : fond blanc et contour en tirets. */
+@Composable
+private fun TamponEtat(tampon: Tampon, texte: String, modifier: Modifier = Modifier) {
+    val (fond, angle) = when (tampon) {
+        Tampon.EXPIREE -> Couleurs.Corail to -7f
+        Tampon.BIENTOT -> Couleurs.Rose to 6f
+        Tampon.RENOUVELEE -> Couleurs.Pervenche to 5f
+        Tampon.EN_ATTENTE -> Couleurs.Blanc to 4f
+        Tampon.ACTIVE -> Couleurs.Menthe to -4f
+    }
+    val tirets = tampon == Tampon.EN_ATTENTE
+    Texte(
+        texte.uppercase(),
+        Typo.handTag.copy(fontSize = 11.sp, fontWeight = FontWeight(800)),
+        maxLignes = 1,
+        modifier = modifier
+            .rotate(angle)
+            .drawBehind {
+                val forme = RoundRect(Rect(Offset.Zero, size), CornerRadius(7.dp.toPx()))
+                val contour = Path().apply { addRoundRect(forme) }
+                drawPath(contour, fond)
+                drawPath(
+                    contour,
+                    Couleurs.Encre,
+                    style = Stroke(2.5.dp.toPx(), pathEffect = if (tirets) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null),
+                )
+            }
+            .padding(horizontal = 7.dp, vertical = 4.dp),
+    )
+}
+
+/** Bouton « Archives » de l'en-tête : boîte dessinée, nombre d'archivées en pastille. */
+@Composable
+private fun BoutonArchives(nombre: Int, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = "Archives, $nombre ordonnance${if (nombre > 1) "s" else ""}" }
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box {
+            Image(painterResource(R.drawable.ic_box), null, Modifier.padding(top = 6.dp, end = 10.dp).size(26.dp))
+            Texte(
+                "$nombre",
+                Typo.handXs.copy(fontWeight = FontWeight(700)),
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .background(Couleurs.Blanc, RoundedCornerShape(50))
+                    .border(2.dp, Couleurs.Encre, RoundedCornerShape(50))
+                    .padding(horizontal = 5.dp),
+            )
+        }
+        Texte("Archives", Typo.caption)
+    }
+}
+
+/** Les ordonnances archivées, par année, avec une recherche par médecin ou par médicament. */
+@Composable
+fun ArchivesEcran(
+    annees: List<AnneeArchives>,
+    total: Int,
+    recherche: String,
+    onRecherche: (String) -> Unit,
+    onOuvrir: (OrdonnanceId) -> Unit,
+    onRetour: () -> Unit,
+) = Page("Archives", onRetour, sousTitre = "$total ordonnance${if (total > 1) "s" else ""} terminée${if (total > 1) "s" else ""}") {
+    ChampTexte("Chercher", recherche, onRecherche, Modifier.padding(bottom = 16.dp), indication = "Médecin, médicament…")
+    if (annees.isEmpty()) Texte("Aucune ordonnance archivée ne correspond.", Typo.hand)
+    annees.forEach { annee ->
+        Texte("${annee.annee}", Typo.handLg, Modifier.padding(top = 8.dp, bottom = 4.dp).semantics { heading() })
+        annee.lignes.forEach { ligne ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable(role = Role.Button, onClickLabel = "Ouvrir l'ordonnance") { onOuvrir(ligne.id) }
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Texte(ligne.prescripteur, Typo.action)
+                    Texte(ligne.detail, Typo.label)
+                }
+                Texte(ligne.fin, Typo.handXs, Modifier.widthIn(max = 124.dp))
+            }
+            Filet()
         }
     }
 }
