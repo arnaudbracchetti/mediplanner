@@ -1,0 +1,43 @@
+{
+  "fields": [
+    {
+      "name": "cis",
+      "type": "string"
+    },
+    {
+      "name": "numero_element",
+      "type": "integer"
+    },
+    {
+      "name": "numero_composant",
+      "type": "integer"
+    },
+    {
+      "name": "code_substance",
+      "type": "string"
+    },
+    {
+      "name": "substance",
+      "type": "string"
+    },
+    {
+      "name": "nature",
+      "type": "string",
+      "constraints": {
+        "enum": [
+          "Substance active",
+          "Fraction active"
+        ]
+      }
+    },
+    {
+      "name": "dosage",
+      "type": "string"
+    }
+  ],
+  "primaryKey": [
+    "cis",
+    "numero_element",
+    "numero_composant"
+  ]
+}

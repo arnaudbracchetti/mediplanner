@@ -1,0 +1,76 @@
+{
+  "name": "ansm-opendata",
+  "title": "Mini-jeu ANSM écrit à la main pour les tests",
+  "version": "2026-12-14",
+  "created": "2026-12-14T15:21:57.242073",
+  "licenses": [
+    {
+      "name": "ODbL-1.0"
+    }
+  ],
+  "resources": [
+    {
+      "name": "specialite",
+      "path": "specialite/data.csv",
+      "profile": "tabular-data-resource",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": "specialite/schema.json"
+    },
+    {
+      "name": "presentation",
+      "path": "presentation/data.csv",
+      "profile": "tabular-data-resource",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": "presentation/schema.json"
+    },
+    {
+      "name": "recipient",
+      "path": "recipient/data.csv",
+      "profile": "tabular-data-resource",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": "recipient/schema.json"
+    },
+    {
+      "name": "composant",
+      "path": "composant/data.csv",
+      "profile": "tabular-data-resource",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": "composant/schema.json"
+    },
+    {
+      "name": "groupe_generique",
+      "path": "groupe_generique/data.csv",
+      "profile": "tabular-data-resource",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": "groupe_generique/schema.json"
+    },
+    {
+      "name": "specialite_groupe_generique",
+      "path": "specialite_groupe_generique/data.csv",
+      "profile": "tabular-data-resource",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": "specialite_groupe_generique/schema.json"
+    },
+    {
+      "name": "atc",
+      "path": "atc/data.csv",
+      "profile": "tabular-data-resource",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": "atc/schema.json"
+    }
+  ]
+}

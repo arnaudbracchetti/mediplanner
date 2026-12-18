@@ -3,6 +3,8 @@ package app.mediplanner.core
 /**
  * Accès en lecture à la base médicaments (ADR 0003, 0005). Les recherches portent sur le début d'un mot,
  * sans casse ni accents (voir [normaliser]). L'ordre des résultats est décidé par [rechercher].
+ * L'autocomplétion et les membres d'un groupe ne comptent que les spécialités commercialisées ; les lectures
+ * par CIS, par code groupe et par CIP13 rendent aussi les spécialités arrêtées, pour le scan et les rattachements.
  */
 interface BaseMedicaments {
     /** Groupes dont au moins un membre contient une substance qui correspond au texte. */
@@ -23,7 +25,7 @@ interface BaseMedicaments {
     /** Le groupe générique de la spécialité, null si elle n'est dans aucun groupe. */
     fun groupeDeLaSpecialite(cis: String): GroupeGenerique?
 
-    /** Les spécialités du groupe, en marquant le princeps (la spécialité de référence). */
+    /** Les spécialités commercialisées du groupe, en marquant le princeps (la spécialité de référence). */
     fun membres(codeGroupe: String): List<MembreGroupe>
 }
 

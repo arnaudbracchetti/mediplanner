@@ -1,0 +1,39 @@
+{
+  "fields": [
+    {
+      "name": "cis",
+      "type": "string"
+    },
+    {
+      "name": "denomination",
+      "type": "string"
+    },
+    {
+      "name": "generique",
+      "type": "integer"
+    },
+    {
+      "name": "procedure",
+      "type": "string",
+      "constraints": {
+        "enum": [
+          "NATIONALE",
+          "DECENTRALISEE"
+        ]
+      }
+    },
+    {
+      "name": "statut_amm",
+      "type": "string",
+      "constraints": {
+        "enum": [
+          "ACTIVE",
+          "ABROGEE"
+        ]
+      }
+    }
+  ],
+  "primaryKey": [
+    "cis"
+  ]
+}

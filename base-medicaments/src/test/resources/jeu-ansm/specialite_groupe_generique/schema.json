@@ -1,0 +1,33 @@
+{
+  "fields": [
+    {
+      "name": "code_groupe",
+      "type": "integer"
+    },
+    {
+      "name": "cis",
+      "type": "string"
+    },
+    {
+      "name": "role",
+      "type": "string",
+      "constraints": {
+        "enum": [
+          "REFERENCE",
+          "GENERIQUE",
+          "GENERIQUE_AVEC_COMPLEMENTARITE_POSOLOGIQUE",
+          "COMPLEMENTARITE_POSOLOGIQUE",
+          "SUBSTITUTION"
+        ]
+      }
+    },
+    {
+      "name": "rang",
+      "type": "integer"
+    }
+  ],
+  "primaryKey": [
+    "code_groupe",
+    "cis"
+  ]
+}

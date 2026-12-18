@@ -1,0 +1,15 @@
+{
+  "fields": [
+    {
+      "name": "code",
+      "type": "integer"
+    },
+    {
+      "name": "libelle",
+      "type": "string"
+    }
+  ],
+  "primaryKey": [
+    "code"
+  ]
+}

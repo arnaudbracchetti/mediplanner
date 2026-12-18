@@ -1,0 +1,55 @@
+{
+  "fields": [
+    {
+      "name": "cis",
+      "type": "string"
+    },
+    {
+      "name": "cip",
+      "type": "string"
+    },
+    {
+      "name": "cip7",
+      "type": "string"
+    },
+    {
+      "name": "denomination",
+      "type": "string"
+    },
+    {
+      "name": "statut_commercialisation",
+      "type": "string",
+      "constraints": {
+        "enum": [
+          "INCONNUE",
+          "COMMERCIALISEE",
+          "ARRETEE",
+          "SUSPENDUE",
+          "NON_COMMUNIQUEE",
+          "RETIREE"
+        ]
+      }
+    },
+    {
+      "name": "date_commercialisation",
+      "type": "date"
+    },
+    {
+      "name": "date_arret_commercialisation",
+      "type": "date"
+    },
+    {
+      "name": "statut",
+      "type": "string",
+      "constraints": {
+        "enum": [
+          "ACTIVE",
+          "ABROGEE"
+        ]
+      }
+    }
+  ],
+  "primaryKey": [
+    "cip"
+  ]
+}

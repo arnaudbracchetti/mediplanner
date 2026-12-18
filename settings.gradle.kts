@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "mediplanner"
 
-include(":core", ":app")
+include(":core", ":app", ":base-medicaments")

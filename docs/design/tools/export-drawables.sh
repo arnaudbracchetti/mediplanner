@@ -31,7 +31,7 @@ convertir() { # $1 = svg source, $2 = nom du drawable
   cercles_en_chemins "$1" "$TMP/$2.svg"
   npx --yes svg2vectordrawable@2 -i "$TMP/$2.svg" -o "$OUT/$2.xml" >/dev/null
 }
-for icone in today stock stock-alert pharma histo check chev arrow plus minus doc box; do
+for icone in today stock stock-alert pharma histo check chev arrow plus minus doc box settings; do
   convertir "$ASSETS/icones/$icone.svg" "ic_${icone//-/_}"
 done
 for humeur in attente inquiete contente; do

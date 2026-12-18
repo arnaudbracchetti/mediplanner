@@ -1,0 +1,164 @@
+package app.mediplanner.basemedicaments
+
+import app.mediplanner.core.SchemaBaseMedicaments
+import java.nio.file.Path
+import java.sql.Connection
+import java.sql.DriverManager
+import java.sql.SQLException
+import org.sqlite.SQLiteConfig
+
+/**
+ * Un vrai médicament qui doit se retrouver tel quel dans toute base publiée : sa présentation [cip13],
+ * sa spécialité [cis], ses [unites] par boîte (null : non calculables), son indicateur [commercialisee],
+ * son [groupe] générique (null : aucun groupe) et, dans ce groupe, s'il en est le [princeps].
+ */
+data class Temoin(
+    val nom: String,
+    val cip13: String,
+    val cis: String,
+    val unites: Int?,
+    val commercialisee: Boolean = true,
+    val groupe: String? = null,
+    val princeps: Boolean = false,
+)
+
+/** Les contrôles d'une construction avant publication, réglables pour les tests du mini-jeu. */
+data class GardeFous(
+    val temoins: List<Temoin>,
+    /** Volumes minimaux quand la dernière description n'en donne pas. */
+    val planchers: Volumes = PLANCHERS,
+    /** Baisse relative tolérée de chaque volume par rapport à la dernière description. */
+    val baisseMaximale: Double = BAISSE_MAXIMALE,
+) {
+    companion object {
+        /** Les garde-fous d'une vraie publication. */
+        val PUBLICATION = GardeFous(TEMOINS)
+    }
+}
+
+const val BAISSE_MAXIMALE = 0.10
+
+val PLANCHERS = Volumes(specialites = 12_000, presentations = 15_000, groupes = 1_000)
+
+/** Médicaments témoins réels, relevés dans le jeu ANSM du 2026-12-14. */
+val TEMOINS = listOf(
+    // Sachets dosés en mg : unités = nombre de sachets. Pas de groupe générique.
+    Temoin("Kardégic 75 mg, 30 sachets", cip13 = "3400934744198", cis = "64755969", unites = 30),
+    // Princeps et générique du même groupe.
+    Temoin("Triatec 5 mg, 30 comprimés", cip13 = "3400936440579", cis = "63524315", unites = 30, groupe = "374", princeps = true),
+    Temoin("Ramipril Biogaran 5 mg, 30 comprimés", cip13 = "3400937253765", cis = "61599041", unites = 30, groupe = "374"),
+    // Spécialité arrêtée depuis moins de 3 ans : reconnue au scan, plus commercialisée.
+    Temoin(
+        "Triatec 1,25 mg, 30 comprimés", cip13 = "3400936439740", cis = "67103203", unites = 30,
+        commercialisee = false, groupe = "372", princeps = true,
+    ),
+    // Substance sans groupe générique.
+    Temoin("Lévothyrox 88 µg, 30 comprimés", cip13 = "3400930157930", cis = "63409505", unites = 30),
+    // Comprimés en plaquettes, unité comptable, sans puis avec nombre de plaquettes.
+    Temoin("Doliprane 1000 mg, 8 comprimés", cip13 = "3400935955838", cis = "60234100", unites = 8),
+    Temoin("Famenpax, 2 plaquettes de 20 comprimés", cip13 = "3400926617110", cis = "60014894", unites = 40),
+    // Sirop en flacon unique : pas d'unités par boîte.
+    Temoin("Toplexil sirop, 1 flacon de 150 ml", cip13 = "3400935957849", cis = "62982231", unites = null, groupe = "912", princeps = true),
+)
+
+/**
+ * Volumes : aucun ne baisse de plus de [GardeFous.baisseMaximale] par rapport à la dernière publication ;
+ * faute de volumes publiés, chacun atteint son plancher.
+ */
+internal fun GardeFous.controlerVolumes(volumes: Volumes, derniers: Volumes?) {
+    val mesures = listOf(
+        Triple("spécialités", volumes.specialites, derniers?.specialites ?: planchers.specialites),
+        Triple("présentations", volumes.presentations, derniers?.presentations ?: planchers.presentations),
+        Triple("groupes", volumes.groupes, derniers?.groupes ?: planchers.groupes),
+    )
+    val ecarts = mesures.mapNotNull { (nom, vu, reference) ->
+        when {
+            derniers == null -> "$nom $vu, sous le plancher de $reference".takeIf { vu < reference }
+            vu < reference * (1 - baisseMaximale) ->
+                "$nom $vu contre $reference à la dernière publication, " +
+                    "baisse de ${pourcent(1 - vu.toDouble() / reference)} % (au plus ${pourcent(baisseMaximale)} %)"
+            else -> null
+        }
+    }
+    if (ecarts.isNotEmpty()) throw EchecConstruction(GardeFou.VOLUMES, "Garde-fou volumes : " + ecarts.joinToString(" ; "))
+}
+
+private fun pourcent(fraction: Double) = Math.round(fraction * 100)
+
+/**
+ * Intégrité : la [base] écrite se rouvre, a la version du schéma et toutes ses tables,
+ * et chaque `cis` de `presentation` et de `specialite_groupe_generique` existe dans `specialite`.
+ */
+internal fun controlerIntegrite(base: Path) {
+    fun refus(motif: String): Nothing = throw EchecConstruction(GardeFou.INTEGRITE, "Garde-fou intégrité : $motif")
+    val config = SQLiteConfig().apply { setReadOnly(true) }
+    val connexion = try {
+        config.createConnection("jdbc:sqlite:$base").also { c -> c.createStatement().use { it.execute("SELECT count(*) FROM sqlite_master") } }
+    } catch (e: SQLException) {
+        refus("la base écrite ne se rouvre pas (${e.message})")
+    }
+    connexion.use { c ->
+        fun colonne(sql: String): List<String> = c.createStatement().use { s ->
+            s.executeQuery(sql).use { r -> buildList { while (r.next()) add(r.getString(1)) } }
+        }
+        val version = colonne("PRAGMA user_version").single()
+        if (version != SchemaBaseMedicaments.VERSION.toString()) {
+            refus("user_version $version au lieu de ${SchemaBaseMedicaments.VERSION}")
+        }
+        val tables = colonne("SELECT name FROM sqlite_master WHERE type = 'table'").toSet()
+        val absentes = SchemaBaseMedicaments.TABLES.filterNot { it in tables }
+        if (absentes.isNotEmpty()) refus("tables absentes : " + absentes.joinToString(", "))
+        val orphelins = listOf("presentation", "specialite_groupe_generique").mapNotNull { table ->
+            colonne("SELECT DISTINCT cis FROM $table WHERE cis NOT IN (SELECT cis FROM specialite) ORDER BY cis")
+                .takeIf { it.isNotEmpty() }
+                ?.let { "$table.cis " + it.take(10).joinToString(", ") + if (it.size > 10) " (${it.size} en tout)" else "" }
+        }
+        if (orphelins.isNotEmpty()) refus("CIS absents de specialite : " + orphelins.joinToString(" ; "))
+    }
+}
+
+/** Témoins : chacun se retrouve dans la [base] écrite, avec exactement ce qu'on attend de lui. */
+internal fun GardeFous.controlerTemoins(base: Path) {
+    val ecarts = DriverManager.getConnection("jdbc:sqlite:$base").use { c ->
+        temoins.mapNotNull { temoin -> ecart(c, temoin)?.let { "${temoin.nom} (CIP13 ${temoin.cip13})$it" } }
+    }
+    if (ecarts.isNotEmpty()) throw EchecConstruction(GardeFou.TEMOINS, "Garde-fou témoins : " + ecarts.joinToString(" ; "))
+}
+
+private fun ecart(c: Connection, temoin: Temoin): String? {
+    val sql = """
+        SELECT p.cis, p.unites, s.commercialisee, g.code_groupe, g.role
+        FROM presentation p
+        JOIN specialite s ON s.cis = p.cis
+        LEFT JOIN specialite_groupe_generique g ON g.cis = p.cis
+        WHERE p.cip = ?
+        ORDER BY g.code_groupe
+        LIMIT 1
+    """
+    val vu = c.prepareStatement(sql).use { s ->
+        s.setString(1, temoin.cip13)
+        s.executeQuery().use { r ->
+            if (!r.next()) return " absent de la base"
+            Temoin(
+                nom = temoin.nom,
+                cip13 = temoin.cip13,
+                cis = r.getString(1),
+                unites = r.getObject(2)?.let { (it as Number).toInt() },
+                commercialisee = r.getInt(3) == 1,
+                groupe = r.getString(4),
+                princeps = r.getString(5) == SchemaBaseMedicaments.ROLE_PRINCEPS,
+            )
+        }
+    }
+    fun ouiNon(b: Boolean) = if (b) "oui" else "non"
+    val differences = listOfNotNull(
+        "CIS ${vu.cis} au lieu de ${temoin.cis}".takeIf { vu.cis != temoin.cis },
+        "unités ${vu.unites ?: "aucune"} au lieu de ${temoin.unites ?: "aucune"}".takeIf { vu.unites != temoin.unites },
+        "commercialisée ${ouiNon(vu.commercialisee)} au lieu de ${ouiNon(temoin.commercialisee)}"
+            .takeIf { vu.commercialisee != temoin.commercialisee },
+        "groupe ${vu.groupe ?: "aucun"} au lieu de ${temoin.groupe ?: "aucun"}".takeIf { vu.groupe != temoin.groupe },
+        "princeps ${ouiNon(vu.princeps)} au lieu de ${ouiNon(temoin.princeps)}"
+            .takeIf { temoin.groupe != null && vu.princeps != temoin.princeps },
+    )
+    return differences.takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = " : ")
+}

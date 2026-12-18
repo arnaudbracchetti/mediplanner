@@ -71,4 +71,28 @@ class RechercheMedicamentTest {
         assertEquals(listOf("Ramipril 5 mg", "Ramipril arrow 5 mg", "Ramipril biogaran 5 mg"), base.rechercher("ramipril 5 mg").map { it.libelleCourt })
         assertEquals(listOf("Levothyrox 75 microgrammes"), base.rechercher("lévothyroxine 75").map { it.libelleCourt })
     }
+
+    @Test
+    fun `une spécialité qui n'est plus commercialisée n'est pas proposée, mais se relit et se reconnaît au scan`() {
+        val base = BaseMedicamentsEnMemoire(
+            specialites = listOf(
+                SpecialiteFaux("1", "TRIATEC 1,25 mg, comprimé", listOf("ramipril"), commercialisee = false),
+                SpecialiteFaux("2", "RAMIPRIL BIOGARAN 1,25 mg, comprimé", listOf("ramipril")),
+                SpecialiteFaux("3", "QUINAPRIL BIOGARAN 20 mg, comprimé", listOf("quinapril"), commercialisee = false),
+                SpecialiteFaux("4", "PARACETAMOL TEVA 500 mg, gélule", listOf("paracétamol"), commercialisee = false),
+            ),
+            groupes = listOf(
+                GroupeFaux("372", "RAMIPRIL 1,25 mg - TRIATEC 1,25 mg, comprimé", listOf("1", "2")),
+                GroupeFaux("100", "QUINAPRIL 20 mg - ACUITEL 20 mg, comprimé", listOf("3")),
+            ),
+            presentations = listOf(PresentationFaux(CIP_TRIATEC, "1", "plaquette(s) de 30 comprimé(s)", 30)),
+        )
+        assertEquals(listOf("Ramipril 1,25 mg", "Ramipril biogaran 1,25 mg"), base.rechercher("ramipril").map { it.libelleCourt })
+        assertEquals(emptyList(), base.rechercher("triatec"))
+        assertEquals(emptyList(), base.rechercher("quinapril"))
+        assertEquals(emptyList(), base.rechercher("paracetamol"))
+        assertEquals(listOf("Ramipril biogaran 1,25 mg"), base.membres("372").map { it.specialite.libelleCourt })
+        assertEquals("Triatec 1,25 mg", base.lire(Rattachement.Specialite("1"))?.libelleCourt)
+        assertEquals("Triatec 1,25 mg", base.reconnaitre(CIP_TRIATEC)?.specialite?.libelleCourt)
+    }
 }

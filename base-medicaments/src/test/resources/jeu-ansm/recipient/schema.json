@@ -1,0 +1,40 @@
+{
+  "fields": [
+    {
+      "name": "cip",
+      "type": "string"
+    },
+    {
+      "name": "numero_element",
+      "type": "integer"
+    },
+    {
+      "name": "numero_recipient",
+      "type": "integer"
+    },
+    {
+      "name": "nature_recipient",
+      "type": "string"
+    },
+    {
+      "name": "nombre",
+      "type": "integer"
+    },
+    {
+      "name": "quantite_contenance",
+      "type": "number"
+    },
+    {
+      "name": "code_unite_contenance",
+      "type": "string"
+    },
+    {
+      "name": "unite_contenance",
+      "type": "string"
+    }
+  ],
+  "primaryKey": [
+    "cip",
+    "numero_recipient"
+  ]
+}

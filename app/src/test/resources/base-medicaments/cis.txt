@@ -1,0 +1,18 @@
+# Spécialités de l'extrait de la base médicaments (un CIS par ligne, « # » commente). Voir README.md.
+64755969 # KARDEGIC 75 mg, sachet-dose, sans groupe
+63524315 # TRIATEC 5 mg, princeps du groupe 374
+61599041 # RAMIPRIL BIOGARAN 5 mg, générique du groupe 374
+62095667 # TRIATEC 5 mg d'importation parallèle, hors groupe
+67103203 # TRIATEC 1,25 mg, princeps arrêté du groupe 372 (commercialisee = 0), CIP 3400936439740
+65671495 # RAMIPRIL BIOGARAN 1,25 mg, générique du groupe 372
+63409505 # LEVOTHYROX 88 microgrammes, sans groupe
+62080626 # LEVOTHYROX 75 microgrammes, princeps du groupe 794
+60234100 # DOLIPRANE 1000 mg, comprimé en plaquettes, sans groupe
+60091086 # PARACETAMOL TEVA 500 mg, gélule, sans groupe, arrêtée (commercialisee = 0)
+60014894 # FAMENPAX, 2 plaquettes de 20 comprimés
+62982231 # TOPLEXIL 0,33 mg/ml, sirop, princeps du groupe 912
+61070725 # OXOMEMAZINE EG 0,33 mg/ml, sirop, générique du groupe 912
+65109848 # PANTOPRAZOLE BIOGARAN 20 mg, groupe 711, CIP 3400939322186
+65220275 # INIPOMP 20 mg, princeps du groupe 711
+67232155 # EUPANTOL 20 mg, princeps du groupe 711
+61168571 # QUINAPRIL BIOGARAN 20 mg, seul membre du groupe 100, arrêtée (commercialisee = 0)

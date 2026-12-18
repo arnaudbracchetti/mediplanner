@@ -1,5 +1,6 @@
 package app.mediplanner.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import app.mediplanner.donnees.BaseMedicamentsDemo
+import app.mediplanner.donnees.MiseAJourBaseMedicaments
 import app.mediplanner.donnees.BaseMedicamentsSqlite
 import app.mediplanner.donnees.BaseUtilisateur
 import app.mediplanner.donnees.IdentifiantsAleatoires
@@ -30,6 +31,8 @@ import app.mediplanner.ui.accueil.Demo
 import app.mediplanner.ui.composants.BarreNavigation
 import app.mediplanner.ui.composants.Onglet
 import app.mediplanner.ui.composants.Texte
+import app.mediplanner.ui.reglages.ReglagesEcran
+import app.mediplanner.ui.reglages.ReglagesViewModel
 import app.mediplanner.ui.theme.Couleurs
 import app.mediplanner.ui.theme.Typo
 import kotlinx.datetime.LocalDateTime
@@ -44,8 +47,13 @@ fun heureDuTelephone(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZ
 fun MediplannerApp() {
     var onglet by rememberSaveable { mutableStateOf(Onglet.AUJOURDHUI) }
     var ordonnancesOuvertes by rememberSaveable { mutableStateOf(false) }
+    var reglagesOuverts by rememberSaveable { mutableStateOf(false) }
     if (ordonnancesOuvertes) {
         Ordonnances(onFermer = { ordonnancesOuvertes = false })
+        return
+    }
+    if (reglagesOuverts) {
+        Reglages(onFermer = { reglagesOuverts = false })
         return
     }
     // Chaque onglet a son fond plein. Seul celui d'Aujourd'hui est défini dans DESIGN.md pour l'instant.
@@ -53,7 +61,7 @@ fun MediplannerApp() {
     Column(Modifier.fillMaxSize().background(fond)) {
         Box(Modifier.weight(1f)) {
             when (onglet) {
-                Onglet.AUJOURDHUI -> Accueil(onOrdonnances = { ordonnancesOuvertes = true })
+                Onglet.AUJOURDHUI -> Accueil(onOrdonnances = { ordonnancesOuvertes = true }, onReglages = { reglagesOuverts = true })
                 else -> EcranProvisoire(onglet.libelle)
             }
         }
@@ -62,11 +70,11 @@ fun MediplannerApp() {
 }
 
 @Composable
-private fun Accueil(onOrdonnances: () -> Unit) {
+private fun Accueil(onOrdonnances: () -> Unit, onReglages: () -> Unit) {
     val vm = viewModel { AccueilViewModel(::heureDuTelephone, Demo.journee(heureDuTelephone().date)) }
     val etat by vm.etat.collectAsStateWithLifecycle()
     val confirmation by vm.confirmation.collectAsStateWithLifecycle()
-    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::annuler, onOrdonnances)
+    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::annuler, onOrdonnances, onReglages)
 }
 
 @Composable
@@ -75,12 +83,21 @@ private fun Ordonnances(onFermer: () -> Unit) {
     val vm = viewModel {
         OrdonnancesViewModel(
             BaseUtilisateur.de(context),
-            BaseMedicamentsSqlite { BaseMedicamentsDemo.installer(context) },
+            BaseMedicamentsSqlite.de(context),
             IdentifiantsAleatoires,
             aujourdhui = { heureDuTelephone().date },
         )
     }
     OrdonnancesNavigation(vm, onFermer)
+}
+
+@Composable
+private fun Reglages(onFermer: () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    BackHandler(onBack = onFermer)
+    val vm = viewModel { ReglagesViewModel(MiseAJourBaseMedicaments.de(context)) }
+    val etat by vm.etat.collectAsStateWithLifecycle()
+    ReglagesEcran(etat, onFermer, vm::mettreAJour)
 }
 
 @Composable

@@ -1,0 +1,23 @@
+{
+  "fields": [
+    {
+      "name": "code_groupe",
+      "type": "integer"
+    },
+    {
+      "name": "libelle",
+      "type": "string"
+    },
+    {
+      "name": "code_atc",
+      "type": "integer"
+    },
+    {
+      "name": "commentaire",
+      "type": "string"
+    }
+  ],
+  "primaryKey": [
+    "code_groupe"
+  ]
+}

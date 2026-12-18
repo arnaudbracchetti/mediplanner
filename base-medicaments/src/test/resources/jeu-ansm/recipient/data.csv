@@ -1,0 +1,8 @@
+cip,numero_element,numero_recipient,nature_recipient,nombre,quantite_contenance,code_unite_contenance,unite_contenance
+3400900000011,1,1,sachet(s)-dose(s),30,153.4499969482422,,mg
+3400900000021,1,1,plaquette(s) PVC-Aluminium,,30.0,,comprimé(s)
+3400900000022,1,1,plaquette(s) PVC-Aluminium,,100.0,,comprimé(s)
+3400900000031,1,1,plaquette(s),2,15.0,,comprimé(s)
+3400900000051,1,1,plaquette(s),,15.0,,comprimé(s)
+3400900000051,1,2,plaquette(s),,15.0,,comprimé(s)
+3400900000121,1,1,plaquette(s),,30.0,,comprimé(s)

@@ -1,0 +1,125 @@
+# Publication hebdomadaire de la base médicaments sur GitHub Releases (spec #33, ADR 0003 et 0016).
+#
+# RÈGLE POUR TOUTE AUTRE RELEASE DU DÉPÔT (un APK par exemple) : la publier SANS la marquer « latest »
+# (`gh release create ... --latest=false`, ou `make_latest: false` par l'API, ou décocher
+# « Set as the latest release » dans l'interface). Les applis installées lisent la base à l'URL figée
+# releases/latest/download/medicaments-v<schéma>.json : une autre release « latest » la leur cache.
+#
+# La construction (:base-medicaments:construireBase) décide seule s'il faut publier ; ce workflow lit son
+# fichier `resultat` et ne fait que télécharger la dernière description et créer la release.
+# Rien n'est purgé : chaque publication reste une release datée.
+name: Base médicaments
+
+on:
+  schedule:
+    - cron: "17 5 * * 1" # lundi, 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: base-medicaments
+  cancel-in-progress: false
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Relatifs à la racine du dépôt, comme les -P de construireBase ; build/ n'est pas versionné.
+      SORTIE: build/publication
+      DERNIERE: build/derniere-description.json
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      # Le numéro de schéma n'est écrit qu'à un endroit : SchemaBaseMedicaments.VERSION, dans :core.
+      - name: Version de schéma
+        id: schema
+        run: |
+          version=$(sed -nE 's/^[[:space:]]*const val VERSION = ([0-9]+)[[:space:]]*$/\1/p' \
+            core/src/main/kotlin/app/mediplanner/core/SchemaBaseMedicaments.kt)
+          if [ -z "$version" ]; then
+            echo "::error::SchemaBaseMedicaments.VERSION introuvable"
+            exit 1
+          fi
+          echo "Schéma v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # Absente (404) : première publication, pas une erreur.
+      - name: Dernière description publiée
+        env:
+          URL: https://github.com/${{ github.repository }}/releases/latest/download/medicaments-v${{ steps.schema.outputs.version }}.json
+        run: |
+          mkdir -p "$(dirname "$DERNIERE")"
+          code=$(curl -sSL --retry 3 -o "$DERNIERE" -w '%{http_code}' "$URL")
+          case "$code" in
+            200) echo "Dernière description :"; cat "$DERNIERE"; echo ;;
+            404) rm -f "$DERNIERE"; echo "Pas de description publiée : première publication" ;;
+            *) echo "::error::Lecture de $URL en échec : HTTP $code"; exit 1 ;;
+          esac
+
+      # On se fie au fichier `resultat`, pas au code de sortie : sans lui, la construction a planté.
+      - name: Construction
+        id: construction
+        run: |
+          rm -rf "$SORTIE"
+          code=0
+          ./gradlew :base-medicaments:construireBase -Pderniere="$DERNIERE" -Psortie="$SORTIE" || code=$?
+          if [ ! -f "$SORTIE/resultat" ]; then
+            echo "::error::La construction s'est arrêtée sans écrire de résultat (code $code)"
+            exit 1
+          fi
+          cat "$SORTIE/resultat"
+          cat "$SORTIE/resultat" >> "$GITHUB_OUTPUT"
+          resultat=$(sed -n 's/^resultat=//p' "$SORTIE/resultat")
+          case "$resultat" in
+            a-publier|deja-publiee|inchangee) ;;
+            echec)
+              garde_fou=$(sed -n 's/^garde-fou=//p' "$SORTIE/resultat")
+              motif=$(sed -n 's/^motif=//p' "$SORTIE/resultat")
+              echo "::error title=Garde-fou ${garde_fou}::${motif}"
+              exit 1 ;;
+            *)
+              echo "::error::Résultat inattendu : '$resultat' (code $code)"
+              exit 1 ;;
+          esac
+
+      - name: Publication
+        if: steps.construction.outputs.resultat == 'a-publier'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEMA: ${{ steps.schema.outputs.version }}
+          IDENTIFIANT: ${{ steps.construction.outputs.identifiant }}
+          DATE_DONNEES: ${{ steps.construction.outputs.date-donnees }}
+          VERSION_ANSM: ${{ steps.construction.outputs.version-ansm }}
+        run: |
+          case "$IDENTIFIANT" in
+            "base-v$SCHEMA-"????????-????) ;;
+            *) echo "::error::Identifiant inattendu pour le schéma v$SCHEMA : '$IDENTIFIANT'"; exit 1 ;;
+          esac
+          notes=$(cat <<EOF
+          Base médicaments, schéma v$SCHEMA.
+
+          Source : ANSM Open Data (data.gouv.fr), données du $DATE_DONNEES, extrait transformé.
+          Version ANSM : $VERSION_ANSM.
+
+          Licence : Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+          EOF
+          )
+          # Les deux fichiers d'un coup : gh crée la release en brouillon, envoie les fichiers, puis la publie.
+          gh release create "$IDENTIFIANT" \
+            "$SORTIE/medicaments-v$SCHEMA.sqlite.gz" \
+            "$SORTIE/medicaments-v$SCHEMA.json" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Base médicaments v$SCHEMA, données du $DATE_DONNEES" \
+            --notes "$notes" \
+            --latest

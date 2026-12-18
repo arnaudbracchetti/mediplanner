@@ -198,7 +198,7 @@ Si le scan échoue ou si le produit est absent de la base, je saisis le produit 
 - **REG-2** Verrouillage de l'appli par empreinte ou code, en option, désactivé par défaut.
 - **REG-3** Export et import manuels de toutes les données dans un fichier.
 - **REG-4** Sauvegarde automatique Android (compte Google de l'utilisateur) activée.
-- **REG-5** Mise à jour de la base médicaments embarquée : téléchargement à la demande, et proposition automatique une fois par mois.
+- **REG-5** Mise à jour de la base médicaments embarquée : automatique, une fois par semaine en arrière-plan sur un réseau non facturé (Wi-Fi), et à la demande avec le bouton « Mettre à jour maintenant » des réglages, sur n'importe quel réseau, données mobiles comprises. Les réglages montrent la date des données, la dernière vérification réussie et le résultat du bouton.
 
 ## 8. Règles de calcul
 

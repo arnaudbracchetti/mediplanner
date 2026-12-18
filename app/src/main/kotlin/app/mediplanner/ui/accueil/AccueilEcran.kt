@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -23,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
+import app.mediplanner.ui.composants.BoutonIcone
 import app.mediplanner.ui.composants.BoutonPetit
 import app.mediplanner.ui.composants.Confirmation
 import app.mediplanner.ui.composants.EtiquetteEtat
@@ -45,6 +47,7 @@ fun AccueilEcran(
     onNoter: () -> Unit,
     onAnnuler: () -> Unit,
     onOrdonnances: () -> Unit,
+    onReglages: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
@@ -53,8 +56,12 @@ fun AccueilEcran(
                 Texte("Aucune prise prévue aujourd'hui.", Typo.hand.copy(textAlign = TextAlign.Center))
                 LienOrdonnances(onOrdonnances, Modifier.padding(top = 16.dp))
             }
+            AccesReglages(
+                onReglages,
+                Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 6.dp, end = 8.dp),
+            )
         } else {
-            Contenu(etat, onBasculer, onNoter, onOrdonnances)
+            Contenu(etat, onBasculer, onNoter, onOrdonnances, onReglages)
         }
         Confirmation(
             confirmation,
@@ -65,7 +72,13 @@ fun AccueilEcran(
 }
 
 @Composable
-private fun Contenu(etat: AccueilEtat, onBasculer: (String) -> Unit, onNoter: () -> Unit, onOrdonnances: () -> Unit) {
+private fun Contenu(
+    etat: AccueilEtat,
+    onBasculer: (String) -> Unit,
+    onNoter: () -> Unit,
+    onOrdonnances: () -> Unit,
+    onReglages: () -> Unit,
+) {
     val notee = etat.pastille.notee
     Column(
         Modifier
@@ -74,9 +87,11 @@ private fun Contenu(etat: AccueilEtat, onBasculer: (String) -> Unit, onNoter: ()
             .windowInsetsPadding(WindowInsets.statusBars)
             .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 20.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Texte(etat.date, Typo.action)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Texte(etat.date, Typo.action, Modifier.weight(1f))
             Texte(etat.resume, Typo.handSm)
+            // l'icône est centrée dans sa cible de 48 dp : on la décale pour l'aligner sur la marge
+            AccesReglages(onReglages, Modifier.offset(x = 12.dp))
         }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -107,6 +122,11 @@ private fun Contenu(etat: AccueilEtat, onBasculer: (String) -> Unit, onNoter: ()
         Spacer(Modifier.height(72.dp))
     }
 }
+
+/** Accès aux réglages, discret, au bout de l'en-tête. */
+@Composable
+private fun AccesReglages(onClick: () -> Unit, modifier: Modifier = Modifier) =
+    BoutonIcone(R.drawable.ic_settings, "Réglages", onClick, modifier)
 
 /** Accès aux ordonnances, sous la frise : la saisie est rare, elle ne prend pas la place de la prise. */
 @Composable

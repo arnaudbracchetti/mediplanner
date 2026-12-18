@@ -5,6 +5,13 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 ## Conventions
 
 - **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
+- **Add every new issue to the project**: right after creating it, add it to the GitHub project "mediplanner" (number 7) and set its Status (`Backlog` by default, `In progress` if work starts now; options: Backlog, Ready, In progress, In review, Done):
+  ```bash
+  ITEM=$(gh project item-add 7 --owner arnaudbracchetti --url <issue-url> --format json --jq .id)
+  FIELD=$(gh project field-list 7 --owner arnaudbracchetti --format json --jq '.fields[]|select(.name=="Status")|.id')
+  OPTION=$(gh project field-list 7 --owner arnaudbracchetti --format json --jq '.fields[]|select(.name=="Status")|.options[]|select(.name=="Backlog")|.id')
+  gh project item-edit --project-id PVT_kwHOALAJFs4BvqK9 --id "$ITEM" --field-id "$FIELD" --single-select-option-id "$OPTION"
+  ```
 - **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`.
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
 - **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.

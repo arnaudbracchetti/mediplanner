@@ -75,7 +75,8 @@ Médicament autorisé dans la base médicaments, identifié par son code CIS, av
 Ensemble de spécialités substituables entre elles (même substance, même dosage), autour d'une spécialité de référence (le princeps).
 
 **Base médicaments**:
-Référentiel embarqué issu de l'open data ANSM, qui donne pour un CIP13 le produit, son conditionnement, ses unités par boîte et son groupe générique.
+Référentiel public des médicaments commercialisés en France, et de ceux arrêtés depuis moins de 3 ans pour reconnaître les boîtes encore à la maison, embarqué dans l'appli dès l'installation puis mis à jour par téléchargement. Il permet de retrouver une spécialité ou un groupe générique par nom ou par substance, et donne pour un CIP13 le produit, son conditionnement, ses unités par boîte et son groupe générique. Il ne contient aucune donnée de l'utilisateur.
+_Avoid_: référentiel
 
 ## Stock
 

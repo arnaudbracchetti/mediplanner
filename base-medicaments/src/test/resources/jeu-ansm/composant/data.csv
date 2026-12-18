@@ -1,0 +1,11 @@
+cis,numero_element,numero_composant,code_substance,substance,nature,dosage
+60000001,1,1,03107,DL-lysine (acétylsalicylate de),Substance active,"135 mg pour un sachet-dose de 153,45 mg"
+60000001,1,5,00005,acide acétylsalicylique,Fraction active,75 mg
+60000002,1,1,11532,ramipril,Substance active,5 mg
+60000003,1,1,11532,ramipril,Substance active,5 mg
+60000003,2,1,11532,ramipril,Substance active,5 mg
+60000004,1,1,11532,ramipril,Substance active,5 mg
+60000005,1,1,11532,ramipril,Substance active,5 mg
+60000006,1,1,02345,lévothyroxine sodique,Substance active,100 microgrammes
+60000007,1,1,09999,oubliane,Substance active,10 mg
+60000012,1,1,11532,ramipril,Substance active,5 mg

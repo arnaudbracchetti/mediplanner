@@ -131,6 +131,20 @@ fun BoutonRond(icone: Int, description: String, actif: Boolean, onClick: () -> U
     }
 }
 
+/** Icône seule à toucher, sans fond, 48 dp : pour un accès discret dans un en-tête. [description] la nomme. */
+@Composable
+fun BoutonIcone(icone: Int, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(painterResource(icone), null, Modifier.size(24.dp))
+    }
+}
+
 /** Barre du haut d'un écran secondaire : retour, puis titre, avec un [sousTitre] en petit dessous. */
 @Composable
 fun BarreRetour(titre: String, onRetour: () -> Unit, modifier: Modifier = Modifier, sousTitre: String? = null) {

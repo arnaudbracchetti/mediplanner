@@ -1,11 +1,9 @@
 package app.mediplanner.donnees
 
-import android.database.sqlite.SQLiteDatabase
 import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.Rattachement
 import app.mediplanner.core.Specialite
 import app.mediplanner.core.UniteLigne
-import app.mediplanner.core.Produit
 import app.mediplanner.core.cip13DuCode
 import app.mediplanner.core.lire
 import app.mediplanner.core.reconnaitre
@@ -14,89 +12,104 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
-/** La base médicaments de démonstration, construite depuis son script et lue comme la vraie. */
+/** La base médicaments lue dans un extrait de la vraie base (voir `base-medicaments/README.md` des ressources de test). */
 @RunWith(RobolectricTestRunner::class)
 class BaseMedicamentsSqliteTest {
-    private val context = RuntimeEnvironment.getApplication()
-    private val base = BaseMedicamentsSqlite { BaseMedicamentsDemo.installer(context) }
+    private val base = BaseMedicamentsSqlite { extraitDeLaVraieBase() }
 
     @Test
-    fun `ramipril propose ses groupes en premier, affichés avec leur spécialité de référence`() {
+    fun `ramipril propose ses groupes en premier, avec leur princeps, puis les spécialités`() {
         val r = base.rechercher("ramip")
+        assertEquals(
+            listOf("Ramipril 1,25 mg", "Ramipril 5 mg", "Triatec 5 mg", "Ramipril biogaran 1,25 mg", "Ramipril biogaran 5 mg"),
+            r.map { it.libelleCourt },
+        )
         val premier = assertIs<GroupeGenerique>(r.first())
-        assertEquals("Ramipril 2,5 mg", premier.libelleCourt)
         assertEquals("Triatec", premier.princeps)
-        assertTrue(r.any { it is Specialite })
     }
 
     @Test
-    fun `un nom commercial propose les spécialités, et le Kardégic se présente en sachet`() {
+    fun `un nom commercial propose les spécialités commercialisées, et le Kardégic se présente en sachet`() {
         val triatec = base.rechercher("triatec")
-        assertTrue(triatec.isNotEmpty() && triatec.all { it is Specialite })
-        val kardegic = base.rechercher("kardégic").first()
+        assertEquals(listOf("Triatec 5 mg", "Triatec 5 mg"), triatec.map { it.libelleCourt })
+        assertEquals(setOf("63524315", "62095667"), triatec.map { assertIs<Specialite>(it).cis }.toSet())
+        val kardegic = base.rechercher("kardégic").single()
         assertEquals(UniteLigne.SACHET, kardegic.unite)
     }
 
     @Test
-    fun `une substance sans groupe propose les spécialités qui la contiennent`() {
-        assertEquals(listOf("Levothyrox 100 microgrammes", "Levothyrox 75 microgrammes"), base.rechercher("lévothyroxine").map { it.libelleCourt })
+    fun `une substance propose ses groupes, puis les spécialités sans groupe qui la contiennent`() {
+        assertEquals(
+            listOf("Levothyroxine sodique 75 microgrammes", "Levothyrox 88 microgrammes"),
+            base.rechercher("lévothyroxine").map { it.libelleCourt },
+        )
     }
 
     @Test
-    fun `un rattachement absent de la base se relit comme une ligne libre`() {
+    fun `l'autocomplétion ignore les spécialités qui ne sont plus commercialisées`() {
+        assertEquals(listOf("Doliprane 1000 mg"), base.rechercher("paracetamol").map { it.libelleCourt })
+        assertEquals(emptyList(), base.rechercher("quinapril"))
+    }
+
+    @Test
+    fun `les boîtes témoins ont leurs unités par boîte, le sirop en flacon n'en a pas`() {
+        assertEquals(30, base.presentation("3400934744198")?.unites) // Kardégic 75 mg, 30 sachets
+        assertEquals(8, base.presentation("3400935955838")?.unites) // Doliprane 1000 mg, 8 comprimés
+        assertNull(base.presentation("3400935957849")?.unites) // Toplexil sirop, flacon en ml
+        assertEquals("3400935957849", base.presentation("3400935957849")?.cip13)
+    }
+
+    @Test
+    fun `un rattachement absent de la base se relit comme une ligne libre, une spécialité arrêtée se relit encore`() {
         val groupe = base.rechercher("ramipril").first().rattachement
         assertEquals(groupe, base.lire(groupe)?.rattachement)
+        assertEquals("Triatec 1,25 mg", base.lire(Rattachement.Specialite("67103203"))?.libelleCourt)
         assertNull(base.lire(Rattachement.Specialite("00000000")))
-    }
-
-    @Test
-    fun `le fichier de démonstration contient un CIP13 à scanner`() {
-        val fichier = BaseMedicamentsDemo.installer(context)
-        SQLiteDatabase.openDatabase(fichier.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-            db.rawQuery("SELECT cis FROM presentation WHERE cip = ?", arrayOf(CIP_DEMO)).use { c ->
-                assertTrue(c.moveToFirst())
-                assertEquals("Triatec 5 mg", base.specialite(c.getString(0))?.libelleCourt)
-            }
-        }
+        assertNull(base.lire(Rattachement.GroupeGenerique("99999")))
     }
 }
 
+/** La reconnaissance au scan, sur l'extrait de la vraie base : seuls les membres commercialisés sont substituables. */
 @RunWith(RobolectricTestRunner::class)
 class ReconnaissanceProduitSqliteTest {
-    private val context = RuntimeEnvironment.getApplication()
-    private val base = BaseMedicamentsSqlite { BaseMedicamentsDemo.installer(context) }
+    private val base = BaseMedicamentsSqlite { extraitDeLaVraieBase() }
 
     @Test
     fun `un générique scanné propose le produit, le princeps, puis les autres membres du groupe`() {
-        val reconnu = base.reconnaitre("3400930000038")!!
+        val reconnu = base.reconnaitre("3400937253765")!!
+        assertEquals("Ramipril biogaran 5 mg", reconnu.produit.nom)
+        assertEquals("plaquette(s) polyamide aluminium PVC-Aluminium de 30 comprimé(s)", reconnu.produit.conditionnement)
         assertEquals(listOf("Ramipril biogaran 5 mg", "Triatec 5 mg"), reconnu.substituables.map { it.libelleCourt })
         assertEquals(listOf("Triatec 5 mg"), reconnu.princeps.map { it.libelleCourt })
-        assertEquals(Produit("3400930000038", "Ramipril biogaran 5 mg", "plaquette(s) PVC aluminium de 90 comprimé(s)", 90), reconnu.produit)
     }
 
     @Test
-    fun `un produit sans groupe n'a que sa spécialité, et des unités inconnues restent inconnues`() {
-        val reconnu = base.reconnaitre("3400930000083")!!
+    fun `une boîte d'une présentation arrêtée est reconnue, sans proposer son princeps arrêté`() {
+        val reconnu = base.reconnaitre("3400936439740")!!
+        assertEquals("Triatec 1,25 mg", reconnu.produit.nom)
+        assertEquals("Ramipril 1,25 mg", reconnu.groupe?.libelleCourt)
+        assertEquals(listOf("Triatec 1,25 mg", "Ramipril biogaran 1,25 mg"), reconnu.substituables.map { it.libelleCourt })
+        assertEquals(emptyList(), reconnu.princeps)
+    }
+
+    @Test
+    fun `un produit sans groupe n'a que sa spécialité`() {
+        val reconnu = base.reconnaitre("3400930157930")!!
         assertNull(reconnu.groupe)
-        assertEquals(listOf("Levothyrox 100 microgrammes"), reconnu.substituables.map { it.libelleCourt })
-        assertNull(reconnu.produit.unitesParBoite)
+        assertEquals(listOf("Levothyrox 88 microgrammes"), reconnu.substituables.map { it.libelleCourt })
     }
 
     @Test
-    fun `un vrai pantoprazole 20 mg scanné propose ses princeps, puis les génériques`() {
+    fun `un vrai pantoprazole 20 mg scanné ne propose que le princeps encore commercialisé`() {
         val reconnu = base.reconnaitre(cip13DuCode("(01)03400939322186(17)280131(10)A1")!!)!!
-        assertEquals(Produit("3400939322186", "Pantoprazole biogaran 20 mg", "plaquette(s) aluminium de 28 comprimé(s)", 28), reconnu.produit)
-        assertEquals(listOf("Eupantol 20 mg", "Inipomp 20 mg"), reconnu.princeps.map { it.libelleCourt })
-        assertEquals(
-            listOf("Pantoprazole biogaran 20 mg", "Eupantol 20 mg", "Inipomp 20 mg", "Ipraalox 20 mg"),
-            reconnu.substituables.take(4).map { it.libelleCourt },
-        )
-        assertEquals(24, reconnu.substituables.size)
+        assertEquals("Pantoprazole biogaran 20 mg", reconnu.produit.nom)
+        assertEquals(listOf("Inipomp 20 mg"), reconnu.princeps.map { it.libelleCourt })
+        assertEquals(listOf("Pantoprazole biogaran 20 mg", "Inipomp 20 mg"), reconnu.substituables.map { it.libelleCourt })
         assertEquals(UniteLigne.COMPRIME, reconnu.specialite.unite)
     }
 
@@ -106,5 +119,10 @@ class ReconnaissanceProduitSqliteTest {
     }
 }
 
-/** CIP13 fictif mais valide (clé de contrôle EAN-13), d'une présentation de Triatec 5 mg. */
-private const val CIP_DEMO = "3400930000014"
+/** Copie de l'extrait des ressources de test dans un fichier propre au test, que SQLite peut ouvrir. */
+internal fun extraitDeLaVraieBase(): File {
+    val fichier = File.createTempFile("extrait", ".sqlite").apply { deleteOnExit() }
+    val ressource = requireNotNull(BaseMedicamentsSqliteTest::class.java.getResourceAsStream("/base-medicaments/extrait.sqlite"))
+    ressource.use { entree -> fichier.outputStream().use { entree.copyTo(it) } }
+    return fichier
+}

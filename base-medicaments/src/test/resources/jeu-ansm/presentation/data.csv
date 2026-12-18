@@ -1,0 +1,14 @@
+cis,cip,cip7,denomination,statut_commercialisation,date_commercialisation,date_arret_commercialisation,statut
+60000001,3400900000011,,"30 sachet(s)-dose(s) papier aluminium polyéthylène de 153,45 mg",COMMERCIALISEE,1999-03-12,,ACTIVE
+60000002,3400900000021,,plaquette(s) PVC-Aluminium de 30 comprimé(s),COMMERCIALISEE,2005-04-08,,ACTIVE
+60000002,3400900000022,,plaquette(s) PVC-Aluminium de 100 comprimé(s),ARRETEE,2005-04-08,2021-10-27,ACTIVE
+60000003,3400900000031,,2 plaquette(s) de 15 comprimé(s),ARRETEE,2010-01-01,2024-05-01,ACTIVE
+60000004,3400900000041,,plaquette(s) de 30 comprimé(s),ARRETEE,2010-01-01,2023-12-16,ACTIVE
+60000005,3400900000051,,plaquette(s) de 15 comprimé(s) - plaquette(s) de 15 comprimé(s),ARRETEE,2010-01-01,2023-12-17,ABROGEE
+60000006,3400900000061,,plaquette(s) de 30 comprimé(s),SUSPENDUE,2002-05-27,2011-07-11,ACTIVE
+60000007,3400900000071,,plaquette(s) de 30 gélule(s),NON_COMMUNIQUEE,,,ACTIVE
+60000008,3400900000081,,plaquette(s) de 30 gélule(s),RETIREE,,2020-01-01,ACTIVE
+60000009,3400900000091,,plaquette(s) de 30 gélule(s),COMMERCIALISEE,2001-01-01,,ABROGEE
+60000010,3400900000101,,plaquette(s) de 30 gélule(s),ARRETEE,2001-01-01,,ACTIVE
+60000011,3400900000111,,plaquette(s) de 30 gélule(s),INCONNUE,,,ACTIVE
+60000012,3400900000121,,plaquette(s) de 30 comprimé(s),COMMERCIALISEE,2001-01-01,,ACTIVE

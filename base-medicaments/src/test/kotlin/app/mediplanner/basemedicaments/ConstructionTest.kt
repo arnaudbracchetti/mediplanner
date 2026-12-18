@@ -1,0 +1,102 @@
+package app.mediplanner.basemedicaments
+
+import app.mediplanner.core.SchemaBaseMedicaments
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+import kotlin.test.Test
+import java.time.LocalDate
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+/** La construction produit une base médicaments au schéma partagé, qui dit d'où viennent ses données. */
+class ConstructionTest {
+    @TempDir
+    lateinit var dossier: Path
+
+    @Test
+    fun `la base médicaments construite porte la version du schéma et toutes ses tables`() {
+        val base = JeuDeTest.base(dossier)
+
+        assertEquals(listOf("1"), colonne(base, "PRAGMA user_version"))
+        assertEquals(
+            SchemaBaseMedicaments.TABLES.sorted(),
+            colonne(base, "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"),
+        )
+    }
+
+    @Test
+    fun `une spécialité se cherche par son nom sans dosage ni forme, sans casse ni accents`() {
+        val base = JeuDeTest.base(dossier)
+
+        assertEquals(
+            listOf(listOf("LÉVOTHYROX 100 microgrammes, comprimé sécable", "levothyrox 100 microgrammes")),
+            lire(base, "SELECT denomination, recherche FROM specialite WHERE cis = '60000006'"),
+        )
+    }
+
+    @Test
+    fun `les substances d'une spécialité retenue se cherchent sans casse ni accents, une fois chacune`() {
+        val base = JeuDeTest.base(dossier)
+
+        assertEquals(
+            listOf(
+                listOf("60000001", "DL-lysine (acétylsalicylate de)", "dl lysine acetylsalicylate de"),
+                listOf("60000001", "acide acétylsalicylique", "acide acetylsalicylique"),
+                listOf("60000003", "ramipril", "ramipril"), // deux éléments, une seule substance
+            ),
+            lire(base, "SELECT cis, substance, recherche FROM composant WHERE cis IN ('60000001', '60000003') ORDER BY cis, substance COLLATE NOCASE DESC"),
+        )
+        assertEquals(listOf("0"), colonne(base, "SELECT count(*) FROM composant WHERE cis = '60000007'"))
+    }
+
+    @Test
+    fun `le caractère de contrôle mis par la source à la place d'une apostrophe ou d'un tiret est corrigé`() {
+        val jeu = JeuDeTest.copier(dossier)
+        JeuDeTest.remplacer(jeu, "specialite/data.csv", "poudre pour solution", "poudre d\u001Aaspirine pour solution")
+        JeuDeTest.remplacer(jeu, "presentation/data.csv", "de 153,45 mg", "l'\u001Aunité de 153,45 mg")
+        JeuDeTest.remplacer(jeu, "groupe_generique/data.csv", "5 mg - TRIATEC", "5 mg \u001A TRIATEC")
+
+        val base = assertIs<Construction.Reussie>(JeuDeTest.construire(dossier, jeu)).fichier
+
+        assertEquals(
+            listOf("KARDEGIC 75 mg, poudre d’aspirine pour solution buvable en sachet-dose"),
+            colonne(base, "SELECT denomination FROM specialite WHERE cis = '60000001'"),
+        )
+        assertEquals(
+            listOf("30 sachet(s)-dose(s) papier aluminium polyéthylène l’unité de 153,45 mg"),
+            colonne(base, "SELECT denomination FROM presentation WHERE cip = '3400900000011'"),
+        )
+        assertEquals(
+            listOf("RAMIPRIL 5 mg - TRIATEC 5 mg, comprimé sécable."),
+            colonne(base, "SELECT libelle FROM groupe_generique WHERE code_groupe = '374'"),
+        )
+    }
+
+    @Test
+    fun `la base médicaments dit sa publication, la date de ses données et leur source`() {
+        val construction = JeuDeTest.construire(dossier)
+
+        val attendue = Publication(
+            identifiant = "base-v1-20261217-0605",
+            dateDonnees = LocalDate.parse("2026-12-14"),
+            versionSource = "2026-12-14",
+            source = "ANSM Open Data (data.gouv.fr), extrait transformé",
+        )
+        assertEquals(attendue, assertIs<Construction.Reussie>(construction).publication)
+        assertEquals(
+            listOf(listOf("base-v1-20261217-0605", "2026-12-14", "2026-12-14", "ANSM Open Data (data.gouv.fr), extrait transformé")),
+            lire(construction.fichier, "SELECT identifiant, date_donnees, version_source, source FROM publication"),
+        )
+    }
+
+    @Test
+    fun `sans date dans la version du jeu, les données datent du jour de la construction`() {
+        val jeu = JeuDeTest.copier(dossier)
+        JeuDeTest.remplacer(jeu, "datapackage.json", "\"version\": \"2026-12-14\"", "\"version\": \"v42\"")
+
+        val construction = assertIs<Construction.Reussie>(JeuDeTest.construire(dossier, jeu))
+
+        assertEquals(LocalDate.parse("2026-12-17"), construction.publication.dateDonnees)
+        assertEquals("v42", construction.publication.versionSource)
+    }
+}
