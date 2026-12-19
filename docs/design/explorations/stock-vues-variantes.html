@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mediplanner - PROTOTYPE vues du stock, variantes</title>
+<!--
+  PROTOTYPE jetable (ticket « Maquette des vues du stock », carte « Carte : stock »).
+  Question : à quoi ressemblent les vues du stock pour être lisibles d'un coup d'œil ?
+  (par ligne avec couverture et stock bas, boîtes avec leurs vrais noms, boîtes hors
+  traitement à rapporter, journal des mouvements).
+  Trois variantes de l'onglet Stock, bascule par ?variant=A|B|C, flèches ← → ou la barre en bas.
+  Tout se touche : lignes, boîtes, liens. Données figées au sam. 19 déc. 2026.
+-->
+<link rel="stylesheet" href="../system/mediplanner.css">
+<style>
+  html{background:var(--lilas)}
+  .page{max-width:1100px;margin:0 auto;padding:40px 32px 120px;display:flex;gap:56px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+  .notes{flex:1;min-width:300px;max-width:440px}
+  .notes .proto{display:inline-block;font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-label);background:var(--paper);border:2px solid var(--ink);border-radius:var(--r-tag);padding:1px 8px;transform:rotate(-2deg)}
+  .notes h1{margin:14px 0 6px}
+  .notes p,.notes li{font-size:var(--fs-action);line-height:1.45}
+  .notes ul{padding-left:20px;display:grid;gap:8px}
+  .notes h3{margin:22px 0 6px;font-size:var(--fs-item)}
+  .notes .data{font-size:var(--fs-label);line-height:1.5;background:rgba(255,255,255,.45);border-radius:var(--r-card);padding:10px 14px}
+  .notes .data b{font-weight:750}
+
+  /* ---------- commun ---------- */
+  .screen,.screen .status{background:var(--perv)}
+  .screen .nav{background:var(--perv)}
+  .top{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:var(--fs-action);padding:6px 20px 0}
+  .top .hand{font-weight:500}
+  .bar{display:flex;align-items:center;gap:6px;padding:8px 14px 4px 8px;flex:none}
+  .bar h2{margin:0;flex:1;min-width:0}
+  .back{border:0;background:none;width:48px;height:48px;display:grid;place-items:center;cursor:pointer;flex:none}
+  .back svg{width:28px;height:28px;transform:rotate(180deg)}
+  .sous{font-family:"Shantell Sans";font-size:var(--fs-small);padding:0 20px 2px 62px;margin-top:-6px}
+  .content{padding:10px 20px 24px}
+  .sec{font-size:var(--fs-label);font-weight:750;text-transform:uppercase;letter-spacing:.06em;margin:20px 2px 10px;display:flex;gap:8px;align-items:center}
+  .sec:first-child{margin-top:4px}
+  .sec .n{font-family:"Shantell Sans";text-transform:none;letter-spacing:0;font-weight:700}
+  .chev-r{width:20px;height:20px;transform:rotate(-90deg);flex:none}
+  .tag{font-size:var(--fs-label);white-space:nowrap}
+  .tag.bas{background:var(--orange)}
+  .tag.expiree{background:var(--rose)}
+  .tag.attente{background:var(--paper);border-style:dashed}
+  .tag.ferme{background:var(--paper)}
+  .tag.entame{background:var(--citron)}
+  .tag.ok{background:var(--menthe)}
+  .mentions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .mentions .tag{white-space:normal}
+  .card{display:block;width:100%;text-align:left;border:0;background:none;cursor:pointer;color:var(--ink);--fill:var(--paper);padding:12px 14px;margin-bottom:12px}
+  .nom{font-size:var(--fs-item);font-weight:700;letter-spacing:-.01em}
+  .det{font-size:var(--fs-label);font-weight:650;opacity:.85}
+  .q{font-family:"Shantell Sans";font-weight:700}
+  .wide-btn{width:100%}
+  .row{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1.5px dashed rgba(22,20,15,.35);cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left}
+  .row:last-child{border-bottom:0}
+  .row .t{flex:1;min-width:0}
+  .liste{--fill:var(--paper);padding:2px 14px;margin-bottom:14px}
+  .links{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px}
+  .boiteglyph{width:28px;height:30px;flex:none;position:relative;border:2.5px solid var(--ink);border-radius:5px 4px 6px 4px;background:var(--paper);overflow:hidden;filter:url(#wobble)}
+  .boiteglyph i{position:absolute;left:0;right:0;bottom:0;background:var(--citron);border-top:2px solid var(--ink)}
+  .boiteglyph.ferme i{background:var(--menthe);border-top:0}
+  .boiteglyph.ferme::after{content:"";position:absolute;left:-2px;right:-2px;top:7px;border-top:2.5px solid var(--ink)}
+  .tiroir{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;cursor:pointer;padding:12px 14px;margin-top:6px;--fill:var(--cream);--sh:0px;text-align:left}
+  .tiroir svg.ic{width:26px;height:26px;filter:url(#wobble);flex:none}
+  .tiroir b{font-size:var(--fs-action);font-weight:750;display:block}
+  .tiroir small{font-family:"Shantell Sans";font-size:var(--fs-label);display:block}
+  .tiroir .t{flex:1}
+
+  /* jauge de couverture */
+  .jauge{position:relative;height:14px;margin-top:8px;border:2px solid var(--ink);border-radius:8px 6px 9px 5px;background:var(--cream);overflow:hidden}
+  .jauge i{position:absolute;left:0;top:0;bottom:0;background:var(--menthe);border-right:2px solid var(--ink)}
+  .jauge.bas i{background:var(--orange)}
+  .jauge .seuil{position:absolute;top:-2px;bottom:-2px;width:0;border-left:2px dashed var(--ink)}
+
+  /* feuille du bas */
+  .scrim{position:absolute;inset:0;background:rgba(22,20,15,.35);z-index:20}
+  .sheet{position:absolute;left:0;right:0;bottom:0;z-index:21;background:var(--cream);border-top:var(--stroke) solid var(--ink);border-radius:26px 30px 0 0;padding:10px 20px 22px;max-height:88%;overflow-y:auto;scrollbar-width:none}
+  .sheet .grab{width:44px;height:5px;border-radius:4px;background:var(--ink);margin:0 auto 12px;opacity:.7}
+  .sheet h3{margin:0 0 2px}
+  .sheet .acts{display:grid;gap:10px;margin-top:14px}
+  .sheet .acts .btn{width:100%;justify-content:flex-start}
+
+  /* journal */
+  .jour{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-small);margin:14px 2px 4px}
+  .jour:first-child{margin-top:0}
+  .mvt{display:flex;gap:10px;align-items:flex-start;padding:8px 2px;border-bottom:1.5px dashed rgba(22,20,15,.3)}
+  .mvt .ty{font-size:var(--fs-label);font-weight:750;min-width:86px}
+  .mvt .t{flex:1;font-size:var(--fs-label);line-height:1.3}
+  .mvt .v{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-action);white-space:nowrap}
+  .mvt.prises .ty{opacity:.75}
+
+  /* À rapporter */
+  .ordgroup{margin-bottom:16px;--fill:var(--paper);padding:10px 14px 4px}
+  .ordgroup h4{margin:0;font-size:var(--fs-action);font-weight:750}
+  .ordgroup .orig{font-family:"Shantell Sans";font-size:var(--fs-label)}
+  .rb{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1.5px dashed rgba(22,20,15,.3)}
+  .rb .chk{min-height:auto;align-items:flex-start}
+  .rb .t{flex:1}
+  .rb .aussi{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:var(--fs-label);font-weight:700;padding:4px 10px;--fill:var(--citron);--sh:var(--sh-sm);border:0;cursor:pointer}
+  .foot{flex:none;padding:10px 20px 8px}
+  .foot .btn{width:100%}
+
+  /* ---------- A : jauges ---------- */
+  .A .head{padding:4px 20px 0}
+  .A .head h2{margin:0}
+  .A .scanbtn{margin:12px 20px 0;width:calc(100% - 40px)}
+  .A .card.bas{--fill:var(--paper)}
+  .A .card .l1{display:flex;align-items:baseline;gap:8px}
+  .A .card .l1 .nom{flex:1}
+  .A .couv{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-title);white-space:nowrap}
+  .A .couv small{font-size:var(--fs-label);font-weight:500}
+  .A .bandeau-bas{--fill:var(--orange);--sh:var(--sh-md);padding:12px 14px 4px;margin-bottom:14px;transform:rotate(-.6deg)}
+  .A .bandeau-bas .card{transform:rotate(.6deg)}
+  .A .bandeau-bas .titre{display:flex;align-items:center;gap:8px;font-weight:750;font-size:var(--fs-action);margin-bottom:10px}
+  .A .bandeau-bas .titre svg{width:24px;height:24px;filter:url(#wobble)}
+  .A .resume{--fill:var(--paper);padding:14px 16px;margin-bottom:16px}
+  .A .resume .gros{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-headline)}
+  .A .prod{font-size:var(--fs-label);font-weight:750;margin:16px 2px 6px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+  .A .prod .ratio{font-family:"Shantell Sans";font-weight:500}
+  .A .actions{display:flex;gap:10px;margin-top:4px}
+  .A .actions .btn{flex:1;padding:0 10px}
+
+  /* ---------- B : par ordonnance / par produit ---------- */
+  .B .bar .rap{border:0;background:none;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:var(--fs-caption);font-weight:700;position:relative;min-width:64px;min-height:48px;justify-content:center}
+  .B .bar .rap svg{width:26px;height:26px;filter:url(#wobble)}
+  .B .bar .rap .badge{position:absolute;top:0;right:8px;font-family:"Shantell Sans";font-size:11px;background:var(--paper);border:2px solid var(--ink);border-radius:10px;padding:0 5px;line-height:15px}
+  .B .seg{display:grid;grid-template-columns:1fr 1fr;margin:4px 20px 0;padding:4px;gap:4px;--fill:var(--paper);--sh:var(--sh-sm);border-radius:var(--r-pill);flex:none}
+  .B .seg button{border:0;background:none;cursor:pointer;min-height:42px;border-radius:999px;font-weight:700;font-size:var(--fs-small)}
+  .B .seg button[aria-selected=true]{background:var(--citron);box-shadow:inset 0 0 0 2px var(--ink)}
+  .B .ordh{display:flex;align-items:center;gap:8px;margin:18px 2px 8px}
+  .B .ordh:first-child{margin-top:4px}
+  .B .ordh b{font-size:var(--fs-action);font-weight:750;flex:1}
+  .B .stamp{font-family:"Shantell Sans";font-weight:800;font-size:11px;text-transform:uppercase;padding:3px 7px;border:2.5px solid var(--ink);border-radius:8px 5px 9px 6px;transform:rotate(4deg);line-height:1.05}
+  .B .stamp.ok{background:var(--menthe)} .B .stamp.bientot{background:var(--rose)} .B .stamp.expiree{background:var(--corail);transform:rotate(-5deg)}
+  .B .stamp.remplacee{background:var(--perv)} .B .stamp.ponct{background:var(--cream)}
+  .B .row .chiffres{text-align:right}
+  .B .row .chiffres .q{display:block;font-size:var(--fs-item)}
+  .B .row .chiffres small{font-size:var(--fs-label);font-weight:650}
+  .B .row.bas{background:linear-gradient(90deg,var(--orange) 0 6px,transparent 6px);padding-left:14px}
+  .B .prodcard{--fill:var(--paper);padding:12px 14px;margin-bottom:12px}
+  .B .prodcard .l1{display:flex;gap:10px;align-items:center}
+  .B .prodcard .boites{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .B .prodcard .vers{font-family:"Shantell Sans";font-size:var(--fs-label);margin-top:8px;display:flex;align-items:center;gap:6px}
+  .B .prodcard .vers svg{width:16px;height:16px}
+  .B .bx{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;cursor:pointer;font-family:"Shantell Sans";font-size:var(--fs-caption);font-weight:700;min-width:48px}
+  .B .tabs2{display:flex;gap:16px;border-bottom:2px solid var(--ink);margin:14px 0 10px}
+  .B .tabs2 button{border:0;background:none;cursor:pointer;font-weight:750;font-size:var(--fs-action);padding:8px 2px;min-height:44px}
+  .B .tabs2 button[aria-selected=true]{box-shadow:inset 0 -5px 0 var(--citron)}
+  .B .sheetbox{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1.5px dashed rgba(22,20,15,.3)}
+  .B .sheetbox .t{flex:1}
+  .B .mini{border:0;background:none;cursor:pointer;font-weight:700;font-size:var(--fs-label);text-decoration:underline 2px;text-underline-offset:3px;min-height:36px;padding:0 4px}
+
+  /* ---------- C : une liste dépliable ---------- */
+  .C .head{padding:4px 20px 0;display:flex;align-items:flex-end;gap:10px}
+  .C .head h2{margin:0;flex:1}
+  .C .alerte{margin:12px 20px 0;--fill:var(--orange)}
+  .C .alerte .t{flex:1}
+  .C .stack{--fill:var(--paper);padding:0;margin-bottom:14px}
+  .C .it{border-bottom:1.5px dashed rgba(22,20,15,.35)}
+  .C .it:last-child{border-bottom:0}
+  .C .it > button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;cursor:pointer;padding:10px 14px;text-align:left}
+  .C .jours{width:52px;height:52px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;border:2.5px solid var(--ink);border-radius:12px 9px 13px 10px;background:var(--menthe);line-height:1}
+  .C .jours b{font-family:"Shantell Sans";font-size:var(--fs-title);font-weight:700}
+  .C .jours small{font-size:var(--fs-caption);font-weight:700}
+  .C .jours.bas{background:var(--orange);transform:rotate(-3deg)}
+  .C .jours.sb{background:var(--cream)}
+  .C .jours.sb b{font-size:var(--fs-action)}
+  .C .it .t{flex:1;min-width:0}
+  .C .it .chev{width:20px;height:20px;transition:transform .2s}
+  .C .it.open .chev{transform:rotate(180deg)}
+  .C .it.open{background:var(--cream)}
+  .C .plie{padding:0 14px 12px 78px}
+  .C .cb{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1.5px dashed rgba(22,20,15,.25)}
+  .C .cb .t{flex:1;font-size:var(--fs-label);line-height:1.3}
+  .C .cb .t b{font-size:var(--fs-small);font-weight:750;display:block}
+  .C .cb .mini{border:2px solid var(--ink);background:var(--paper);border-radius:var(--r-tag);cursor:pointer;font-weight:700;font-size:var(--fs-caption);min-height:36px;padding:0 8px}
+  .C .menu{width:36px;height:36px;border:0;background:none;cursor:pointer;font-weight:800;font-size:20px;line-height:1}
+  .C .fab{position:absolute;right:18px;bottom:96px;z-index:6;width:64px;height:64px;border:0;background:none;cursor:pointer;display:grid;place-items:center;--fill:var(--citron);--sh:4px;border-radius:50% 47% 52% 49%/49% 52% 47% 50%}
+  .C .fab svg{width:28px;height:28px}
+  .C .fablbl{position:absolute;right:88px;bottom:116px;z-index:6;font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-small);transform:rotate(-4deg)}
+
+  /* ---------- D : A révisée ---------- */
+  .D .head{padding:4px 20px 0}
+  .D .head h2{margin:0}
+  .D .card .l1{display:flex;align-items:baseline;gap:8px}
+  .D .card .l1 .nom{flex:1}
+  .D .couv{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-title);white-space:nowrap}
+  .D .couv small{font-size:var(--fs-label);font-weight:500}
+  .D .bandeau-bas{--fill:var(--orange);--sh:var(--sh-md);padding:12px 14px 4px;margin-bottom:14px;transform:rotate(-.6deg)}
+  .D .bandeau-bas .card{transform:rotate(.6deg)}
+  .D .bandeau-bas .titre{display:flex;align-items:center;gap:8px;font-weight:750;font-size:var(--fs-action);margin-bottom:10px}
+  .D .bandeau-bas .titre svg{width:24px;height:24px;filter:url(#wobble)}
+  .D .resume{--fill:var(--paper);padding:14px 16px;margin-bottom:6px}
+  .D .resume .gros{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-headline)}
+  .D .prod{font-size:var(--fs-label);font-weight:750;margin:16px 2px 8px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+  .D .prod .ratio{font-family:"Shantell Sans";font-weight:500}
+  .D .bcard{--fill:var(--paper);padding:12px 14px 10px;margin-bottom:12px}
+  .D .bcard .l1{display:flex;gap:10px;align-items:center}
+  .D .bcard .t{flex:1}
+  .D .gestes{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .D .mini2{display:inline-flex;align-items:center;gap:6px;border:2px solid var(--ink);background:var(--cream);border-radius:var(--r-tag);cursor:pointer;font-weight:700;font-size:var(--fs-label);min-height:40px;padding:0 10px}
+  .D .mini2 svg{width:16px;height:16px}
+  .D .adj{margin-top:10px;padding-top:10px;border-top:1.5px dashed rgba(22,20,15,.35)}
+  .D .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .D .chip{border:2px solid var(--ink);background:var(--paper);border-radius:999px;cursor:pointer;font-weight:700;font-size:var(--fs-label);min-height:36px;padding:0 12px}
+  .D .chip[aria-pressed=true]{background:var(--citron)}
+  .D .champ{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:var(--fs-small);font-weight:650}
+  .D .champ input{width:72px;min-height:40px;border:2px solid var(--ink);border-radius:var(--r-tag);padding:0 8px;background:var(--paper);font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-item)}
+  .D .adjacts{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:10px}
+  .D .plie-btn{border:0;background:none;cursor:pointer;width:100%;padding:0;color:var(--ink)}
+  .D .plie-btn .chev{width:18px;height:18px;margin-left:auto}
+  .D .plie-btn .chev.up{transform:rotate(180deg)}
+  .D .autre{min-height:40px;font-size:var(--fs-label);padding:0;margin-top:4px}
+  .D .fab{position:absolute;right:18px;bottom:96px;z-index:6;width:64px;height:64px;border:0;background:none;cursor:pointer;display:grid;place-items:center;--fill:var(--citron);--sh:4px;border-radius:50% 47% 52% 49%/49% 52% 47% 50%}
+  .D .fab svg{width:28px;height:28px}
+  .D .snack{bottom:28px}
+  .screen.D.pharma,.screen.D.pharma .status,.screen.D.pharma .nav{background:var(--rose)}
+  .D .rapp{--fill:var(--paper);--sh:var(--sh-md);margin:0 0 8px}
+  .D .ph-resume{font-size:var(--fs-body);margin:2px 2px 14px}
+  .D .ph-resume b{font-weight:800;background:linear-gradient(transparent 52%,var(--citron) 52%,var(--citron) 90%,transparent 90%)}
+  .D .ph-ord{font-size:var(--fs-action);margin:16px 2px 8px}
+  .D .ph-ord b{font-weight:750}
+  .D .ph-card{--fill:var(--paper);padding:4px 14px;margin-bottom:6px}
+  .D .ph-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1.5px dashed rgba(22,20,15,.35)}
+  .D .ph-row:last-of-type{border-bottom:0}
+  .D .ph-row .t{flex:1;min-width:0}
+  .D .ph-qte{flex:none;display:flex;align-items:baseline;gap:4px;font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-small);background:var(--ink);color:var(--paper);border:2.5px solid var(--ink);border-radius:var(--r-tag);padding:4px 10px;transform:rotate(-3deg)}
+  .D .ph-qte b{font-size:var(--fs-title);line-height:1}
+  .D .ph-non{font-family:"Shantell Sans";font-size:var(--fs-label);opacity:.78;border-top:1.5px dashed rgba(22,20,15,.35);padding:8px 0 10px}
+  .D .ph-sans{border:2px dashed rgba(22,20,15,.5);border-radius:var(--r-card);padding:4px 14px;margin-bottom:16px}
+  .D .ph-sans-row{padding:9px 0;font-size:var(--fs-small);opacity:.85}
+  .D .ph-sans-row + .ph-sans-row{border-top:1.5px dashed rgba(22,20,15,.3)}
+  .D .ph-sans-row .hand{font-size:var(--fs-label)}
+  .D .rapp{margin-top:8px}
+  .D .rapp-btn{width:100%;margin-top:8px;font-size:var(--fs-action)}
+  .D .rapp-btn svg{width:22px;height:22px;filter:url(#wobble)}
+  .D .rapp-btn .cpt{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-small);color:var(--ink);background:var(--paper);border:2px solid var(--ink);border-radius:10px;min-width:26px;padding:0 6px;line-height:20px}
+
+  /* ---------- barre de bascule (hors design) ---------- */
+  .switcher{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:100;display:flex;align-items:center;gap:4px;background:#111;color:#fff;border-radius:999px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-family:system-ui,sans-serif}
+  .switcher button{border:0;background:#2a2a2a;color:#fff;width:40px;height:40px;border-radius:50%;cursor:pointer;font-size:18px}
+  .switcher button:hover{background:#444}
+  .switcher .lbl{min-width:280px;text-align:center;font-size:14px;font-weight:600;padding:0 10px}
+  .switcher .lbl span{opacity:.6;font-weight:400}
+</style>
+</head>
+<body>
+<script src="../system/sprite.js"></script>
+
+<div class="page">
+  <div class="phone"><div class="screen" id="screen"></div></div>
+  <aside class="notes" id="notes"></aside>
+</div>
+
+<div class="switcher" role="toolbar" aria-label="Variantes du prototype">
+  <button id="prev" aria-label="Variante précédente">‹</button>
+  <div class="lbl" id="vlabel"></div>
+  <button id="next" aria-label="Variante suivante">›</button>
+</div>
+
+<script>
+/* ===================== données figées au sam. 19 déc. 2026 ===================== */
+const SEUIL = 7;
+const ORD = {
+  martin:  { pr:'Dr Martin',  date:'20 déc. 2025', etat:'remplacee', court:'renouvelée' },
+  bernard: { pr:'Dr Bernard', date:'5 janv. 2026', etat:'bientot',   court:'expire dans 16 j' },
+  leroy:   { pr:'Dr Leroy',   date:'1er sept. 2026', etat:'expiree', court:'expirée' },
+  nguyen:  { pr:'Dr Nguyen',  date:'2 juin 2026',  etat:'ok',        court:'active' },
+  durand:  { pr:'Dr Durand',  date:'14 déc. 2026', etat:'ponct',     court:'ponctuelle, fin 21 déc.', restants:2 },
+};
+// u = unité de ligne ; boîtes en unités de produit, ratio = unités de ligne par unité de produit
+const LIGNES = [
+  { id:'atorva', nom:'Atorvastatine 20 mg', ord:'martin', poso:'1 cp le soir', parJour:1, u:'cp',
+    boites:[ { id:'b1', p:'Atorvastatine Biogaran 20 mg', st:'entame', r:4, i:30, pu:'cp', entree:'14 nov.', per:'08/2028', ratio:1 } ],
+    vides:2, mention:'attente' },
+  { id:'metf', nom:'Metformine 500 mg', ord:'martin', poso:'1 cp matin et soir', parJour:2, u:'cp',
+    boites:[ { id:'b2', p:'Metformine Arrow 500 mg', st:'entame', r:22, i:60, pu:'cp', entree:'20 nov.', per:'01/2028', ratio:1 },
+             { id:'b3', p:'Metformine Arrow 500 mg', st:'ferme', r:60, i:60, pu:'cp', entree:'12 déc.', per:'06/2028', ratio:1 } ], vides:3 },
+  { id:'rami', nom:'Ramipril 5 mg', ord:'bernard', poso:'1 cp le matin', parJour:1, u:'cp',
+    boites:[ { id:'b4', p:'Ramipril Zentiva 10 mg', st:'entame', r:9, i:30, pu:'cp', entree:'2 déc.', per:'04/2028', ratio:2 },
+             { id:'b5', p:'Triatec 5 mg', st:'ferme', r:30, i:30, pu:'cp', entree:'12 déc.', per:'09/2028', ratio:1 } ], vides:1 },
+  { id:'biso', nom:'Bisoprolol 2,5 mg', ord:'leroy', poso:'½ cp le matin', parJour:.5, u:'cp',
+    boites:[ { id:'b6', p:'Bisoprolol Teva 2,5 mg', st:'entame', r:2.5, i:30, pu:'cp', entree:'3 oct.', per:'02/2028', ratio:1 } ], vides:1, mention:'expiree' },
+  { id:'kard', nom:'Kardégic 75 mg', ord:'nguyen', poso:'1 sachet au déjeuner', parJour:1, u:'sachets',
+    boites:[ { id:'b7', p:'Kardégic 75 mg', st:'entame', r:6, i:30, pu:'sachets', entree:'18 nov.', per:'11/2027', ratio:1 },
+             { id:'b8', p:'Kardégic 75 mg', st:'ferme', r:30, i:30, pu:'sachets', entree:'18 nov.', per:'11/2027', ratio:1 } ], vides:4 },
+  { id:'vitd', nom:'Vitamine D3 100 000 UI', ord:'nguyen', poso:'1 ampoule par mois', parJour:1/30, u:'ampoules',
+    boites:[], vides:1 },
+  { id:'amox', nom:'Amoxicilline 1 g', ord:'durand', poso:'1 cp matin et soir, 7 jours', parJour:2, u:'cp',
+    boites:[ { id:'b9', p:'Amoxicilline Sandoz 1 g', st:'entame', r:6, i:14, pu:'cp', entree:'14 déc.', per:'07/2028', ratio:1 } ], vides:0 },
+  { id:'para', nom:'Paracétamol 1 g', ord:'nguyen', poso:'si besoin, 3 par jour au plus', siBesoin:true, seuilMin:8, u:'cp',
+    boites:[ { id:'b10', p:'Doliprane 1000 mg', st:'entame', r:5, i:8, pu:'cp', entree:'1er oct.', per:'03/2029', ratio:1 },
+             { id:'b11', p:'Paracétamol Biogaran 1 g', st:'ferme', r:8, i:8, pu:'cp', entree:'1er oct.', per:'05/2029', ratio:1 } ], vides:2 },
+];
+const RAPPORTER = [
+  { ord:'Dr Petit, ponctuelle du 18 juil.', orig:'archivée le 25 juil.', boites:[
+    { p:'Tramadol Arrow 50 mg', st:'entame', r:12, i:30, pu:'gélules', per:'03/2027' },
+    { p:'Ibuprofène Mylan 400 mg', st:'ferme', r:20, i:20, pu:'cp', per:'09/2026' } ] },
+  { ord:'Dr Leroy, à renouveler du 1er sept.', orig:'Amlodipine 5 mg retirée de l\'ordonnance le 1er oct.', boites:[
+    { p:'Amlodipine Biogaran 5 mg', st:'entame', r:8, i:30, pu:'cp', per:'05/2027' } ] },
+  { ord:'Dr Martin, à renouveler du 20 déc. 2024', orig:'archivée le 20 déc. 2025', boites:[
+    { p:'Metformine Biogaran 500 mg', st:'ferme', r:60, i:60, pu:'cp', per:'02/2027', aussi:'Dr Martin' } ] },
+];
+const nbRapporter = RAPPORTER.reduce((n, g) => n + g.boites.length, 0);
+
+/* ---------- calculs ---------- */
+const fr = n => (Math.round(n * 10) / 10).toString().replace('.', ',').replace(/,5$/, ',5');
+const stock = l => l.boites.reduce((s, b) => s + b.r * b.ratio, 0);
+const couv = l => l.siBesoin ? null : Math.floor(stock(l) / l.parJour + 1e-9);
+const seuilLigne = l => { const o = ORD[l.ord]; return o.restants != null ? Math.min(SEUIL, o.restants) : SEUIL; };
+const estBas = l => l.siBesoin ? (l.seuilMin != null && stock(l) < l.seuilMin) : couv(l) < seuilLigne(l);
+const byId = id => LIGNES.find(l => l.id === id);
+const boiteById = id => { for (const l of LIGNES) for (const b of l.boites) if (b.id === id) return [b, l]; };
+const bas = LIGNES.filter(estBas).sort((a, b) => couv(a) - couv(b));
+const pasBas = LIGNES.filter(l => !estBas(l));
+const ordCouv = LIGNES.slice().sort((a, b) => (a.siBesoin ? 1e9 : couv(a)) - (b.siBesoin ? 1e9 : couv(b)));
+const jours = n => n + (n > 1 ? ' jours' : ' jour');
+const stockTxt = l => `${fr(stock(l))} ${l.u}`;
+const couvTxt = l => {
+  if (l.siBesoin) return `si besoin · seuil ${l.seuilMin} ${l.u}`;
+  if (!l.boites.some(b => b.st !== 'vide')) return 'aucune boîte';
+  const o = ORD[l.ord];
+  if (o.restants != null && couv(l) >= o.restants) return `assez jusqu'à la fin (21 déc.)`;
+  return `${jours(couv(l))} de traitement`;
+};
+const mentions = l => {
+  const m = [];
+  if (estBas(l)) m.push(`<span class="tag bas">${!l.boites.length ? 'aucune boîte' : 'stock bas'}</span>`);
+  if (estBas(l) && l.mention === 'expiree') m.push(`<span class="tag expiree">ordonnance expirée</span>`);
+  if (estBas(l) && l.mention === 'attente') m.push(`<span class="tag attente">renouvellement en attente : à aller chercher</span>`);
+  return m.length ? `<div class="mentions">${m.join('')}</div>` : '';
+};
+const stTxt = b => b.st === 'ferme' ? 'fermée' : 'entamée';
+const boiteQte = b => b.st === 'ferme' ? `${b.i} ${b.pu}` : `${fr(b.r)} / ${b.i} ${b.pu}`;
+const enLigne = (b, l) => b.ratio !== 1 ? ` · = ${fr(b.r * b.ratio)} ${l.u} de ${l.nom.replace(/^\S+ /, '')}` : '';
+const glyph = b => `<span class="boiteglyph ${b.st}"><i style="height:${Math.max(6, Math.round(b.r / b.i * 100))}%"></i></span>`;
+
+/* journal : mouvements d'une ligne (ou d'une seule boîte si bid) */
+const AJOUTS = {};
+function journal(l, bid, max) {
+  const evts = [...(AJOUTS[l.id] || [])];
+  l.boites.forEach(b => {
+    if (l.id === 'rami' && b.id === 'b4') {
+      evts.push({ j:'Aujourd\'hui', ty:'prise', t:`${b.p} · matin`, v:'-½', b:b.id, prise:true });
+      evts.push({ j:'Hier', ty:'prise', t:`${b.p} · matin`, v:'-½', b:b.id, prise:true });
+      evts.push({ j:'Jeu. 17 déc.', ty:'prise', t:`${b.p} · matin`, v:'-½', b:b.id, prise:true });
+      evts.push({ j:'Mar. 15 déc.', ty:'ajustement', t:`${b.p} · inventaire, il en restait 10,5`, v:'-1', b:b.id });
+      evts.push({ j:'Sam. 12 déc.', ty:'entrée', t:'Triatec 5 mg · lot 4471A', v:'+30', b:'b5' });
+      evts.push({ j:'Mer. 2 déc.', ty:'ouverture', t:b.p, v:'', b:b.id });
+      evts.push({ j:'Mer. 2 déc.', ty:'entrée', t:`${b.p} · lot K2271`, v:'+30', b:b.id });
+    } else if (l.id === 'rami' && b.id === 'b5') {
+      /* entrée déjà écrite avec la b4, pour garder l'ordre des dates */
+    } else {
+      if (b.st === 'entame') {
+        evts.push({ j:'Cette semaine', ty:'prises', t:`${b.p} · 7 prises`, v:`-${fr(7 * l.parJour || 2)}`, b:b.id, prise:true });
+        evts.push({ j:b.entree, ty:'ouverture', t:b.p, v:'', b:b.id });
+      }
+      evts.push({ j:b.entree, ty:'entrée', t:b.p, v:`+${b.i}`, b:b.id });
+    }
+  });
+  if (l.id === 'biso' && !bid) evts.splice(1, 0, { j:'Jeu. 3 oct.', ty:'rattachement', t:'Bisoprolol Teva 2,5 mg · venait de Bisoprolol 2,5 mg (Dr Leroy, ordonnance de juin)', v:'', b:'b6' });
+  let list = bid ? evts.filter(e => e.b === bid) : evts;
+  if (max) list = list.slice(0, max);
+  if (!list.length) return `<p class="hand" style="font-size:14px">Rien encore : aucune boîte n'est entrée pour ce médicament.</p>`;
+  let last = '', out = '';
+  list.forEach(e => {
+    if (e.j !== last) { out += `<div class="jour">${e.j}</div>`; last = e.j; }
+    out += `<div class="mvt ${e.prise ? 'prises' : ''}"><span class="ty">${e.ty}</span><span class="t">${e.t}</span><span class="v">${e.v}</span></div>`;
+  });
+  return out;
+}
+
+/* ---------- petits morceaux ---------- */
+const ico = (id, cls = '') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const statusBar = `<div class="status"><span>9:41</span><i class="cam"></i><svg viewBox="0 0 46 12" aria-hidden="true"><path d="M1 10h2v1H1zM5 8h2v3H5zM9 5h2v6H9zM13 2h2v9h-2z" fill="#16140F"/><rect x="24" y="1.5" width="18" height="9" rx="2.5" fill="none" stroke="#16140F" stroke-width="1.5"/><rect x="26" y="3.5" width="11" height="5" rx="1" fill="#16140F"/></svg></div>`;
+const bar = (titre, back, extra = '') =>
+  `<div class="bar"><button class="back" data-go="${back}" aria-label="Retour">${ico('i-arrow')}</button><h2 class="t-headline">${titre}</h2>${extra}</div>`;
+const nav = `<nav class="nav" aria-label="Navigation principale">
+    <a href="#"><svg><use href="#i-today"/></svg><span>Aujourd'hui</span></a>
+    <a href="#" class="stock-alert" aria-current="page" aria-label="Stock : ${bas.length} médicaments bientôt épuisés"><span class="blob" aria-hidden="true"></span><svg><use href="#i-stock-alert"/></svg><span class="badge" aria-hidden="true">${bas.length}</span><span>Stock bas</span></a>
+    <a href="#"><svg><use href="#i-pharma"/></svg><span>Pharmacie</span></a>
+    <a href="#"><svg><use href="#i-histo"/></svg><span>Historique</span></a>
+  </nav>`;
+const gesture = `<div class="gesture"><i></i></div>`;
+const ligneHaut = `<div class="top"><span>Sam. 19 déc.</span><span class="hand">${bas.length} bientôt épuisés</span></div>`;
+
+function sheetBoite(bid, retour) {
+  const [b, l] = boiteById(bid);
+  const ouvrir = b.st === 'ferme' ? `<button class="ink btn small">${ico('i-box')} Ouvrir</button>` : '';
+  return `<div class="scrim" data-go="${retour}"></div><div class="sheet" role="dialog" aria-label="${b.p}"><div class="grab"></div>
+    <h3 class="t-title">${b.p}</h3>
+    <div class="det">${stTxt(b)} · ${boiteQte(b)}${enLigne(b, l)}</div>
+    <div class="det">sur la ligne ${l.nom} (${ORD[l.ord].pr}) · entrée le ${b.entree} · périme ${b.per}</div>
+    <div class="acts">${ouvrir}
+      <button class="ink btn small">${ico('i-edit')} Ajuster</button>
+      <button class="ink btn small">${ico('i-arrow')} Compter pour une autre prescription</button>
+    </div>
+    <div class="sec">Journal de la boîte</div>${journal(l, bid)}
+  </div>`;
+}
+
+function ecranRapporter(retour) {
+  return statusBar + bar('À rapporter en pharmacie', retour) +
+    `<div class="sous">${nbRapporter} boîtes qui ne font plus partie du traitement</div>
+    <div class="body"><div class="content">
+      <div style="display:flex;justify-content:flex-end"><button class="linkbtn">Tout cocher</button></div>
+      ${RAPPORTER.map(g => `<div class="ink ordgroup"><h4>${g.ord}</h4><div class="orig">${g.orig}</div>
+        ${g.boites.map(b => `<div class="rb"><label class="chk"><input type="checkbox"><span class="ink box">${ico('i-check')}</span></label>
+          <div class="t"><div class="nom" style="font-size:var(--fs-action)">${b.p}</div>
+          <div class="det">${stTxt(b)}${b.st === 'entame' ? `, ${fr(b.r)} ${b.pu} restants` : `, ${b.i} ${b.pu}`} · périme ${b.per}</div>
+          ${b.aussi ? `<button class="ink aussi">Aussi prescrite par le ${b.aussi} : la remettre dans le traitement</button>` : `<button class="linkbtn" style="min-height:36px;font-size:13px;padding:0">Autre geste…</button>`}</div></div>`).join('')}
+      </div>`).join('')}
+      <p class="hand" style="font-size:14px">« Autre geste » : la remettre dans le traitement (la compter pour une prescription en cours), ou la garder sans la suivre (automédication).</p>
+    </div></div>
+    <div class="foot"><button class="ink btn dark">Rapportées en pharmacie</button></div>` + gesture;
+}
+
+function ecranJournal(lid, retour) {
+  const l = byId(lid);
+  return statusBar + bar('Journal', retour) + `<div class="sous">${l.nom} · ${ORD[l.ord].pr}</div>
+    <div class="body"><div class="content"><div class="ink liste" style="padding:12px 14px">${journal(l)}</div>
+    <p class="hand" style="font-size:14px">Quantités en unités de chaque boîte. Le journal ne se réécrit jamais.</p></div></div>` + gesture;
+}
+
+/* ===================== A : jauges, écran par écran ===================== */
+function varA(ecran) {
+  const [e, arg] = ecran.split(':');
+  if (e === 'rapporter') return ecranRapporter('liste');
+  if (e === 'journal') return ecranJournal(arg, 'ligne:' + arg);
+  if (e === 'ligne' || e === 'boite') return ligneA(e === 'ligne' ? arg : boiteById(arg)[1].id, e === 'boite' ? arg : null);
+  const jauge = l => {
+    if (l.siBesoin || !l.boites.length && false) return '';
+    if (l.siBesoin) return '';
+    const max = 30, w = Math.min(100, couv(l) / max * 100);
+    return `<div class="jauge ${estBas(l) ? 'bas' : ''}"><i style="width:${w}%"></i><span class="seuil" style="left:${seuilLigne(l) / max * 100}%"></span></div>`;
+  };
+  const carte = l => `<button class="ink card ${estBas(l) ? 'bas' : ''}" data-go="ligne:${l.id}">
+      <div class="l1"><span class="nom">${l.nom}</span><span class="couv">${l.siBesoin ? fr(stock(l)) : couv(l)}<small> ${l.siBesoin ? l.u : 'j'}</small></span></div>
+      <div class="det">${ORD[l.ord].pr} · ${stockTxt(l)} · ${couvTxt(l)}</div>
+      ${jauge(l)}${mentions(l)}</button>`;
+  return statusBar + ligneHaut + `<div class="head"><h2 class="t-headline">Stock</h2></div>
+    <button class="ink btn scanbtn">${ico('i-scan')} Entrer des boîtes</button>
+    <div class="body"><div class="content">
+      <div class="ink bandeau-bas"><div class="titre">${ico('i-stock-alert')} Bientôt épuisés <span class="hand">sous ${SEUIL} jours</span></div>${bas.map(carte).join('')}</div>
+      <div class="sec">Le reste du traitement <span class="n">${pasBas.length}</span></div>
+      ${pasBas.map(carte).join('')}
+      <button class="ink tiroir" data-go="rapporter">${ico('i-pharma','ic')}<span class="t"><b>À rapporter en pharmacie</b><small>${nbRapporter} boîtes hors traitement</small></span>${ico('i-chev','chev-r')}</button>
+    </div></div>` + nav + gesture;
+}
+function ligneA(lid, sheet) {
+  const l = byId(lid), o = ORD[l.ord];
+  const produits = [...new Set(l.boites.map(b => b.p))];
+  const corps = !l.boites.length ? `<p class="hand">Aucune boîte. Scanne une boîte pour la mettre sur cette ligne.</p>` :
+    produits.map(p => {
+      const bs = l.boites.filter(b => b.p === p);
+      const r = bs[0].ratio;
+      return `<div class="prod">${p}${r !== 1 ? `<span class="ratio">1 cp = ${r} cp de la ligne</span>` : ''}</div>
+        <div class="ink liste">${bs.map(b => `<button class="row" data-go="boite:${b.id}">${glyph(b)}<span class="t"><span class="tag ${b.st}">${stTxt(b)}</span> <span class="q">${boiteQte(b)}</span><div class="det">entrée le ${b.entree} · périme ${b.per}</div></span>${ico('i-chev','chev-r')}</button>`).join('')}</div>`;
+    }).join('');
+  return statusBar + bar(l.nom, 'liste') + `<div class="sous">${o.pr} · ${l.poso}</div>
+    <div class="body"><div class="content">
+      <div class="ink resume"><div class="gros">${stockTxt(l)}</div><div class="det">${couvTxt(l)}</div>${mentions(l)}</div>
+      <div class="actions"><button class="ink btn small">${ico('i-scan')} Entrer</button><button class="ink btn small">${ico('i-check')} Inventaire</button></div>
+      ${corps}
+      <div class="links"><button class="linkbtn" data-go="journal:${l.id}">Journal</button>${l.vides ? `<button class="linkbtn">Boîtes vides (${l.vides})</button>` : ''}</div>
+    </div></div>` + gesture + (sheet ? sheetBoite(sheet, 'ligne:' + lid) : '');
+}
+
+/* ===================== B : par ordonnance / par produit ===================== */
+let ongletB = 'ord', ongletSheetB = 'boites';
+function varB(ecran) {
+  const [e, arg] = ecran.split(':');
+  if (e === 'rapporter') return ecranRapporter('liste');
+  const rap = `<button class="rap" data-go="rapporter" aria-label="À rapporter en pharmacie, ${nbRapporter} boîtes">${ico('i-pharma')}<span>À rapporter</span><span class="badge">${nbRapporter}</span></button>`;
+  let contenu;
+  if (ongletB === 'ord') {
+    const ordres = Object.keys(ORD).filter(k => LIGNES.some(l => l.ord === k));
+    const pire = k => Math.min(...LIGNES.filter(l => l.ord === k).map(l => estBas(l) ? couv(l) : 1e6));
+    contenu = ordres.sort((a, b) => pire(a) - pire(b)).map(k => {
+      const o = ORD[k], ls = LIGNES.filter(l => l.ord === k);
+      return `<div class="ordh"><b>${o.pr} <span class="det">du ${o.date}</span></b><span class="stamp ${o.etat}">${o.court}</span></div>
+        <div class="ink liste">${ls.map(l => `<button class="row ${estBas(l) ? 'bas' : ''}" data-go="ligne:${l.id}"><span class="t"><span class="nom" style="font-size:var(--fs-action)">${l.nom}</span>
+          <div class="det">${l.boites.length} boîte${l.boites.length > 1 ? 's' : ''} · ${l.poso}</div>${mentions(l)}</span>
+          <span class="chiffres"><span class="q">${l.siBesoin ? stockTxt(l) : couv(l) + ' j'}</span><small>${l.siBesoin ? 'si besoin' : stockTxt(l)}</small></span></button>`).join('')}</div>`;
+    }).join('');
+  } else {
+    const prods = [];
+    LIGNES.forEach(l => l.boites.forEach(b => { let p = prods.find(x => x.p === b.p); if (!p) prods.push(p = { p:b.p, l, bs:[] }); p.bs.push(b); }));
+    prods.sort((a, b) => a.p.localeCompare(b.p, 'fr'));
+    contenu = prods.map(p => `<div class="ink prodcard"><div class="l1"><span class="nom" style="flex:1;font-size:var(--fs-action)">${p.p}</span><span class="q">${fr(p.bs.reduce((s, b) => s + b.r, 0))} ${p.bs[0].pu}</span></div>
+        <div class="boites">${p.bs.map(b => `<button class="bx" data-go="boite:${b.id}">${glyph(b)}${b.st === 'ferme' ? 'fermée' : fr(b.r) + '/' + b.i}</button>`).join('')}</div>
+        <div class="vers">${ico('i-arrow')} ligne ${p.l.nom} · ${ORD[p.l.ord].pr}${p.bs[0].ratio !== 1 ? ` · ratio ${p.bs[0].ratio}` : ''}</div></div>`).join('') +
+      `<p class="hand" style="font-size:14px">Les boîtes vides et hors traitement n'apparaissent pas ici.</p>`;
+  }
+  let sheet = '';
+  if (e === 'ligne') sheet = sheetLigneB(arg);
+  if (e === 'boite') sheet = sheetBoite(arg, 'liste');
+  return statusBar + ligneHaut + bar('Stock', 'noop', rap).replace(/<button class="back"[^]*?<\/button>/, '<span style="width:12px"></span>') +
+    `<div class="ink seg" role="tablist"><button role="tab" data-tab="ord" aria-selected="${ongletB === 'ord'}">Par ordonnance</button><button role="tab" data-tab="prod" aria-selected="${ongletB === 'prod'}">Par produit</button></div>
+    <div class="body"><div class="content">${contenu}</div></div>
+    <div class="foot" style="padding-bottom:10px"><button class="ink btn">${ico('i-scan')} Entrer des boîtes</button></div>` + nav + gesture + sheet;
+}
+function sheetLigneB(lid) {
+  const l = byId(lid), o = ORD[l.ord];
+  const boites = !l.boites.length ? `<p class="hand">Aucune boîte sur cette ligne.</p>` :
+    l.boites.map(b => `<div class="sheetbox">${glyph(b)}<div class="t"><b style="font-size:var(--fs-small)">${b.p}</b><div class="det">${stTxt(b)} · ${boiteQte(b)}${enLigne(b, l)} · périme ${b.per}</div></div>
+      <button class="mini" data-go="boite:${b.id}">Gérer</button></div>`).join('') +
+    `<div class="links"><button class="linkbtn">Faire l'inventaire</button>${l.vides ? `<button class="linkbtn">Boîtes vides (${l.vides})</button>` : ''}</div>`;
+  return `<div class="scrim" data-go="liste"></div><div class="sheet" role="dialog" aria-label="${l.nom}"><div class="grab"></div>
+    <h3 class="t-title">${l.nom}</h3><div class="det">${o.pr} · ${l.poso}</div>
+    <div class="hand" style="font-size:var(--fs-item);font-weight:700;margin-top:8px">${stockTxt(l)} · ${couvTxt(l)}</div>${mentions(l)}
+    <div class="tabs2" role="tablist"><button data-stab="boites" aria-selected="${ongletSheetB === 'boites'}">Boîtes</button><button data-stab="journal" aria-selected="${ongletSheetB === 'journal'}">Journal</button></div>
+    ${ongletSheetB === 'boites' ? boites : journal(l)}
+  </div>`;
+}
+
+/* ===================== C : une liste dépliable ===================== */
+const ouvertsC = new Set(['rami']);
+function varC(ecran) {
+  const [e, arg] = ecran.split(':');
+  if (e === 'rapporter') return ecranRapporter('liste');
+  const item = l => {
+    const open = ouvertsC.has(l.id);
+    const jr = l.siBesoin ? `<span class="jours sb"><b>${fr(stock(l))}</b><small>${l.u}</small></span>`
+      : `<span class="jours ${estBas(l) ? 'bas' : ''}"><b>${couv(l)}</b><small>jours</small></span>`;
+    const detail = !open ? '' : `<div class="plie">
+      ${l.boites.map(b => `<div class="cb">${glyph(b)}<span class="t"><b>${b.p}</b>${stTxt(b)} · ${boiteQte(b)}${enLigne(b, l)}<br>périme ${b.per}</span>
+        ${b.st === 'ferme' ? `<button class="mini">Ouvrir</button>` : `<button class="mini">Ajuster</button>`}<button class="menu" data-go="boite:${b.id}" aria-label="Autres gestes">Plus</button></div>`).join('') || '<p class="hand" style="font-size:14px;margin:4px 0">Aucune boîte.</p>'}
+      <div class="links"><button class="linkbtn" style="min-height:40px">Inventaire</button><button class="linkbtn" data-go="journal:${l.id}" style="min-height:40px">Journal</button>${l.vides ? `<button class="linkbtn" style="min-height:40px">Vides (${l.vides})</button>` : ''}</div></div>`;
+    return `<div class="it ${open ? 'open' : ''}"><button data-open="${l.id}" aria-expanded="${open}">${jr}<span class="t"><span class="nom" style="font-size:var(--fs-action)">${l.nom}</span>
+      <div class="det">${ORD[l.ord].pr} · ${stockTxt(l)}${l.siBesoin ? ` · seuil ${l.seuilMin}` : ''}</div>${mentions(l)}</span>${ico('i-chev','chev')}</button>${detail}</div>`;
+  };
+  let sheet = '';
+  if (e === 'boite') sheet = sheetBoite(arg, 'liste');
+  if (e === 'journal') { const l = byId(arg); sheet = `<div class="scrim" data-go="liste"></div><div class="sheet"><div class="grab"></div><h3 class="t-title">Journal</h3><div class="det">${l.nom} · ${ORD[l.ord].pr}</div><div style="margin-top:12px">${journal(l)}</div></div>`; }
+  return statusBar + ligneHaut + `<div class="head"><h2 class="t-headline">Stock</h2></div>
+    <div class="ink sticker alerte">${ico('i-stock-alert')}<span class="t"><b>${bas.length} médicaments bientôt épuisés</b><br>${bas.map(l => l.nom.split(' ')[0]).join(', ')}</span></div>
+    <div class="body"><div class="content">
+      <p class="hand" style="font-size:14px;margin:4px 2px 10px">Du plus urgent au moins urgent. Touche une ligne pour voir ses boîtes.</p>
+      <div class="ink stack">${ordCouv.map(item).join('')}</div>
+      <button class="ink tiroir" data-go="rapporter" style="border:0">${ico('i-pharma','ic')}<span class="t"><b>À rapporter en pharmacie</b><small>${nbRapporter} boîtes hors traitement</small></span>${ico('i-chev','chev-r')}</button>
+      <div style="height:60px"></div>
+    </div></div>
+    <button class="ink fab" aria-label="Entrer des boîtes">${ico('i-scan')}</button>` + nav + gesture + sheet;
+}
+
+/* ===================== D : A révisée (retenue) ===================== */
+const etatD = { adj:null, raison:null, journalTout:false, vides:false, snack:null };
+const navD = actif => `<nav class="nav" aria-label="Navigation principale">
+    <a href="#"><svg><use href="#i-today"/></svg><span>Aujourd'hui</span></a>
+    ${LIGNES.some(estBas)
+      ? `<a href="#" data-go="liste" class="stock-alert" ${actif === 'stock' ? 'aria-current="page"' : ''}><span class="blob" aria-hidden="true"></span><svg><use href="#i-stock-alert"/></svg><span class="badge" aria-hidden="true">${LIGNES.filter(estBas).length}</span><span>Stock bas</span></a>`
+      : `<a href="#" data-go="liste" ${actif === 'stock' ? 'aria-current="page"' : ''}><svg><use href="#i-stock"/></svg><span>Stock</span></a>`}
+    <a href="#" data-go="pharma" ${actif === 'pharma' ? 'aria-current="page"' : ''}><svg><use href="#i-pharma"/></svg><span>Pharmacie</span></a>
+    <a href="#"><svg><use href="#i-histo"/></svg><span>Historique</span></a>
+  </nav>`;
+const mentionsD = l => {
+  const m = [];
+  if (estBas(l)) m.push(`<span class="tag bas">${!l.boites.some(b => b.st !== 'vide') ? 'aucune boîte' : 'stock bas'}</span>`);
+  if (estBas(l) && l.mention === 'expiree') m.push(`<span class="tag expiree">ordonnance expirée</span>`);
+  return m.length ? `<div class="mentions">${m.join('')}</div>` : '';
+};
+function varD(ecran) {
+  const [e, arg] = ecran.split(':');
+  if (e === 'rapporter') return ecranRapporter('pharma');
+  if (e === 'pharma') return pharmaD();
+  if (e === 'ligne') return ligneD(arg);
+  const basD = LIGNES.filter(estBas).sort((a, b) => couv(a) - couv(b)), resteD = LIGNES.filter(l => !estBas(l));
+  /* même échelle visuelle pour tous : le seuil tombe toujours à 7/30 de la jauge.
+     si besoin : 100 % = seuil minimum × 30/7 ; sans seuil, 100 % = deux boîtes et pas de pointillé */
+  const jauge = l => {
+    let w, pos;
+    if (l.siBesoin) {
+      const plein = l.seuilMin != null ? l.seuilMin * 30 / SEUIL : 2 * ((l.boites[0] || {}).i || 10);
+      w = stock(l) / plein * 100; pos = l.seuilMin != null ? SEUIL / 30 * 100 : null;
+    } else { w = couv(l) / 30 * 100; pos = seuilLigne(l) / 30 * 100; }
+    return `<div class="jauge ${estBas(l) ? 'bas' : ''}"><i style="width:${Math.min(100, w)}%"></i>${pos != null ? `<span class="seuil" style="left:${pos}%"></span>` : ''}</div>`;
+  };
+  const carte = l => `<button class="ink card" data-go="ligne:${l.id}">
+      <div class="l1"><span class="nom">${l.nom}</span><span class="couv">${l.siBesoin ? fr(stock(l)) : couv(l)}<small> ${l.siBesoin ? l.u : 'j'}</small></span></div>
+      <div class="det">${ORD[l.ord].pr} · ${stockTxt(l)} · ${couvTxt(l)}</div>${jauge(l)}${mentionsD(l)}</button>`;
+  return statusBar + ligneHaut.replace(/\d+ bientôt/, basD.length + ' bientôt') + `<div class="head"><h2 class="t-headline">Stock</h2></div>
+    <div class="body"><div class="content">
+      ${basD.length ? `<div class="ink bandeau-bas"><div class="titre">${ico('i-stock-alert')} Bientôt épuisés <span class="hand">sous ${SEUIL} jours</span></div>${basD.map(carte).join('')}</div>` : ''}
+      <div class="sec">Le reste du traitement <span class="n">${resteD.length}</span></div>
+      ${resteD.map(carte).join('')}
+      <div style="height:70px"></div>
+    </div></div>
+    <button class="ink fab" aria-label="Entrer des boîtes">${ico('i-scan')}</button>` + navD('stock') + gesture;
+}
+function adjD(b) {
+  if (etatD.adj !== b.id) return '';
+  const R = ['inventaire', 'perte', 'casse', 'jeté', 'autre'];
+  const r = etatD.raison;
+  let champ = '';
+  if (r === 'inventaire' || r === 'autre') champ = `<label class="champ">Il en reste <input type="number" step="0.5" min="0" max="${b.i}" value="${b.r}" data-n> ${b.pu}</label>${r === 'autre' ? `<label class="champ">Note <input type="text" placeholder="facultative" style="width:150px"></label>` : ''}`;
+  if (r === 'perte' || r === 'casse') champ = `<label class="champ">Combien en moins ? <input type="number" step="0.5" min="0" max="${b.r}" value="1" data-n> ${b.pu}</label>`;
+  if (r === 'jeté') champ = `<p class="hand" style="font-size:14px;margin:6px 0">Toute la boîte sort du stock (${fr(b.r)} ${b.pu}).</p>`;
+  return `<div class="adj"><div class="det" style="margin-bottom:6px">Pourquoi ?</div>
+    <div class="chips">${R.map(x => `<button class="chip" data-raison="${x}" aria-pressed="${r === x}">${x}</button>`).join('')}</div>
+    ${champ}<div class="adjacts"><button class="linkbtn" data-adj="">Annuler</button>${r ? `<button class="ink btn dark" data-valider="${b.id}" style="min-height:44px;font-size:15px">Enregistrer</button>` : ''}</div></div>`;
+}
+function ligneD(lid) {
+  const l = byId(lid), o = ORD[l.ord];
+  const pleines = l.boites.filter(b => b.st !== 'vide');
+  const produits = [...new Set(pleines.map(b => b.p))];
+  const boite = b => `<div class="ink bcard ${etatD.adj === b.id ? 'open' : ''}">
+      <div class="l1">${glyph(b)}<span class="t"><span class="tag ${b.st}">${stTxt(b)}</span> <span class="q">${boiteQte(b)}</span>
+        <div class="det">entrée le ${b.entree} · périme ${b.per}</div></span></div>
+      ${etatD.adj === b.id ? adjD(b) : `<div class="gestes">${b.st === 'ferme' ? `<button class="mini2">${ico('i-box')} Ouvrir</button>` : ''}<button class="mini2" data-adj="${b.id}">${ico('i-edit')} Ajuster</button></div>
+      <button class="linkbtn autre" data-compter="${b.id}">Cette boîte est pour une autre prescription ?</button>`}
+    </div>`;
+  const corps = !pleines.length ? `<p class="hand">Aucune boîte. Scanne une boîte de ce médicament pour l'ajouter.</p>` :
+    produits.map(p => { const bs = pleines.filter(b => b.p === p), r = bs[0].ratio;
+      return `<div class="prod">${p}${r !== 1 ? `<span class="ratio">1 cp = ${r} cp de ${l.nom}</span>` : ''}</div>${bs.map(boite).join('')}`; }).join('');
+  const nbVides = l.vides + l.boites.filter(b => b.st === 'vide').length;
+  const nomVide = (l.boites[0] || {}).p || l.nom;
+  const vides = !nbVides ? '' : `<button class="sec plie-btn" data-vides>Boîtes vides <span class="n">${nbVides}</span>${ico('i-chev', 'chev' + (etatD.vides ? ' up' : ''))}</button>
+    ${etatD.vides ? `<div class="ink liste">${Array.from({ length:nbVides }, (_, i) => `<div class="row" style="cursor:default"><span class="t"><b style="font-size:var(--fs-small)">${nomVide}</b><div class="det">vidée le ${['14 nov.', '17 oct.', '19 sept.', '21 août'][i] || '2 juil.'}</div></span><button class="mini2">Remettre en stock</button></div>`).join('')}</div>` : ''}`;
+  const snack = etatD.snack ? `<div class="ink snack show" role="status"><span>${etatD.snack}</span><button class="undo" data-undo>Annuler</button></div>` : '';
+  let feuille = '';
+  if (etatD.compter) {
+    const [b] = boiteById(etatD.compter);
+    const mol = b.p.split(' ')[0].toLowerCase();
+    const autres = LIGNES.filter(x => x.id !== l.id).sort((x, y) => (y.nom.toLowerCase().startsWith(mol)) - (x.nom.toLowerCase().startsWith(mol)));
+    feuille = `<div class="scrim" data-compter=""></div><div class="sheet" role="dialog"><div class="grab"></div>
+      <h3 class="t-title">Pour quelle prescription est cette boîte ?</h3>
+      <div class="det" style="margin-top:4px">${b.p} · ${boiteQte(b)}. Elle compte aujourd'hui pour <b>${l.nom}</b> (${o.pr}). Elle sortira de son stock pour entrer dans celui de la prescription que tu choisis.</div>
+      <div class="ink liste" style="margin-top:12px">${autres.map(x => `<button class="row" data-compter=""><span class="t"><b style="font-size:var(--fs-small)">${x.nom}</b><div class="det">${ORD[x.ord].pr} · ${x.poso}</div></span>${ico('i-chev','chev-r')}</button>`).join('')}</div>
+      <p class="hand" style="font-size:14px">Utile si le même médicament est prescrit par deux médecins, ou si la boîte a été mise sur la mauvaise prescription au scan.</p>
+      <button class="linkbtn" data-compter="">Annuler</button></div>`;
+  }
+  return statusBar + bar(l.nom, 'liste') + `<div class="sous">${o.pr} · ${l.poso}</div>
+    <div class="body"><div class="content">
+      <div class="ink resume"><div class="gros">${stockTxt(l)}</div><div class="det">${couvTxt(l)}</div>${mentionsD(l)}</div>
+      ${corps}
+      <div class="sec">Mouvements</div>
+      <div class="ink liste" style="padding:10px 14px">${journal(l, null, etatD.journalTout ? 0 : 4)}
+        <button class="linkbtn" data-jtout>${etatD.journalTout ? 'Moins' : 'Tout le journal'}</button></div>
+      ${vides}
+    </div></div>` + snack + gesture + feuille;
+}
+function pharmaD() {
+  const H = 30;
+  const besoin = l => {
+    const uB = l.boites.length ? l.boites[l.boites.length - 1].i * l.boites[l.boites.length - 1].ratio : (l.id === 'vitd' ? 1 : 30);
+    if (l.siBesoin) return stock(l) < l.seuilMin ? 1 : 0;
+    const o = ORD[l.ord], h = o.restants != null ? Math.min(H, o.restants) : H;
+    return Math.max(0, Math.ceil((l.parJour * h - stock(l)) / uB - 1e-9));
+  };
+  const ordres = Object.keys(ORD).filter(k => LIGNES.some(l => l.ord === k));
+  const ment = { leroy:'<span class="tag expiree">ordonnance expirée</span>', martin:'<span class="tag attente">renouvelée : prends la nouvelle (du 14 déc.)</span>' };
+  const aDemander = k => LIGNES.filter(l => l.ord === k && besoin(l) > 0);
+  const avec = ordres.filter(k => aDemander(k).length), sans = ordres.filter(k => !aDemander(k).length);
+  const nbBoites = LIGNES.reduce((n, l) => n + besoin(l), 0), nbMed = LIGNES.filter(l => besoin(l) > 0).length;
+  const blocAvec = k => {
+    const o = ORD[k], ls = LIGNES.filter(l => l.ord === k), oui = ls.filter(l => besoin(l) > 0), non = ls.filter(l => !besoin(l));
+    return `<div class="ph-ord"><b>${o.pr}</b> <span class="det">du ${o.date}</span></div>${ment[k] ? `<div class="mentions" style="margin:-2px 0 8px">${ment[k]}</div>` : ''}
+      <div class="ink ph-card">${oui.map(l => { const n = besoin(l);
+        return `<div class="ph-row"><span class="t"><span class="nom">${l.nom}</span><div class="det">il te reste ${stockTxt(l)}${l.siBesoin ? ', si besoin' : ''}</div></span>
+          <span class="ph-qte"><b>${n}</b> boîte${n > 1 ? 's' : ''}</span></div>`; }).join('')}
+        ${non.length ? `<div class="ph-non">pas besoin : ${non.map(l => l.nom).join(', ')}</div>` : ''}</div>`;
+  };
+  return statusBar + `<div class="top"><span>Sam. 19 déc.</span><span class="hand">pour les 30 prochains jours</span></div>
+    <div class="head"><h2 class="t-headline">Pharmacie</h2></div>
+    <div class="body"><div class="content">
+      <div class="ph-resume"><span class="hand">À demander :</span> <b>${nbBoites} boîtes</b>, ${nbMed} médicaments</div>
+      ${avec.map(blocAvec).join('')}
+      ${sans.length ? `<div class="sec">Rien à demander</div><div class="ph-sans">${sans.map(k => { const o = ORD[k];
+        return `<div class="ph-sans-row"><b>${o.pr}</b> <span class="det">du ${o.date}</span><div class="hand">${LIGNES.filter(l => l.ord === k).map(l => l.nom).join(', ')}</div></div>`; }).join('')}</div>` : ''}
+      <button class="ink btn rapp-btn" data-go="rapporter">${ico('i-box')} À rapporter en pharmacie <span class="cpt">${nbRapporter}</span></button>
+      <p class="hand" style="font-size:13px;text-align:center;margin:8px 0 0">boîtes qui ne font plus partie du traitement</p>
+    </div></div>` + navD('pharma') + gesture;
+}
+
+/* ===================== notes par variante ===================== */
+const donnees = `<div class="data">
+  <b>Atorvastatine</b> 4 j, stock bas, renouvellement en attente (Dr Martin)<br>
+  <b>Bisoprolol</b> ½ cp par jour, 2,5 cp, 5 j, ordonnance expirée (Dr Leroy)<br>
+  <b>Vitamine D3</b> 1 ampoule par mois, aucune boîte<br>
+  <b>Amoxicilline</b> ponctuelle finie le 21 déc. : 3 j suffisent, pas d'alerte<br>
+  <b>Ramipril 5 mg</b> une boîte de Ramipril Zentiva 10 mg (ratio 2) + une de Triatec 5 mg<br>
+  <b>Paracétamol</b> si besoin, seuil 8, 13 cp<br>
+  <b>Metformine, Kardégic</b> rien à signaler<br>
+  <b>4 boîtes à rapporter</b> dont une Metformine « aussi prescrite par le Dr Martin »
+</div>`;
+const VARIANTES = {
+  D: { nom:'A révisée (retenue)', render:varD, notes:`
+    <p>La base A, avec les retours du 19 déc. :</p>
+    <ul><li><b>Scan</b> : le bouton rond flottant de C remplace le gros bouton citron.</li>
+    <li><b>Plus de mention « renouvellement en attente »</b> dans l'onglet Stock. L'information sert au moment d'aller à la pharmacie : elle passe dans l'onglet Pharmacie, sur l'ordonnance (« prends la nouvelle »). « Ordonnance expirée » reste, parce qu'elle change ce qu'il faut faire (voir le médecin).</li>
+    <li><b>« À rapporter en pharmacie »</b> quitte l'onglet Stock pour l'onglet Pharmacie, en bas de la liste, sous la forme du bouton principal citron de l'écran (c'est sa seule action), avec compteur (touche Pharmacie dans la barre du bas).</li>
+    <li><b>Onglet Pharmacie</b> : en tête le total à demander ; seuls les médicaments à demander ont une rangée, avec une étiquette encre « 1 boîte » (un état sans couleur attitrée prend l'encre, le citron reste aux boutons) ; les autres tiennent en une ligne « pas besoin » sous la carte ; les ordonnances sans rien à demander sont regroupées en bas, en pointillés.</li>
+    <li><b>Détail d'un médicament sur un seul écran</b> : chaque boîte porte ses gestes (Ouvrir, Ajuster) et, plus discret, « Cette boîte est pour une autre prescription ? », qui demande pour quelle prescription la compter. Ajuster se déplie dans la carte de la boîte : raison d'abord, puis la quantité. Les derniers mouvements sont en dessous, puis les boîtes vides repliées. Plus de feuille, plus d'écran Journal.</li>
+    <li><b>Jamais « ligne » à l'écran</b> : on nomme le médicament prescrit (« Ramipril 5 mg », avec le médecin quand il faut lever un doute), et le nom commun est « prescription ». « Changer de ligne » devient « Cette boîte est pour une autre prescription ? ».</li>
+    <li><b>Jauge aussi pour les « si besoin »</b> : le pointillé du seuil est au même endroit sur toutes les jauges. Pour un « si besoin », la jauge compte des unités : le pointillé est son seuil minimum (8 cp pour le Paracétamol), et elle est pleine à 30/7 du seuil (environ 34 cp). Sans seuil minimum, pas de pointillé.</li>
+    <li><b>Plus de bouton Inventaire</b> : corriger chaque boîte sur place fait le même travail.</li></ul>
+    <h3>À essayer</h3><ul><li>Ramipril 5 mg : Ajuster la boîte entamée, raison « inventaire », Enregistrer. Le stock, la couverture et les mouvements changent, et « Annuler » apparaît.</li><li>Atorvastatine : « jeté » fait passer la boîte en vide, et la ligne n'a plus de boîte.</li></ul>` },
+  A: { nom:'Jauges, écran par écran', render:varA, notes:`
+    <p>L'onglet met d'abord les <b>lignes bientôt épuisées</b> dans un bandeau orange, puis le reste. Chaque ligne a une <b>jauge</b> de couverture sur 30 jours avec le seuil en pointillés, et le nombre de jours en gros.</p>
+    <p>Toucher une ligne ouvre <b>son écran</b> : stock et couverture en tête, puis les boîtes rangées par produit (vrai nom, ratio écrit en clair). Une boîte ouvre une feuille avec ses gestes (Ouvrir, Ajuster, Changer de ligne) et son propre journal. Le journal de la ligne et les boîtes vides sont des liens en bas.</p>
+    <h3>À juger</h3><ul><li>La jauge est-elle utile, ou le chiffre suffit-il ?</li><li>Trois niveaux (liste, ligne, boîte) : profond mais rangé.</li><li>« À rapporter » en bas de la liste : discret, peut-être trop.</li></ul>` },
+  B: { nom:'Par ordonnance / par produit', render:varB, notes:`
+    <p>Deux façons de regarder le même stock : <b>Par ordonnance</b> (lignes rangées sous leur ordonnance, avec le tampon de la liste des ordonnances) et <b>Par produit</b> (les vraies boîtes, dessinées pleines ou entamées, avec la ligne qu'elles servent).</p>
+    <p>Une ligne s'ouvre en <b>feuille du bas</b>, avec deux onglets Boîtes et Journal. « À rapporter » est un bouton avec compteur dans l'en-tête. Le bouton « Entrer des boîtes » reste en bas.</p>
+    <h3>À juger</h3><ul><li>La vue par produit répond-elle à « qu'est-ce que j'ai dans le placard ? »</li><li>Le stock bas se voit moins : un liseré orange et une étiquette, pas de section à part.</li><li>Ranger par ordonnance colle à la liste pharmacie.</li></ul>` },
+  C: { nom:'Une liste dépliable', render:varC, notes:`
+    <p>Une seule liste, <b>triée par couverture</b> : le nombre de jours dans une case à gauche, orange sous le seuil. Un autocollant en tête nomme les médicaments bientôt épuisés.</p>
+    <p>Une ligne <b>se déplie sur place</b> : ses boîtes avec le geste le plus courant à portée (Ouvrir ou Ajuster) et « Plus » pour le reste. Le journal s'ouvre en feuille. Le scan est un bouton rond flottant.</p>
+    <h3>À juger</h3><ul><li>Tout sur un écran, aucun aller-retour.</li><li>Plusieurs lignes dépliées rallongent vite la liste.</li><li>Le bouton flottant est moins « carnet » que le gros bouton citron.</li></ul>` },
+};
+const CLES = Object.keys(VARIANTES);
+
+/* ===================== bascule ===================== */
+let cle = new URLSearchParams(location.search).get('variant');
+if (!CLES.includes(cle)) cle = CLES[0];
+let ecran = 'liste';
+
+function rendre() {
+  const v = VARIANTES[cle];
+  const s = document.getElementById('screen');
+  s.className = 'screen ' + cle + (cle === 'D' && (ecran === 'pharma' || ecran === 'rapporter') ? ' pharma' : '');
+  s.innerHTML = v.render(ecran);
+  document.getElementById('notes').innerHTML =
+    `<span class="proto">prototype jetable</span><h1 class="t-headline">${cle}. ${v.nom}</h1>${v.notes}<h3>Les données</h3>${donnees}
+    <h3>Commun</h3><ul><li>Fond pervenche pour l'onglet Stock, rose pour Pharmacie (à valider).</li><li>Stock en unités de ligne, boîtes en unités de produit.</li><li>Même écran « À rapporter en pharmacie » derrière les trois entrées.</li></ul>`;
+  document.getElementById('vlabel').innerHTML = `${cle} <span>(${v.nom})</span> <span>· ${CLES.indexOf(cle) + 1}/${CLES.length}</span>`;
+}
+function aller(delta) {
+  cle = CLES[(CLES.indexOf(cle) + delta + CLES.length) % CLES.length];
+  ecran = 'liste';
+  const u = new URL(location); u.searchParams.set('variant', cle); history.replaceState(null, '', u);
+  rendre();
+}
+document.getElementById('prev').onclick = () => aller(-1);
+document.getElementById('next').onclick = () => aller(1);
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,[contenteditable]')) return;
+  if (e.key === 'ArrowLeft') aller(-1);
+  if (e.key === 'ArrowRight') aller(1);
+});
+document.getElementById('screen').addEventListener('click', e => {
+  if (cle === 'D' && clicD(e)) return;
+  const go = e.target.closest('[data-go]');
+  if (go && go.dataset.go !== 'noop') { ecran = go.dataset.go; if (cle === 'B' && ecran.startsWith('ligne')) ongletSheetB = 'boites'; rendre(); return; }
+  const tab = e.target.closest('[data-tab]');
+  if (tab) { ongletB = tab.dataset.tab; rendre(); return; }
+  const st = e.target.closest('[data-stab]');
+  if (st) { ongletSheetB = st.dataset.stab; rendre(); return; }
+  const op = e.target.closest('[data-open]');
+  if (op) { const id = op.dataset.open; ouvertsC.has(id) ? ouvertsC.delete(id) : ouvertsC.add(id); rendre(); }
+});
+let annulerD = null;
+function clicD(e) {
+  const g = s => e.target.closest(s);
+  let el;
+  if ((el = g('[data-go]'))) { e.preventDefault(); etatD.adj = null; etatD.raison = null; etatD.snack = null; etatD.compter = null; etatD.journalTout = false; etatD.vides = false; ecran = el.dataset.go; rendre(); return true; }
+  if ((el = g('[data-compter]'))) { etatD.compter = el.dataset.compter || null; rendre(); return true; }
+  if ((el = g('[data-adj]'))) { etatD.adj = el.dataset.adj || null; etatD.raison = null; rendre(); return true; }
+  if ((el = g('[data-raison]'))) { etatD.raison = el.dataset.raison; rendre(); return true; }
+  if (g('[data-jtout]')) { etatD.journalTout = !etatD.journalTout; rendre(); return true; }
+  if (g('[data-vides]')) { etatD.vides = !etatD.vides; rendre(); return true; }
+  if (g('[data-undo]') && annulerD) { annulerD(); annulerD = null; etatD.snack = null; rendre(); return true; }
+  if ((el = g('[data-valider]'))) {
+    const [b, l] = boiteById(el.dataset.valider), r = etatD.raison;
+    const inp = document.querySelector('[data-n]'), n = inp ? +inp.value || 0 : 0;
+    const avant = { r:b.r, st:b.st };
+    let nr = r === 'jeté' ? 0 : (r === 'perte' || r === 'casse') ? Math.max(0, b.r - n) : Math.min(b.i, Math.max(0, n));
+    const diff = nr - b.r;
+    b.r = nr;
+    if (nr === 0) b.st = 'vide'; else if (b.st === 'ferme' && diff < 0) b.st = 'entame'; else if (b.st === 'vide') b.st = 'entame';
+    (AJOUTS[l.id] = AJOUTS[l.id] || []).unshift({ j:"Aujourd'hui", ty:'ajustement', t:`${b.p} · ${r}`, v:diff === 0 ? '0' : (diff > 0 ? '+' : '') + fr(diff), b:b.id });
+    annulerD = () => { b.r = avant.r; b.st = avant.st; AJOUTS[l.id].shift(); };
+    etatD.adj = null; etatD.raison = null;
+    etatD.snack = diff === 0 ? 'Inventaire noté, rien ne change' : `${b.p} : ${r}, ${diff > 0 ? '+' : ''}${fr(diff)} ${b.pu}`;
+    clearTimeout(clicD.t); clicD.t = setTimeout(() => { etatD.snack = null; annulerD = null; if (cle === 'D') rendre(); }, 5000);
+    rendre(); return true;
+  }
+  return false;
+}
+rendre();
+</script>
+</body>
+</html>

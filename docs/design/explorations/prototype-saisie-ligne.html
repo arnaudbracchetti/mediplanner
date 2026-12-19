@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE jetable - saisie d'une ligne d'ordonnance</title>
+<!--
+  PROTOTYPE JETABLE (ticket « Maquette de la saisie d'une ligne sur smartphone », #7).
+  Variantes de l'écran de posologie, switchables via ?variant=A|A2|A3 (B et C, écartées, restent accessibles par l'URL)
+  et la barre flottante en bas de page (ou les flèches du clavier).
+  Ne pas s'en servir comme référence : seule la décision retenue passe dans la spec.
+  Lancer : ouvrir ce fichier dans un navigateur.
+-->
+<link rel="stylesheet" href="../system/mediplanner.css">
+<style>
+  html{background:var(--lilas)}
+  .page{max-width:1180px;margin:0 auto;padding:40px 32px 120px;display:flex;gap:48px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+  .notes{flex:1;min-width:320px;max-width:480px}
+  .notes h1{margin:0 0 6px}
+  .notes h3{margin:22px 0 8px;font-size:var(--fs-item)}
+  .notes p,.notes li{font-size:var(--fs-action);line-height:1.45}
+  .notes ol{padding-left:20px;margin:8px 0;display:grid;gap:6px}
+  .proto{display:inline-block;background:var(--corail);border:2px solid var(--ink);border-radius:var(--r-tag);padding:0 8px;font-weight:800;font-size:var(--fs-caption);transform:rotate(-3deg)}
+  .panel{padding:14px 16px;--fill:var(--paper);margin-top:12px}
+  .panel pre{margin:0;font-size:12px;line-height:1.4;white-space:pre-wrap;font-family:ui-monospace,monospace}
+  .taps{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-title)}
+  .histo li{font-size:var(--fs-small)}
+
+  /* --- écran --- */
+  .saisie .screen,.saisie .status{background:var(--rose)}
+  .bar{flex:none;display:flex;align-items:center;gap:8px;padding:4px 12px 8px}
+  .bar .t{flex:1;font-weight:800;font-size:var(--fs-title);letter-spacing:-.02em}
+  .iconbtn{width:48px;height:48px;border:0;background:none;display:grid;place-items:center;cursor:pointer;flex:none}
+  .iconbtn svg{width:24px;height:24px}
+  .body{padding:4px 20px 20px}
+  .foot{flex:none;padding:10px 20px 14px;background:var(--rose)}
+  .foot .btn{width:100%}
+  .btn[disabled]{opacity:.4;pointer-events:none}
+  .sec{font-weight:800;font-size:var(--fs-item);margin:20px 0 10px;display:flex;align-items:baseline;gap:8px}
+  .sec .hand{font-weight:500;font-size:var(--fs-small);opacity:.78}
+  .resume{font-family:"Shantell Sans";font-size:var(--fs-small);margin-top:14px;text-align:center}
+
+  /* liste de l'ordonnance */
+  .ordo-meta{font-family:"Shantell Sans";font-size:var(--fs-small);margin:-4px 0 14px}
+  .lines{display:grid;gap:12px;margin-top:18px}
+  .lcard{display:flex;gap:10px;align-items:center;padding:12px 14px;--fill:var(--paper)}
+  .lcard b{display:block;font-size:var(--fs-item);font-weight:750}
+  .lcard span{font-family:"Shantell Sans";font-size:var(--fs-small)}
+  .lcard.new{--fill:var(--citron)}
+
+  /* recherche */
+  .field{display:flex;align-items:center;gap:8px;min-height:52px;padding:0 14px;--fill:var(--paper);--sh:var(--sh-sm);font-size:var(--fs-body)}
+  .field .caret{width:2px;height:22px;background:var(--ink);animation:blink 1s steps(1) infinite}
+  .field .ph{opacity:.55}
+  @keyframes blink{50%{opacity:0}}
+  .searchrow{display:flex;gap:10px;align-items:center}
+  .searchrow .field{flex:1}
+  .scanbtn{min-height:52px;padding:0 12px;flex:none}
+  .results{display:grid;gap:0;margin-top:12px;padding:4px 0;--fill:var(--paper)}
+  .res{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 14px;cursor:pointer;min-height:48px}
+  .res + .res{border-top:2px dotted rgba(22,20,15,.35)}
+  .res b{display:block;font-size:var(--fs-action);font-weight:750}
+  .res small{font-size:var(--fs-label);opacity:.78}
+  .res.libre b{font-weight:600;text-decoration:underline 2px;text-underline-offset:3px}
+  .kbd{flex:none;background:var(--cream);border-top:var(--stroke) solid var(--ink);padding:8px 4px 10px;display:grid;gap:7px}
+  .kbd div{display:flex;gap:4px;justify-content:center}
+  .kbd button{flex:1;max-width:32px;height:40px;border:1.5px solid var(--ink);border-radius:7px;background:var(--paper);font-size:16px;font-weight:600;cursor:pointer;padding:0}
+  .kbd button.w{max-width:64px;font-size:12px}
+  .kbd button.sp{max-width:170px}
+
+  /* en-tête de ligne (commun) */
+  .medcard{display:flex;gap:10px;align-items:center;padding:10px 12px;--fill:var(--paper)}
+  .medcard .pillicon{width:34px;height:34px}
+  .medcard .mid{flex:1;min-width:0}
+  .medcard input.lib{width:100%;border:0;background:none;font-weight:750;font-size:var(--fs-item);padding:2px 0;border-bottom:2px dotted rgba(22,20,15,.4)}
+  .medcard input.lib:focus{outline:none;border-bottom-color:var(--ink)}
+  .medcard .ratt{font-family:"Shantell Sans";font-size:var(--fs-caption);margin-top:3px}
+  select.unit{appearance:none;border:2px solid var(--ink);border-radius:999px;background:var(--cream);padding:6px 12px;font:inherit;font-size:var(--fs-label);font-weight:700;cursor:pointer}
+
+  /* variante A : compteurs */
+  .rows{display:grid;gap:10px}
+  .row{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 12px;--fill:var(--paper);--sh:var(--sh-sm);min-height:60px}
+  .row.on{--fill:var(--citron)}
+  .row > svg{width:24px;height:24px;flex:none}
+  .row .nm{flex:1;font-weight:700;font-size:var(--fs-action)}
+  .row .nm small{display:block;font-family:"Shantell Sans";font-weight:500;font-size:var(--fs-caption)}
+  .step{display:flex;align-items:center;gap:4px}
+  .step button{width:44px;height:44px;border:2.5px solid var(--ink);border-radius:50% 46% 52% 48%;background:var(--cream);font-size:22px;font-weight:800;cursor:pointer;line-height:1;padding:0}
+  .step .v{width:44px;text-align:center;font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-title)}
+  .step .v.zero{opacity:.35}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);padding:4px;gap:4px;--fill:var(--paper);--sh:var(--sh-sm)}
+  .seg button{border:0;background:none;border-radius:14px 10px 16px 12px;min-height:44px;font-weight:700;font-size:var(--fs-label);cursor:pointer}
+  .seg button[aria-pressed=true]{background:var(--perv);outline:2px solid var(--ink)}
+  .days{display:flex;gap:6px;justify-content:space-between;margin-top:12px}
+  .days button{width:40px;height:40px;border:2.5px solid var(--ink);border-radius:50% 46% 52% 48%;background:var(--paper);font-weight:800;font-size:var(--fs-small);cursor:pointer;padding:0}
+  .days button[aria-pressed=true]{background:var(--citron)}
+  .hours{display:grid;gap:8px;margin-top:10px}
+  .hours label{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:var(--fs-small);font-weight:650}
+  .hours input{border:2px solid var(--ink);border-radius:10px;background:var(--paper);padding:6px 8px;font-family:"Shantell Sans";font-weight:700}
+  .hint{font-family:"Shantell Sans";font-size:var(--fs-small);margin-top:6px}
+
+  /* variante B : schémas + tuiles */
+  .presets{display:flex;flex-wrap:wrap;gap:8px}
+  .preset{border:0;background:none;cursor:pointer;min-height:44px;padding:0 14px;font-weight:700;font-size:var(--fs-small);--fill:var(--paper);--sh:var(--sh-sm)}
+  .preset[aria-pressed=true]{--fill:var(--citron)}
+  .mtiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .mtile{position:relative;min-height:92px;padding:10px 12px;--fill:var(--paper);cursor:pointer;border:0;background:none;text-align:left;display:flex;flex-direction:column;justify-content:space-between}
+  .mtile.on{--fill:var(--citron)}
+  .mtile .top{display:flex;align-items:center;gap:6px;font-weight:750;font-size:var(--fs-small)}
+  .mtile .top svg{width:20px;height:20px}
+  .mtile .val{font-family:"Shantell Sans";font-weight:700;font-size:28px;line-height:1}
+  .mtile .val.zero{opacity:.3;font-size:20px}
+  .mtile .half{position:absolute;right:8px;bottom:8px;width:40px;height:40px;border:2px solid var(--ink);border-radius:12px 8px 14px 10px;background:var(--cream);font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-small);cursor:pointer;padding:0}
+  .mtile .half[aria-pressed=true]{background:var(--ink);color:var(--citron)}
+  .mtile.dim{opacity:.35;pointer-events:none}
+
+  /* variante C : phrase à trous */
+  .phrase{padding:18px 16px 20px;--fill:var(--paper);font-size:var(--fs-title);font-weight:700;line-height:1.75;letter-spacing:-.01em}
+  .tok{border:0;font:inherit;cursor:pointer;padding:0 6px;margin:0 1px;background:var(--citron);border-radius:8px 5px 9px 6px;box-shadow:0 0 0 2px var(--ink);white-space:nowrap}
+  .tok.ghost{background:var(--paper);box-shadow:0 0 0 2px var(--ink) inset;font-weight:600;opacity:.8;border:2px dashed var(--ink);box-shadow:none}
+  .tok.small{font-size:var(--fs-action);font-family:"Shantell Sans"}
+  .sheet-scrim{position:absolute;inset:0;background:rgba(22,20,15,.35);z-index:9}
+  .sheet{position:absolute;left:0;right:0;bottom:0;z-index:10;background:var(--cream);border-top:var(--stroke) solid var(--ink);border-radius:28px 32px 0 0;padding:14px 20px 22px}
+  .sheet h4{margin:0 0 12px;font-size:var(--fs-title);font-weight:800}
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .qbtn{min-height:56px;border:0;background:none;cursor:pointer;font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-title);--fill:var(--paper);--sh:var(--sh-sm)}
+  .qbtn[aria-pressed=true]{--fill:var(--citron)}
+  .optrow{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;border:0;background:none;cursor:pointer;font-weight:700;font-size:var(--fs-body);padding:0 12px;margin-bottom:8px;--fill:var(--paper);--sh:var(--sh-sm);text-align:left}
+  .optrow[aria-pressed=true]{--fill:var(--citron)}
+  .optrow svg{width:22px;height:22px}
+  .sheet .linkbtn{margin-top:6px}
+
+  .toast{position:absolute;left:12px;right:12px;bottom:20px;z-index:12;padding:12px 16px;font-size:var(--fs-small);font-weight:600;color:var(--cream);--fill:var(--ink);--sh:0px}
+
+  /* variante A2 : compacte */
+  .a2 .medcard{padding:8px 10px}
+  .a2 .medcard .pillicon{width:28px;height:28px}
+  .a2 .medcard .ratt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .a2 .sec{margin:14px 0 8px;font-size:var(--fs-action)}
+  .a2 .rows{gap:8px}
+  .a2 .row{min-height:52px;padding:4px 6px 4px 12px}
+  .a2 .step button{width:42px;height:42px}
+  .a2 .seg button{min-height:40px}
+  .a2 .days{margin-top:10px}
+  .tinput{border:0;background:none;padding:0;font-family:"Shantell Sans";font-weight:500;font-size:var(--fs-caption);color:var(--ink);border-bottom:1.5px dotted var(--ink);cursor:pointer;width:auto}
+  .tinput::-webkit-calendar-picker-indicator{display:none}
+  .tinput.forced{font-weight:700;border-bottom-style:solid}
+  .fixe{font-family:"Shantell Sans";font-size:var(--fs-caption);font-weight:700;margin-left:4px}
+  .tstatic{font-family:"Shantell Sans";font-size:var(--fs-caption);opacity:.6}
+
+  /* variante A3 : repliée */
+  .bar input.lib{flex:1;min-width:0;border:0;background:none;font-weight:800;font-size:var(--fs-title);letter-spacing:-.02em;border-bottom:2px dotted rgba(22,20,15,.4);padding:2px 0}
+  .bar input.lib:focus{outline:none;border-bottom-color:var(--ink)}
+  .a3 .ratt{font-family:"Shantell Sans";font-size:var(--fs-caption);margin:-6px 0 4px 56px}
+  .cols{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .col{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:8px 6px;--fill:var(--paper);--sh:var(--sh-sm);text-align:center}
+  .col.on{--fill:var(--citron)}
+  .col .cn{display:flex;flex-direction:column;align-items:center;font-weight:750;font-size:var(--fs-label)}
+  .col .cn svg{width:20px;height:20px}
+  .col .cb{height:44px;border:2.5px solid var(--ink);border-radius:14px 10px 16px 12px;background:var(--cream);font-size:22px;font-weight:800;cursor:pointer;padding:0;line-height:1}
+  .col .cv{font-family:"Shantell Sans";font-weight:700;font-size:26px;line-height:1.1}
+  .col .cv.zero{opacity:.3}
+  .col .ct{min-height:18px}
+  .unitrow{display:flex;align-items:center;justify-content:space-between;margin:12px 0 10px}
+  .unitrow .sec{margin:0}
+  .fold{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:0 14px;border:0;background:none;cursor:pointer;--fill:var(--paper);--sh:var(--sh-sm);text-align:left;margin-top:12px}
+  .fold svg{width:22px;height:22px;flex:none}
+  .fold .ft{flex:1;font-weight:700;font-size:var(--fs-body)}
+  .fold .ft small{display:block;font-weight:600;font-size:var(--fs-caption);opacity:.78}
+  .fold .chev{width:18px;height:18px}
+
+  /* --- barre de choix de variante (hors design évalué) --- */
+  .switcher{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:100;display:flex;align-items:center;gap:6px;background:#111;color:#fff;border-radius:999px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.35);font-family:system-ui,sans-serif;font-size:14px}
+  .switcher button{width:36px;height:36px;border-radius:50%;border:0;background:#333;color:#fff;font-size:18px;cursor:pointer}
+  .switcher span{min-width:200px;text-align:center;font-weight:600}
+</style>
+</head>
+<body>
+<script src="../system/sprite.js"></script>
+
+<div class="page">
+  <div class="phone saisie"><div class="screen" data-screen></div></div>
+
+  <div class="notes">
+    <span class="proto">PROTOTYPE JETABLE</span>
+    <h1 class="t-headline">Saisie d'une ligne, <span class="hl" data-vname></span></h1>
+    <p class="hand" data-vpitch></p>
+
+    <h3>Scénarios à essayer</h3>
+    <ol>
+      <li><b>Ramipril 5 mg</b>, 1 comprimé le matin, tous les jours (cas courant)</li>
+      <li><b>Bisoprolol 2,5 mg</b>, ½ le matin et ½ le soir</li>
+      <li><b>Doliprane 1000 mg</b>, 1 comprimé si besoin</li>
+      <li><b>Lévothyrox 75 µg</b>, 1 le matin à 7h, à jeun (heure précise)</li>
+      <li><b>Méthotrexate 2,5 mg</b>, 4 comprimés le lundi soir</li>
+    </ol>
+    <p class="hand">Le clavier dessiné marche (clic). La recherche est déjà décidée (#6, #4) : seul l'écran de posologie change d'une variante à l'autre. Données de démonstration.</p>
+
+    <h3>Frappes pour cette ligne</h3>
+    <div class="taps" data-taps>0</div>
+    <ul class="histo" data-histo></ul>
+
+    <h3>Ligne produite</h3>
+    <div class="ink panel"><pre data-state></pre></div>
+  </div>
+</div>
+
+<div class="switcher" role="toolbar" aria-label="Variantes du prototype">
+  <button data-sw="-1" aria-label="Variante précédente">‹</button>
+  <span data-swlabel></span>
+  <button data-sw="1" aria-label="Variante suivante">›</button>
+</div>
+
+<script>
+(() => {
+/* ---------- données de démonstration ---------- */
+const DB = [
+  {l:'Ramipril 5 mg', t:'groupe', sub:'générique de Triatec', u:'comprimé', s:'p-caps', a:'#FFC93C', b:'#FF8A3D'},
+  {l:'Ramipril 2,5 mg', t:'groupe', sub:'générique de Triatec', u:'comprimé', s:'p-caps', a:'#FFFFFF', b:'#FF8A3D'},
+  {l:'Triatec 5 mg', t:'spé', sub:'comprimé sécable', u:'comprimé', s:'p-oval', a:'#FFFFFF'},
+  {l:'Bisoprolol 2,5 mg', t:'groupe', sub:'générique de Cardensiel', u:'comprimé', s:'p-half', a:'#FF8A3D'},
+  {l:'Atorvastatine 20 mg', t:'groupe', sub:'générique de Tahor', u:'comprimé', s:'p-oval', a:'#FFA6C9'},
+  {l:'Tahor 20 mg', t:'spé', sub:'comprimé pelliculé', u:'comprimé', s:'p-oval', a:'#FFFFFF'},
+  {l:'Kardégic 75 mg', t:'spé', sub:'poudre en sachet-dose', u:'sachet', s:'p-sachet', a:'#7FE0C2'},
+  {l:'Lévothyrox 75 µg', t:'spé', sub:'comprimé sécable', u:'comprimé', s:'p-round', a:'#FFFFFF'},
+  {l:'Lévothyroxine 75 µg', t:'groupe', sub:'générique de Lévothyrox', u:'comprimé', s:'p-round', a:'#FFFFFF'},
+  {l:'Doliprane 1000 mg', t:'spé', sub:'comprimé', u:'comprimé', s:'p-oval', a:'#FFFFFF'},
+  {l:'Paracétamol 1000 mg', t:'groupe', sub:'générique de Doliprane', u:'comprimé', s:'p-oval', a:'#FFFFFF'},
+  {l:'Méthotrexate 2,5 mg', t:'spé', sub:'comprimé', u:'comprimé', s:'p-round', a:'#FFC93C'},
+  {l:'Metformine 500 mg', t:'groupe', sub:'générique de Glucophage', u:'comprimé', s:'p-oval', a:'#FFFFFF'},
+  {l:'Ventoline 100 µg', t:'spé', sub:'suspension pour inhalation', u:'pulvérisation', s:'p-caps', a:'#8C95E3', b:'#fff'},
+];
+const UNITS = ['comprimé','gélule','sachet','ml','goutte','pulvérisation','dose','application','autre'];
+const PLUR = {comprimé:'comprimés',gélule:'gélules',sachet:'sachets',ml:'ml',goutte:'gouttes',pulvérisation:'pulvérisations',dose:'doses',application:'applications',autre:'unités'};
+const MOMENTS = [
+  {k:'matin', t:'08:00', n:'Matin', h:'8h00', i:'i-matin', ph:'le matin'},
+  {k:'midi', t:'12:30', n:'Midi', h:'12h30', i:'i-sun', ph:'à midi'},
+  {k:'soir', t:'19:30', n:'Soir', h:'19h30', i:'i-soir', ph:'le soir'},
+  {k:'coucher', t:'22:30', n:'Coucher', h:'22h30', i:'i-moon', ph:'au coucher'},
+];
+const DAYS = ['L','M','M','J','V','S','D'];
+const DAYN = ['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
+const VARIANTS = {
+  A: {n:'Compteurs', p:"Une page, tout visible : un compteur − / + par moment (par pas de ½ pour les comprimés), le rythme en trois boutons, l'heure précise repliée. Rien n'est prérempli."},
+  B: {n:'Schémas', p:"Les schémas les plus courants en un toucher. Sinon on compose : toucher une tuile ajoute 1, le bouton ½ ajoute un demi. Les jours sont cochés par défaut : toucher un jour ne garde que lui."},
+  A2: {n:'A compacte', p:"La même page que A, resserrée : lignes de moment plus basses, petits titres, pas de résumé. L'heure précise n'a plus de lien replié : on touche l'heure sous le moment pour la changer."},
+  A3: {n:'A repliée', p:"Les 4 moments côte à côte, chacun en colonne + / valeur / −. Le rythme tient sur une ligne (« Tous les jours ») qui s'ouvre dans une feuille du bas. Le libellé passe dans la barre du haut. Touche l'heure d'un moment actif pour la forcer."},
+  C: {n:'Phrase à trous', p:"La ligne se lit comme une phrase, préremplie avec le cas courant (1 le matin, tous les jours). On touche un mot pour le changer, dans une feuille du bas. Pari : zéro toucher sur la posologie dans le cas courant."},
+};
+
+/* ---------- état ---------- */
+const S = {
+  variant: (new URLSearchParams(location.search).get('variant') || 'A').toUpperCase(),
+  screen: 'list', q: '', line: null, sheet: null, toast: '', taps: 0, histo: [], justAdded: -1,
+  lines: [
+    {libelle:'Atorvastatine 20 mg', unite:'comprimé', med:DB[4], dose:{matin:0,midi:0,soir:1,coucher:0}, rythme:'quotidien', jours:[], besoin:1, heures:{}},
+    {libelle:'Kardégic 75 mg', unite:'sachet', med:DB[6], dose:{matin:0,midi:1,soir:0,coucher:0}, rythme:'quotidien', jours:[], besoin:1, heures:{}},
+  ],
+};
+if (!VARIANTS[S.variant]) S.variant = 'A';
+
+const fmt = q => { const w = Math.floor(q), f = Math.round((q - w) * 100); const fr = {25:'¼',50:'½',75:'¾'}[f] || (f ? ','+f : ''); return (w || !fr ? w : '') + fr; };
+const unitTxt = (u, q) => q >= 2 ? PLUR[u] : (u === 'autre' ? 'unité' : u);
+const active = l => MOMENTS.filter(m => l.dose[m.k] > 0);
+const valid = l => l.rythme === 'besoin' ? l.besoin > 0 : active(l).length > 0 && (l.rythme !== 'jours' || l.jours.length > 0);
+const rythmeTxt = l => l.rythme === 'quotidien' ? 'tous les jours' : l.rythme === 'besoin' ? 'si besoin' :
+  !l.jours.length ? 'certains jours ?' : l.jours.length === 1 ? 'le ' + DAYN[l.jours[0]] : l.jours.map(d => DAYN[d].slice(0,3) + '.').join(', ');
+const resume = l => {
+  if (l.rythme === 'besoin') return `${fmt(l.besoin)} ${unitTxt(l.unite, l.besoin)} si besoin`;
+  const a = active(l);
+  if (!a.length) return 'pas encore de dose';
+  const parts = a.map((m, i) => `${fmt(l.dose[m.k])}${i ? '' : ' ' + unitTxt(l.unite, l.dose[m.k])} ${m.ph}` + (l.heures[m.k] ? ` à ${l.heures[m.k].replace(/^0/,'').replace(':','h')}` : ''));
+  return parts.join(', ') + ' · ' + rythmeTxt(l);
+};
+const newLine = med => ({
+  libelle: med ? med.l : '', unite: med ? med.u : 'comprimé', med,
+  dose: {matin: S.variant === 'C' ? 1 : 0, midi:0, soir:0, coucher:0},
+  rythme:'quotidien', jours:[], besoin:1, heures:{}, heuresOpen:false,
+});
+const pill = (med, cls='pillicon') => { const m = med || {s:'p-round', a:'#fff'}; return `<svg class="${cls}" viewBox="0 0 32 32" style="--a:${m.a};--b:${m.b||'#fff'}" aria-hidden="true"><use href="#${m.s}"/></svg>`; };
+const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+
+/* ---------- rendus ---------- */
+const STATUS = `<div class="status"><span>10:12</span><i class="cam"></i><svg viewBox="0 0 46 12" aria-hidden="true"><path d="M1 10h2v1H1zM5 8h2v3H5zM9 5h2v6H9zM13 2h2v9h-2z" fill="#16140F"/><rect x="24" y="1.5" width="18" height="9" rx="2.5" fill="none" stroke="#16140F" stroke-width="1.5"/><rect x="26" y="3.5" width="11" height="5" rx="1" fill="#16140F"/></svg></div>`;
+const bar = (title, act='back', icon='i-close') => `<div class="bar"><button class="iconbtn" data-act="${act}" aria-label="Fermer"><svg><use href="#${icon}"/></svg></button><span class="t">${title}</span></div>`;
+
+function renderList() {
+  return STATUS + `<div class="body">
+    <h2 class="t-headline" style="margin:8px 0 6px">Ordonnance</h2>
+    <div class="ordo-meta">Dr Martin · 12 déc. 2026 · valable jusqu'au 12 déc. 2027</div>
+    <button class="btn ink" data-act="add" style="width:100%"><svg><use href="#i-plus"/></svg>Ajouter une ligne</button>
+    <div class="lines">${S.lines.map((l, i) => `<div class="ink lcard${i === S.justAdded ? ' new' : ''}">${pill(l.med)}<div><b>${l.libelle}</b><span>${resume(l)}</span></div></div>`).join('')}</div>
+  </div><div class="gesture"><i></i></div>`;
+}
+
+function renderSearch() {
+  const q = norm(S.q.trim());
+  const res = q.length < 2 ? [] : DB.filter(m => norm(m.l).includes(q) || norm(m.sub).includes(q)).slice(0, 4);
+  return STATUS + bar('Ajouter une ligne') + `<div class="body">
+    <div class="searchrow">
+      <div class="ink field">${S.q ? `<span>${S.q}</span>` : ''}<i class="caret"></i>${S.q ? '' : '<span class="ph">Nom sur l\'ordonnance</span>'}</div>
+      <button class="btn small ink scanbtn" data-act="scan" aria-label="Scanner une boîte"><svg><use href="#i-scan"/></svg></button>
+    </div>
+    ${q.length >= 2 ? `<div class="ink results">
+      ${res.map(m => `<button class="res" data-act="pick" data-i="${DB.indexOf(m)}"><b>${m.l}</b><small>${m.t === 'groupe' ? m.sub : 'spécialité · ' + m.sub}</small></button>`).join('')}
+      <button class="res libre" data-act="libre"><b>Utiliser « ${S.q.trim()} » tel quel</b></button>
+    </div>` : `<p class="hint">Tape quelques lettres, ou scanne une boîte que tu as déjà.</p>`}
+  </div>
+  <div class="kbd">
+    ${['azertyuiop','qsdfghjklm','wxcvbn'].map((r, i) => `<div>${[...r].map(k => `<button data-act="key" data-k="${k}">${k}</button>`).join('')}${i === 2 ? '<button class="w" data-act="bksp">effacer</button>' : ''}</div>`).join('')}
+    <div><button class="w" data-act="key" data-k="5">123</button><button class="sp" data-act="key" data-k=" ">espace</button><button class="w" data-act="noop">ok</button></div>
+  </div>`;
+}
+
+function medHeader(l) {
+  const ratt = !l.med ? 'ligne libre, sans rattachement' : l.med.t === 'groupe' ? (S.variant === 'A2' ? l.med.sub : `rattachée au groupe : ${l.med.sub}`) : 'rattachée à la spécialité';
+  return `<div class="ink medcard">${pill(l.med)}<div class="mid">
+    <input class="lib" data-in="libelle" value="${l.libelle.replace(/"/g,'&quot;')}" aria-label="Libellé de la ligne">
+    <div class="ratt">${ratt}</div></div>
+    <select class="unit" data-in="unite" aria-label="Unité de ligne">${UNITS.map(u => `<option${u === l.unite ? ' selected' : ''}>${u}</option>`).join('')}</select>
+  </div>`;
+}
+
+function hoursBlock(l) {
+  if (l.rythme === 'besoin') return '';
+  const a = active(l);
+  return `<button class="linkbtn" data-act="hours">${l.heuresOpen ? 'Replier' : 'Heure précise (à jeun, etc.)'}</button>
+  ${l.heuresOpen ? `<div class="hours">${a.length ? a.map(m => `<label>${m.n} <span class="hand" style="opacity:.7">au lieu de ${m.h}</span><input type="time" data-in="heure" data-m="${m.k}" value="${l.heures[m.k]||''}"></label>`).join('') : '<p class="hint">Choisis d\'abord un moment.</p>'}</div>` : ''}`;
+}
+
+function timeCtl(l, m) {
+  if (l.rythme === 'besoin') return '';
+  if (!l.dose[m.k]) return `<span class="tstatic">${m.h}</span>`;
+  const f = l.heures[m.k];
+  return `<input type="time" class="tinput${f ? ' forced' : ''}" data-in="heure2" data-m="${m.k}" value="${f || m.t}" aria-label="Heure du ${m.n}">${f ? '<span class="fixe">fixe</span>' : ''}`;
+}
+function footSave(l) { return `<div class="foot"><button class="btn ink" data-act="save"${valid(l) ? '' : ' disabled'}>Ajouter la ligne</button></div>`; }
+
+/* A : compteurs */
+function variantA(l) {
+  const step = l.unite === 'comprimé' ? 0.5 : 1;
+  const rows = l.rythme === 'besoin'
+    ? `<div class="ink row on"><svg><use href="#i-bell"/></svg><span class="nm">Par prise</span><div class="step"><button data-act="besoin" data-d="-${step}" aria-label="moins">−</button><span class="v">${fmt(l.besoin)}</span><button data-act="besoin" data-d="${step}" aria-label="plus">+</button></div></div>`
+    : MOMENTS.map(m => `<div class="ink row${l.dose[m.k] ? ' on' : ''}"><svg><use href="#${m.i}"/></svg><span class="nm">${m.n}<small>${l.heures[m.k] ? 'à ' + l.heures[m.k].replace(/^0/,'').replace(':','h') : m.h}</small></span>
+        <div class="step"><button data-act="inc" data-m="${m.k}" data-d="-${step}" aria-label="moins">−</button><span class="v${l.dose[m.k] ? '' : ' zero'}">${l.dose[m.k] ? fmt(l.dose[m.k]) : '0'}</span><button data-act="inc" data-m="${m.k}" data-d="${step}" aria-label="plus">+</button></div></div>`).join('');
+  return `<div class="body">${medHeader(l)}
+    <div class="sec">Combien, et quand ? <span class="hand">en ${PLUR[l.unite]}</span></div>
+    <div class="rows">${rows}</div>
+    <div class="sec">Quels jours ?</div>
+    <div class="ink seg">${[['quotidien','Tous les jours'],['jours','Certains jours'],['besoin','Si besoin']].map(([v, t]) => `<button data-act="ry" data-v="${v}" aria-pressed="${l.rythme === v}">${t}</button>`).join('')}</div>
+    ${l.rythme === 'jours' ? `<div class="days">${DAYS.map((d, i) => `<button data-act="day" data-d="${i}" aria-pressed="${l.jours.includes(i)}" aria-label="${DAYN[i]}">${d}</button>`).join('')}</div>` : ''}
+    <div style="margin-top:10px">${hoursBlock(l)}</div>
+    <div class="resume">${resume(l)}</div>
+  </div>` + footSave(l);
+}
+
+/* A2 : compacte */
+function variantA2(l) {
+  const step = l.unite === 'comprimé' ? 0.5 : 1;
+  const rows = l.rythme === 'besoin'
+    ? `<div class="ink row on"><svg><use href="#i-bell"/></svg><span class="nm">Par prise</span><div class="step"><button data-act="besoin" data-d="-${step}" aria-label="moins">−</button><span class="v">${fmt(l.besoin)}</span><button data-act="besoin" data-d="${step}" aria-label="plus">+</button></div></div>`
+    : MOMENTS.map(m => `<div class="ink row${l.dose[m.k] ? ' on' : ''}"><svg><use href="#${m.i}"/></svg><span class="nm">${m.n}<small>${timeCtl(l, m)}</small></span>
+        <div class="step"><button data-act="inc" data-m="${m.k}" data-d="-${step}" aria-label="moins">−</button><span class="v${l.dose[m.k] ? '' : ' zero'}">${l.dose[m.k] ? fmt(l.dose[m.k]) : '0'}</span><button data-act="inc" data-m="${m.k}" data-d="${step}" aria-label="plus">+</button></div></div>`).join('');
+  return `<div class="body a2">${medHeader(l)}
+    <div class="sec">Combien, et quand ? <span class="hand">en ${PLUR[l.unite]}</span></div>
+    <div class="rows">${rows}</div>
+    <div class="sec">Quels jours ?</div>
+    <div class="ink seg">${[['quotidien','Tous les jours'],['jours','Certains jours'],['besoin','Si besoin']].map(([v, t]) => `<button data-act="ry" data-v="${v}" aria-pressed="${l.rythme === v}">${t}</button>`).join('')}</div>
+    ${l.rythme === 'jours' ? `<div class="days">${DAYS.map((d, i) => `<button data-act="day" data-d="${i}" aria-pressed="${l.jours.includes(i)}" aria-label="${DAYN[i]}">${d}</button>`).join('')}</div>` : ''}
+  </div>` + footSave(l);
+}
+
+/* A3 : repliée */
+function variantA3(l) {
+  const step = l.unite === 'comprimé' ? 0.5 : 1;
+  const ratt = !l.med ? 'ligne libre' : l.med.t === 'groupe' ? l.med.sub : 'spécialité';
+  const besoin = l.rythme === 'besoin';
+  const cols = besoin
+    ? `<div class="ink row on"><svg><use href="#i-bell"/></svg><span class="nm">Par prise</span><div class="step"><button data-act="besoin" data-d="-${step}" aria-label="moins">−</button><span class="v">${fmt(l.besoin)}</span><button data-act="besoin" data-d="${step}" aria-label="plus">+</button></div></div>`
+    : `<div class="cols">${MOMENTS.map(m => `<div class="ink col${l.dose[m.k] ? ' on' : ''}">
+        <span class="cn"><svg><use href="#${m.i}"/></svg>${m.n}</span>
+        <span class="ct">${timeCtl(l, m)}</span>
+        <button class="cb" data-act="inc" data-m="${m.k}" data-d="${step}" aria-label="plus ${m.n}">+</button>
+        <span class="cv${l.dose[m.k] ? '' : ' zero'}">${l.dose[m.k] ? fmt(l.dose[m.k]) : '0'}</span>
+        <button class="cb" data-act="inc" data-m="${m.k}" data-d="-${step}" aria-label="moins ${m.n}">−</button></div>`).join('')}</div>`;
+  return `<div class="ratt-wrap a3"><div class="ratt">${pill(l.med, 'pillicon')} ${ratt}</div></div>
+  <div class="body a3">
+    <div class="unitrow"><div class="sec">${besoin ? 'Combien par prise ?' : 'Combien, et quand ?'}</div>
+      <select class="unit" data-in="unite" aria-label="Unité de ligne">${UNITS.map(u => `<option${u === l.unite ? ' selected' : ''}>${u}</option>`).join('')}</select></div>
+    ${cols}
+    <button class="ink fold" data-act="sheet" data-s="rythme"><svg><use href="#i-calendar"/></svg><span class="ft">${rythmeTxt(l)[0].toUpperCase() + rythmeTxt(l).slice(1)}<small>Quels jours ?</small></span><svg class="chev"><use href="#i-chev"/></svg></button>
+    <div class="resume">${resume(l)}</div>
+  </div>` + footSave(l) + (S.sheet ? sheetC(l) : '');
+}
+
+/* B : schémas + tuiles */
+const PRESETS = [
+  {n:'1 le matin', d:{matin:1}}, {n:'1 le soir', d:{soir:1}}, {n:'1 matin et soir', d:{matin:1, soir:1}},
+  {n:'1 matin, midi, soir', d:{matin:1, midi:1, soir:1}}, {n:'Si besoin', besoin:true},
+];
+const presetOn = (l, p) => p.besoin ? l.rythme === 'besoin' : l.rythme !== 'besoin' && MOMENTS.every(m => (l.dose[m.k] || 0) === (p.d[m.k] || 0));
+function variantB(l) {
+  const allDays = l.rythme === 'quotidien';
+  const besoin = l.rythme === 'besoin';
+  return `<div class="body">${medHeader(l)}
+    <div class="sec">Le plus courant</div>
+    <div class="presets">${PRESETS.map((p, i) => `<button class="ink preset" data-act="preset" data-i="${i}" aria-pressed="${presetOn(l, p)}">${p.n}</button>`).join('')}</div>
+    <div class="sec">${besoin ? 'Combien par prise ?' : 'Ou compose'} <span class="hand">${besoin ? '' : 'toucher = +1'}</span></div>
+    ${besoin ? `<div class="mtiles"><button class="ink mtile on wide" style="grid-column:span 2" data-act="btile"><span class="top"><svg><use href="#i-bell"/></svg>Si besoin</span><span class="val">${fmt(l.besoin)} <small style="font-size:16px">${unitTxt(l.unite, l.besoin)}</small></span><span class="half" data-act="bhalf" role="button" aria-pressed="${l.besoin % 1 !== 0}">½</span></button></div>`
+    : `<div class="mtiles">${MOMENTS.map(m => { const v = l.dose[m.k]; return `<button class="ink mtile${v ? ' on' : ''}" data-act="tile" data-m="${m.k}">
+        <span class="top"><svg><use href="#${m.i}"/></svg>${m.n}</span>
+        <span class="val${v ? '' : ' zero'}">${v ? fmt(v) : '-'}</span>
+        <span class="half" data-act="half" data-m="${m.k}" role="button" aria-pressed="${v % 1 !== 0}">½</span></button>`; }).join('')}</div>
+    <div class="sec">Quels jours ? <span class="hand">${allDays ? 'tous' : rythmeTxt(l)}</span></div>
+    <div class="days">${DAYS.map((d, i) => `<button data-act="bday" data-d="${i}" aria-pressed="${allDays || l.jours.includes(i)}" aria-label="${DAYN[i]}">${d}</button>`).join('')}</div>
+    ${allDays ? '<p class="hint">Touche un jour pour ne garder que lui.</p>' : '<button class="linkbtn" data-act="alldays">Tous les jours</button>'}
+    <div style="margin-top:4px">${hoursBlock(l)}</div>`}
+    <div class="resume">${resume(l)}</div>
+  </div>` + footSave(l);
+}
+
+/* C : phrase à trous */
+function variantC(l) {
+  let p = 'Je prends ';
+  if (l.rythme === 'besoin') {
+    p += `<button class="tok" data-act="sheet" data-s="qbesoin">${fmt(l.besoin)} ${unitTxt(l.unite, l.besoin)}</button> <button class="tok" data-act="sheet" data-s="rythme">si besoin</button>.`;
+  } else {
+    const a = active(l);
+    if (!a.length) p += `<button class="tok ghost" data-act="sheet" data-s="moments">combien, quand ?</button>`;
+    a.forEach((m, i) => {
+      p += (i === 0 ? '' : i === a.length - 1 ? ' et ' : ', ');
+      p += `<button class="tok" data-act="sheet" data-s="q:${m.k}">${fmt(l.dose[m.k])}${i ? '' : ' ' + unitTxt(l.unite, l.dose[m.k])}</button> <button class="tok" data-act="sheet" data-s="moments">${m.ph}</button>`;
+      if (l.heures[m.k]) p += ` <button class="tok small" data-act="sheet" data-s="heure">à ${l.heures[m.k].replace(/^0/,'').replace(':','h')}</button>`;
+    });
+    p += `, <button class="tok" data-act="sheet" data-s="rythme">${rythmeTxt(l)}</button>.`;
+  }
+  return `<div class="body">${medHeader(l)}
+    <div class="ink phrase" style="margin-top:18px">${p}</div>
+    <div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:4px">
+      ${l.rythme === 'besoin' ? '' : `<button class="linkbtn" data-act="sheet" data-s="moments">+ un autre moment</button><button class="linkbtn" data-act="sheet" data-s="heure">+ heure précise</button>`}
+    </div>
+    <p class="hint">Touche un mot surligné pour le changer.</p>
+  </div>` + footSave(l) + (S.sheet ? sheetC(l) : '');
+}
+const QVALS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+function sheetC(l) {
+  const s = S.sheet; let h = '';
+  if (s.startsWith('q:') || s === 'qbesoin') {
+    const k = s.slice(2), cur = s === 'qbesoin' ? l.besoin : l.dose[k];
+    const m = MOMENTS.find(x => x.k === k);
+    h = `<h4>Combien${m ? ' ' + m.ph : ' par prise'} ?</h4><div class="grid4">${QVALS.map(v => `<button class="ink qbtn" data-act="setq" data-v="${v}" aria-pressed="${cur === v}">${fmt(v)}</button>`).join('')}</div>
+      <div style="margin-top:12px;display:flex;align-items:center;justify-content:space-between">
+        <select class="unit" data-in="unite">${UNITS.map(u => `<option${u === l.unite ? ' selected' : ''}>${u}</option>`).join('')}</select>
+        ${m ? `<button class="linkbtn" data-act="setq" data-v="0">Retirer ${m.ph}</button>` : ''}</div>`;
+  } else if (s === 'moments') {
+    h = `<h4>Quand ?</h4>${MOMENTS.map(m => `<button class="ink optrow" data-act="tglm" data-m="${m.k}" aria-pressed="${l.dose[m.k] > 0}"><svg><use href="#${m.i}"/></svg>${m.n}<span class="hand" style="margin-left:auto;font-weight:500">${m.h}</span></button>`).join('')}
+      <button class="btn ink" data-act="close" style="width:100%;margin-top:6px">OK</button>`;
+  } else if (s === 'rythme') {
+    h = `<h4>Quels jours ?</h4>${[['quotidien','Tous les jours'],['jours','Certains jours'],['besoin','Si besoin']].map(([v, t]) => `<button class="ink optrow" data-act="cry" data-v="${v}" aria-pressed="${l.rythme === v}">${t}</button>`).join('')}
+      ${l.rythme === 'jours' ? `<div class="days">${DAYS.map((d, i) => `<button data-act="day" data-d="${i}" aria-pressed="${l.jours.includes(i)}" aria-label="${DAYN[i]}">${d}</button>`).join('')}</div><button class="btn ink" data-act="close" style="width:100%;margin-top:14px">OK</button>` : ''}`;
+  } else if (s === 'heure') {
+    const a = active(l);
+    h = `<h4>Heure précise</h4><div class="hours">${a.map(m => `<label>${m.n} <span class="hand" style="opacity:.7">au lieu de ${m.h}</span><input type="time" data-in="heure" data-m="${m.k}" value="${l.heures[m.k]||''}"></label>`).join('')}</div>
+      <button class="btn ink" data-act="close" style="width:100%;margin-top:14px">OK</button>`;
+  }
+  return `<div class="sheet-scrim" data-act="close"></div><div class="sheet">${h}</div>`;
+}
+
+function render() {
+  const scr = document.querySelector('[data-screen]');
+  const l = S.line;
+  let h;
+  if (S.screen === 'list') h = renderList();
+  else if (S.screen === 'search') h = renderSearch();
+  else if (S.variant === 'A3') h = STATUS + `<div class="bar"><button class="iconbtn" data-act="tosearch" aria-label="Retour"><svg><use href="#i-arrow"/></svg></button><input class="lib" data-in="libelle" value="${l.libelle.replace(/"/g,'&quot;')}" aria-label="Libellé de la ligne"></div>` + variantA3(l);
+  else h = STATUS + bar('Nouvelle ligne', 'tosearch', 'i-arrow') + ({A: variantA, A2: variantA2, B: variantB, C: variantC})[S.variant](l);
+  if (S.toast) h += `<div class="ink toast">${S.toast}</div>`;
+  scr.innerHTML = h;
+  const back = scr.querySelector('.bar [data-act=tosearch] svg');
+  const rw = scr.querySelector('.ratt-wrap .pillicon'); if (rw) { rw.style.width = rw.style.height = '18px'; rw.style.verticalAlign = '-4px'; } if (back) back.style.transform = 'scaleX(-1)';
+  const v = VARIANTS[S.variant];
+  document.querySelector('[data-vname]').textContent = `variante ${S.variant} : ${v.n}`;
+  document.querySelector('[data-vpitch]').textContent = v.p;
+  document.querySelector('[data-swlabel]').textContent = `${S.variant} (${v.n})`;
+  document.querySelector('[data-taps]').textContent = S.screen === 'list' ? '-' : S.taps;
+  document.querySelector('[data-histo]').innerHTML = S.histo.map(x => `<li>${x}</li>`).join('');
+  document.querySelector('[data-state]').textContent = l ? JSON.stringify({
+    libelle: l.libelle, unite: l.unite,
+    rattachement: l.med ? {type: l.med.t === 'groupe' ? 'groupe générique' : 'spécialité', de: l.med.t === 'groupe' ? l.med.sub : l.med.l} : null,
+    posologie: l.rythme === 'besoin' ? {par_prise: l.besoin} : Object.fromEntries(MOMENTS.map(m => [m.k, l.dose[m.k]])),
+    rythme: l.rythme === 'jours' ? {certains_jours: l.jours.map(d => DAYN[d])} : l.rythme,
+    heures_forcees: l.heures, valide: valid(l),
+  }, null, 2) : '(aucune ligne en cours)';
+}
+
+/* ---------- actions ---------- */
+const clamp = v => Math.max(0, Math.min(9, Math.round(v * 4) / 4));
+function act(a, el) {
+  const l = S.line, d = el.dataset;
+  switch (a) {
+    case 'add': S.screen = 'search'; S.q = ''; S.line = null; S.taps = 0; break;
+    case 'back': S.screen = 'list'; S.line = null; break;
+    case 'tosearch': S.screen = 'search'; S.sheet = null; break;
+    case 'key': S.q += d.k; break;
+    case 'bksp': S.q = S.q.slice(0, -1); break;
+    case 'pick': S.line = newLine(DB[+d.i]); S.screen = 'poso'; break;
+    case 'libre': S.line = newLine(null); S.line.libelle = S.q.trim(); S.screen = 'poso'; break;
+    case 'scan':
+      S.line = newLine(DB[0]); S.screen = 'poso'; S.toast = 'Boîte scannée : Ramipril Biogaran 5 mg';
+      setTimeout(() => { S.toast = ''; render(); }, 2200); break;
+    case 'inc': l.dose[d.m] = clamp(l.dose[d.m] + +d.d); if (!l.dose[d.m]) delete l.heures[d.m]; break;
+    case 'besoin': l.besoin = Math.max(0.5, clamp(l.besoin + +d.d)); break;
+    case 'ry': l.rythme = d.v; if (d.v !== 'jours') l.jours = []; break;
+    case 'day': { const i = +d.d; l.jours = l.jours.includes(i) ? l.jours.filter(x => x !== i) : [...l.jours, i].sort(); break; }
+    case 'hours': l.heuresOpen = !l.heuresOpen; break;
+    case 'preset': {
+      const p = PRESETS[+d.i];
+      if (p.besoin) { l.rythme = 'besoin'; l.jours = []; }
+      else { if (l.rythme === 'besoin') l.rythme = 'quotidien'; MOMENTS.forEach(m => l.dose[m.k] = p.d[m.k] || 0); }
+      break;
+    }
+    case 'tile': { const v = l.dose[d.m], w = Math.floor(v), f = v - w; l.dose[d.m] = ((w + 1) % 5) + f; if (l.dose[d.m] === 0.5 && w === 4) l.dose[d.m] = 0; break; }
+    case 'half': { const v = l.dose[d.m]; l.dose[d.m] = v % 1 ? Math.floor(v) : v + 0.5; break; }
+    case 'btile': l.besoin = (Math.floor(l.besoin) % 4) + 1 + (l.besoin % 1); break;
+    case 'bhalf': l.besoin = l.besoin % 1 ? Math.max(1, Math.floor(l.besoin)) : l.besoin + 0.5; break;
+    case 'bday': {
+      const i = +d.d;
+      if (l.rythme === 'quotidien') { l.rythme = 'jours'; l.jours = [i]; }
+      else { l.jours = l.jours.includes(i) ? l.jours.filter(x => x !== i) : [...l.jours, i].sort(); if (l.jours.length === 7) { l.rythme = 'quotidien'; l.jours = []; } }
+      break;
+    }
+    case 'alldays': l.rythme = 'quotidien'; l.jours = []; break;
+    case 'sheet': S.sheet = d.s; break;
+    case 'close': S.sheet = null; break;
+    case 'setq': {
+      const v = +d.v;
+      if (S.sheet === 'qbesoin') l.besoin = v; else { l.dose[S.sheet.slice(2)] = v; if (!v) delete l.heures[S.sheet.slice(2)]; }
+      S.sheet = null; break;
+    }
+    case 'tglm': l.dose[d.m] = l.dose[d.m] ? 0 : 1; break;
+    case 'cry': l.rythme = d.v; if (d.v !== 'jours') { l.jours = []; S.sheet = null; } break;
+    case 'save':
+      S.lines.push(l); S.justAdded = S.lines.length - 1;
+      S.histo.push(`${S.variant} · ${l.libelle} : ${S.taps} frappes (${resume(l)})`);
+      S.screen = 'list'; S.line = null; S.sheet = null; break;
+    default: return;
+  }
+  render();
+}
+
+const screen = document.querySelector('[data-screen]');
+screen.addEventListener('pointerdown', e => { if (S.screen !== 'list' && e.target.closest('button,input,select,[data-act]')) { S.taps++; document.querySelector('[data-taps]').textContent = S.taps; } }, true);
+screen.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) { e.preventDefault(); e.stopPropagation(); act(el.dataset.act, el); } });
+screen.addEventListener('change', e => {
+  const el = e.target, l = S.line; if (!l) return;
+  if (el.dataset.in === 'unite') l.unite = el.value;
+  if (el.dataset.in === 'heure2') { const m = MOMENTS.find(x => x.k === el.dataset.m); if (el.value && el.value !== m.t) l.heures[m.k] = el.value; else delete l.heures[m.k]; }
+  if (el.dataset.in === 'heure') { if (el.value) l.heures[el.dataset.m] = el.value; else delete l.heures[el.dataset.m]; }
+  render();
+});
+screen.addEventListener('input', e => { if (e.target.dataset.in === 'libelle' && S.line) { S.line.libelle = e.target.value; S.taps++; document.querySelector('[data-taps]').textContent = S.taps; } });
+
+/* ---------- barre de variantes ---------- */
+const KEYS = ['A','A2','A3'];
+function go(step) {
+  S.variant = KEYS[(Math.max(0, KEYS.indexOf(S.variant)) + step + KEYS.length) % KEYS.length];
+  S.sheet = null;
+  const u = new URL(location.href); u.searchParams.set('variant', S.variant); history.replaceState(null, '', u);
+  render();
+}
+document.querySelectorAll('[data-sw]').forEach(b => b.addEventListener('click', () => go(+b.dataset.sw)));
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  if (t.matches('input,textarea,select,[contenteditable]')) return;
+  if (e.key === 'ArrowLeft') go(-1);
+  if (e.key === 'ArrowRight') go(1);
+});
+render();
+})();
+</script>
+</body>
+</html>

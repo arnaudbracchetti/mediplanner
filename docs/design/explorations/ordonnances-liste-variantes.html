@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mediplanner - PROTOTYPE liste des ordonnances, variantes</title>
+<!--
+  PROTOTYPE jetable. Question : comment rendre lisibles les états des ordonnances
+  (active, expire bientôt, expirée, en attente, renouvelée) et ranger les archivées
+  sans qu'elles envahissent la liste ?
+  Quatre variantes de l'écran "Ordonnances", bascule par ?variant=A|B|C|D,
+  flèches ← → ou la barre en bas. Données figées au mar. 15 déc. 2026.
+-->
+<link rel="stylesheet" href="../system/mediplanner.css">
+<style>
+  html{background:var(--lilas)}
+  .page{max-width:1100px;margin:0 auto;padding:40px 32px 120px;display:flex;gap:56px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+  .notes{flex:1;min-width:300px;max-width:440px}
+  .notes .proto{display:inline-block;font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-label);background:var(--paper);border:2px solid var(--ink);border-radius:var(--r-tag);padding:1px 8px;transform:rotate(-2deg)}
+  .notes h1{margin:14px 0 6px}
+  .notes p,.notes li{font-size:var(--fs-action);line-height:1.45}
+  .notes ul{padding-left:20px;display:grid;gap:8px}
+  .notes h3{margin:22px 0 6px;font-size:var(--fs-item)}
+  .notes .data{font-size:var(--fs-label);line-height:1.5;background:rgba(255,255,255,.45);border-radius:var(--r-card);padding:10px 14px}
+  .notes .data b{font-weight:750}
+
+  /* écran */
+  .bar{display:flex;align-items:center;gap:6px;padding:8px 14px 4px 8px;flex:none}
+  .bar h2{margin:0;flex:1}
+  .back{border:0;background:none;width:48px;height:48px;display:grid;place-items:center;cursor:pointer}
+  .back svg{width:28px;height:28px;transform:rotate(180deg)}
+  .sous{font-family:"Shantell Sans";font-size:var(--fs-small);padding:0 20px 2px 62px;margin-top:-6px}
+  .content{padding:10px 20px 24px}
+  .foot{flex:none;padding:10px 20px 8px}
+  .foot .btn{width:100%}
+
+  .card{display:block;width:100%;text-align:left;border:0;background:none;cursor:pointer;color:var(--ink);--fill:var(--paper);padding:13px 16px;margin-bottom:14px}
+  .card .l1{display:flex;align-items:center;gap:8px}
+  .card .pr{font-size:var(--fs-item);font-weight:700;letter-spacing:-.01em;flex:1}
+  .card .det{font-size:var(--fs-label);font-weight:650;margin-top:3px}
+  .card .val{font-family:"Shantell Sans";font-size:var(--fs-small);margin-top:2px}
+  .sec{font-size:var(--fs-label);font-weight:750;text-transform:uppercase;letter-spacing:.06em;margin:18px 2px 10px;display:flex;gap:8px;align-items:center}
+  .sec:first-child{margin-top:4px}
+  .sec .n{font-family:"Shantell Sans";text-transform:none;letter-spacing:0;font-weight:700}
+
+  .tag.ok{background:var(--menthe)}
+  .tag.bientot{background:var(--rose)}
+  .tag.expiree{background:var(--corail)}
+  .tag.remplacee,.tag.attente{background:var(--perv)}
+  .tag.attente{border-style:dashed}
+  .tag.archivee{background:#E9E3D6}
+  .tag{font-size:var(--fs-label);white-space:nowrap}
+
+  .chev-r{width:20px;height:20px;transform:rotate(-90deg);flex:none}
+
+  /* ligne d'archives (A, C, D) */
+  .tiroir{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;cursor:pointer;padding:14px 16px;margin-top:8px;--fill:var(--cream);--sh:0px;text-align:left}
+  .tiroir svg.ic{width:26px;height:26px;filter:url(#wobble)}
+  .tiroir b{font-size:var(--fs-action);font-weight:750;display:block}
+  .tiroir small{font-family:"Shantell Sans";font-size:var(--fs-label);display:block}
+  .tiroir .t{flex:1}
+
+  /* écran archives */
+  .an{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-item);margin:16px 2px 6px}
+  .an:first-child{margin-top:0}
+  .arow{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1.5px dashed rgba(22,20,15,.35);cursor:pointer}
+  .arow .t{flex:1;min-width:0}
+  .arow b{font-size:var(--fs-action);font-weight:700;display:block}
+  .arow small{font-size:var(--fs-label);display:block;opacity:.8}
+  .arow .fin{font-family:"Shantell Sans";font-size:var(--fs-label);white-space:nowrap}
+  .search{display:flex;align-items:center;gap:8px;--fill:var(--paper);--sh:var(--sh-sm);padding:0 14px;min-height:48px;margin-bottom:16px}
+  .search input{border:0;background:none;outline:none;flex:1;font-size:var(--fs-body)}
+  .search svg{width:18px;height:18px}
+
+  /* ---------- A : à regarder d'abord ---------- */
+  .A .card.alerte{--fill:var(--paper)}
+  .A .bandeau{display:flex;gap:10px;align-items:flex-start;margin-top:10px;padding:9px 12px;font-size:var(--fs-small);line-height:1.3;--sh:0px}
+  .A .bandeau svg{width:22px;height:22px;flex:none;filter:url(#wobble)}
+  .A .bandeau b{font-weight:750}
+  .A .bandeau.expiree{--fill:var(--corail)}
+  .A .bandeau.bientot{--fill:var(--rose)}
+  .A .bandeau.attente{--fill:var(--perv)}
+  .A .calme .card{padding:11px 16px;margin-bottom:10px}
+  .A .calme .pr{font-size:var(--fs-action)}
+
+  /* ---------- B : onglets ---------- */
+  .B .seg{display:grid;grid-template-columns:1fr 1fr 1fr;margin:6px 20px 0;padding:4px;gap:4px;--fill:var(--paper);--sh:var(--sh-sm);border-radius:var(--r-pill);flex:none}
+  .B .seg button{border:0;background:none;cursor:pointer;min-height:42px;border-radius:999px;font-weight:700;font-size:var(--fs-small);display:flex;align-items:center;justify-content:center;gap:5px;position:relative}
+  .B .seg button .c{font-family:"Shantell Sans";font-size:var(--fs-label)}
+  .B .seg button[aria-selected=true]{background:var(--citron);box-shadow:inset 0 0 0 2px var(--ink)}
+  .B .card{display:flex;padding:0;overflow:visible}
+  .B .card .band{width:14px;flex:none;border-right:2.5px solid var(--ink);border-radius:22px 0 0 18px}
+  .B .card .in{flex:1;padding:12px 14px}
+  .B .band.ok{background:var(--menthe)} .B .band.bientot{background:var(--rose)} .B .band.expiree{background:var(--corail)}
+  .B .band.remplacee{background:var(--perv)} .B .band.attente{background:repeating-linear-gradient(-45deg,var(--perv) 0 6px,var(--paper) 6px 11px)}
+  .B .band.archivee{background:#E9E3D6}
+  .B .lien{font-size:var(--fs-label);font-weight:700;margin-top:8px;display:flex;align-items:center;gap:6px}
+  .B .lien svg{width:16px;height:16px}
+
+  /* ---------- C : tampons et pile ---------- */
+  .C .bar .arch{border:0;background:none;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:var(--fs-caption);font-weight:700;position:relative;min-width:56px;min-height:48px;justify-content:center}
+  .C .bar .arch svg{width:26px;height:26px;filter:url(#wobble)}
+  .C .bar .arch .badge{position:absolute;top:0;right:4px;font-family:"Shantell Sans";font-size:11px;background:var(--paper);border:2px solid var(--ink);border-radius:10px;padding:0 5px;line-height:15px}
+  .C .card{position:relative;padding-right:96px;margin-bottom:18px}
+  .C .stamp{position:absolute;right:10px;top:12px;font-family:"Shantell Sans";font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:.02em;padding:4px 7px;border:2.5px solid var(--ink);border-radius:8px 5px 9px 6px;transform:rotate(6deg);text-align:center;line-height:1.05;max-width:86px}
+  .C .stamp.ok{background:var(--menthe);transform:rotate(-4deg)}
+  .C .stamp.bientot{background:var(--rose)}
+  .C .stamp.expiree{background:var(--corail);transform:rotate(-7deg)}
+  .C .stamp.remplacee{background:var(--perv)}
+  .C .stamp.attente{background:var(--paper);border-style:dashed}
+  .C .pile{position:relative;margin-bottom:22px}
+  .C .pile .card{margin-bottom:0}
+  .C .pile .suivante{margin:-6px 0 0 22px;--fill:var(--cream);transform:rotate(-1deg)}
+  .C .pile .fleche{position:absolute;left:4px;top:calc(50% + 4px);width:22px;height:30px;filter:url(#wobble)}
+  .C .card.expiree-card{--fill:#FFE1DC}
+
+  /* ---------- D : par médecin ---------- */
+  .D .doc{margin-bottom:20px;padding:12px 14px 6px;--fill:var(--paper)}
+  .D .doc h3{margin:0 0 6px;font-size:var(--fs-item);font-weight:800;display:flex;align-items:center;gap:8px}
+  .D .doc h3 .tag{margin-left:auto}
+  .D .tl{position:relative;padding-left:22px}
+  .D .tl::before{content:"";position:absolute;left:7px;top:8px;bottom:18px;width:2.5px;background:var(--ink);filter:url(#wobble)}
+  .D .ev{position:relative;padding:4px 0 10px;cursor:pointer}
+  .D .ev::before{content:"";position:absolute;left:-21px;top:7px;width:14px;height:14px;border-radius:50%;border:2.5px solid var(--ink);background:var(--fill,var(--paper))}
+  .D .ev.ok{--fill:var(--menthe)} .D .ev.bientot{--fill:var(--rose)} .D .ev.expiree{--fill:var(--corail)} .D .ev.remplacee{--fill:var(--perv)}
+  .D .ev.attente::before{border-style:dashed;background:var(--paper)}
+  .D .ev.archivee::before{background:#E9E3D6;width:10px;height:10px;left:-19px;top:9px}
+  .D .ev .l1{display:flex;gap:8px;align-items:center}
+  .D .ev .q{font-size:var(--fs-action);font-weight:700;flex:1}
+  .D .ev .val{font-family:"Shantell Sans";font-size:var(--fs-label)}
+  .D .ev.archivee .q{font-weight:600;opacity:.75}
+  .D .plus{border:0;background:none;cursor:pointer;font-size:var(--fs-label);font-weight:700;text-decoration:underline 2px;text-underline-offset:3px;padding:2px 0 10px;min-height:32px}
+
+  /* ---------- barre de bascule (hors design) ---------- */
+  .switcher{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:100;display:flex;align-items:center;gap:4px;background:#111;color:#fff;border-radius:999px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-family:system-ui,sans-serif}
+  .switcher button{border:0;background:#2a2a2a;color:#fff;width:40px;height:40px;border-radius:50%;cursor:pointer;font-size:18px}
+  .switcher button:hover{background:#444}
+  .switcher .lbl{min-width:260px;text-align:center;font-size:14px;font-weight:600;padding:0 10px}
+  .switcher .lbl span{opacity:.6;font-weight:400}
+</style>
+</head>
+<body>
+<script src="../system/sprite.js"></script>
+
+<div class="page">
+  <div class="phone"><div class="screen" id="screen"></div></div>
+  <aside class="notes" id="notes"></aside>
+</div>
+
+<div class="switcher" role="toolbar" aria-label="Variantes du prototype">
+  <button id="prev" aria-label="Variante précédente">‹</button>
+  <div class="lbl" id="vlabel"></div>
+  <button id="next" aria-label="Variante suivante">›</button>
+</div>
+
+<script>
+/* ===================== données figées au mar. 15 déc. 2026 ===================== */
+const lignes = n => n + (n > 1 ? ' lignes' : ' ligne');
+
+const actives = [
+  { id:'leroy',   pr:'Dr Leroy',   nat:'à renouveler', date:'1er sept. 2026', n:1, val:"valable 3 mois, jusqu'au 30 nov. 2026",
+    etat:'expiree', court:'expirée', long:'expirée depuis le 1er déc.', conseil:'Prends rendez-vous pour la renouveler.' },
+  { id:'bernard', pr:'Dr Bernard', nat:'à renouveler', date:'5 janv. 2026',   n:2, val:"valable 12 mois, jusqu'au 4 janv. 2027",
+    etat:'bientot', court:'expire dans 20 j', long:'expire dans 20 jours', conseil:'Pense à la faire renouveler.' },
+  { id:'martin',  pr:'Dr Martin',  nat:'à renouveler', date:'20 déc. 2025',   n:3, val:"valable 12 mois, jusqu'au 19 déc. 2026",
+    etat:'remplacee', court:'renouvelée', long:'remplacée par celle du 14 déc.', conseil:'' },
+  { id:'durand',  pr:'Dr Durand',  nat:'ponctuelle',   date:'10 déc. 2026',   n:1, val:"pendant 7 jours, jusqu'au 16 déc. 2026",
+    etat:'ok', court:'active', long:'se termine demain', conseil:'' },
+  { id:'nguyen',  pr:'Dr Nguyen',  nat:'à renouveler', date:'2 juin 2026',    n:1, val:"valable 12 mois, jusqu'au 1er juin 2027",
+    etat:'ok', court:'active', long:'', conseil:'' },
+];
+const attente = [
+  { id:'martin2', pr:'Dr Martin', nat:'à renouveler', date:'14 déc. 2026', n:3, val:'valable 12 mois, à partir du démarrage',
+    etat:'attente', court:'en attente', remplace:'martin', conseil:'Elle démarre quand tu auras pris les médicaments en pharmacie.' },
+];
+const archives = [
+  { pr:'Dr Durand', nat:'ponctuelle',   date:'3 oct. 2026',   n:1, an:2026, fin:'fin 8 oct.' },
+  { pr:'Dr Petit',  nat:'ponctuelle',   date:'18 juil. 2026', n:2, an:2026, fin:'fin 25 juil.' },
+  { pr:'Dr Leroy',  nat:'à renouveler', date:'1er juin 2026', n:1, an:2026, fin:'renouvelée le 1er sept.' },
+  { pr:'Dr Leroy',  nat:'à renouveler', date:'1er mars 2026', n:1, an:2026, fin:'renouvelée le 1er juin' },
+  { pr:'Dr Durand', nat:'ponctuelle',   date:'12 févr. 2026', n:1, an:2026, fin:'fin 22 févr.' },
+  { pr:'SOS Médecins', nat:'ponctuelle', date:'27 déc. 2025', n:2, an:2025, fin:'fin 3 janv.' },
+  { pr:'Dr Leroy',  nat:'à renouveler', date:'1er déc. 2025', n:1, an:2025, fin:'renouvelée le 1er mars' },
+  { pr:'Dr Leroy',  nat:'à renouveler', date:'1er sept. 2025', n:1, an:2025, fin:'renouvelée le 1er déc.' },
+  { pr:'Dr Nguyen', nat:'à renouveler', date:'2 juin 2025',   n:1, an:2025, fin:'renouvelée le 2 juin 2026' },
+  { pr:'Dr Leroy',  nat:'à renouveler', date:'2 juin 2025',   n:2, an:2025, fin:'renouvelée le 1er sept.' },
+  { pr:'Dr Bernard',nat:'à renouveler', date:'6 janv. 2025',  n:2, an:2025, fin:'renouvelée le 5 janv. 2026' },
+  { pr:'Dr Martin', nat:'à renouveler', date:'20 déc. 2024',  n:3, an:2024, fin:'renouvelée le 20 déc. 2025' },
+  { pr:'Dr Bernard',nat:'à renouveler', date:'8 janv. 2024',  n:2, an:2024, fin:'renouvelée le 6 janv. 2025' },
+  { pr:'Dr Martin', nat:'à renouveler', date:'18 déc. 2023',  n:3, an:2023, fin:'renouvelée le 20 déc. 2024' },
+  { pr:'Dr Durand', nat:'ponctuelle',   date:'4 avr. 2023',   n:1, an:2023, fin:'fin 14 avr.' },
+];
+const byId = id => actives.concat(attente).find(o => o.id === id);
+const det = o => `${o.nat} du ${o.date} · ${lignes(o.n)}`;
+
+/* ===================== petits morceaux ===================== */
+const ico = (id, cls = '') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const statusBar = `<div class="status"><span>10:12</span><i class="cam"></i><svg viewBox="0 0 46 12" aria-hidden="true"><path d="M1 10h2v1H1zM5 8h2v3H5zM9 5h2v6H9zM13 2h2v9h-2z" fill="#16140F"/><rect x="24" y="1.5" width="18" height="9" rx="2.5" fill="none" stroke="#16140F" stroke-width="1.5"/><rect x="26" y="3.5" width="11" height="5" rx="1" fill="#16140F"/></svg></div>`;
+const bar = (titre, extra = '', back = 'noop') =>
+  `<div class="bar"><button class="back" data-go="${back}" aria-label="Retour">${ico('i-arrow')}</button><h2 class="t-headline">${titre}</h2>${extra}</div>`;
+const foot = `<div class="foot"><button class="ink btn">${ico('i-plus')} Nouvelle ordonnance</button></div>`;
+const gesture = `<div class="gesture"><i></i></div>`;
+const tag = o => `<span class="tag ${o.etat}">${o.court}</span>`;
+
+function ecranArchives(variant, opts = {}) {
+  const ans = [...new Set(archives.map(a => a.an))];
+  const search = opts.recherche ? `<label class="ink search">${ico('i-scan')}<input placeholder="Médecin, médicament…" aria-label="Chercher dans les archives"></label>` : '';
+  return statusBar + bar('Archives', '', 'liste') +
+    `<div class="sous">${archives.length} ordonnances terminées, les plus récentes en haut</div>` +
+    `<div class="body"><div class="content">${search}` +
+    ans.map(an => `<div class="an">${an}</div>` + archives.filter(a => a.an === an).map(a =>
+      `<div class="arow"><div class="t"><b>${a.pr}</b><small>${a.nat} du ${a.date} · ${lignes(a.n)}</small></div><span class="fin">${a.fin}</span>${ico('i-chev','chev-r')}</div>`).join('')).join('') +
+    `</div></div>` + gesture;
+}
+
+/* ===================== A : à regarder d'abord ===================== */
+function varA(ecran) {
+  if (ecran === 'archives') return ecranArchives('A');
+  const urgent = actives.filter(o => o.etat === 'expiree' || o.etat === 'bientot');
+  const martin = byId('martin'), m2 = byId('martin2');
+  const calmes = actives.filter(o => o.etat === 'ok');
+  const carteAlerte = o => `<button class="ink card alerte">
+      <div class="l1"><span class="pr">${o.pr}</span></div>
+      <div class="det">${det(o)}</div>
+      <div class="ink bandeau ${o.etat}">${ico(o.etat === 'expiree' ? 'i-bell' : 'i-calendar')}<span><b>${o.long[0].toUpperCase() + o.long.slice(1)}</b><br>${o.conseil}</span></div>
+    </button>`;
+  const carteAttente = `<button class="ink card alerte">
+      <div class="l1"><span class="pr">${m2.pr}</span><span class="tag attente">en attente</span></div>
+      <div class="det">${det(m2)}</div>
+      <div class="ink bandeau attente">${ico('i-pharma')}<span><b>À démarrer après la pharmacie</b><br>Elle remplacera celle du ${martin.date}, qui reste active d'ici là.</span></div>
+    </button>`;
+  const carteCalme = o => `<button class="ink card"><div class="l1"><span class="pr">${o.pr}</span>${o.long ? `<span class="hand" style="font-size:13px">${o.long}</span>` : ''}</div><div class="det">${det(o)}</div><div class="val">${o.val}</div></button>`;
+  return statusBar + bar('Ordonnances') + `<div class="body"><div class="content">
+    <div class="sec">À regarder <span class="n">${urgent.length + 1}</span></div>
+    ${urgent.map(carteAlerte).join('')}
+    ${carteAttente}
+    <div class="sec">Tout va bien <span class="n">${calmes.length + 1}</span></div>
+    <div class="calme">${calmes.map(carteCalme).join('')}
+      <button class="ink card"><div class="l1"><span class="pr">${martin.pr}</span><span class="hand" style="font-size:13px">jusqu'au démarrage de la nouvelle</span></div><div class="det">${det(martin)}</div></button>
+    </div>
+    <button class="ink tiroir" data-go="archives">${ico('i-box','ic')}<span class="t"><b>Archives</b><small>${archives.length} ordonnances terminées</small></span>${ico('i-chev','chev-r')}</button>
+  </div></div>` + foot + gesture;
+}
+
+/* ===================== B : onglets ===================== */
+let ongletB = 'cours';
+function varB() {
+  const carte = o => `<button class="ink card"><span class="band ${o.etat}"></span><span class="in">
+      <span class="l1"><span class="pr">${o.pr}</span>${tag(o)}</span>
+      <div class="det">${det(o)}</div>
+      <div class="val">${o.val}</div>
+      ${o.etat === 'remplacee' ? `<div class="lien">${ico('i-arrow')} nouvelle ordonnance en attente</div>` : ''}
+      ${o.remplace ? `<div class="lien">${ico('i-arrow')} remplacera celle du ${byId(o.remplace).date}</div>` : ''}
+    </span></button>`;
+  const carteArch = a => carte({ ...a, etat:'archivee', court:'archivée', val:a.fin });
+  const ordre = { expiree:0, bientot:1, remplacee:2, ok:3 };
+  let contenu;
+  if (ongletB === 'cours') contenu = actives.slice().sort((a, b) => ordre[a.etat] - ordre[b.etat]).map(carte).join('');
+  else if (ongletB === 'attente') contenu = attente.map(carte).join('') + `<p class="hand" style="font-size:14px">Une ordonnance en attente ne compte pas encore dans ton traitement. Ouvre-la et touche « Commencer » quand tu as les médicaments.</p>`;
+  else contenu = [...new Set(archives.map(a => a.an))].map(an => `<div class="an">${an}</div>` + archives.filter(a => a.an === an).map(carteArch).join('')).join('');
+  const onglet = (k, l, c) => `<button role="tab" data-tab="${k}" aria-selected="${ongletB === k}">${l} <span class="c">${c}</span></button>`;
+  return statusBar + bar('Ordonnances') +
+    `<div class="ink seg" role="tablist">${onglet('cours','En cours',actives.length)}${onglet('attente','En attente',attente.length)}${onglet('arch','Archives',archives.length)}</div>` +
+    `<div class="body"><div class="content">${contenu}</div></div>` + foot + gesture;
+}
+
+/* ===================== C : tampons et pile ===================== */
+function varC(ecran) {
+  if (ecran === 'archives') return ecranArchives('C', { recherche:true });
+  const court = { bientot:'dans 20 j' };
+  const stamp = o => `<span class="stamp ${o.etat}">${court[o.etat] || o.court}</span>`;
+  const carte = (o, cls = '') => `<button class="ink card ${cls} ${o.etat === 'expiree' ? 'expiree-card' : ''}">
+      ${stamp(o)}<div class="pr">${o.pr}</div><div class="det">${det(o)}</div><div class="val">${o.long || o.val}</div></button>`;
+  const m2 = byId('martin2');
+  const ordre = { expiree:0, bientot:1, remplacee:2, ok:3 };
+  const liste = actives.slice().sort((a, b) => ordre[a.etat] - ordre[b.etat]).map(o => {
+    if (o.etat !== 'remplacee') return carte(o);
+    return `<div class="pile">${carte(o)}
+      <svg class="fleche" viewBox="0 0 22 30" aria-hidden="true"><path d="M5 2c0 9 1 16 11 20M11 17l5 5-6 3" fill="none" stroke="#16140F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <button class="ink card suivante">${stamp(m2)}<div class="pr">Nouvelle, du ${m2.date}</div><div class="det">${lignes(m2.n)} · démarre après la pharmacie</div></button></div>`;
+  }).join('');
+  const arch = `<button class="arch" data-go="archives" aria-label="Archives, ${archives.length} ordonnances">${ico('i-box')}<span>Archives</span><span class="badge">${archives.length}</span></button>`;
+  return statusBar + bar('Ordonnances', arch) + `<div class="body"><div class="content">${liste}</div></div>` + foot + gesture;
+}
+
+/* ===================== D : par médecin ===================== */
+const ouvertsD = new Set();
+function varD(ecran) {
+  if (ecran === 'archives') return ecranArchives('D');
+  const medecins = [...new Set(actives.map(o => o.pr))];
+  const pire = { expiree:0, bientot:1, remplacee:2, ok:3 };
+  const bloc = pr => {
+    const acts = actives.filter(o => o.pr === pr);
+    const att = attente.filter(o => o.pr === pr);
+    const arch = archives.filter(a => a.pr === pr);
+    const pirE = acts.slice().sort((a, b) => pire[a.etat] - pire[b.etat])[0];
+    const ev = (o, q, v) => `<div class="ev ${o.etat}"><div class="l1"><span class="q">${q}</span>${o.etat !== 'archivee' ? tag(o) : ''}</div><div class="val">${v}</div></div>`;
+    const ouvert = ouvertsD.has(pr);
+    return `<div class="ink doc"><h3>${pr}</h3><div class="tl">
+      ${att.map(o => ev(o, `Nouvelle, du ${o.date}`, 'démarre après la pharmacie')).join('')}
+      ${acts.map(o => ev(o, `${o.nat[0].toUpperCase() + o.nat.slice(1)}, du ${o.date}`, o.long ? o.long : o.val)).join('')}
+      ${ouvert ? arch.map(a => ev({ etat:'archivee' }, `${a.nat[0].toUpperCase() + a.nat.slice(1)}, du ${a.date}`, a.fin)).join('') : ''}
+      ${arch.length ? `<button class="plus" data-doc="${pr}">${ouvert ? 'Masquer les anciennes' : `${arch.length} ancienne${arch.length > 1 ? 's' : ''}`}</button>` : ''}
+    </div></div>`;
+  };
+  const ordreMed = medecins.slice().sort((a, b) =>
+    Math.min(...actives.filter(o => o.pr === a).map(o => pire[o.etat])) - Math.min(...actives.filter(o => o.pr === b).map(o => pire[o.etat])));
+  const autres = archives.filter(a => !medecins.includes(a.pr)).length;
+  return statusBar + bar('Ordonnances') + `<div class="body"><div class="content">
+    ${ordreMed.map(bloc).join('')}
+    <button class="ink tiroir" data-go="archives">${ico('i-box','ic')}<span class="t"><b>Toutes les archives</b><small>${archives.length} ordonnances, dont ${autres} d'autres médecins</small></span>${ico('i-chev','chev-r')}</button>
+  </div></div>` + foot + gesture;
+}
+
+/* ===================== notes par variante ===================== */
+const donnees = `<div class="data">
+  <b>Dr Leroy</b> à renouveler, expirée depuis le 1er déc.<br>
+  <b>Dr Bernard</b> à renouveler, expire dans 20 jours<br>
+  <b>Dr Martin</b> du 20 déc. 2025, active, renouvelée par une en attente<br>
+  <b>Dr Martin</b> du 14 déc. 2026, en attente<br>
+  <b>Dr Durand</b> ponctuelle, se termine demain<br>
+  <b>Dr Nguyen</b> à renouveler, rien à signaler<br>
+  <b>15 archivées</b> de 2023 à 2026
+</div>`;
+const VARIANTES = {
+  A: { nom:'À regarder d\'abord', render:varA, notes:`
+    <p>La liste est coupée en deux selon ce qu'elle demande : <b>À regarder</b> (expirée, bientôt expirée, en attente à démarrer) puis <b>Tout va bien</b>. Les ordonnances sans souci n'ont plus d'étiquette : le silence veut dire que tout va bien.</p>
+    <p>Les archives sont une seule ligne en bas, qui ouvre un écran à part.</p>
+    <h3>À juger</h3><ul><li>Chaque alerte dit quoi faire, pas seulement l'état.</li><li>L'ordonnance renouvelée passe dans « Tout va bien », ce qui peut surprendre.</li><li>Quand rien n'est à regarder, la première section disparaît.</li></ul>` },
+  B: { nom:'Onglets', render:varB, notes:`
+    <p>Trois onglets en haut : <b>En cours</b>, <b>En attente</b>, <b>Archives</b>, avec leur nombre. L'état se lit deux fois : une bande de couleur à gauche de la carte et une étiquette à droite.</p>
+    <p>Dans « En cours », les problèmes remontent en haut. Le lien entre l'ancienne et la nouvelle Dr Martin est écrit sur les deux cartes, mais elles sont dans deux onglets différents.</p>
+    <h3>À juger</h3><ul><li>Le plus classique, le plus facile à comprendre.</li><li>L'ordonnance en attente est un peu cachée derrière son onglet.</li><li>Les archives restent à un geste, groupées par année.</li></ul>` },
+  C: { nom:'Tampons et pile', render:varC, notes:`
+    <p>Chaque carte porte un <b>tampon</b> de couleur bien visible (dans l'esprit du trait dessiné). La nouvelle ordonnance en attente est <b>empilée sous celle qu'elle remplace</b>, avec une flèche : on voit le renouvellement d'un coup d'œil.</p>
+    <p>Les archives sont un bouton dans l'en-tête, avec leur nombre, et un champ de recherche sur leur écran.</p>
+    <h3>À juger</h3><ul><li>Lisibilité des tampons quand il y en a 5 de suite.</li><li>La pile règle le cas « deux Dr Martin » sans texte.</li><li>Le bouton en haut est discret : on peut ne pas le voir.</li></ul>` },
+  D: { nom:'Par médecin', render:varD, notes:`
+    <p>Une carte par <b>médecin</b>, avec une petite frise : nouvelle en attente en haut, puis l'active, puis « 5 anciennes » qu'on déplie sur place. Les médecins qui demandent une action passent en premier.</p>
+    <p>Les archives de chaque médecin sont à portée de main, et un écran « Toutes les archives » garde ceux qui n'ont plus d'ordonnance active (Dr Petit, SOS Médecins).</p>
+    <h3>À juger</h3><ul><li>Colle à la vie réelle : on renouvelle chez le même médecin.</li><li>Moins bien si un médecin a deux ordonnances actives différentes.</li><li>La frise prend plus de place qu'une simple carte.</li></ul>` },
+};
+const CLES = Object.keys(VARIANTES);
+
+/* ===================== bascule ===================== */
+let cle = new URLSearchParams(location.search).get('variant');
+if (!CLES.includes(cle)) cle = 'A';
+let ecran = 'liste';
+
+function rendre() {
+  const v = VARIANTES[cle];
+  const s = document.getElementById('screen');
+  s.className = 'screen ' + cle;
+  s.innerHTML = v.render(ecran);
+  document.getElementById('notes').innerHTML =
+    `<span class="proto">prototype jetable</span><h1 class="t-headline">${cle}. ${v.nom}</h1>${v.notes}<h3>Les données</h3>${donnees}`;
+  document.getElementById('vlabel').innerHTML = `${cle} <span>(${v.nom})</span> <span>· ${CLES.indexOf(cle) + 1}/${CLES.length}</span>`;
+}
+function aller(delta) {
+  cle = CLES[(CLES.indexOf(cle) + delta + CLES.length) % CLES.length];
+  ecran = 'liste';
+  const u = new URL(location); u.searchParams.set('variant', cle); history.replaceState(null, '', u);
+  rendre();
+}
+document.getElementById('prev').onclick = () => aller(-1);
+document.getElementById('next').onclick = () => aller(1);
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,[contenteditable]')) return;
+  if (e.key === 'ArrowLeft') aller(-1);
+  if (e.key === 'ArrowRight') aller(1);
+});
+document.getElementById('screen').addEventListener('click', e => {
+  const go = e.target.closest('[data-go]');
+  if (go && go.dataset.go !== 'noop') { ecran = go.dataset.go; rendre(); return; }
+  const tab = e.target.closest('[data-tab]');
+  if (tab) { ongletB = tab.dataset.tab; rendre(); return; }
+  const doc = e.target.closest('[data-doc]');
+  if (doc) { const p = doc.dataset.doc; ouvertsD.has(p) ? ouvertsD.delete(p) : ouvertsD.add(p); rendre(); }
+});
+rendre();
+</script>
+</body>
+</html>
