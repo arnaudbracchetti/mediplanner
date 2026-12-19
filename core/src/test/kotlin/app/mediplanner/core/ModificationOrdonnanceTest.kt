@@ -111,6 +111,21 @@ class MentionsTest {
     }
 }
 
+class SeuilMinimumModificationTest {
+    @Test
+    fun `changer le seuil minimum d'un « si besoin » le modifie`() {
+        val paracetamol = LigneOrdonnance(LigneId("l3"), "Paracétamol 1 g", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(1)))
+        val m = BrouillonModification.de(MARTIN.copy(lignes = listOf(paracetamol)))
+            .modifierLigne(0, BrouillonLigne.depuisLigne(paracetamol).avecSeuilMinimum(8))
+
+        assertEquals(
+            Mention.Modifiee(listOf(Changement.SeuilMinimumChange(null, SeuilMinimum(8, UniteSeuil.UNITES)))),
+            m.revue.lignes[0].mention,
+        )
+        assertTrue(m.peutValider)
+    }
+}
+
 class EnTeteModificationTest {
     private val ouverte = BrouillonModification.de(MARTIN)
 

@@ -20,6 +20,9 @@ import app.mediplanner.core.Posologie
 import app.mediplanner.core.Produit
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Rythme
+import app.mediplanner.core.SeuilCouverture
+import app.mediplanner.core.SeuilMinimum
+import app.mediplanner.core.UniteSeuil
 import app.mediplanner.core.StatutBoite
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.Stock
@@ -29,6 +32,7 @@ import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private val AUJOURDHUI = LocalDate(2026, 12, 19)
@@ -62,40 +66,132 @@ private val STOCK = Stock(
 )
 
 class OngletStockEtatTest {
-    private val etat = ongletStock(ORDONNANCES, STOCK, AUJOURDHUI)
+    private val etat = ongletStock(ORDONNANCES, STOCK, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT)
 
     @Test
-    fun `une carte par prescription du traitement, la moins couverte d'abord, « si besoin » en dernier`() {
-        assertEquals(listOf("Kardégic 75 mg", "Ramipril 5 mg", "Doliprane 1000 mg"), etat.cartes.map { it.libelle })
+    fun `les prescriptions en stock bas sont dans le bandeau, triées par couverture, puis le reste du traitement`() {
+        // Kardégic : 6 jours ; Ramipril : 52 jours ; Doliprane : si besoin sans seuil
+        assertEquals("Bientôt épuisés", etat.alerte?.titre)
+        assertEquals("sous 7 jours", etat.alerte?.precision)
+        assertEquals(listOf("Kardégic 75 mg"), etat.alerte?.cartes?.map { it.libelle })
+        assertEquals(listOf("Ramipril 5 mg", "Doliprane 1000 mg"), etat.reste.map { it.libelle })
+        assertEquals("Le reste du traitement", etat.titreReste)
     }
 
     @Test
-    fun `chaque carte donne le médecin, le stock en unités de la prescription et la couverture en jours`() {
-        val ramipril = etat.cartes.single { it.libelle == "Ramipril 5 mg" }
-        assertEquals(CarteStock(RAMIPRIL.id, "Ramipril 5 mg", "52", "jours", "Dr Martin · 52 comprimés"), ramipril)
-        assertEquals(CarteStock(KARDEGIC.id, "Kardégic 75 mg", "6", "jours", "Dr Nguyen · 6 sachets"), etat.cartes[0])
-    }
-
-    @Test
-    fun `une prescription « si besoin » montre son stock en unités, une prescription sans boîte le dit`() {
-        assertEquals(CarteStock(DOLIPRANE.id, "Doliprane 1000 mg", "0", "comprimé", "Dr Nguyen · si besoin · aucune boîte"), etat.cartes.last())
-        val vide = ongletStock(ORDONNANCES, STOCK.copy(boites = emptyList()), AUJOURDHUI).cartes.first()
-        assertEquals("0", vide.couverture)
-        assertEquals("jour", vide.unite)
-        assertEquals("Dr Martin · aucune boîte", vide.detail)
-    }
-
-    @Test
-    fun `la ligne de contexte donne la date du jour, et l'écran sans traitement l'explique`() {
+    fun `la ligne de contexte donne la date et le nombre de prescriptions bientôt épuisées`() {
         assertEquals("Sam. 19 déc.", etat.contexte)
+        assertEquals("1 bientôt épuisé", etat.bientotEpuises)
+        val sansBoite = ongletStock(ORDONNANCES, STOCK.copy(boites = emptyList()), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT)
+        assertEquals("2 bientôt épuisés", sansBoite.bientotEpuises)
+        val rienDeBas = ongletStock(ORDONNANCES, STOCK, AUJOURDHUI, SeuilCouverture(3))
+        assertNull(rienDeBas.bientotEpuises)
+        assertNull(rienDeBas.alerte)
+    }
+
+    @Test
+    fun `le bandeau trie par couverture, la moins couverte d'abord, et suit le seuil réglé`() {
+        val etat = ongletStock(ORDONNANCES, STOCK, AUJOURDHUI, SeuilCouverture(30))
+        assertEquals("sous 30 jours", etat.alerte?.precision)
+        assertEquals(listOf("Kardégic 75 mg"), etat.alerte?.cartes?.map { it.libelle })
+        val tous = ongletStock(ORDONNANCES, STOCK.copy(boites = listOf(boite("b1", RAMIPRIL.id, P_RAMIPRIL.cip13, 20))), AUJOURDHUI, SeuilCouverture(30))
+        assertEquals(listOf("Kardégic 75 mg", "Ramipril 5 mg"), tous.alerte?.cartes?.map { it.libelle })
+    }
+
+    @Test
+    fun `chaque carte donne le médecin, le stock en unités de la prescription, la couverture en jours et sa jauge`() {
+        val ramipril = etat.reste.single { it.libelle == "Ramipril 5 mg" }
+        assertEquals(CarteStock(RAMIPRIL.id, "Ramipril 5 mg", "52", "jours", "Dr Martin · 52 comprimés", Jauge(1f, 7 / 30f, bas = false)), ramipril)
+        assertEquals(
+            CarteStock(KARDEGIC.id, "Kardégic 75 mg", "6", "jours", "Dr Nguyen · 6 sachets", Jauge(6 / 30f, 7 / 30f, bas = true), listOf(MentionStock.STOCK_BAS)),
+            etat.alerte?.cartes?.single(),
+        )
+    }
+
+    @Test
+    fun `une prescription sans boîte a la mention « aucune boîte », une ordonnance expirée la mention « ordonnance expirée »`() {
+        val expiree = Ordonnances(
+            listOf(
+                ordonnance("o1", "Dr Leroy", StatutOrdonnance.ACTIVE, RAMIPRIL).copy(date = LocalDate(2026, 9, 1), nature = Nature.ARenouveler(Duree(3, UniteDuree.MOIS))),
+            ),
+        )
+        val carte = ongletStock(expiree, STOCK.copy(boites = emptyList()), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT).alerte!!.cartes.single()
+        assertEquals(listOf(MentionStock.AUCUNE_BOITE, MentionStock.ORDONNANCE_EXPIREE), carte.mentions)
+        assertEquals("Dr Leroy", carte.detail)
+        assertEquals(Jauge(0f, 7 / 30f, bas = true), carte.jauge)
+    }
+
+    @Test
+    fun `une ordonnance expirée n'a pas de mention tant que la prescription n'est pas en stock bas`() {
+        val expiree = Ordonnances(
+            listOf(ordonnance("o1", "Dr Leroy", StatutOrdonnance.ACTIVE, RAMIPRIL).copy(date = LocalDate(2026, 9, 1))),
+        )
+        assertEquals(emptyList(), ongletStock(expiree, STOCK, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT).reste.single().mentions)
+    }
+
+    @Test
+    fun `pour une ponctuelle avec durée, le pointillé de la jauge est au seuil plafonné aux jours restants`() {
+        // du 14 au 21 décembre : il reste 3 jours le 19
+        val ponctuelle = Ordonnances(
+            listOf(ordonnance("o1", "Dr Durand", StatutOrdonnance.ACTIVE, RAMIPRIL).copy(date = LocalDate(2026, 12, 14), nature = Nature.Ponctuelle(Duree(8, UniteDuree.JOURS)))),
+        )
+        val stock = STOCK.copy(boites = listOf(boite("b1", RAMIPRIL.id, P_RAMIPRIL.cip13, 6)))
+        val carte = ongletStock(ponctuelle, stock, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT).reste.single()
+        assertEquals(Jauge(6 / 30f, 3 / 30f, bas = false), carte.jauge)
+    }
+
+    @Test
+    fun `un « si besoin » compte en unités, jauge pleine à seuil × 30 sur 7, pointillé au même endroit que les autres`() {
+        val paracetamol = DOLIPRANE.copy(seuilMinimum = SeuilMinimum(7, UniteSeuil.UNITES))
+        val ordonnances = Ordonnances(listOf(ordonnance("o2", "Dr Nguyen", StatutOrdonnance.ACTIVE, paracetamol)))
+        val stock = STOCK.copy(
+            equivalences = STOCK.equivalences + Equivalence(P_RAMIPRIL.cip13, DOLIPRANE.id, Quantite.unites(1)),
+            boites = listOf(boite("b1", DOLIPRANE.id, P_RAMIPRIL.cip13, 15)),
+        )
+        // plein à 7 × 30/7 = 30 comprimés ; 15 → la moitié
+        val carte = ongletStock(ordonnances, stock, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT).reste.single()
+        assertEquals(CarteStock(DOLIPRANE.id, "Doliprane 1000 mg", "15", "comprimés", "Dr Nguyen · si besoin · seuil 7 comprimés", Jauge(.5f, 7 / 30f, bas = false)), carte)
+
+        val sous = ongletStock(ordonnances, stock.copy(boites = listOf(boite("b1", DOLIPRANE.id, P_RAMIPRIL.cip13, 3))), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT)
+        assertEquals(listOf(MentionStock.STOCK_BAS), sous.alerte!!.cartes.single().mentions)
+    }
+
+    @Test
+    fun `un « si besoin » sans seuil n'a pas de pointillé, sa jauge est pleine à deux boîtes, et une prescription sans boîte le dit`() {
+        val stock = STOCK.copy(
+            equivalences = STOCK.equivalences + Equivalence(P_RAMIPRIL.cip13, DOLIPRANE.id, Quantite.unites(1)),
+            boites = listOf(boite("b1", DOLIPRANE.id, P_RAMIPRIL.cip13, 15)),
+        )
+        // deux boîtes de 30
+        val carte = ongletStock(ORDONNANCES, stock, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT).reste.single { it.ligne == DOLIPRANE.id }
+        assertEquals(Jauge(.25f, null, bas = false), carte.jauge)
+        assertEquals("Dr Nguyen · si besoin", carte.detail)
+
+        val vide = etat.reste.single { it.ligne == DOLIPRANE.id }
+        assertEquals(CarteStock(DOLIPRANE.id, "Doliprane 1000 mg", "0", "comprimé", "Dr Nguyen · si besoin · aucune boîte", Jauge(0f, null, bas = false)), vide)
+    }
+
+    @Test
+    fun `l'écran sans traitement l'explique`() {
         assertEquals(null, etat.vide)
-        assertEquals("Aucune ordonnance active : ajoute d'abord tes ordonnances, puis entre tes boîtes.", ongletStock(Ordonnances(emptyList()), STOCK, AUJOURDHUI).vide)
+        assertEquals(
+            "Aucune ordonnance active : ajoute d'abord tes ordonnances, puis entre tes boîtes.",
+            ongletStock(Ordonnances(emptyList()), STOCK, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT).vide,
+        )
     }
 
     @Test
     fun `le mot « ligne » n'apparaît jamais`() {
-        val textes = etat.cartes.flatMap { listOf(it.libelle, it.couverture, it.unite, it.detail) } + etat.contexte
+        val cartes = etat.reste + etat.alerte!!.cartes
+        val textes = cartes.flatMap { listOf(it.libelle, it.couverture, it.unite, it.detail) + it.mentions.map { m -> m.libelle } } +
+            listOfNotNull(etat.contexte, etat.bientotEpuises, etat.alerte!!.titre, etat.alerte!!.precision, etat.titreReste)
         assertTrue(textes.none { "ligne" in it.lowercase() })
+    }
+
+    @Test
+    fun `la barre du bas compte les prescriptions en stock bas`() {
+        assertEquals(1, prescriptionsEnStockBas(ORDONNANCES, STOCK, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT))
+        assertEquals(2, prescriptionsEnStockBas(ORDONNANCES, STOCK.copy(boites = emptyList()), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT))
     }
 }
 

@@ -10,6 +10,7 @@ import app.mediplanner.core.ProduitReconnu
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Specialite
 import app.mediplanner.core.UniteLigne
+import app.mediplanner.core.UniteSeuil
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalTime
 
@@ -148,6 +149,10 @@ interface ParcoursLigne<P : ParcoursLigne<P>> {
     fun plusParPrise(): P = surLigne { it.plusParPrise() }
     fun moinsParPrise(): P = surLigne { it.moinsParPrise() }
     fun choisirParPrise(valeur: Quantite): P = surLigne { it.choisirParPrise(valeur) }
+
+    /** Le seuil minimum tapé : seuls les chiffres comptent, au plus quatre ; vide, pas de seuil. */
+    fun avecSeuilMinimum(texte: String): P = surLigne { it.avecSeuilMinimum(texte.filter(Char::isDigit).take(4).toIntOrNull()) }
+    fun avecUniteSeuil(unite: UniteSeuil): P = surLigne { it.avecUniteSeuil(unite) }
 
     /**
      * L'étape précédente du parcours de la ligne : on remonte vers la recherche, puis vers l'en-tête.

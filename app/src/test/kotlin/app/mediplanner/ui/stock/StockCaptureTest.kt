@@ -30,6 +30,9 @@ import app.mediplanner.core.Posologie
 import app.mediplanner.core.Produit
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Rythme
+import app.mediplanner.core.SeuilCouverture
+import app.mediplanner.core.SeuilMinimum
+import app.mediplanner.core.UniteSeuil
 import app.mediplanner.core.StatutBoite
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.Stock
@@ -60,12 +63,16 @@ class StockCaptureTest {
         LigneId("l2"), "Metformine 500 mg", UniteLigne.COMPRIME, Posologie.de(Moment.MATIN to Quantite.unites(1), Moment.SOIR to Quantite.unites(1)),
     )
     private val kardegic = LigneOrdonnance(LigneId("l3"), "Kardégic 75 mg", UniteLigne.SACHET, Posologie.de(Moment.MIDI to Quantite.unites(1)))
-    private val doliprane = LigneOrdonnance(LigneId("l4"), "Paracétamol 1 g", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(1)))
+    private val doliprane = LigneOrdonnance(
+        LigneId("l4"), "Paracétamol 1 g", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(1)), seuilMinimum = SeuilMinimum(8, UniteSeuil.UNITES),
+    )
+    private val bisoprolol = LigneOrdonnance(LigneId("l5"), "Bisoprolol 2,5 mg", UniteLigne.COMPRIME, Posologie.de(Moment.MATIN to Quantite.DEMI))
 
     private val ordonnances = Ordonnances(
         listOf(
             Ordonnance(OrdonnanceId("o1"), LocalDate(2026, 1, 5), "Dr Bernard", Nature.ARenouveler(Duree(12, UniteDuree.MOIS)), StatutOrdonnance.ACTIVE, listOf(ramipril, metformine)),
             Ordonnance(OrdonnanceId("o2"), LocalDate(2026, 6, 2), "Dr Nguyen", Nature.ARenouveler(Duree(12, UniteDuree.MOIS)), StatutOrdonnance.ACTIVE, listOf(kardegic, doliprane)),
+            Ordonnance(OrdonnanceId("o3"), LocalDate(2026, 9, 1), "Dr Leroy", Nature.ARenouveler(Duree(3, UniteDuree.MOIS)), StatutOrdonnance.ACTIVE, listOf(bisoprolol)),
         ),
     )
 
@@ -87,12 +94,15 @@ class StockCaptureTest {
             Equivalence(pMetformine.cip13, metformine.id, Quantite.unites(1)),
             Equivalence(pKardegic.cip13, kardegic.id, Quantite.unites(1)),
             Equivalence(pDoliprane.cip13, doliprane.id, Quantite.unites(1)),
+            Equivalence(pRamipril.cip13, bisoprolol.id, Quantite.unites(1)),
         ),
         listOf(
             boite("b1", LineRef(ramipril.id, pRamipril.cip13), 9),
             boite("b2", LineRef(metformine.id, pMetformine.cip13), 22, 60),
             boite("b3", LineRef(metformine.id, pMetformine.cip13), 60, 60),
             boite("b4", LineRef(doliprane.id, pDoliprane.cip13), 5, 8),
+            boite("b8", LineRef(doliprane.id, pDoliprane.cip13), 8, 8),
+            boite("b9", LineRef(bisoprolol.id, pRamipril.cip13), 2),
         ),
     )
 
@@ -108,7 +118,7 @@ class StockCaptureTest {
 
     @Test
     fun onglet() = capturer("stock-1-onglet.png") {
-        Box(Modifier.fillMaxSize().background(Couleurs.Pervenche)) { OngletStockEcran(ongletStock(ordonnances, stock, aujourdhui), null, onEntrer = {}) }
+        Box(Modifier.fillMaxSize().background(Couleurs.Pervenche)) { OngletStockEcran(ongletStock(ordonnances, stock, aujourdhui, SeuilCouverture.PAR_DEFAUT), null, onEntrer = {}) }
     }
 
     @Test
@@ -136,7 +146,7 @@ class StockCaptureTest {
                 boite("b7", LineRef(kardegic.id, pKardegic.cip13), 30),
         )
         Box(Modifier.fillMaxSize().background(Couleurs.Pervenche)) {
-            OngletStockEcran(ongletStock(ordonnances, entrees, aujourdhui), confirmationEntree(3), onEntrer = {})
+            OngletStockEcran(ongletStock(ordonnances, entrees, aujourdhui, SeuilCouverture.PAR_DEFAUT), confirmationEntree(3), onEntrer = {})
         }
     }
 

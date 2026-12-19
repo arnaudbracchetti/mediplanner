@@ -13,6 +13,7 @@ enum class ChoixRythme { TOUS_LES_JOURS, CERTAINS_JOURS, SI_BESOIN }
  * à la validation de l'ordonnance.
  * [uniteFixe] : ligne déjà sur l'ordonnance, dont l'unité de ligne ne change pas (pour changer de médicament,
  * on retire la ligne et on en ajoute une nouvelle).
+ * [seuilValeur] et [uniteSeuil] : le seuil minimum facultatif d'un « si besoin », tel que saisi.
  */
 data class BrouillonLigne(
     val libelle: String,
@@ -25,6 +26,8 @@ data class BrouillonLigne(
     val jours: Set<DayOfWeek> = emptySet(),
     val parPrise: Quantite = Quantite.ZERO,
     val uniteFixe: Boolean = false,
+    val seuilValeur: Int? = null,
+    val uniteSeuil: UniteSeuil = UniteSeuil.UNITES,
 ) {
     fun dose(moment: Moment): Quantite = doses[moment] ?: Quantite.ZERO
 
@@ -60,6 +63,11 @@ data class BrouillonLigne(
 
     fun choisirParPrise(valeur: Quantite) = copy(parPrise = valeur)
 
+    /** Le seuil minimum d'un « si besoin » : vide ou 0, pas de seuil. */
+    fun avecSeuilMinimum(valeur: Int?) = copy(seuilValeur = valeur?.takeIf { it > 0 })
+
+    fun avecUniteSeuil(unite: UniteSeuil) = copy(uniteSeuil = unite)
+
     fun heureForcee(moment: Moment): LocalTime? = heuresForcees[moment]
 
     /**
@@ -93,7 +101,7 @@ data class BrouillonLigne(
 
     fun ligne(id: LigneId): LigneOrdonnance {
         check(peutAjouter) { "Ligne sans dose" }
-        // en si besoin, les doses par moment et les heures forcées restent dans le brouillon mais ne s'appliquent pas
+        // en si besoin, les doses par moment et les heures forcées restent dans le brouillon mais ne s'appliquent pas ; le seuil minimum, l'inverse
         val siBesoin = choixRythme == ChoixRythme.SI_BESOIN
         return LigneOrdonnance(
             id = id,
@@ -103,6 +111,7 @@ data class BrouillonLigne(
             rythme = rythme(),
             heuresForcees = if (siBesoin) emptyMap() else heuresForcees,
             rattachement = rattachement,
+            seuilMinimum = seuilValeur?.takeIf { siBesoin }?.let { SeuilMinimum(it, uniteSeuil) },
         )
     }
 
@@ -145,6 +154,8 @@ data class BrouillonLigne(
             jours = (l.rythme as? Rythme.CertainsJours)?.jours.orEmpty(),
             parPrise = (l.rythme as? Rythme.SiBesoin)?.parPrise ?: Quantite.ZERO,
             uniteFixe = true,
+            seuilValeur = l.seuilMinimum?.valeur,
+            uniteSeuil = l.seuilMinimum?.unite ?: UniteSeuil.UNITES,
         )
 
         /**

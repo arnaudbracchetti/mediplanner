@@ -12,53 +12,114 @@ import app.mediplanner.core.Quantite
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.uniteDepuisForme
 import app.mediplanner.core.Ordonnances
-import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.Stock
+import app.mediplanner.core.DelaiAlerteValidite
+import app.mediplanner.core.SeuilCouverture
+import app.mediplanner.core.SituationStock
+import app.mediplanner.core.alerteFinDeValidite
+import app.mediplanner.core.situations
+import app.mediplanner.ui.seuilTexte
 import app.mediplanner.ui.boites
 import app.mediplanner.ui.dateAvecAnnee
 import app.mediplanner.ui.dateCourte
+import app.mediplanner.ui.jours
 import app.mediplanner.ui.quantiteUnite
 import app.mediplanner.ui.uniteAuPluriel
 import kotlinx.datetime.LocalDate
 
 /**
- * L'onglet Stock, déjà mis en mots : la ligne de contexte et une carte par prescription du traitement.
- * [vide] : le message qui remplace les cartes quand il n'y a aucune prescription ; null sinon.
+ * L'onglet Stock, déjà mis en mots : la ligne de contexte (date, [bientotEpuises]), le bandeau [alerte] des prescriptions en
+ * stock bas, puis [reste] sous [titreReste]. [vide] : le message qui remplace les cartes quand il n'y a aucune prescription.
  */
-data class OngletStockEtat(val contexte: String, val cartes: List<CarteStock>, val vide: String?)
+data class OngletStockEtat(
+    val contexte: String,
+    val bientotEpuises: String?,
+    val alerte: BandeauStockBas?,
+    val reste: List<CarteStock>,
+    val vide: String?,
+    val titreReste: String = "Le reste du traitement",
+)
+
+/** Le bandeau orange « Bientôt épuisés, sous 7 jours » : les prescriptions en stock bas, la moins couverte d'abord. */
+data class BandeauStockBas(val titre: String, val precision: String, val cartes: List<CarteStock>)
+
+/**
+ * La jauge d'une carte, en fractions de sa largeur : [remplissage] de 0 à 1, [seuil] la place du pointillé (null : pas de
+ * pointillé), [bas] orange au lieu de menthe.
+ */
+data class Jauge(val remplissage: Float, val seuil: Float?, val bas: Boolean)
 
 /**
  * La carte d'une prescription : son libellé, sa [couverture] en gros avec son [unite] (jours, ou unités pour un « si besoin »),
- * et le [detail] : médecin, stock en unités de la prescription.
+ * le [detail] (médecin, stock en unités de la prescription), sa [jauge] et ses [mentions] quand elle est en stock bas.
  */
-data class CarteStock(val ligne: LigneId, val libelle: String, val couverture: String, val unite: String, val detail: String)
+data class CarteStock(
+    val ligne: LigneId,
+    val libelle: String,
+    val couverture: String,
+    val unite: String,
+    val detail: String,
+    val jauge: Jauge,
+    val mentions: List<MentionStock> = emptyList(),
+)
 
-/**
- * L'onglet Stock, une carte par prescription du traitement, la moins couverte d'abord ; les « si besoin », sans couverture,
- * viennent en dernier. Jamais le mot « ligne » à l'écran : on affiche le libellé et le médecin.
- */
-fun ongletStock(ordonnances: Ordonnances, stock: Stock, aujourdhui: LocalDate): OngletStockEtat {
-    val medecins = ordonnances.liste.filter { it.statut == StatutOrdonnance.ACTIVE }
-        .flatMap { o -> o.lignes.map { it.id to o.prescripteur } }.toMap()
-    val cartes = ordonnances.traitement
-        .map { it to stock.couverture(it) }
-        .sortedBy { (_, couverture) -> couverture ?: Int.MAX_VALUE }
-        .map { (ligne, couverture) -> carte(ligne, couverture, stock, medecins.getValue(ligne.id)) }
-    val vide = "Aucune ordonnance active : ajoute d'abord tes ordonnances, puis entre tes boîtes.".takeIf { cartes.isEmpty() }
-    return OngletStockEtat(dateCourte(aujourdhui), cartes, vide)
+/** Les mentions d'une prescription en stock bas, avec leur texte. */
+enum class MentionStock(val libelle: String) {
+    AUCUNE_BOITE("aucune boîte"),
+    STOCK_BAS("stock bas"),
+    ORDONNANCE_EXPIREE("ordonnance expirée"),
 }
 
-private fun carte(ligne: LigneOrdonnance, couverture: Int?, stock: Stock, medecin: String): CarteStock {
-    val quantite = stock.stockLigne(ligne.id)
-    val sansBoite = stock.boitesEnStock(ligne.id).isEmpty()
-    val contenu = if (sansBoite) "aucune boîte" else quantiteUnite(quantite, ligne.unite)
-    return if (couverture == null) {
-        val unite = quantiteUnite(quantite, ligne.unite).substringAfter(' ')
-        val detail = listOfNotNull(medecin, "si besoin", "aucune boîte".takeIf { sansBoite }).joinToString(" · ")
-        CarteStock(ligne.id, ligne.libelle, quantite.affichage(), unite, detail)
-    } else {
-        CarteStock(ligne.id, ligne.libelle, "$couverture", if (couverture > 1) "jours" else "jour", "$medecin · $contenu")
+/** La jauge est pleine à 30 jours, le plus haut seuil réglable ; le pointillé du seuil tombe au même endroit pour un « si besoin ». */
+private val JOURS_JAUGE = SeuilCouverture.BORNES.last
+
+/**
+ * L'onglet Stock [aujourdhui] avec le [seuil] réglé : les prescriptions en stock bas dans le bandeau, puis les autres, chaque
+ * groupe la moins couverte d'abord, les « si besoin » en dernier. Jamais le mot « ligne » à l'écran : le libellé et le médecin.
+ */
+fun ongletStock(ordonnances: Ordonnances, stock: Stock, aujourdhui: LocalDate, seuil: SeuilCouverture): OngletStockEtat {
+    val (basses, autres) = stock.situations(ordonnances, aujourdhui, seuil)
+        .sortedBy { it.couverture ?: Int.MAX_VALUE }
+        .partition { it.enStockBas }
+    val carte = { s: SituationStock -> carte(s, ordonnances, aujourdhui, seuil) }
+    val n = basses.size
+    return OngletStockEtat(
+        contexte = dateCourte(aujourdhui),
+        bientotEpuises = "$n bientôt épuisé${if (n > 1) "s" else ""}".takeIf { n > 0 },
+        alerte = BandeauStockBas("Bientôt épuisés", "sous ${seuil.jours} jours", basses.map(carte)).takeIf { n > 0 },
+        reste = autres.map(carte),
+        vide = "Aucune ordonnance active : ajoute d'abord tes ordonnances, puis entre tes boîtes.".takeIf { basses.isEmpty() && autres.isEmpty() },
+    )
+}
+
+/** Le compteur de l'onglet Stock dans la barre du bas. */
+fun prescriptionsEnStockBas(ordonnances: Ordonnances, stock: Stock, aujourdhui: LocalDate, seuil: SeuilCouverture): Int =
+    stock.situations(ordonnances, aujourdhui, seuil).count { it.enStockBas }
+
+private fun carte(s: SituationStock, ordonnances: Ordonnances, aujourdhui: LocalDate, seuil: SeuilCouverture): CarteStock {
+    val l = s.ligne
+    val medecin = s.ordonnance.prescripteur
+    val expiree = ordonnances.alerteFinDeValidite(s.ordonnance.id, aujourdhui, DelaiAlerteValidite.PAR_DEFAUT)?.expiree == true
+    val mentions = if (!s.enStockBas) emptyList() else listOfNotNull(if (s.sansBoite) MentionStock.AUCUNE_BOITE else MentionStock.STOCK_BAS, MentionStock.ORDONNANCE_EXPIREE.takeIf { expiree })
+    // « aucune boîte » n'est écrit qu'une fois : dans les mentions quand il y en a
+    val aucuneBoite = MentionStock.AUCUNE_BOITE.libelle.takeIf { s.sansBoite && !s.enStockBas }
+    val couverture = s.couverture
+    if (couverture == null) {
+        val unite = quantiteUnite(s.stock, l.unite).substringAfter(' ')
+        val detail = listOfNotNull(medecin, "si besoin", l.seuilMinimum?.let { "seuil " + seuilTexte(it, l.unite) }, aucuneBoite).joinToString(" · ")
+        return CarteStock(l.id, l.libelle, s.stock.affichage(), unite, detail, jaugeSiBesoin(s, seuil), mentions)
     }
+    val detail = listOfNotNull(medecin, if (s.sansBoite) null else quantiteUnite(s.stock, l.unite), aucuneBoite).joinToString(" · ")
+    val jauge = Jauge(minOf(1f, couverture.toFloat() / JOURS_JAUGE), checkNotNull(s.seuilJours).toFloat() / JOURS_JAUGE, s.enStockBas)
+    return CarteStock(l.id, l.libelle, "$couverture", jours(couverture).substringAfter(' '), detail, jauge, mentions)
+}
+
+/** En unités : pleine à seuil minimum × 30 / seuil de couverture ; sans seuil minimum, pleine à deux boîtes et sans pointillé. */
+private fun jaugeSiBesoin(s: SituationStock, seuil: SeuilCouverture): Jauge {
+    val avecSeuil = s.ligne.seuilMinimum != null
+    val plein = if (avecSeuil) s.seuilMinimum?.let { it.milliemes.toFloat() * JOURS_JAUGE / seuil.jours } else s.unitesParBoite?.let { it.milliemes * 2f }
+    val remplissage = if (plein == null || plein == 0f) 0f else minOf(1f, s.stock.milliemes / plein)
+    return Jauge(remplissage, (seuil.jours.toFloat() / JOURS_JAUGE).takeIf { avecSeuil }, s.enStockBas)
 }
 
 /** Le récapitulatif d'une entrée de boîtes, déjà mis en mots. */

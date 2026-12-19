@@ -25,6 +25,9 @@ import app.mediplanner.core.Produit
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Rattachement
 import app.mediplanner.core.Rythme
+import app.mediplanner.core.SeuilCouverture
+import app.mediplanner.core.SeuilMinimum
+import app.mediplanner.core.UniteSeuil
 import app.mediplanner.core.StatutBoite
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.Stock
@@ -60,6 +63,13 @@ interface DepotStock {
     fun executer(effets: List<Effet>)
 }
 
+/** Lit et enregistre les réglages de l'utilisateur. */
+interface DepotReglages {
+    /** Le seuil de couverture réglé, 7 jours tant qu'il ne l'a jamais été. */
+    fun lireSeuilCouverture(): SeuilCouverture
+    fun enregistrer(seuil: SeuilCouverture)
+}
+
 /** Identifiants uniques, pour que l'export et l'import ne mélangent jamais deux lignes. */
 object IdentifiantsAleatoires : Identifiants {
     override fun ordonnance() = OrdonnanceId(UUID.randomUUID().toString())
@@ -73,11 +83,11 @@ object IdentifiantsAleatoires : Identifiants {
  * Une ordonnance garde l'ordonnance qu'elle remplace, une ligne reprise la ligne qu'elle reprend.
  * Un produit copie les données de la base médicaments au scan et ne change plus ; un seul produit par CIP13. Aucune clé vers la base médicaments,
  * le rattachement n'en garde que l'identifiant (ADR 0012). Doses en millièmes (ADR 0009).
- * Une heure forcée par moment, null pour l'heure du moment.
+ * Une heure forcée par moment, null pour l'heure du moment. Les réglages de l'utilisateur, une valeur par clé.
  * [nom] null : base en mémoire, pour les tests.
  */
 class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
-    SQLiteOpenHelper(context, nom, null, VERSION), DepotOrdonnances, DepotStock {
+    SQLiteOpenHelper(context, nom, null, VERSION), DepotOrdonnances, DepotStock, DepotReglages {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -125,6 +135,14 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         ajouterRythmes(db)
         ajouterRemplacement(db)
         creerBoites(db)
+        ajouterSeuilsEtReglages(db)
+    }
+
+    /** Seuil minimum d'une ligne « si besoin » (valeur, et UNITES ou BOITES), null sans seuil ; réglages, une valeur par clé. */
+    private fun ajouterSeuilsEtReglages(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE ligne ADD COLUMN seuil_min_valeur INTEGER")
+        db.execSQL("ALTER TABLE ligne ADD COLUMN seuil_min_unite TEXT")
+        db.execSQL("CREATE TABLE reglage (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL)")
     }
 
     /**
@@ -209,6 +227,21 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 6) ajouterRemplacement(db)
         // version 7 : boîtes et mouvements (ticket #53)
         if (ancienne < 7) creerBoites(db)
+        // version 8 : seuil minimum d'un « si besoin » et réglages (ticket #54)
+        if (ancienne < 8) ajouterSeuilsEtReglages(db)
+    }
+
+    override fun lireSeuilCouverture(): SeuilCouverture =
+        readableDatabase.rawQuery("SELECT valeur FROM reglage WHERE cle = ?", arrayOf(REGLAGE_SEUIL_COUVERTURE)).use { c ->
+            if (c.moveToFirst()) SeuilCouverture(c.getString(0).toInt()) else SeuilCouverture.PAR_DEFAUT
+        }
+
+    override fun enregistrer(seuil: SeuilCouverture) {
+        val valeurs = ContentValues().apply {
+            put("cle", REGLAGE_SEUIL_COUVERTURE)
+            put("valeur", seuil.jours.toString())
+        }
+        writableDatabase.insertWithOnConflict("reglage", null, valeurs, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     /** L'ordonnance remplacée par une ordonnance au renouvellement, et la ligne que reprend une ligne reprise ; null sinon. */
@@ -392,6 +425,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         }
         put("retiree_le", l.retireeLe?.toString())
         put("reprend_id", l.reprend?.valeur)
+        put("seuil_min_valeur", l.seuilMinimum?.valeur)
+        put("seuil_min_unite", l.seuilMinimum?.unite?.name)
         COLONNES_HEURE.forEach { (moment, colonne) -> put(colonne, l.heuresForcees[moment]?.toString()) }
     }
 
@@ -525,6 +560,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         },
         retireeLe = c.texteOuNull("retiree_le")?.let(LocalDate::parse),
         reprend = c.texteOuNull("reprend_id")?.let(::LigneId),
+        seuilMinimum = c.texteOuNull("seuil_min_valeur")?.let { SeuilMinimum(it.toInt(), UniteSeuil.valueOf(c.texte("seuil_min_unite"))) },
         heuresForcees = COLONNES_HEURE.mapNotNull { (moment, colonne) -> c.texteOuNull(colonne)?.let { moment to LocalTime.parse(it) } }.toMap(),
     )
 
@@ -539,7 +575,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 7
+        private const val VERSION = 8
+        private const val REGLAGE_SEUIL_COUVERTURE = "seuil_couverture"
         private const val NATURE_A_RENOUVELER = "A_RENOUVELER"
         private const val NATURE_PONCTUELLE = "PONCTUELLE"
         private const val RYTHME_TOUS_LES_JOURS = "TOUS_LES_JOURS"

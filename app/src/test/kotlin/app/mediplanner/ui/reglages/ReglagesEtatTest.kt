@@ -1,5 +1,6 @@
 package app.mediplanner.ui.reglages
 
+import app.mediplanner.core.SeuilCouverture
 import app.mediplanner.donnees.EtatBaseMedicaments
 import app.mediplanner.donnees.PublicationBase
 import app.mediplanner.donnees.ResultatMiseAJour
@@ -128,5 +129,26 @@ class ReglagesEtatTest {
     fun `sans appli trop ancienne notée, aucune mention`() {
         assertNull(section().appliTropAncienne)
         assertNull(section(base.copy(dernierResultat = null)).appliTropAncienne)
+    }
+}
+
+/** La section « Stock » des réglages : le seuil de couverture, réglé par − et +. */
+class SectionStockEtatTest {
+    private val base = EtatBaseMedicaments(null, null, null, appliTropAncienne = false)
+
+    @Test
+    fun `la section dit le seuil de couverture et ce qu'il déclenche`() {
+        val s = reglagesEtat(base, seuil = SeuilCouverture(7)).stock
+        assertEquals("7 jours", s.seuil)
+        assertEquals("Une prescription passe en stock bas quand il lui reste moins de 7 jours de traitement.", s.explication)
+        assertTrue(s.moinsActif && s.plusActif)
+    }
+
+    @Test
+    fun `le seuil ne descend pas sous 1 jour et ne dépasse pas 30 jours`() {
+        val un = reglagesEtat(base, seuil = SeuilCouverture(1)).stock
+        assertEquals("1 jour", un.seuil)
+        assertFalse(un.moinsActif)
+        assertFalse(reglagesEtat(base, seuil = SeuilCouverture(30)).stock.plusActif)
     }
 }

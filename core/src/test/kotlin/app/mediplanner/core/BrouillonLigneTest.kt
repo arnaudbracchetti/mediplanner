@@ -253,4 +253,36 @@ class BrouillonLigneTest {
         }
         assertFailsWith<IllegalArgumentException> { Rythme.SiBesoin(Quantite.ZERO) }
     }
+
+    @Test
+    fun `un « si besoin » garde son seuil minimum facultatif, en unités ou en boîtes`() {
+        val siBesoin = BrouillonLigne.libre("Paracétamol 1 g").avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().plusParPrise()
+
+        assertNull(siBesoin.ligne(LigneId("l1")).seuilMinimum)
+        assertEquals(SeuilMinimum(8, UniteSeuil.UNITES), siBesoin.avecSeuilMinimum(8).ligne(LigneId("l1")).seuilMinimum)
+        assertEquals(
+            SeuilMinimum(2, UniteSeuil.BOITES),
+            siBesoin.avecSeuilMinimum(2).avecUniteSeuil(UniteSeuil.BOITES).ligne(LigneId("l1")).seuilMinimum,
+        )
+        assertNull(siBesoin.avecSeuilMinimum(8).avecSeuilMinimum(null).ligne(LigneId("l1")).seuilMinimum)
+        assertNull(siBesoin.avecSeuilMinimum(0).ligne(LigneId("l1")).seuilMinimum)
+    }
+
+    @Test
+    fun `le seuil minimum reste dans le brouillon mais ne s'applique qu'en « si besoin »`() {
+        val b = BrouillonLigne.libre("Paracétamol 1 g").avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().avecSeuilMinimum(8)
+            .avecRythme(ChoixRythme.TOUS_LES_JOURS).plus(Moment.MATIN)
+
+        assertNull(b.ligne(LigneId("l1")).seuilMinimum)
+        assertEquals(8, b.avecRythme(ChoixRythme.SI_BESOIN).seuilValeur)
+    }
+
+    @Test
+    fun `l'écran de posologie d'un « si besoin » s'ouvre avec son seuil minimum`() {
+        val ligne = LigneOrdonnance(
+            LigneId("l1"), "Paracétamol 1 g", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(1)),
+            seuilMinimum = SeuilMinimum(2, UniteSeuil.BOITES),
+        )
+        assertEquals(ligne, BrouillonLigne.depuisLigne(ligne).ligne(ligne.id))
+    }
 }

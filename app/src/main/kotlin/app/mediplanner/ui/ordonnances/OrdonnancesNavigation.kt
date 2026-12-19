@@ -233,6 +233,8 @@ private fun <P : ParcoursLigne<P>> EtapeLigne(
                 onPlusParPrise = { modifier { it.plusParPrise() } },
                 onMoinsParPrise = { modifier { it.moinsParPrise() } },
                 onChoisirParPrise = { q -> modifier { it.choisirParPrise(q) } },
+                onSeuil = { t -> modifier { it.avecSeuilMinimum(t) } },
+                onUniteSeuil = { u -> modifier { it.avecUniteSeuil(u) } },
             ),
             onAjouter = { modifier { it.ajouterLigne() } },
             onRetour = onRetour,

@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.mediplanner.donnees.MiseAJourBaseMedicaments
@@ -60,6 +61,12 @@ fun MediplannerApp() {
     }
     val stock = stockViewModel()
     val entree by stock.entree.collectAsStateWithLifecycle()
+    val enStockBas by stock.enStockBas.collectAsStateWithLifecycle()
+    // le compteur de la barre du bas se tient à jour hors de l'onglet Stock : à l'ouverture, et au retour des ordonnances ou des réglages
+    LifecycleStartEffect(stock) {
+        stock.relire()
+        onStopOrDispose { }
+    }
     // Chaque onglet a son fond plein. Aujourd'hui est défini dans DESIGN.md ; Stock (pervenche) reste à y valider.
     val fond = when (onglet) {
         Onglet.AUJOURDHUI -> Couleurs.JaunePastille
@@ -76,7 +83,7 @@ fun MediplannerApp() {
                 else -> EcranProvisoire(onglet.libelle)
             }
         }
-        if (!enEntree) BarreNavigation(onglet, fond, Demo.LIGNES_EN_STOCK_BAS, onChoisir = { onglet = it })
+        if (!enEntree) BarreNavigation(onglet, fond, enStockBas, onChoisir = { onglet = it })
     }
 }
 
@@ -85,7 +92,7 @@ private fun stockViewModel(): StockViewModel {
     val context = LocalContext.current.applicationContext
     return viewModel {
         val base = BaseUtilisateur.de(context)
-        StockViewModel(base, base, BaseMedicamentsSqlite.de(context), IdentifiantsAleatoires, ::heureDuTelephone)
+        StockViewModel(base, base, base, BaseMedicamentsSqlite.de(context), IdentifiantsAleatoires, ::heureDuTelephone)
     }
 }
 
@@ -115,9 +122,9 @@ private fun Ordonnances(onFermer: () -> Unit) {
 private fun Reglages(onFermer: () -> Unit) {
     val context = LocalContext.current.applicationContext
     BackHandler(onBack = onFermer)
-    val vm = viewModel { ReglagesViewModel(MiseAJourBaseMedicaments.de(context)) }
+    val vm = viewModel { ReglagesViewModel(BaseUtilisateur.de(context), MiseAJourBaseMedicaments.de(context)) }
     val etat by vm.etat.collectAsStateWithLifecycle()
-    ReglagesEcran(etat, onFermer, vm::mettreAJour)
+    ReglagesEcran(etat, onFermer, vm::mettreAJour, onMoinsSeuil = vm::moinsSeuil, onPlusSeuil = vm::plusSeuil)
 }
 
 @Composable

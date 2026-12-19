@@ -27,6 +27,8 @@ import app.mediplanner.core.Nature
 import app.mediplanner.core.Duree
 import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
+import app.mediplanner.core.UniteSeuil
+import app.mediplanner.core.SeuilCouverture
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -217,9 +219,12 @@ class BaseUtilisateurTest {
                 .basculerJour(DayOfWeek.MONDAY).basculerJour(DayOfWeek.THURSDAY),
         )
         .ajouterLigne(BrouillonLigne.libre("Doliprane 1000 mg").avecRythme(ChoixRythme.SI_BESOIN).choisirParPrise(Quantite.parse("1,5")))
+        .ajouterLigne(
+            BrouillonLigne.libre("Spasfon").avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().avecSeuilMinimum(2).avecUniteSeuil(UniteSeuil.BOITES),
+        )
 
     @Test
-    fun `une ligne relue garde son rythme, ses jours et sa dose par prise`() {
+    fun `une ligne relue garde son rythme, ses jours, sa dose par prise et son seuil minimum`() {
         val resultat = Ordonnances(emptyList()).creer(brouillonRythmes(), ids)
         val base = BaseUtilisateur(context, nom = null)
 
@@ -245,6 +250,9 @@ class BaseUtilisateurTest {
             v4.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN reprend_id")
             v4.writableDatabase.execSQL("DROP TABLE mouvement")
             v4.writableDatabase.execSQL("DROP TABLE boite")
+            v4.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN seuil_min_valeur")
+            v4.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN seuil_min_unite")
+            v4.writableDatabase.execSQL("DROP TABLE reglage")
             v4.writableDatabase.version = 4
         }
         val base = BaseUtilisateur(context, nom)
@@ -399,6 +407,9 @@ class BaseUtilisateurTest {
             v5.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN reprend_id")
             v5.writableDatabase.execSQL("DROP TABLE mouvement")
             v5.writableDatabase.execSQL("DROP TABLE boite")
+            v5.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN seuil_min_valeur")
+            v5.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN seuil_min_unite")
+            v5.writableDatabase.execSQL("DROP TABLE reglage")
             v5.writableDatabase.version = 5
         }
         val base = BaseUtilisateur(context, nom)
@@ -460,6 +471,9 @@ class BaseUtilisateurTest {
             val o = ordonnanceAvecRamipril(v6)
             v6.writableDatabase.execSQL("DROP TABLE mouvement")
             v6.writableDatabase.execSQL("DROP TABLE boite")
+            v6.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN seuil_min_valeur")
+            v6.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN seuil_min_unite")
+            v6.writableDatabase.execSQL("DROP TABLE reglage")
             v6.writableDatabase.version = 6
             o
         }
@@ -472,5 +486,40 @@ class BaseUtilisateurTest {
         base.executer(entree.effets)
 
         assertEquals(entree.stock, base.lireStock())
+    }
+
+    @Test
+    fun `le seuil de couverture vaut 7 jours tant qu'il n'est pas réglé, puis se relit tel qu'enregistré`() {
+        val base = BaseUtilisateur(context, nom = null)
+        assertEquals(SeuilCouverture.PAR_DEFAUT, base.lireSeuilCouverture())
+
+        base.enregistrer(SeuilCouverture(10))
+        base.enregistrer(SeuilCouverture(12))
+
+        assertEquals(SeuilCouverture(12), base.lireSeuilCouverture())
+    }
+
+    @Test
+    fun `une base de la version 7 reçoit le seuil minimum et les réglages sans perdre ses ordonnances ni son stock`() {
+        val nom = "utilisateur-v7.db"
+        context.deleteDatabase(nom)
+        val (ordonnances, stock) = BaseUtilisateur(context, nom).use { v7 ->
+            val o = ordonnanceAvecRamipril(v7)
+            val ligne = o.traitement.single().id
+            v7.executer(v7.lireStock().entrer(BrouillonEntree().ajouter(produit, ligne), o, LocalDateTime(2026, 12, 19, 10, 30), ids).effets)
+            v7.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN seuil_min_valeur")
+            v7.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN seuil_min_unite")
+            v7.writableDatabase.execSQL("DROP TABLE reglage")
+            v7.writableDatabase.version = 7
+            o to v7.lireStock()
+        }
+        val base = BaseUtilisateur(context, nom)
+
+        assertEquals(ordonnances, base.lire())
+        assertEquals(stock, base.lireStock())
+        assertEquals(SeuilCouverture.PAR_DEFAUT, base.lireSeuilCouverture())
+        val nouvelle = ordonnances.creer(brouillonRythmes(), ids)
+        base.executer(nouvelle.effets)
+        assertEquals(nouvelle.ordonnances, base.lire())
     }
 }

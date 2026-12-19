@@ -15,12 +15,17 @@ import app.mediplanner.core.Quantite
 import app.mediplanner.core.prescriptionsARattacher
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Stock
+import app.mediplanner.core.SeuilCouverture
 import app.mediplanner.donnees.DepotOrdonnances
+import app.mediplanner.donnees.DepotReglages
 import app.mediplanner.donnees.DepotStock
 import app.mediplanner.donnees.lireAJour
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -49,12 +54,13 @@ data class EntreeEnCours(
 data class FeuilleOuverte(val index: Int, val produit: Produit, val prescriptions: List<PrescriptionARattacher>)
 
 /**
- * Tient les ordonnances et le stock lus dans la base utilisateur, et l'entrée de boîtes en cours.
+ * Tient les ordonnances, le stock et le seuil de couverture lus dans la base utilisateur, et l'entrée de boîtes en cours.
  * L'entrée reste en mémoire : seul [valider] écrit dans la base.
  */
 class StockViewModel(
     private val ordonnancesDepot: DepotOrdonnances,
     private val stockDepot: DepotStock,
+    private val reglages: DepotReglages,
     private val base: BaseMedicaments,
     private val identifiants: Identifiants,
     private val maintenant: () -> LocalDateTime,
@@ -63,6 +69,7 @@ class StockViewModel(
 
     private val _ordonnances = MutableStateFlow<Ordonnances?>(null)
     private val _stock = MutableStateFlow<Stock?>(null)
+    private val _seuil = MutableStateFlow(SeuilCouverture.PAR_DEFAUT)
     private val _entree = MutableStateFlow<EntreeEnCours?>(null)
     private val _confirmation = MutableStateFlow<String?>(null)
     private val _erreur = MutableStateFlow<String?>(null)
@@ -75,6 +82,12 @@ class StockViewModel(
     /** null tant que la base n'est pas lue. */
     val ordonnances: StateFlow<Ordonnances?> = _ordonnances.asStateFlow()
     val stock: StateFlow<Stock?> = _stock.asStateFlow()
+    val seuil: StateFlow<SeuilCouverture> = _seuil.asStateFlow()
+
+    /** Le nombre de prescriptions en stock bas, pour la barre du bas ; 0 tant que la base n'est pas lue. */
+    val enStockBas: StateFlow<Int> = combine(_ordonnances, _stock, _seuil) { o, s, seuil ->
+        if (o == null || s == null) 0 else prescriptionsEnStockBas(o, s, maintenant().date, seuil)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     val entree: StateFlow<EntreeEnCours?> = _entree.asStateFlow()
 
     /** « N boîtes entrées », après « Entrer en stock » ; effacé par [effacerConfirmation]. */
@@ -83,13 +96,16 @@ class StockViewModel(
     /** Message affiché si l'enregistrement a échoué ; le récapitulatif est gardé pour réessayer. */
     val erreur: StateFlow<String?> = _erreur.asStateFlow()
 
-    /** Relit ordonnances et stock, chaque fois que l'onglet revient au premier plan : ils ont pu changer ailleurs. */
+    /** Relit ordonnances, stock et seuil chaque fois que l'appli ou l'onglet revient au premier plan : ils ont pu changer ailleurs. */
     fun relire() {
         if (enregistrement?.isActive == true) return
         viewModelScope.launch {
-            val (ordonnances, stock) = withContext(Dispatchers.IO) { ordonnancesDepot.lireAJour(maintenant().date) to stockDepot.lireStock() }
+            val (ordonnances, stock, seuil) = withContext(Dispatchers.IO) {
+                Triple(ordonnancesDepot.lireAJour(maintenant().date), stockDepot.lireStock(), reglages.lireSeuilCouverture())
+            }
             _ordonnances.value = ordonnances
             _stock.value = stock
+            _seuil.value = seuil
         }
     }
 

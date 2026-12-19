@@ -27,6 +27,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -54,18 +63,33 @@ import app.mediplanner.ui.theme.Typo
 import app.mediplanner.ui.theme.encre
 
 /**
- * L'onglet Stock (fond pervenche, posé par l'appli) : ligne de contexte, titre, une carte par prescription, et le bouton rond
- * citron « Entrer des boîtes » qui lance le scan. [confirmation] : « N boîtes entrées », en bas, après une entrée.
+ * L'onglet Stock (fond pervenche, posé par l'appli), variante D : ligne de contexte, titre, bandeau orange des prescriptions
+ * bientôt épuisées, « Le reste du traitement », et le bouton rond citron « Entrer des boîtes » qui lance le scan.
+ * [confirmation] : « N boîtes entrées », en bas, après une entrée.
  */
 @Composable
 fun OngletStockEcran(etat: OngletStockEtat, confirmation: String?, onEntrer: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())) {
-            Texte(etat.contexte, Typo.action, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp))
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Texte(etat.contexte, Typo.action, Modifier.weight(1f))
+                etat.bientotEpuises?.let { Texte(it, Typo.hand) }
+            }
             Texte("Stock", Typo.headline, Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp).semantics { heading() })
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                 etat.vide?.let { Texte(it, Typo.hand, Modifier.padding(top = 4.dp)) }
-                etat.cartes.forEachIndexed { i, carte -> Carte(carte, i) }
+                etat.alerte?.let { Bandeau(it) }
+                if (etat.reste.isNotEmpty()) {
+                    Row(
+                        Modifier.padding(top = if (etat.alerte == null) 4.dp else 8.dp, bottom = 10.dp).semantics(mergeDescendants = true) { heading() },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Texte(etat.titreReste.uppercase(), Typo.label.copy(fontWeight = FontWeight(750), letterSpacing = 0.8.sp))
+                        Texte("${etat.reste.size}", Typo.handSm.copy(fontWeight = FontWeight(700)))
+                    }
+                    etat.reste.forEachIndexed { i, carte -> Carte(carte, i) }
+                }
             }
             // la place du bouton rond, pour que la dernière carte ne passe pas dessous
             Spacer(Modifier.height(88.dp))
@@ -77,10 +101,34 @@ fun OngletStockEcran(etat: OngletStockEtat, confirmation: String?, onEntrer: () 
     }
 }
 
+/** Le bandeau orange, légèrement penché : icône « boîte ! », « Bientôt épuisés » et la précision manuscrite, puis les cartes. */
 @Composable
-private fun Carte(carte: CarteStock, graine: Int) {
+private fun Bandeau(alerte: BandeauStockBas) {
     Column(
         Modifier
+            .fillMaxWidth()
+            .padding(bottom = 14.dp)
+            .rotate(-.6f)
+            .encre(Couleurs.Orange, Coins.Carte, Ombre.Moyenne, graine = 31)
+            .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 2.dp),
+    ) {
+        Row(
+            Modifier.padding(bottom = 10.dp).semantics(mergeDescendants = true) { heading() },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Image(painterResource(R.drawable.ic_stock_alert), null, Modifier.size(24.dp))
+            Texte(alerte.titre, Typo.action.copy(fontWeight = FontWeight(750)))
+            Texte(alerte.precision, Typo.hand)
+        }
+        alerte.cartes.forEachIndexed { i, carte -> Carte(carte, i + 20, Modifier.rotate(.6f)) }
+    }
+}
+
+@Composable
+private fun Carte(carte: CarteStock, graine: Int, modifier: Modifier = Modifier) {
+    Column(
+        modifier
             .fillMaxWidth()
             .padding(bottom = 12.dp)
             .encre(Couleurs.Papier, Coins.Carte, Ombre.Moyenne, graine = graine + 5)
@@ -93,7 +141,56 @@ private fun Carte(carte: CarteStock, graine: Int) {
             Texte(carte.unite, Typo.handXs, Modifier.padding(bottom = 3.dp))
         }
         Texte(carte.detail, Typo.label, Modifier.padding(top = 4.dp))
+        JaugeCouverture(carte.jauge, graine)
+        if (carte.mentions.isNotEmpty()) {
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                carte.mentions.forEachIndexed { i, m -> Mention(m, graine * 3 + i) }
+            }
+        }
     }
+}
+
+/** Jauge de 14 dp : remplissage menthe (orange en stock bas) et pointillé d'encre au seuil. La carte lit déjà les chiffres. */
+@Composable
+private fun JaugeCouverture(jauge: Jauge, graine: Int) {
+    val trait = with(LocalDensity.current) { 2.dp.toPx() }
+    val tirets = remember(trait) { PathEffect.dashPathEffect(floatArrayOf(trait * 2, trait * 1.5f)) }
+    Box(
+        Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .height(14.dp)
+            .encre(Couleurs.Papier, Coins.dp(8, 6, 9, 5), Ombre.Aucune, graine = graine + 40)
+            .drawWithContent {
+                // le remplissage reste à l'intérieur du contour
+                val largeur = (size.width - trait) * jauge.remplissage
+                if (largeur > trait) {
+                    drawRoundRect(
+                        if (jauge.bas) Couleurs.Orange else Couleurs.Menthe,
+                        Offset(trait, trait),
+                        Size(largeur - trait, size.height - 2 * trait),
+                        CornerRadius(trait * 2),
+                    )
+                    drawLine(Couleurs.Encre, Offset(largeur, trait), Offset(largeur, size.height - trait), trait)
+                }
+                jauge.seuil?.let { x ->
+                    drawLine(Couleurs.Encre, Offset(size.width * x, 0f), Offset(size.width * x, size.height), trait, pathEffect = tirets)
+                }
+                drawContent()
+            },
+    )
+}
+
+/** Étiquette manuscrite d'une prescription en stock bas : orange pour le stock, rose pour l'ordonnance expirée. */
+@Composable
+private fun Mention(mention: MentionStock, graine: Int) {
+    Texte(
+        mention.libelle,
+        Typo.label,
+        Modifier
+            .encre(if (mention == MentionStock.ORDONNANCE_EXPIREE) Couleurs.Rose else Couleurs.Orange, Coins.Etiquette, Ombre.Aucune, graine = graine)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
 }
 
 /** Bouton rond citron de 64 dp, l'action principale de l'onglet : lancer le scan. */

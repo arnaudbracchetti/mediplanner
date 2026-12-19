@@ -1,8 +1,11 @@
 package app.mediplanner.ui.reglages
 
+import android.database.SQLException
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.mediplanner.core.SeuilCouverture
+import app.mediplanner.donnees.DepotReglages
 import app.mediplanner.donnees.EtatBaseMedicaments
 import app.mediplanner.donnees.MiseAJourBaseMedicaments
 import app.mediplanner.donnees.ResultatMiseAJour
@@ -16,29 +19,55 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Tient l'état de la base médicaments et la vérification lancée par « Mettre à jour maintenant ».
+ * Tient le seuil de couverture, l'état de la base médicaments et la vérification lancée par « Mettre à jour maintenant ».
+ * Le seuil est enregistré à chaque toucher sur − ou +.
  * L'état est relu par [lireEtat] à l'ouverture et après chaque vérification : une base mise à jour montre aussitôt
  * sa nouvelle date. Les deux opérations tournent hors du fil principal.
  */
 class ReglagesViewModel(
+    private val reglages: DepotReglages,
     private val lireEtat: () -> EtatBaseMedicaments,
     private val verifierEtMettreAJour: () -> ResultatMiseAJour,
 ) : ViewModel() {
 
     /** Les réglages de la base médicaments de l'appli. */
-    constructor(maj: MiseAJourBaseMedicaments) : this(maj::etat, maj::verifierEtMettreAJour)
+    constructor(reglages: DepotReglages, maj: MiseAJourBaseMedicaments) : this(reglages, maj::etat, maj::verifierEtMettreAJour)
 
     private val base = MutableStateFlow<EtatBaseMedicaments?>(null)
     private val enCours = MutableStateFlow(false)
     private val resultat = MutableStateFlow<ResultatMiseAJour?>(null)
+    private val seuil = MutableStateFlow<SeuilCouverture?>(null)
 
-    /** null tant que la base n'est pas lue. */
-    val etat: StateFlow<ReglagesEtat?> = combine(base, enCours, resultat) { base, enCours, resultat ->
-        base?.let { reglagesEtat(it, enCours, resultat) }
+    /** null tant que la base et le seuil ne sont pas lus. */
+    val etat: StateFlow<ReglagesEtat?> = combine(base, enCours, resultat, seuil) { base, enCours, resultat, seuil ->
+        if (base == null || seuil == null) null else reglagesEtat(base, enCours, resultat, seuil)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
-        viewModelScope.launch { relire() }
+        viewModelScope.launch {
+            seuil.value = withContext(Dispatchers.IO) { reglages.lireSeuilCouverture() }
+            relire()
+        }
+    }
+
+    fun plusSeuil() = changerSeuil(+1)
+
+    fun moinsSeuil() = changerSeuil(-1)
+
+    /** Hors des bornes, rien ne change. */
+    private fun changerSeuil(pas: Int) {
+        val jours = (seuil.value ?: return).jours + pas
+        if (jours !in SeuilCouverture.BORNES) return
+        val nouveau = SeuilCouverture(jours)
+        seuil.value = nouveau
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                reglages.enregistrer(nouveau)
+            } catch (e: SQLException) {
+                // le seuil affiché reste celui de la session ; il sera relu au prochain lancement
+                Log.e(TAG, "Enregistrement du seuil de couverture impossible", e)
+            }
+        }
     }
 
     /** Geste volontaire : la même vérification que la tâche de fond, sur n'importe quel réseau. Ignoré si une tourne déjà. */

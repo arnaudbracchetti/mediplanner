@@ -90,6 +90,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
+import app.mediplanner.core.UniteSeuil
 import app.mediplanner.ui.composants.BoutonValeur
 import app.mediplanner.ui.composants.FeuilleDuBas
 import app.mediplanner.ui.composants.OptionFeuille
@@ -855,6 +856,8 @@ class ActionsRythme(
     val onPlusParPrise: () -> Unit,
     val onMoinsParPrise: () -> Unit,
     val onChoisirParPrise: (Quantite) -> Unit,
+    val onSeuil: (String) -> Unit,
+    val onUniteSeuil: (UniteSeuil) -> Unit,
 )
 
 /**
@@ -902,6 +905,7 @@ fun PosologieEcran(
             }
             if (etat.siBesoin) {
                 CompteurParPrise(etat.parPrise, rythme.onPlusParPrise, rythme.onMoinsParPrise, onValeur = { feuille = FeuillePosologie.ChoixFin(null) })
+                etat.seuil?.let { SeuilMinimumChamps(it, rythme.onSeuil, rythme.onUniteSeuil) }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     etat.colonnes.forEachIndexed { i, colonne ->
@@ -971,6 +975,15 @@ private fun <T> Grille(elements: List<T>, modifier: Modifier = Modifier, bouton:
                 repeat(4 - rangee.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+    }
+}
+
+/** Le seuil minimum facultatif d'un « si besoin » : sous lui, la prescription passe en stock bas. */
+@Composable
+private fun SeuilMinimumChamps(seuil: SeuilEtat, onSeuil: (String) -> Unit, onUnite: (UniteSeuil) -> Unit) {
+    PanneauChamps(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        RangeeTexte("Prévenir sous", seuil.valeur, onSeuil, indication = "facultatif", chiffres = true)
+        RangeeSegments("Prévenir sous", seuil.unites.map { it.libelle }, seuil.unites.indexOfFirst { it.choisie }) { onUnite(seuil.unites[it].unite) }
     }
 }
 

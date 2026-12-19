@@ -24,6 +24,7 @@ import kotlinx.datetime.LocalDate
 fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
     val ordonnances by vm.ordonnances.collectAsStateWithLifecycle()
     val stock by vm.stock.collectAsStateWithLifecycle()
+    val seuil by vm.seuil.collectAsStateWithLifecycle()
     val entree by vm.entree.collectAsStateWithLifecycle()
     val confirmation by vm.confirmation.collectAsStateWithLifecycle()
     val erreur by vm.erreur.collectAsStateWithLifecycle()
@@ -42,7 +43,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
     val e = entree
     when (e?.etape) {
         null -> OngletStockEcran(
-            ongletStock(ordonnances ?: Ordonnances(emptyList()), stock ?: Stock(emptyList(), emptyList(), emptyList()), aujourdhui),
+            ongletStock(ordonnances ?: Ordonnances(emptyList()), stock ?: Stock(emptyList(), emptyList(), emptyList()), aujourdhui, seuil),
             confirmation,
             onEntrer = vm::commencerEntree,
         )

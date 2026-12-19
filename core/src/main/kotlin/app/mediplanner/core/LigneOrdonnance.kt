@@ -76,10 +76,21 @@ data class Posologie(private val doses: Map<Moment, Quantite>) {
     }
 }
 
+/** Ce que compte le seuil minimum d'une ligne « si besoin » : des unités de ligne, ou des boîtes. */
+enum class UniteSeuil { UNITES, BOITES }
+
+/** Seuil minimum facultatif d'une ligne « si besoin » : sous lui, elle est en stock bas. [valeur] au moins 1. */
+data class SeuilMinimum(val valeur: Int, val unite: UniteSeuil) {
+    init {
+        require(valeur >= 1) { "Un seuil minimum compte au moins 1" }
+    }
+}
+
 /**
  * Un médicament tel qu'écrit sur l'ordonnance, avec sa posologie et son rythme.
  * [heuresForcees] : heure propre à la ligne pour certains moments, à la place de l'heure du moment.
  * [reprend] : pour une ligne reprise, la ligne de l'ordonnance remplacée qu'elle reprend (ADR 0014).
+ * [seuilMinimum] : seulement pour une ligne « si besoin ».
  */
 data class LigneOrdonnance(
     val id: LigneId,
@@ -91,9 +102,11 @@ data class LigneOrdonnance(
     val rattachement: Rattachement? = null,
     val retireeLe: LocalDate? = null,
     val reprend: LigneId? = null,
+    val seuilMinimum: SeuilMinimum? = null,
 ) {
     init {
         require(rythme !is Rythme.SiBesoin || (posologie.estVide && heuresForcees.isEmpty())) { "Ligne si besoin avec des moments" }
+        require(seuilMinimum == null || rythme is Rythme.SiBesoin) { "Seuil minimum hors si besoin" }
     }
 
     val estLibre: Boolean get() = rattachement == null

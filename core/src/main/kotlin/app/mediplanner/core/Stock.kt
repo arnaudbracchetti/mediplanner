@@ -84,7 +84,7 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
     }
 
     /** Une boîte non vide a toujours une équivalence avec sa ligne ; à défaut, ses unités comptent telles quelles. */
-    private fun ratio(cip13: String, ligne: LigneId): Quantite =
+    internal fun ratio(cip13: String, ligne: LigneId): Quantite =
         equivalences.firstOrNull { it.cip13 == cip13 && it.ligne == ligne }?.ratio ?: Quantite.unites(1)
 
     /**

@@ -18,6 +18,7 @@ import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
+import app.mediplanner.core.UniteSeuil
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -458,6 +459,22 @@ class RythmeEtatTest {
     }
 
     @Test
+    fun `en si besoin, le seuil minimum facultatif se saisit en comprimés ou en boîtes, et entre dans le résumé`() {
+        val siBesoin = ramipril.avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().plusParPrise()
+
+        val vide = posologieEtat(siBesoin).seuil
+        assertEquals(SeuilEtat("", listOf(OptionSeuil(UniteSeuil.UNITES, "comprimés", true), OptionSeuil(UniteSeuil.BOITES, "boîtes", false))), vide)
+        assertEquals("1 comprimé par prise · si besoin", posologieEtat(siBesoin).resume)
+
+        val boites = posologieEtat(siBesoin.avecSeuilMinimum(2).avecUniteSeuil(UniteSeuil.BOITES))
+        assertEquals("2", boites.seuil?.valeur)
+        assertEquals(listOf(false, true), boites.seuil?.unites?.map { it.choisie })
+        assertEquals("1 comprimé par prise · si besoin · seuil 2 boîtes", boites.resume)
+
+        assertNull(posologieEtat(ramipril.avecSeuilMinimum(2)).seuil)
+    }
+
+    @Test
     fun `le choix fin par prise propose les mêmes valeurs que les moments`() {
         val c = choixFinParPrise(BrouillonLigne.libre("Doliprane").avecRythme(ChoixRythme.SI_BESOIN).choisirParPrise(Quantite.QUART))
         assertEquals("Combien par prise ?", c.titre)
@@ -530,6 +547,18 @@ class RevueEtRecapitulatifTest {
         val lignes = revueEtat(m).lignes
         assertEquals("Levothyrox 75 → Levothyrox 75 µg, tous les jours → le lundi", lignes[0].changements)
         assertEquals("soir ½ → 0, tous les jours → si besoin, 1 par prise", lignes[1].changements)
+    }
+
+    @Test
+    fun `un seuil minimum posé puis changé se lit en clair`() {
+        val siBesoin = BrouillonLigne.depuisLigne(martin.lignes[1]).avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().plusParPrise()
+        val pose = BrouillonModification.de(martin).modifierLigne(1, siBesoin.avecSeuilMinimum(8))
+        assertEquals("soir ½ → 0, tous les jours → si besoin, 1 par prise, seuil aucun → 8 comprimés", revueEtat(pose).lignes[1].changements)
+
+        val paracetamol = pose.revue.lignes[1].actuelle
+        val change = BrouillonModification.de(martin.copy(lignes = listOf(paracetamol)))
+            .modifierLigne(0, BrouillonLigne.depuisLigne(paracetamol).avecSeuilMinimum(1).avecUniteSeuil(UniteSeuil.BOITES))
+        assertEquals("seuil 8 comprimés → 1 boîte", revueEtat(change).lignes[0].changements)
     }
 
     @Test

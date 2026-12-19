@@ -39,7 +39,4 @@ object Demo {
             Prise(Moment.COUCHER, LocalTime(22, 30), midi.filter { it.id == ATORVASTATINE }),
         ),
     ).valider(Moment.MATIN, emptySet(), LocalDateTime(date, LocalTime(8, 4)))
-
-    /** Nombre de lignes sous le seuil de couverture : fixe tant que le stock n'est pas calculé. */
-    const val LIGNES_EN_STOCK_BAS = 1
 }

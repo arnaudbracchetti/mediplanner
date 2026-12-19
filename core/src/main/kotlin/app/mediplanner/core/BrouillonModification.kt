@@ -18,6 +18,7 @@ sealed interface Changement {
     /** Heure forcée d'un moment qui a une dose après la modification ; null pour l'heure du moment. */
     data class Heure(val moment: Moment, val avant: LocalTime?, val apres: LocalTime?) : Changement
     data class RythmeChange(val avant: Rythme, val apres: Rythme) : Changement
+    data class SeuilMinimumChange(val avant: SeuilMinimum?, val apres: SeuilMinimum?) : Changement
 }
 
 /** Ce que fait la validation d'une modification. */
@@ -74,7 +75,7 @@ sealed interface LigneRevue {
 }
 
 /**
- * Libellé, puis doses et heures forcées dans l'ordre de la journée, puis rythme.
+ * Libellé, puis doses et heures forcées dans l'ordre de la journée, puis rythme, puis seuil minimum.
  * Une heure forcée ne compte que pour un moment qui garde une dose.
  */
 private fun changements(avant: LigneOrdonnance, apres: LigneOrdonnance): List<Changement> = buildList {
@@ -90,6 +91,7 @@ private fun changements(avant: LigneOrdonnance, apres: LigneOrdonnance): List<Ch
         if (!apres.posologie.dose(m).estZero && a != b) add(Changement.Heure(m, a, b))
     }
     if (avant.rythme != apres.rythme) add(Changement.RythmeChange(avant.rythme, apres.rythme))
+    if (avant.seuilMinimum != apres.seuilMinimum) add(Changement.SeuilMinimumChange(avant.seuilMinimum, apres.seuilMinimum))
 }
 
 /**
