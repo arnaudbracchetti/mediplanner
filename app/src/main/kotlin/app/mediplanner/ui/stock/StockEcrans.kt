@@ -68,7 +68,7 @@ import app.mediplanner.ui.theme.encre
  * [confirmation] : « N boîtes entrées », en bas, après une entrée.
  */
 @Composable
-fun OngletStockEcran(etat: OngletStockEtat, confirmation: String?, onEntrer: () -> Unit) {
+fun OngletStockEcran(etat: OngletStockEtat, confirmation: String?, onEntrer: () -> Unit, onCarte: (LigneId) -> Unit = {}) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -78,7 +78,7 @@ fun OngletStockEcran(etat: OngletStockEtat, confirmation: String?, onEntrer: () 
             Texte("Stock", Typo.headline, Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp).semantics { heading() })
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                 etat.vide?.let { Texte(it, Typo.hand, Modifier.padding(top = 4.dp)) }
-                etat.alerte?.let { Bandeau(it) }
+                etat.alerte?.let { Bandeau(it, onCarte) }
                 if (etat.reste.isNotEmpty()) {
                     Row(
                         Modifier.padding(top = if (etat.alerte == null) 4.dp else 8.dp, bottom = 10.dp).semantics(mergeDescendants = true) { heading() },
@@ -88,7 +88,7 @@ fun OngletStockEcran(etat: OngletStockEtat, confirmation: String?, onEntrer: () 
                         Texte(etat.titreReste.uppercase(), Typo.label.copy(fontWeight = FontWeight(750), letterSpacing = 0.8.sp))
                         Texte("${etat.reste.size}", Typo.handSm.copy(fontWeight = FontWeight(700)))
                     }
-                    etat.reste.forEachIndexed { i, carte -> Carte(carte, i) }
+                    etat.reste.forEachIndexed { i, carte -> Carte(carte, i, onClick = { onCarte(carte.ligne) }) }
                 }
             }
             // la place du bouton rond, pour que la dernière carte ne passe pas dessous
@@ -103,7 +103,7 @@ fun OngletStockEcran(etat: OngletStockEtat, confirmation: String?, onEntrer: () 
 
 /** Le bandeau orange, légèrement penché : icône « boîte ! », « Bientôt épuisés » et la précision manuscrite, puis les cartes. */
 @Composable
-private fun Bandeau(alerte: BandeauStockBas) {
+private fun Bandeau(alerte: BandeauStockBas, onCarte: (LigneId) -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -121,17 +121,18 @@ private fun Bandeau(alerte: BandeauStockBas) {
             Texte(alerte.titre, Typo.action.copy(fontWeight = FontWeight(750)))
             Texte(alerte.precision, Typo.hand)
         }
-        alerte.cartes.forEachIndexed { i, carte -> Carte(carte, i + 20, Modifier.rotate(.6f)) }
+        alerte.cartes.forEachIndexed { i, carte -> Carte(carte, i + 20, Modifier.rotate(.6f)) { onCarte(carte.ligne) } }
     }
 }
 
 @Composable
-private fun Carte(carte: CarteStock, graine: Int, modifier: Modifier = Modifier) {
+private fun Carte(carte: CarteStock, graine: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
         modifier
             .fillMaxWidth()
             .padding(bottom = 12.dp)
             .encre(Couleurs.Papier, Coins.Carte, Ombre.Moyenne, graine = graine + 5)
+            .clickable(role = Role.Button, onClickLabel = "Voir le détail", onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
@@ -183,7 +184,7 @@ private fun JaugeCouverture(jauge: Jauge, graine: Int) {
 
 /** Étiquette manuscrite d'une prescription en stock bas : orange pour le stock, rose pour l'ordonnance expirée. */
 @Composable
-private fun Mention(mention: MentionStock, graine: Int) {
+internal fun Mention(mention: MentionStock, graine: Int) {
     Texte(
         mention.libelle,
         Typo.label,

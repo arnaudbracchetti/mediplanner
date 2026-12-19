@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.mediplanner.core.Affectation
 import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.BrouillonEntree
+import app.mediplanner.core.Mouvement
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LectureBoite
 import app.mediplanner.core.LigneId
@@ -50,6 +51,9 @@ data class EntreeEnCours(
     val feuille: FeuilleOuverte? = null,
 )
 
+/** Le détail ouvert de la prescription [ligne] : son [journal], dans l'ordre où il a été écrit, et [journalDeplie] pour « Tout le journal ». */
+data class DetailOuvert(val ligne: LigneId, val journal: List<Mouvement> = emptyList(), val journalDeplie: Boolean = false)
+
 /** La feuille « Pour quelle prescription est cette boîte ? », ouverte sur la rangée [index]. */
 data class FeuilleOuverte(val index: Int, val produit: Produit, val prescriptions: List<PrescriptionARattacher>)
 
@@ -71,6 +75,7 @@ class StockViewModel(
     private val _stock = MutableStateFlow<Stock?>(null)
     private val _seuil = MutableStateFlow(SeuilCouverture.PAR_DEFAUT)
     private val _entree = MutableStateFlow<EntreeEnCours?>(null)
+    private val _detail = MutableStateFlow<DetailOuvert?>(null)
     private val _confirmation = MutableStateFlow<String?>(null)
     private val _erreur = MutableStateFlow<String?>(null)
     private val filtre = FiltreLectures()
@@ -90,6 +95,9 @@ class StockViewModel(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     val entree: StateFlow<EntreeEnCours?> = _entree.asStateFlow()
 
+    /** Le détail d'une prescription ouvert depuis une carte de l'onglet Stock ; null sur l'onglet. */
+    val detail: StateFlow<DetailOuvert?> = _detail.asStateFlow()
+
     /** « N boîtes entrées », après « Entrer en stock » ; effacé par [effacerConfirmation]. */
     val confirmation: StateFlow<String?> = _confirmation.asStateFlow()
 
@@ -106,7 +114,27 @@ class StockViewModel(
             _ordonnances.value = ordonnances
             _stock.value = stock
             _seuil.value = seuil
+            relireJournal()
         }
+    }
+
+    /** Une carte de l'onglet Stock touchée : le détail de sa prescription s'ouvre, avec son journal. */
+    fun ouvrirDetail(ligne: LigneId) {
+        _detail.value = DetailOuvert(ligne)
+        viewModelScope.launch { relireJournal() }
+    }
+
+    fun fermerDetail() {
+        _detail.value = null
+    }
+
+    /** « Tout le journal », puis « Moins ». */
+    fun basculerJournal() = _detail.update { it?.copy(journalDeplie = !it.journalDeplie) }
+
+    private suspend fun relireJournal() {
+        val ligne = _detail.value?.ligne ?: return
+        val journal = withContext(Dispatchers.IO) { stockDepot.mouvements(ligne) }
+        _detail.update { d -> d?.takeIf { it.ligne == ligne }?.copy(journal = journal) }
     }
 
     /** « Entrer des boîtes » : le scanner s'ouvre sur un récapitulatif vide. */

@@ -61,6 +61,7 @@ fun MediplannerApp() {
     }
     val stock = stockViewModel()
     val entree by stock.entree.collectAsStateWithLifecycle()
+    val detail by stock.detail.collectAsStateWithLifecycle()
     val enStockBas by stock.enStockBas.collectAsStateWithLifecycle()
     // le compteur de la barre du bas se tient à jour hors de l'onglet Stock : à l'ouverture, et au retour des ordonnances ou des réglages
     LifecycleStartEffect(stock) {
@@ -73,9 +74,9 @@ fun MediplannerApp() {
         Onglet.STOCK -> Couleurs.Pervenche
         else -> Couleurs.Papier
     }
-    // l'entrée de boîtes occupe tout l'écran, sans la barre du bas
-    val enEntree = onglet == Onglet.STOCK && entree != null
-    Column(Modifier.fillMaxSize().background(if (enEntree) Couleurs.Papier else fond)) {
+    // l'entrée de boîtes et le détail d'une prescription occupent tout l'écran, sans la barre du bas
+    val pleinEcran = onglet == Onglet.STOCK && (entree != null || detail != null)
+    Column(Modifier.fillMaxSize().background(if (pleinEcran) Couleurs.Papier else fond)) {
         Box(Modifier.weight(1f)) {
             when (onglet) {
                 Onglet.AUJOURDHUI -> Accueil(onOrdonnances = { ordonnancesOuvertes = true }, onReglages = { reglagesOuverts = true })
@@ -83,7 +84,7 @@ fun MediplannerApp() {
                 else -> EcranProvisoire(onglet.libelle)
             }
         }
-        if (!enEntree) BarreNavigation(onglet, fond, enStockBas, onChoisir = { onglet = it })
+        if (!pleinEcran) BarreNavigation(onglet, fond, enStockBas, onChoisir = { onglet = it })
     }
 }
 

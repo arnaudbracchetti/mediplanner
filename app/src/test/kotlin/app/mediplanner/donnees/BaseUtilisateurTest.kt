@@ -449,6 +449,21 @@ class BaseUtilisateurTest {
     }
 
     @Test
+    fun `le journal d'une prescription se relit seul, dans l'ordre où il a été écrit`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val ordonnances = ordonnanceAvecRamipril(base)
+        val ligne = ordonnances.traitement.single().id
+        val premiere = base.lireStock().entrer(BrouillonEntree().ajouter(produit, ligne), ordonnances, LocalDateTime(2026, 12, 19, 10, 30), ids)
+        base.executer(premiere.effets)
+        val seconde = premiere.stock.entrer(BrouillonEntree().ajouter(produit, ligne), ordonnances, LocalDateTime(2026, 12, 20, 9, 0), ids)
+        base.executer(seconde.effets)
+
+        val journal = (premiere.effets + seconde.effets).filterIsInstance<Effet.MouvementAjoute>().map { it.mouvement }
+        assertEquals(journal, base.mouvements(ligne))
+        assertEquals(emptyList(), base.mouvements(LigneId("autre")))
+    }
+
+    @Test
     fun `une entrée qui rattache un nouveau produit mémorise produit, équivalence et boîtes, qui se relisent`() {
         val base = BaseUtilisateur(context, nom = null)
         val ordonnances = ordonnanceAvecRamipril(base)

@@ -82,7 +82,7 @@ _Avoid_: référentiel
 ## Stock
 
 **Boîte**:
-Une boîte physique d'un produit, avec ses unités initiales, ses unités restantes et son statut : fermée, entamée (ouverte à la main ou au premier décompte ; plusieurs par ligne possibles), vide (dès qu'elle arrive à 0 unité ; elle quitte le stock mais reste dans le journal). Elle porte aussi, quand son code les donne, son numéro de série, son lot et sa date de péremption ; le numéro de série empêche d'entrer deux fois la même boîte. Elle est affectée à une seule ligne d'ordonnance, parmi celles qui ont une équivalence avec son produit ; quand plusieurs lignes actives conviennent, l'utilisateur choisit à l'entrée.
+Une boîte physique d'un produit, avec ses unités initiales, ses unités restantes et son statut : fermée, entamée (ouverte d'office au premier décompte, jamais à la main, ou entrée déjà entamée ; plusieurs par ligne possibles), vide (dès qu'elle arrive à 0 unité ; elle quitte le stock mais reste dans le journal). Elle porte aussi, quand son code les donne, son numéro de série, son lot et sa date de péremption ; le numéro de série empêche d'entrer deux fois la même boîte. Elle est affectée à une seule ligne d'ordonnance, parmi celles qui ont une équivalence avec son produit ; quand plusieurs lignes actives conviennent, l'utilisateur choisit à l'entrée.
 
 **Contenant**:
 Pilulier, réserve, récipient nomade ou autre, qui contient des quantités de produits sorties des boîtes. Les quantités sont suivies par produit, la cible est définie par ligne d'ordonnance en unités de ligne.

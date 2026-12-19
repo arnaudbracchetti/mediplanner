@@ -696,7 +696,8 @@ private fun optionTelQuel(texte: String): String? =
 /** Le résumé d'un brouillon de ligne complet, tel qu'il sera enregistré. */
 private fun posologieTexte(b: BrouillonLigne): String = posologieTexte(b.ligne(LigneId("")))
 
-private fun posologieTexte(l: LigneOrdonnance): String = posologieTexte(l.unite, l.posologie::dose, l.heuresForcees::get, l.rythme) +
+/** "1 comprimé le soir", avec le seuil minimum d'un « si besoin » quand il en a un. */
+internal fun posologieTexte(l: LigneOrdonnance): String = posologieTexte(l.unite, l.posologie::dose, l.heuresForcees::get, l.rythme) +
     (l.seuilMinimum?.let { " · seuil " + seuilTexte(it, l.unite) } ?: "")
 
 /**

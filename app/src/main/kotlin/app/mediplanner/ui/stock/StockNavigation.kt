@@ -28,6 +28,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
     val entree by vm.entree.collectAsStateWithLifecycle()
     val confirmation by vm.confirmation.collectAsStateWithLifecycle()
     val erreur by vm.erreur.collectAsStateWithLifecycle()
+    val detail by vm.detail.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LifecycleStartEffect(vm) {
         vm.relire()
@@ -41,12 +42,21 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
     }
 
     val e = entree
+    val o = ordonnances ?: Ordonnances(emptyList())
+    val s = stock ?: Stock(emptyList(), emptyList(), emptyList())
+    val d = detail
+    val etatDetail = d?.let { detailPrescription(it.ligne, o, s, it.journal, aujourdhui, seuil, it.journalDeplie) }
+    // une prescription retirée ou archivée ailleurs n'a plus de détail : retour à l'onglet
+    LaunchedEffect(d?.ligne, etatDetail == null, ordonnances != null) {
+        if (d != null && etatDetail == null && ordonnances != null) vm.fermerDetail()
+    }
     when (e?.etape) {
-        null -> OngletStockEcran(
-            ongletStock(ordonnances ?: Ordonnances(emptyList()), stock ?: Stock(emptyList(), emptyList(), emptyList()), aujourdhui, seuil),
-            confirmation,
-            onEntrer = vm::commencerEntree,
-        )
+        null -> if (d != null && etatDetail != null) {
+            BackHandler(onBack = vm::fermerDetail)
+            DetailPrescriptionEcran(etatDetail, vm::basculerJournal, vm::fermerDetail)
+        } else {
+            OngletStockEcran(ongletStock(o, s, aujourdhui, seuil), confirmation, onEntrer = vm::commencerEntree, onCarte = vm::ouvrirDetail)
+        }
         EtapeEntree.SCAN -> {
             val retour = { if (e.brouillon.nombreDeBoites > 0) vm.voirRecapitulatif() else vm.abandonner() }
             BackHandler(onBack = retour)
@@ -62,7 +72,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
         EtapeEntree.RECAPITULATIF -> {
             BackHandler(onBack = vm::abandonner)
             RecapitulatifEntreeEcran(
-                recapitulatifEntree(e.brouillon, ordonnances ?: Ordonnances(emptyList()), e.ratiosTapes),
+                recapitulatifEntree(e.brouillon, o, e.ratiosTapes),
                 erreur,
                 GestesRecapitulatif(
                     onUnites = vm::unites,

@@ -38,6 +38,10 @@ import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.Stock
 import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
+import app.mediplanner.core.Mouvement
+import app.mediplanner.core.MouvementId
+import app.mediplanner.core.TypeMouvement
+import kotlinx.datetime.LocalDateTime
 import app.mediplanner.ui.theme.Couleurs
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.datetime.LocalDate
@@ -179,6 +183,30 @@ class StockCaptureTest {
         Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
             RecapitulatifEntreeEcran(recapitulatifEntree(brouillon, ordonnances), null, gestes, {}, {}, {})
             FeuilleRattachement(feuilleRattachement(pZentiva, prescriptions), {}, {})
+        }
+    }
+
+    /** Ramipril : une boîte Biogaran entamée, une fermée, et une Triatec fermée, avec leur journal. */
+    private val detailRamipril = stock.copy(
+        produits = stock.produits + pTriatec,
+        equivalences = stock.equivalences + Equivalence(pTriatec.cip13, ramipril.id, Quantite.unites(1)),
+        boites = stock.boites +
+            Boite(BoiteId("b10"), pRamipril.cip13, ramipril.id, Quantite.unites(30), Quantite.unites(30), StatutBoite.FERMEE, LocalDate(2026, 12, 12), peremption = LocalDate(2028, 4, 30)) +
+            Boite(BoiteId("b11"), pTriatec.cip13, ramipril.id, Quantite.unites(90), Quantite.unites(90), StatutBoite.FERMEE, LocalDate(2026, 12, 12)),
+    )
+    private val journalRamipril = listOf(
+        Mouvement(MouvementId("m1"), BoiteId("b1"), ramipril.id, LocalDateTime(2026, 12, 1, 9, 0), TypeMouvement.ENTREE_DE_BOITE, Quantite.unites(30)),
+        Mouvement(MouvementId("m3"), BoiteId("b10"), ramipril.id, LocalDateTime(2026, 12, 12, 10, 0), TypeMouvement.ENTREE_DE_BOITE, Quantite.unites(30)),
+        Mouvement(MouvementId("m4"), BoiteId("b11"), ramipril.id, LocalDateTime(2026, 12, 12, 10, 0), TypeMouvement.ENTREE_DE_BOITE, Quantite.unites(90)),
+    )
+
+    @Test
+    fun detail() = capturer("stock-7-detail-prescription.png") {
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            DetailPrescriptionEcran(
+                checkNotNull(detailPrescription(ramipril.id, ordonnances, detailRamipril, journalRamipril, aujourdhui, SeuilCouverture.PAR_DEFAUT, false)),
+                {}, {},
+            )
         }
     }
 }

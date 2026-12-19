@@ -60,6 +60,9 @@ fun DepotOrdonnances.lireAJour(aujourdhui: LocalDate): Ordonnances {
 /** Lit le stock et exécute les effets rendus par le module métier, avec ceux des ordonnances d'un même geste. */
 interface DepotStock {
     fun lireStock(): Stock
+
+    /** Les mouvements de la [ligne], dans l'ordre où ils ont été ajoutés au journal. */
+    fun mouvements(ligne: LigneId): List<Mouvement>
     fun executer(effets: List<Effet>)
 }
 
@@ -305,22 +308,27 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
     }
 
     /** Le journal, dans l'ordre où les mouvements ont été ajoutés. */
-    fun mouvements(): List<Mouvement> = readableDatabase.query("mouvement", null, null, null, null, null, "rowid").use { c ->
-        buildList {
-            while (c.moveToNext()) {
-                add(
-                    Mouvement(
-                        id = MouvementId(c.texte("id")),
-                        boite = BoiteId(c.texte("boite_id")),
-                        ligne = LigneId(c.texte("ligne_id")),
-                        le = LocalDateTime.parse(c.texte("le")),
-                        type = TypeMouvement.valueOf(c.texte("type")),
-                        variation = Quantite.milliemes(c.getLong(c.getColumnIndexOrThrow("variation"))),
-                    ),
-                )
+    fun mouvements(): List<Mouvement> = lireMouvements(null, null)
+
+    override fun mouvements(ligne: LigneId): List<Mouvement> = lireMouvements("ligne_id = ?", arrayOf(ligne.valeur))
+
+    private fun lireMouvements(selection: String?, arguments: Array<String>?): List<Mouvement> =
+        readableDatabase.query("mouvement", null, selection, arguments, null, null, "rowid").use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    add(
+                        Mouvement(
+                            id = MouvementId(c.texte("id")),
+                            boite = BoiteId(c.texte("boite_id")),
+                            ligne = LigneId(c.texte("ligne_id")),
+                            le = LocalDateTime.parse(c.texte("le")),
+                            type = TypeMouvement.valueOf(c.texte("type")),
+                            variation = Quantite.milliemes(c.getLong(c.getColumnIndexOrThrow("variation"))),
+                        ),
+                    )
+                }
             }
         }
-    }
 
     override fun lire(): Ordonnances {
         val db = readableDatabase

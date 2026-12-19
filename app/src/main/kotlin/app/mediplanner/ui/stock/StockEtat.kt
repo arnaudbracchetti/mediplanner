@@ -99,8 +99,7 @@ fun prescriptionsEnStockBas(ordonnances: Ordonnances, stock: Stock, aujourdhui: 
 private fun carte(s: SituationStock, ordonnances: Ordonnances, aujourdhui: LocalDate, seuil: SeuilCouverture): CarteStock {
     val l = s.ligne
     val medecin = s.ordonnance.prescripteur
-    val expiree = ordonnances.alerteFinDeValidite(s.ordonnance.id, aujourdhui, DelaiAlerteValidite.PAR_DEFAUT)?.expiree == true
-    val mentions = if (!s.enStockBas) emptyList() else listOfNotNull(if (s.sansBoite) MentionStock.AUCUNE_BOITE else MentionStock.STOCK_BAS, MentionStock.ORDONNANCE_EXPIREE.takeIf { expiree })
+    val mentions = mentions(s, ordonnances, aujourdhui)
     // « aucune boîte » n'est écrit qu'une fois : dans les mentions quand il y en a
     val aucuneBoite = MentionStock.AUCUNE_BOITE.libelle.takeIf { s.sansBoite && !s.enStockBas }
     val couverture = s.couverture
@@ -112,6 +111,13 @@ private fun carte(s: SituationStock, ordonnances: Ordonnances, aujourdhui: Local
     val detail = listOfNotNull(medecin, if (s.sansBoite) null else quantiteUnite(s.stock, l.unite), aucuneBoite).joinToString(" · ")
     val jauge = Jauge(minOf(1f, couverture.toFloat() / JOURS_JAUGE), checkNotNull(s.seuilJours).toFloat() / JOURS_JAUGE, s.enStockBas)
     return CarteStock(l.id, l.libelle, "$couverture", jours(couverture).substringAfter(' '), detail, jauge, mentions)
+}
+
+/** Les mentions d'une prescription en stock bas : « aucune boîte » ou « stock bas », puis « ordonnance expirée ». */
+internal fun mentions(s: SituationStock, ordonnances: Ordonnances, aujourdhui: LocalDate): List<MentionStock> {
+    if (!s.enStockBas) return emptyList()
+    val expiree = ordonnances.alerteFinDeValidite(s.ordonnance.id, aujourdhui, DelaiAlerteValidite.PAR_DEFAUT)?.expiree == true
+    return listOfNotNull(if (s.sansBoite) MentionStock.AUCUNE_BOITE else MentionStock.STOCK_BAS, MentionStock.ORDONNANCE_EXPIREE.takeIf { expiree })
 }
 
 /** En unités : pleine à seuil minimum × 30 / seuil de couverture ; sans seuil minimum, pleine à deux boîtes et sans pointillé. */
