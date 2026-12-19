@@ -113,7 +113,7 @@ Situation d'une ligne du traitement dont la couverture passe sous un seuil uniqu
 Notification qui liste les lignes en stock bas : envoyée au passage en stock bas, puis tous les deux jours tant qu'une ligne y reste.
 
 **Liste pharmacie**:
-Lignes d'ordonnance à demander au pharmacien, avec le nombre de boîtes conseillé.
+Lignes du traitement, regroupées par ordonnance, avec pour chacune le nombre de boîtes conseillé pour couvrir un horizon (30 jours par défaut), ou « pas besoin ». Elle dit quoi demander au pharmacien, et quoi ne pas prendre, quand la totalité de l'ordonnance n'est pas nécessaire. Les ordonnances en attente n'y figurent pas.
 
 ## Prises
 
