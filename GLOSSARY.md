@@ -33,7 +33,7 @@ _Avoid_: médicament (ambigu entre ligne et produit), traitement (c'est l'ensemb
 Ligne qu'on a retirée d'une ordonnance active en cours de route. Elle reste sur l'ordonnance, avec sa date de retrait, pour l'historique des prises, mais ne compte plus dans le traitement.
 
 **Ligne reprise**:
-Ligne d'une nouvelle ordonnance qui reprend une ligne de l'ordonnance remplacée : même médicament, posologie et rythme éventuellement modifiés. Quand la nouvelle ordonnance démarre, elle hérite des équivalences de la ligne qu'elle reprend, et donc de son stock.
+Ligne d'une nouvelle ordonnance qui reprend une ligne de l'ordonnance remplacée : même médicament, posologie et rythme éventuellement modifiés. Quand la nouvelle ordonnance démarre, elle hérite des équivalences et des boîtes de la ligne qu'elle reprend.
 
 **Rattachement**:
 Lien facultatif entre une ligne d'ordonnance et une entrée de la base médicaments : une spécialité ou un groupe générique. Il sert à suggérer la ligne quand on scanne une boîte.
@@ -81,7 +81,7 @@ _Avoid_: référentiel
 ## Stock
 
 **Boîte**:
-Une boîte physique d'un produit, avec ses unités initiales, ses unités restantes, son statut (fermée, entamée, vide) et un lieu optionnel.
+Une boîte physique d'un produit, avec ses unités initiales, ses unités restantes, son statut (fermée, entamée, vide) et un lieu optionnel. Elle est affectée à une seule ligne d'ordonnance, parmi celles qui ont une équivalence avec son produit ; quand plusieurs lignes actives conviennent, l'utilisateur choisit à l'entrée.
 
 **Contenant**:
 Pilulier, réserve, récipient nomade ou autre, qui contient des quantités de produits sorties des boîtes. Les quantités sont suivies par produit, la cible est définie par ligne d'ordonnance en unités de ligne.
