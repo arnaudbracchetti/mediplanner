@@ -50,7 +50,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
             val retour = { if (e.brouillon.nombreDeBoites > 0) vm.voirRecapitulatif() else vm.abandonner() }
             BackHandler(onBack = retour)
             ScanEcran(
-                onCode = { if (vm.codeLu(it)) vibrer(context) },
+                onCode = { vm.codeLu(it) { vibrer(context) } },
                 onRetour = retour,
                 titre = "Entrer des boîtes",
                 sousTitre = "scanne tes boîtes l'une après l'autre",
@@ -61,13 +61,24 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
         EtapeEntree.RECAPITULATIF -> {
             BackHandler(onBack = vm::abandonner)
             RecapitulatifEntreeEcran(
-                recapitulatifEntree(e.brouillon, ordonnances ?: Ordonnances(emptyList())),
+                recapitulatifEntree(e.brouillon, ordonnances ?: Ordonnances(emptyList()), e.ratiosTapes),
                 erreur,
-                onUnites = vm::unites,
+                GestesRecapitulatif(
+                    onUnites = vm::unites,
+                    onRatio = vm::ratio,
+                    onChoisir = vm::choisir,
+                    onAction = { index, action ->
+                        when (action) {
+                            ActionRangee.CHANGER, ActionRangee.RATTACHER -> vm.ouvrirRattachement(index)
+                            ActionRangee.RETIRER -> vm.retirer(index)
+                        }
+                    },
+                ),
                 onScanner = vm::reprendreScan,
                 onValider = vm::valider,
                 onRetour = vm::abandonner,
             )
+            e.feuille?.let { f -> FeuilleRattachement(feuilleRattachement(f.produit, f.prescriptions), vm::rattacher, vm::fermerRattachement) }
         }
     }
 }

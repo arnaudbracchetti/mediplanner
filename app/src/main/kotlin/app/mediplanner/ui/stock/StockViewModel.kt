@@ -3,9 +3,16 @@ package app.mediplanner.ui.stock
 import android.database.SQLException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.mediplanner.core.Affectation
+import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.BrouillonEntree
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LectureBoite
+import app.mediplanner.core.LigneId
+import app.mediplanner.core.PrescriptionARattacher
+import app.mediplanner.core.Produit
+import app.mediplanner.core.Quantite
+import app.mediplanner.core.prescriptionsARattacher
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Stock
 import app.mediplanner.donnees.DepotOrdonnances
@@ -18,14 +25,28 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDateTime
 
 /** Le scan en rafale, puis le récapitulatif où l'on confirme les unités. */
 enum class EtapeEntree { SCAN, RECAPITULATIF }
 
-/** Une entrée de boîtes en cours : son récapitulatif, l'étape affichée et le bandeau de la dernière lecture. */
-data class EntreeEnCours(val brouillon: BrouillonEntree, val etape: EtapeEntree, val bandeau: String? = null)
+/**
+ * Une entrée de boîtes en cours : son récapitulatif, l'étape affichée et le bandeau de la dernière lecture.
+ * [ratiosTapes] : le texte des champs de ratio, par CIP13, tel que tapé. [feuille] : la feuille de rattachement ouverte.
+ */
+data class EntreeEnCours(
+    val brouillon: BrouillonEntree,
+    val etape: EtapeEntree,
+    val bandeau: String? = null,
+    val ratiosTapes: Map<String, String> = emptyMap(),
+    val feuille: FeuilleOuverte? = null,
+)
+
+/** La feuille « Pour quelle prescription est cette boîte ? », ouverte sur la rangée [index]. */
+data class FeuilleOuverte(val index: Int, val produit: Produit, val prescriptions: List<PrescriptionARattacher>)
 
 /**
  * Tient les ordonnances et le stock lus dans la base utilisateur, et l'entrée de boîtes en cours.
@@ -34,6 +55,7 @@ data class EntreeEnCours(val brouillon: BrouillonEntree, val etape: EtapeEntree,
 class StockViewModel(
     private val ordonnancesDepot: DepotOrdonnances,
     private val stockDepot: DepotStock,
+    private val base: BaseMedicaments,
     private val identifiants: Identifiants,
     private val maintenant: () -> LocalDateTime,
     private val horlogeMs: () -> Long = System::currentTimeMillis,
@@ -46,6 +68,9 @@ class StockViewModel(
     private val _erreur = MutableStateFlow<String?>(null)
     private val filtre = FiltreLectures()
     private var enregistrement: Job? = null
+
+    /** Les lectures et les rattachements passent l'un après l'autre : chacun part du récapitulatif laissé par le précédent. */
+    private val lectures = Mutex()
 
     /** null tant que la base n'est pas lue. */
     val ordonnances: StateFlow<Ordonnances?> = _ordonnances.asStateFlow()
@@ -76,18 +101,24 @@ class StockViewModel(
     }
 
     /**
-     * Un code lu par le scanner, qui reste ouvert. Le même code vu sans interruption ne compte qu'une fois.
-     * Rend true quand une boîte a pris sa place dans le récapitulatif : l'écran vibre alors.
+     * Un code lu par le scanner, qui reste ouvert. Le même code vu sans interruption ne compte qu'une fois. La lecture
+     * interroge la base médicaments, hors du fil principal ; [onAjoutee] est appelé quand une boîte a pris sa place dans
+     * le récapitulatif : l'écran vibre alors.
      */
-    fun codeLu(texte: String): Boolean {
-        val entree = _entree.value?.takeIf { it.etape == EtapeEntree.SCAN } ?: return false
-        val stock = _stock.value ?: return false
-        val ordonnances = _ordonnances.value ?: return false
-        if (!filtre.nouveau(texte, horlogeMs())) return false
-        val lecture = entree.brouillon.boiteLue(texte, stock, ordonnances)
-        val brouillon = (lecture as? LectureBoite.Ajoutee)?.brouillon ?: entree.brouillon
-        _entree.value = entree.copy(brouillon = brouillon, bandeau = bandeauScan(lecture))
-        return vibre(lecture)
+    fun codeLu(texte: String, onAjoutee: () -> Unit) {
+        if (_entree.value?.etape != EtapeEntree.SCAN) return
+        val stock = _stock.value ?: return
+        val ordonnances = _ordonnances.value ?: return
+        if (!filtre.nouveau(texte, horlogeMs())) return
+        viewModelScope.launch {
+            lectures.withLock {
+                val brouillon = _entree.value?.takeIf { it.etape == EtapeEntree.SCAN }?.brouillon ?: return@withLock
+                val lecture = withContext(Dispatchers.IO) { brouillon.boiteLue(texte, stock, ordonnances, base) }
+                val apres = (lecture as? LectureBoite.Ajoutee)?.brouillon ?: brouillon
+                _entree.update { it?.copy(brouillon = apres, bandeau = bandeauScan(lecture)) }
+                if (vibre(lecture)) onAjoutee()
+            }
+        }
     }
 
     /** « Voir le récapitulatif » sous le scanner. */
@@ -98,6 +129,48 @@ class StockViewModel(
 
     /** Les unités par boîte tapées dans une rangée ; seuls les chiffres comptent, un champ vide bloque le bouton final. */
     fun unites(index: Int, texte: String) = _entree.update { it?.copy(brouillon = it.brouillon.avecUnitesParBoite(index, unitesTapees(texte))) }
+
+    /** Le choix d'une prescription sur la rangée [index] « à choisir ». */
+    fun choisir(index: Int, ligne: LigneId) {
+        val stock = _stock.value ?: return
+        _entree.update { it?.copy(brouillon = it.brouillon.choisir(index, ligne, stock)) }
+    }
+
+    /** « Rattacher à une prescription » ou « Changer de prescription » : la feuille s'ouvre, les probables en tête. */
+    fun ouvrirRattachement(index: Int) {
+        val ordonnances = _ordonnances.value ?: return
+        val produit = _entree.value?.brouillon?.rangees?.getOrNull(index)?.produit ?: return
+        viewModelScope.launch {
+            val prescriptions = withContext(Dispatchers.IO) { ordonnances.prescriptionsARattacher(produit, base) }
+            _entree.update { it?.copy(feuille = FeuilleOuverte(index, produit, prescriptions)) }
+        }
+    }
+
+    fun fermerRattachement() = _entree.update { it?.copy(feuille = null) }
+
+    /** Une prescription touchée dans la feuille : la rangée y passe, avec la phrase du ratio quand il faut un ratio. */
+    fun rattacher(ligne: LigneId) {
+        val stock = _stock.value ?: return
+        val feuille = _entree.value?.feuille ?: return
+        val choisie = feuille.prescriptions.firstOrNull { it.ligne.id == ligne }?.ligne ?: return
+        viewModelScope.launch {
+            lectures.withLock {
+                val brouillon = _entree.value?.brouillon ?: return@withLock
+                val rattache = withContext(Dispatchers.IO) { brouillon.rattacher(feuille.index, choisie, stock, base) }
+                _entree.update { it?.copy(brouillon = rattache, feuille = null, ratiosTapes = it.ratiosTapes - feuille.produit.cip13) }
+            }
+        }
+    }
+
+    /** Le ratio tapé dans la phrase d'une rangée rattachée à la main ; un texte illisible ou vide bloque le bouton final. */
+    fun ratio(index: Int, texte: String) = _entree.update { e ->
+        val rangee = e?.brouillon?.rangees?.getOrNull(index)?.takeIf { it.affectation is Affectation.Manuelle } ?: return@update e
+        val tape = ratioTape(texte)
+        e.copy(brouillon = e.brouillon.avecRatio(index, ratioLu(tape)), ratiosTapes = e.ratiosTapes + (rangee.produit.cip13 to tape))
+    }
+
+    /** « Retirer » : la rangée quitte le récapitulatif. */
+    fun retirer(index: Int) = _entree.update { it?.copy(brouillon = it.brouillon.retirerRangee(index)) }
 
     /** Retour depuis le scan : rien n'entre en stock. */
     fun abandonner() {
@@ -140,6 +213,17 @@ class StockViewModel(
         }
     }
 }
+
+/** Un ratio tapé au clavier : chiffres et une seule virgule, au plus trois décimales. */
+internal fun ratioTape(texte: String): String {
+    val propre = texte.replace('.', ',').filter { it.isDigit() || it == ',' }
+    val entier = propre.substringBefore(',').take(4)
+    return if (',' in propre) entier + "," + propre.substringAfter(',').filter(Char::isDigit).take(3) else entier
+}
+
+/** La valeur d'un ratio tapé ; null quand il n'y a pas de chiffre. */
+internal fun ratioLu(tape: String): Quantite? =
+    tape.takeIf { t -> t.any(Char::isDigit) }?.let { Quantite.parse(if (it.startsWith(',')) "0$it" else it) }
 
 /** Un nombre d'unités par boîte tapé au clavier : chiffres seuls, au plus quatre ; null quand il n'y en a pas. */
 internal fun unitesTapees(texte: String): Int? = texte.filter(Char::isDigit).take(4).toIntOrNull()

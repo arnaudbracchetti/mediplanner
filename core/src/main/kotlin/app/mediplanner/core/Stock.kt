@@ -54,6 +54,9 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
 
     fun produit(cip13: String): Produit? = produits.firstOrNull { it.cip13 == cip13 }
 
+    /** Une équivalence est déjà mémorisée entre ce produit et cette [ligne]. */
+    fun estEquivalent(cip13: String, ligne: LigneId?): Boolean = equivalences.any { it.cip13 == cip13 && it.ligne == ligne }
+
     /** Les lignes du traitement (non retirées, d'ordonnances actives) qui ont une équivalence avec ce produit. */
     fun lignesPossibles(cip13: String, ordonnances: Ordonnances): List<LigneOrdonnance> {
         val equivalentes = equivalences.filter { it.cip13 == cip13 }.map { it.ligne }.toSet()
@@ -86,23 +89,37 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
 
     /**
      * « Entrer en stock » à la fin du récapitulatif : [Rangee.nombre] boîtes fermées par rangée, avec ses unités par boîte,
-     * entrées [maintenant], et un mouvement « entrée de boîte » par boîte. Rien n'entre avant cet appel.
+     * entrées [maintenant], et un mouvement « entrée de boîte » par boîte. Une rangée proposée par le groupe ou rattachée à la
+     * main mémorise d'abord son produit, s'il est nouveau, et son équivalence (PRO-5). Rien n'entre avant cet appel.
      */
     fun entrer(brouillon: BrouillonEntree, ordonnances: Ordonnances, maintenant: LocalDateTime, identifiants: Identifiants): ResultatStock {
         check(brouillon.peutValider) { "Récapitulatif d'entrée incomplet" }
-        check(brouillon.rangees.all { r -> lignesPossibles(r.produit.cip13, ordonnances).any { it.id == r.ligne } }) {
-            "Une rangée n'est plus sur une ligne possible"
-        }
+        val traitement = ordonnances.traitement.map { it.id }.toSet()
+        check(brouillon.rangees.all { r ->
+            val ligne = r.ligne
+            ligne in traitement && (r.affectation !is Affectation.Memorisee || estEquivalent(r.produit.cip13, ligne))
+        }) { "Une rangée n'est plus sur une ligne possible" }
+        val nouveauxProduits = brouillon.rangees.map { it.produit }.filter { p -> produit(p.cip13) == null }.distinctBy { it.cip13 }
+        val nouvellesEquivalences = brouillon.rangees
+            .mapNotNull { r -> r.affectation.ratioACreer?.let { Equivalence(r.produit.cip13, checkNotNull(r.ligne), it) } }
+            .filter { !estEquivalent(it.cip13, it.ligne) }
+            .distinctBy { it.cip13 to it.ligne }
         val effets = mutableListOf<Effet>()
+        effets += nouveauxProduits.map { Effet.ProduitCree(it) }
+        effets += nouvellesEquivalences.map { Effet.EquivalenceCreee(it) }
         val entrees = brouillon.rangees.flatMap { r ->
             val unites = Quantite.unites(checkNotNull(r.unitesParBoite))
+            val ligne = checkNotNull(r.ligne)
             List(r.nombre) {
-                val boite = Boite(identifiants.boite(), r.produit.cip13, r.ligne, unites, unites, StatutBoite.FERMEE, maintenant.date)
+                val boite = Boite(identifiants.boite(), r.produit.cip13, ligne, unites, unites, StatutBoite.FERMEE, maintenant.date)
                 effets += Effet.BoiteEntree(boite)
-                effets += Effet.MouvementAjoute(Mouvement(identifiants.mouvement(), boite.id, r.ligne, maintenant, TypeMouvement.ENTREE_DE_BOITE, unites))
+                effets += Effet.MouvementAjoute(Mouvement(identifiants.mouvement(), boite.id, ligne, maintenant, TypeMouvement.ENTREE_DE_BOITE, unites))
                 boite
             }
         }
-        return ResultatStock(copy(boites = boites + entrees), effets)
+        return ResultatStock(
+            Stock(produits + nouveauxProduits, equivalences + nouvellesEquivalences, boites + entrees),
+            effets,
+        )
     }
 }

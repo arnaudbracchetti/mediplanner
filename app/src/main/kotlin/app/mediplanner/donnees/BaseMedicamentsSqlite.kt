@@ -89,6 +89,9 @@ class BaseMedicamentsSqlite(
         codeGroupe,
     ) { MembreGroupe(Specialite(it.getString(0), it.getString(1)), princeps = it.getString(2) == SchemaBaseMedicaments.ROLE_PRINCEPS) }
 
+    override fun substances(cis: String): List<String> =
+        lignes("SELECT substance FROM composant WHERE cis = ? ORDER BY substance", cis) { it.getString(0) }
+
     private fun debutDeMot(texte: String) = "% $texte%"
 
     private fun specialites(sql: String, argument: String) = lignes(sql, argument) { Specialite(it.getString(0), it.getString(1)) }

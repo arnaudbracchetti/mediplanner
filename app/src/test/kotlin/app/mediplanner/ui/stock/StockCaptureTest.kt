@@ -12,7 +12,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import app.mediplanner.core.Boite
+import app.mediplanner.core.Affectation
 import app.mediplanner.core.BoiteId
+import app.mediplanner.core.PrescriptionARattacher
 import app.mediplanner.core.BrouillonEntree
 import app.mediplanner.core.Duree
 import app.mediplanner.core.Equivalence
@@ -95,6 +97,7 @@ class StockCaptureTest {
     )
 
     private val aujourdhui = LocalDate(2026, 12, 19)
+    private val gestes = GestesRecapitulatif({ _, _ -> }, { _, _ -> }, { _, _ -> }, { _, _ -> })
 
     private fun capturer(fichier: String, contenu: @Composable () -> Unit) {
         compose.mainClock.autoAdvance = false
@@ -122,7 +125,7 @@ class StockCaptureTest {
     fun recapitulatif() = capturer("stock-3-recapitulatif.png") {
         val brouillon = BrouillonEntree().ajouter(pRamipril, ramipril.id).ajouter(pRamipril, ramipril.id).ajouter(pKardegic, kardegic.id)
         Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
-            RecapitulatifEntreeEcran(recapitulatifEntree(brouillon, ordonnances), null, { _, _ -> }, {}, {}, {})
+            RecapitulatifEntreeEcran(recapitulatifEntree(brouillon, ordonnances), null, gestes, {}, {}, {})
         }
     }
 
@@ -134,6 +137,38 @@ class StockCaptureTest {
         )
         Box(Modifier.fillMaxSize().background(Couleurs.Pervenche)) {
             OngletStockEcran(ongletStock(ordonnances, entrees, aujourdhui), confirmationEntree(3), onEntrer = {})
+        }
+    }
+
+    private val pTriatec = Produit("3400930000045", "Triatec 5 mg", "plaquette(s) de 90 comprimé(s)", 90)
+    private val pZentiva = Produit("3400930000069", "Ramipril Zentiva 10 mg", "plaquette(s) de 30 comprimé(s)", 30)
+    private val pLevothyrox = Produit("3400930000076", "Levothyrox 75 microgrammes", "plaquette(s) de 30 comprimé(s)", 30)
+
+    @Test
+    fun recapitulatifGeneriques() = capturer("stock-5-recapitulatif-generiques.png") {
+        val brouillon = BrouillonEntree()
+            .ajouter(pTriatec, Affectation.Generique(ramipril.id))
+            .ajouter(pZentiva, Affectation.Manuelle(ramipril.id, Quantite.unites(2)))
+            .ajouter(pLevothyrox, Affectation.Aucune(prescriptionProbable = false))
+            .ajouter(pMetformine, Affectation.AChoisir(listOf(metformine.id, kardegic.id)))
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            RecapitulatifEntreeEcran(recapitulatifEntree(brouillon, ordonnances), null, gestes, {}, {}, {})
+        }
+    }
+
+    @Test
+    fun feuilleRattachement() = capturer("stock-6-rattacher-a-une-prescription.png") {
+        val (o1, o2) = ordonnances.liste
+        val prescriptions = listOf(
+            PrescriptionARattacher(ramipril, o1, probable = true),
+            PrescriptionARattacher(metformine, o1, probable = false),
+            PrescriptionARattacher(kardegic, o2, probable = false),
+            PrescriptionARattacher(doliprane, o2, probable = false),
+        )
+        val brouillon = BrouillonEntree().ajouter(pZentiva, Affectation.Aucune(prescriptionProbable = true))
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            RecapitulatifEntreeEcran(recapitulatifEntree(brouillon, ordonnances), null, gestes, {}, {}, {})
+            FeuilleRattachement(feuilleRattachement(pZentiva, prescriptions), {}, {})
         }
     }
 }

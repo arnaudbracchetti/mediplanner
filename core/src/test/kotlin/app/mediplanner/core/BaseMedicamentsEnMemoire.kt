@@ -50,6 +50,8 @@ class BaseMedicamentsEnMemoire(
         return groupe.membres.mapNotNull { cis -> commercialisees.firstOrNull { it.cis == cis }?.let { Specialite(it.cis, it.denomination) }?.let { MembreGroupe(it, princeps = cis in groupe.princeps) } }
     }
 
+    override fun substances(cis: String): List<String> = specialites.firstOrNull { it.cis == cis }?.substances.orEmpty()
+
     private val commercialisees get() = specialites.filter { it.commercialisee }
 
     private fun correspond(texte: String, recherche: String) = " ${normaliser(texte)}".contains(" ${normaliser(recherche)}")

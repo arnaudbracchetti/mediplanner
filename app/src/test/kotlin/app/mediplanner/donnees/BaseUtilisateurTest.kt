@@ -1,5 +1,6 @@
 package app.mediplanner.donnees
 
+import app.mediplanner.core.Affectation
 import app.mediplanner.core.BoiteId
 import app.mediplanner.core.BrouillonEntree
 import app.mediplanner.core.BrouillonLigne
@@ -434,6 +435,21 @@ class BaseUtilisateurTest {
 
         assertEquals(entree.stock, base.lireStock())
         assertEquals(entree.effets.filterIsInstance<Effet.MouvementAjoute>().map { it.mouvement }, base.mouvements())
+    }
+
+    @Test
+    fun `une entrée qui rattache un nouveau produit mémorise produit, équivalence et boîtes, qui se relisent`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val ordonnances = ordonnanceAvecRamipril(base)
+        val ligne = ordonnances.traitement.single()
+        val zentiva = Produit("3400930000069", "Ramipril Zentiva 10 mg", "plaquette(s) de 30 comprimé(s)", 30)
+        val brouillon = BrouillonEntree().ajouter(zentiva, Affectation.Manuelle(ligne.id, Quantite.parse("1,5")))
+        val entree = base.lireStock().entrer(brouillon, ordonnances, LocalDateTime(2026, 12, 19, 10, 30), ids)
+
+        base.executer(entree.effets)
+
+        assertEquals(entree.stock, base.lireStock())
+        assertEquals(Quantite.parse("45"), base.lireStock().stockLigne(ligne.id))
     }
 
     @Test

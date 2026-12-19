@@ -10,6 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private val MAINTENANT = LocalDateTime(2026, 12, 19, 10, 30)
+private val BASE = BaseMedicamentsEnMemoire(emptyList(), emptyList())
 
 /** Identifiants prévisibles : b1, b2... pour les boîtes, m1, m2... pour les mouvements. */
 private class IdsStock : Identifiants {
@@ -83,24 +84,24 @@ private const val CODE_RAMIPRIL = "(01)03400930000038(17)280430(10)K2271(21)A1B2
 class LectureDuScanTest {
     @Test
     fun `une boîte dont le produit a une équivalence avec une seule prescription s'ajoute au récapitulatif sur cette prescription`() {
-        val lecture = BrouillonEntree().boiteLue(CODE_RAMIPRIL, STOCK, ORDONNANCES)
+        val lecture = BrouillonEntree().boiteLue(CODE_RAMIPRIL, STOCK, ORDONNANCES, BASE)
 
         lecture as LectureBoite.Ajoutee
         assertEquals(RAMIPRIL, lecture.produit)
-        assertEquals(listOf(Rangee(RAMIPRIL, L_RAMIPRIL.id, 1, 30)), lecture.brouillon.rangees)
+        assertEquals(listOf(Rangee(RAMIPRIL, Affectation.Memorisee(L_RAMIPRIL.id), 1, 30)), lecture.brouillon.rangees)
     }
 
     @Test
     fun `la même boîte lue deux fois donne une seule rangée « ×2 »`() {
-        val une = (BrouillonEntree().boiteLue(CODE_RAMIPRIL, STOCK, ORDONNANCES) as LectureBoite.Ajoutee).brouillon
-        val deux = (une.boiteLue("3400930000038", STOCK, ORDONNANCES) as LectureBoite.Ajoutee).brouillon
+        val une = (BrouillonEntree().boiteLue(CODE_RAMIPRIL, STOCK, ORDONNANCES, BASE) as LectureBoite.Ajoutee).brouillon
+        val deux = (une.boiteLue("3400930000038", STOCK, ORDONNANCES, BASE) as LectureBoite.Ajoutee).brouillon
 
-        assertEquals(listOf(Rangee(RAMIPRIL, L_RAMIPRIL.id, 2, 30)), deux.rangees)
+        assertEquals(listOf(Rangee(RAMIPRIL, Affectation.Memorisee(L_RAMIPRIL.id), 2, 30)), deux.rangees)
     }
 
     @Test
     fun `un code qui n'est pas un médicament français n'est pas reconnu, et le récapitulatif ne change pas`() {
-        assertEquals(LectureBoite.NonReconnue, BrouillonEntree().boiteLue("3017620422003", STOCK, ORDONNANCES))
+        assertEquals(LectureBoite.NonReconnue, BrouillonEntree().boiteLue("3017620422003", STOCK, ORDONNANCES, BASE))
     }
 
     @Test
@@ -116,12 +117,13 @@ class LectureDuScanTest {
         val stock = STOCK.copy(equivalences = listOf("l1", "l8", "l9").map { Equivalence(RAMIPRIL.cip13, LigneId(it), Quantite.unites(1)) })
 
         assertEquals(emptyList(), stock.lignesPossibles(RAMIPRIL.cip13, ordonnances))
-        assertEquals(LectureBoite.SansPrescription(RAMIPRIL), BrouillonEntree().boiteLue(CODE_RAMIPRIL, stock, ordonnances))
+        val lecture = BrouillonEntree().boiteLue(CODE_RAMIPRIL, stock, ordonnances, BASE) as LectureBoite.Ajoutee
+        assertEquals(null, lecture.brouillon.rangees.single().ligne)
     }
 
     @Test
     fun `un médicament jamais vu n'a pas de prescription`() {
-        assertEquals(LectureBoite.SansPrescription(null), BrouillonEntree().boiteLue("3400930000014", STOCK, ORDONNANCES))
+        assertEquals(LectureBoite.Inconnue, BrouillonEntree().boiteLue("3400930000014", STOCK, ORDONNANCES, BASE))
     }
 
     @Test
@@ -130,7 +132,9 @@ class LectureDuScanTest {
         val ordonnances = Ordonnances(ORDONNANCES.liste + ordonnance("o2", StatutOrdonnance.ACTIVE, doublon))
         val stock = STOCK.copy(equivalences = STOCK.equivalences + Equivalence(RAMIPRIL.cip13, doublon.id, Quantite.unites(1)))
 
-        assertEquals(LectureBoite.PlusieursPrescriptions(RAMIPRIL), BrouillonEntree().boiteLue(CODE_RAMIPRIL, stock, ordonnances))
+        val lecture = BrouillonEntree().boiteLue(CODE_RAMIPRIL, stock, ordonnances, BASE) as LectureBoite.Ajoutee
+        assertEquals(Affectation.AChoisir(listOf(L_RAMIPRIL.id, doublon.id)), lecture.brouillon.rangees.single().affectation)
+        assertFalse(lecture.brouillon.peutValider)
     }
 }
 

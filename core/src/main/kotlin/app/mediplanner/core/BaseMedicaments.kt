@@ -27,6 +27,9 @@ interface BaseMedicaments {
 
     /** Les spécialités commercialisées du groupe, en marquant le princeps (la spécialité de référence). */
     fun membres(codeGroupe: String): List<MembreGroupe>
+
+    /** Les substances de la composition de la spécialité, telles qu'écrites dans la base. */
+    fun substances(cis: String): List<String>
 }
 
 /**

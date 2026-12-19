@@ -35,13 +35,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
+import app.mediplanner.core.LigneId
 import app.mediplanner.ui.composants.BarreRetour
 import app.mediplanner.ui.composants.BoutonLien
+import app.mediplanner.ui.composants.BoutonPetit
 import app.mediplanner.ui.composants.BoutonPrincipal
+import app.mediplanner.ui.composants.FeuilleDuBas
 import app.mediplanner.ui.composants.Texte
 import app.mediplanner.ui.theme.Coins
 import app.mediplanner.ui.theme.Couleurs
@@ -133,15 +137,24 @@ fun ColumnScope.BasDuScan(bandeau: String?, boites: Int, onRecapitulatif: () -> 
     )
 }
 
+/** Les gestes d'une rangée du récapitulatif, par index de rangée. */
+class GestesRecapitulatif(
+    val onUnites: (Int, String) -> Unit,
+    val onRatio: (Int, String) -> Unit,
+    val onChoisir: (Int, LigneId) -> Unit,
+    val onAction: (Int, ActionRangee) -> Unit,
+)
+
 /**
- * Le récapitulatif d'une entrée : une rangée par produit et par prescription, « ×N » et le champ des unités par boîte.
+ * Le récapitulatif d'une entrée : une rangée par produit, « ×N », sa prescription et le champ des unités par boîte.
+ * Une rangée « à choisir » montre ses prescriptions ; une rangée rattachée à la main, la phrase du ratio.
  * Rien n'entre en stock avant « Entrer en stock ». Le retour abandonne l'entrée.
  */
 @Composable
 fun RecapitulatifEntreeEcran(
     etat: RecapEntreeEtat,
     erreur: String?,
-    onUnites: (Int, String) -> Unit,
+    gestes: GestesRecapitulatif,
     onScanner: () -> Unit,
     onValider: () -> Unit,
     onRetour: () -> Unit,
@@ -160,7 +173,7 @@ fun RecapitulatifEntreeEcran(
             sousTitre = "vérifie les unités de chaque boîte",
         )
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
-            etat.rangees.forEachIndexed { i, r -> RangeeRecapitulatif(r, i) { onUnites(i, it) } }
+            etat.rangees.forEachIndexed { i, r -> RangeeRecapitulatif(r, i, gestes) }
             BoutonLien("Scanner d'autres boîtes", onScanner)
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
@@ -171,12 +184,12 @@ fun RecapitulatifEntreeEcran(
 }
 
 @Composable
-private fun RangeeRecapitulatif(r: RangeeRecap, graine: Int, onUnites: (String) -> Unit) {
+private fun RangeeRecapitulatif(r: RangeeRecap, index: Int, gestes: GestesRecapitulatif) {
     Column(
         Modifier
             .fillMaxWidth()
             .padding(bottom = 12.dp)
-            .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = graine + 2)
+            .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = index + 2)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -184,27 +197,93 @@ private fun RangeeRecapitulatif(r: RangeeRecap, graine: Int, onUnites: (String) 
             Texte(r.fois, Typo.handLg)
         }
         Texte(r.prescription, Typo.label, Modifier.padding(top = 2.dp))
+        r.message?.let { Texte(it, Typo.handSm, Modifier.padding(top = 6.dp)) }
+        if (r.choix.isNotEmpty()) {
+            Column(Modifier.padding(top = 10.dp)) {
+                r.choix.forEach { o -> BoutonPrescription(o) { gestes.onChoisir(index, o.ligne) } }
+            }
+        }
+        r.ratio?.let { phrase ->
+            Texte(phrase.avant, Typo.small, Modifier.padding(top = 10.dp))
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChampNombre(phrase.valeur, phrase.aRemplir, index + 7, "ratio, ${phrase.avant} ${phrase.apres}", KeyboardType.Decimal) {
+                    gestes.onRatio(index, it)
+                }
+                Texte(phrase.apres, Typo.small, Modifier.weight(1f))
+            }
+        }
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BasicTextField(
-                value = r.unites,
-                onValueChange = onUnites,
-                singleLine = true,
-                textStyle = Typo.handLg.copy(textAlign = TextAlign.Center),
-                cursorBrush = SolidColor(Couleurs.Encre),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.width(72.dp).semantics { contentDescription = "${r.uniteParBoite}, ${r.produit}" },
-                decorationBox = { champ ->
-                    Box(
-                        Modifier
-                            .heightIn(min = 44.dp)
-                            .encre(if (r.aRemplir) Couleurs.Orange else Couleurs.Papier, Coins.Etiquette, Ombre.Aucune, graine = graine)
-                            .padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { champ() }
-                },
-            )
+            ChampNombre(r.unites, r.aRemplir, index, "${r.uniteParBoite}, ${r.produit}", KeyboardType.Number) { gestes.onUnites(index, it) }
             Texte(r.uniteParBoite, Typo.small)
         }
         if (r.aRemplir) Texte("Compte les unités d'une boîte et écris-les ici.", Typo.handSm, Modifier.padding(top = 6.dp))
+        if (r.actions.isNotEmpty()) {
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                r.actions.forEach { action ->
+                    when (action) {
+                        ActionRangee.RATTACHER -> BoutonPetit(action.libelle, { gestes.onAction(index, action) })
+                        else -> BoutonLien(action.libelle, { gestes.onAction(index, action) }, description = "${action.libelle}, ${r.produit}")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Le champ d'un nombre à confirmer : orange quand il est à remplir. */
+@Composable
+private fun ChampNombre(valeur: String, aRemplir: Boolean, graine: Int, description: String, clavier: KeyboardType, onValeur: (String) -> Unit) {
+    BasicTextField(
+        value = valeur,
+        onValueChange = onValeur,
+        singleLine = true,
+        textStyle = Typo.handLg.copy(textAlign = TextAlign.Center),
+        cursorBrush = SolidColor(Couleurs.Encre),
+        keyboardOptions = KeyboardOptions(keyboardType = clavier),
+        modifier = Modifier.width(72.dp).semantics { contentDescription = description },
+        decorationBox = { champ ->
+            Box(
+                Modifier
+                    .heightIn(min = 44.dp)
+                    .encre(if (aRemplir) Couleurs.Orange else Couleurs.Papier, Coins.Etiquette, Ombre.Aucune, graine = graine)
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) { champ() }
+        },
+    )
+}
+
+/** Une prescription à toucher : son libellé, puis son ordonnance (médecin, date). */
+@Composable
+private fun BoutonPrescription(o: OptionPrescription, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .heightIn(min = 52.dp)
+            .encre(Couleurs.Papier, Coins.Carte, Ombre.Petite, graine = o.libelle.length)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Texte(o.libelle, Typo.body.copy(fontWeight = FontWeight(700)))
+        Texte(o.ordonnance, Typo.label)
+    }
+}
+
+/** La feuille « Pour quelle prescription est cette boîte ? » : les probables d'abord, puis les autres prescriptions. */
+@Composable
+fun FeuilleRattachement(etat: FeuilleRattachementEtat, onChoisir: (LigneId) -> Unit, onFermer: () -> Unit) {
+    FeuilleDuBas(etat.titre, onFermer) {
+        Texte(etat.produit, Typo.small, Modifier.padding(bottom = 12.dp))
+        if (etat.probables.isNotEmpty()) {
+            Texte("Probables", Typo.label, Modifier.padding(bottom = 6.dp))
+            etat.probables.forEach { BoutonPrescription(it) { onChoisir(it.ligne) } }
+        }
+        if (etat.autres.isNotEmpty()) {
+            if (etat.probables.isNotEmpty()) Texte("Autres prescriptions", Typo.label, Modifier.padding(top = 8.dp, bottom = 6.dp))
+            etat.autres.forEach { BoutonPrescription(it) { onChoisir(it.ligne) } }
+        }
     }
 }

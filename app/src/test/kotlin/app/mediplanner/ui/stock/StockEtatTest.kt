@@ -2,7 +2,10 @@ package app.mediplanner.ui.stock
 
 import app.mediplanner.core.Boite
 import app.mediplanner.core.BoiteId
+import app.mediplanner.core.Affectation
 import app.mediplanner.core.BrouillonEntree
+import app.mediplanner.core.PrescriptionARattacher
+import app.mediplanner.core.Rattachement
 import app.mediplanner.core.Duree
 import app.mediplanner.core.Equivalence
 import app.mediplanner.core.LectureBoite
@@ -136,14 +139,130 @@ class RecapitulatifEntreeEtatTest {
     }
 }
 
+class GeneriquesEtRattachementEtatTest {
+    private val zentiva = Produit("3400930000069", "Ramipril Zentiva 10 mg", "30 comprimé(s)", 30)
+    private val ligneRamipril = RAMIPRIL.copy(rattachement = Rattachement.GroupeGenerique("101"))
+    private val ordonnances = Ordonnances(listOf(ORDONNANCES.liste[0].copy(lignes = listOf(ligneRamipril, RETIREE))) + ORDONNANCES.liste.drop(1))
+
+    private fun rangee(affectation: Affectation, produit: Produit = zentiva) =
+        recapitulatifEntree(BrouillonEntree().ajouter(produit, affectation), ordonnances).rangees.single()
+
+    @Test
+    fun `un générique proposé par le groupe montre sa prescription et permet d'en changer`() {
+        val r = rangee(Affectation.Generique(RAMIPRIL.id), P_RAMIPRIL)
+
+        assertEquals("Générique de Ramipril 5 mg · Dr Martin", r.prescription)
+        assertEquals(listOf(ActionRangee.CHANGER), r.actions)
+        assertEquals(null, r.ratio)
+    }
+
+    @Test
+    fun `un rattachement à la main montre la phrase du ratio, même quand il vaut 1`() {
+        val deux = rangee(Affectation.Manuelle(RAMIPRIL.id, Quantite.unites(2)))
+        assertEquals("pour Ramipril 5 mg · Dr Martin", deux.prescription)
+        assertEquals(PhraseRatio("1 comprimé de Ramipril Zentiva 10 mg =", "2", "comprimé(s) de Ramipril 5 mg", aRemplir = false), deux.ratio)
+        assertEquals(listOf(ActionRangee.CHANGER), deux.actions)
+
+        assertEquals("1", rangee(Affectation.Manuelle(RAMIPRIL.id, Quantite.unites(1))).ratio?.valeur)
+        assertEquals("0,5", rangee(Affectation.Manuelle(RAMIPRIL.id, Quantite.DEMI)).ratio?.valeur)
+    }
+
+    @Test
+    fun `un ratio vide est à remplir et bloque le bouton final, le texte tapé est gardé tel quel`() {
+        val brouillon = BrouillonEntree().ajouter(zentiva, Affectation.Manuelle(RAMIPRIL.id, null))
+
+        val etat = recapitulatifEntree(brouillon, ordonnances, ratiosTapes = mapOf(zentiva.cip13 to ""))
+        assertEquals(PhraseRatio("1 comprimé de Ramipril Zentiva 10 mg =", "", "comprimé(s) de Ramipril 5 mg", aRemplir = true), etat.rangees.single().ratio)
+        assertFalse(etat.boutonActif)
+
+        val enCours = recapitulatifEntree(brouillon.avecRatio(0, Quantite.unites(1)), ordonnances, ratiosTapes = mapOf(zentiva.cip13 to "1,"))
+        assertEquals("1,", enCours.rangees.single().ratio?.valeur)
+    }
+
+    @Test
+    fun `une rangée à choisir propose ses prescriptions, avec leur ordonnance, sans présélection, et bloque le bouton final`() {
+        val brouillon = BrouillonEntree().ajouter(P_RAMIPRIL, Affectation.AChoisir(listOf(RAMIPRIL.id, KARDEGIC.id)))
+
+        val etat = recapitulatifEntree(brouillon, ordonnances)
+
+        val r = etat.rangees.single()
+        assertEquals("Prescription à choisir", r.prescription)
+        assertEquals(
+            listOf(
+                OptionPrescription(RAMIPRIL.id, "Ramipril 5 mg", "Dr Martin · ordonnance du 2 nov. 2026"),
+                OptionPrescription(KARDEGIC.id, "Kardégic 75 mg", "Dr Nguyen · ordonnance du 2 nov. 2026"),
+            ),
+            r.choix,
+        )
+        assertFalse(etat.boutonActif)
+    }
+
+    @Test
+    fun `une rangée sans prescription se rattache ou se retire, et bloque le bouton final`() {
+        val r = rangee(Affectation.Aucune(prescriptionProbable = true))
+
+        assertEquals("Aucune prescription de tes ordonnances actives", r.prescription)
+        assertEquals(listOf(ActionRangee.RATTACHER, ActionRangee.RETIRER), r.actions)
+        assertEquals(null, r.message)
+    }
+
+    @Test
+    fun `un médicament qui n'est sur aucune ordonnance dit de saisir d'abord l'ordonnance`() {
+        val r = rangee(Affectation.Aucune(prescriptionProbable = false))
+
+        assertEquals("Ramipril Zentiva 10 mg n'est sur aucune de tes ordonnances : saisis d'abord l'ordonnance.", r.message)
+        assertEquals(listOf(ActionRangee.RATTACHER, ActionRangee.RETIRER), r.actions)
+    }
+
+    @Test
+    fun `la feuille de rattachement met les probables en tête et donne l'ordonnance de chaque prescription`() {
+        val o1 = ordonnances.liste[0]
+        val o2 = ordonnances.liste[1]
+        val feuille = feuilleRattachement(
+            zentiva,
+            listOf(PrescriptionARattacher(ligneRamipril, o1, true), PrescriptionARattacher(KARDEGIC, o2, false), PrescriptionARattacher(DOLIPRANE, o2, false)),
+        )
+
+        assertEquals("Pour quelle prescription est cette boîte ?", feuille.titre)
+        assertEquals("Ramipril Zentiva 10 mg", feuille.produit)
+        assertEquals(listOf(OptionPrescription(RAMIPRIL.id, "Ramipril 5 mg", "Dr Martin · ordonnance du 2 nov. 2026")), feuille.probables)
+        assertEquals(listOf("Kardégic 75 mg", "Doliprane 1000 mg"), feuille.autres.map { it.libelle })
+    }
+
+    @Test
+    fun `sans prescription choisie, l'unité n'est pas devinée, et une fois rattachée c'est celle de la prescription`() {
+        val gel = Produit("3400930199848", "Arnigel", "1 tube(s) alumino-plastique de 45 g", null)
+
+        assertEquals("unités par boîte", rangee(Affectation.Aucune(true), gel).uniteParBoite)
+        assertEquals("unités par boîte", rangee(Affectation.AChoisir(listOf(RAMIPRIL.id, KARDEGIC.id)), gel).uniteParBoite)
+        assertEquals("sachets par boîte", rangee(Affectation.Manuelle(KARDEGIC.id, Quantite.unites(1)), gel).uniteParBoite)
+    }
+
+    @Test
+    fun `le mot « ligne » n'apparaît jamais dans le récapitulatif`() {
+        val brouillon = BrouillonEntree()
+            .ajouter(zentiva, Affectation.Manuelle(RAMIPRIL.id, Quantite.unites(2)))
+            .ajouter(P_KARDEGIC, Affectation.Aucune(false))
+        val textes = recapitulatifEntree(brouillon, ordonnances).rangees
+            .flatMap { listOfNotNull(it.prescription, it.message, it.ratio?.avant, it.ratio?.apres) + it.actions.map { a -> a.libelle } }
+        assertTrue(textes.none { "ligne" in it.lowercase() })
+    }
+}
+
 class BandeauScanTest {
     @Test
     fun `chaque lecture donne son bandeau`() {
         assertEquals("Ramipril Biogaran 5 mg ajouté", bandeauScan(LectureBoite.Ajoutee(BrouillonEntree(), P_RAMIPRIL)))
         assertEquals("Code non reconnu", bandeauScan(LectureBoite.NonReconnue))
-        assertEquals("Ramipril Biogaran 5 mg n'est sur aucune de tes ordonnances : saisis d'abord l'ordonnance", bandeauScan(LectureBoite.SansPrescription(P_RAMIPRIL)))
-        assertEquals("Ce médicament n'est sur aucune de tes ordonnances : saisis d'abord l'ordonnance", bandeauScan(LectureBoite.SansPrescription(null)))
-        assertEquals("Ramipril Biogaran 5 mg est sur plusieurs ordonnances : pas encore possible ici", bandeauScan(LectureBoite.PlusieursPrescriptions(P_RAMIPRIL)))
+        assertEquals("Ce médicament n'est pas dans la base : il ne peut pas encore entrer ici", bandeauScan(LectureBoite.Inconnue))
+        fun ajoutee(affectation: Affectation) = LectureBoite.Ajoutee(BrouillonEntree().ajouter(P_RAMIPRIL, affectation), P_RAMIPRIL)
+        assertEquals("Ramipril Biogaran 5 mg ajouté", bandeauScan(ajoutee(Affectation.Generique(RAMIPRIL.id))))
+        assertEquals("Ramipril Biogaran 5 mg ajouté : prescription à choisir", bandeauScan(ajoutee(Affectation.AChoisir(listOf(RAMIPRIL.id)))))
+        assertEquals("Ramipril Biogaran 5 mg ajouté : à rattacher à une prescription", bandeauScan(ajoutee(Affectation.Aucune(true))))
+        assertEquals(
+            "Ramipril Biogaran 5 mg n'est sur aucune de tes ordonnances : saisis d'abord l'ordonnance",
+            bandeauScan(ajoutee(Affectation.Aucune(false))),
+        )
     }
 
     @Test

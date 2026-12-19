@@ -85,7 +85,7 @@ private fun stockViewModel(): StockViewModel {
     val context = LocalContext.current.applicationContext
     return viewModel {
         val base = BaseUtilisateur.de(context)
-        StockViewModel(base, base, IdentifiantsAleatoires, ::heureDuTelephone)
+        StockViewModel(base, base, BaseMedicamentsSqlite.de(context), IdentifiantsAleatoires, ::heureDuTelephone)
     }
 }
 
