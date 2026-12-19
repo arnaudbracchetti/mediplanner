@@ -54,7 +54,7 @@ Jours où une ligne se prend : tous les jours, certains jours de la semaine, ou 
 Ligne qu'on ajoute alors que le même médicament figure déjà sur une ligne non retirée d'une autre ordonnance active : même rattachement, ou même libellé quand l'une des deux lignes est libre. L'appli avertit avec le prescripteur de l'autre ordonnance et propose par défaut de ne pas l'ajouter ; « L'ajouter quand même » crée une ligne indépendante.
 
 **Hors traitement**:
-Situation d'un produit encore en stock dont la ligne ne fait plus partie du traitement.
+Situation d'une boîte non vide dont la ligne ne fait plus partie du traitement (ordonnance archivée ou ligne retirée), quelles que soient les équivalences de son produit. Ce n'est pas un statut : la boîte reste fermée ou entamée. Elle ne compte plus dans le stock d'aucune ligne : c'est le stock à rapporter en pharmacie.
 
 ## Produits
 
@@ -100,7 +100,7 @@ Transfert d'unités d'une ou plusieurs boîtes vers un contenant.
 Toute variation de stock : entrée de boîte, ouverture, remplissage, prise, ajustement, réaffectation (une boîte passe d'une ligne d'ordonnance à une autre, sans changer ses unités).
 
 **Ajustement**:
-Mouvement de correction manuelle d'une boîte, avec une raison (inventaire, perte, casse, jeté, autre). Seuls inventaire et autre peuvent faire monter une boîte, jamais au-delà de ses unités initiales.
+Mouvement de correction manuelle d'une boîte, avec une raison (inventaire, perte, casse, jeté, autre ; et, pour une boîte hors traitement seulement, rapportée en pharmacie ou sortie du suivi). Seuls inventaire et autre peuvent faire monter une boîte, jamais au-delà de ses unités initiales.
 _Avoid_: réaffectation (ce n'est pas une correction de quantité)
 
 **Couverture**:
