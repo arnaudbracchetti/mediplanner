@@ -97,10 +97,11 @@ Quantité, en unités de ligne, qu'un contenant doit contenir pour une ligne d'o
 Transfert d'unités d'une ou plusieurs boîtes vers un contenant.
 
 **Mouvement**:
-Toute variation de stock : entrée de boîte, ouverture, remplissage, prise, ajustement.
+Toute variation de stock : entrée de boîte, ouverture, remplissage, prise, ajustement, réaffectation (une boîte passe d'une ligne d'ordonnance à une autre, sans changer ses unités).
 
 **Ajustement**:
-Mouvement de correction manuelle avec une raison (inventaire, perte, casse, jeté, autre).
+Mouvement de correction manuelle d'une boîte, avec une raison (inventaire, perte, casse, jeté, autre). Seuls inventaire et autre peuvent faire monter une boîte, jamais au-delà de ses unités initiales.
+_Avoid_: réaffectation (ce n'est pas une correction de quantité)
 
 **Couverture**:
 Nombre de jours de traitement que le stock d'une ligne permet encore.
