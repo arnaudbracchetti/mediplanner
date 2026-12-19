@@ -35,6 +35,7 @@ import app.mediplanner.core.RefusPonctuelle
 import app.mediplanner.core.alerteFinDeValidite
 import app.mediplanner.ui.dateAvecAnnee
 import app.mediplanner.ui.heure
+import app.mediplanner.ui.quantiteUnite
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -708,11 +709,6 @@ private fun joursTexte(jours: Set<DayOfWeek>): String =
 private fun jourCourt(j: DayOfWeek) = NOMS_JOURS[j.ordinal].take(3) + "."
 
 private val NOMS_JOURS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
-
-private fun quantiteUnite(q: Quantite, unite: UniteLigne): String {
-    val pluriel = q > Quantite.unites(1) && unite != UniteLigne.ML && unite != UniteLigne.AUTRE
-    return "${q.affichage()} ${unite.libelle}" + if (pluriel) "s" else ""
-}
 
 private fun quand(m: Moment) = when (m) {
     Moment.MATIN -> "le matin"

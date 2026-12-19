@@ -24,6 +24,8 @@ class SaisieRenouvellementTest {
         var n = 0
         override fun ordonnance() = OrdonnanceId("o${++n}")
         override fun ligne() = LigneId("l${++n}")
+        override fun boite() = error("Pas de boîte ici")
+        override fun mouvement() = error("Pas de mouvement ici")
     }
 
     private fun creer(ordonnances: Ordonnances, prescripteur: String, date: LocalDate, vararg lignes: BrouillonLigne) = ordonnances.creer(

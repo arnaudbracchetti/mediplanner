@@ -32,6 +32,8 @@ import app.mediplanner.ui.composants.BarreNavigation
 import app.mediplanner.ui.composants.Onglet
 import app.mediplanner.ui.composants.Texte
 import app.mediplanner.ui.reglages.ReglagesEcran
+import app.mediplanner.ui.stock.StockNavigation
+import app.mediplanner.ui.stock.StockViewModel
 import app.mediplanner.ui.reglages.ReglagesViewModel
 import app.mediplanner.ui.theme.Couleurs
 import app.mediplanner.ui.theme.Typo
@@ -56,16 +58,34 @@ fun MediplannerApp() {
         Reglages(onFermer = { reglagesOuverts = false })
         return
     }
-    // Chaque onglet a son fond plein. Seul celui d'Aujourd'hui est défini dans DESIGN.md pour l'instant.
-    val fond = if (onglet == Onglet.AUJOURDHUI) Couleurs.JaunePastille else Couleurs.Papier
-    Column(Modifier.fillMaxSize().background(fond)) {
+    val stock = stockViewModel()
+    val entree by stock.entree.collectAsStateWithLifecycle()
+    // Chaque onglet a son fond plein. Aujourd'hui est défini dans DESIGN.md ; Stock (pervenche) reste à y valider.
+    val fond = when (onglet) {
+        Onglet.AUJOURDHUI -> Couleurs.JaunePastille
+        Onglet.STOCK -> Couleurs.Pervenche
+        else -> Couleurs.Papier
+    }
+    // l'entrée de boîtes occupe tout l'écran, sans la barre du bas
+    val enEntree = onglet == Onglet.STOCK && entree != null
+    Column(Modifier.fillMaxSize().background(if (enEntree) Couleurs.Papier else fond)) {
         Box(Modifier.weight(1f)) {
             when (onglet) {
                 Onglet.AUJOURDHUI -> Accueil(onOrdonnances = { ordonnancesOuvertes = true }, onReglages = { reglagesOuverts = true })
+                Onglet.STOCK -> StockNavigation(stock, heureDuTelephone().date)
                 else -> EcranProvisoire(onglet.libelle)
             }
         }
-        BarreNavigation(onglet, fond, Demo.LIGNES_EN_STOCK_BAS, onChoisir = { onglet = it })
+        if (!enEntree) BarreNavigation(onglet, fond, Demo.LIGNES_EN_STOCK_BAS, onChoisir = { onglet = it })
+    }
+}
+
+@Composable
+private fun stockViewModel(): StockViewModel {
+    val context = LocalContext.current.applicationContext
+    return viewModel {
+        val base = BaseUtilisateur.de(context)
+        StockViewModel(base, base, IdentifiantsAleatoires, ::heureDuTelephone)
     }
 }
 

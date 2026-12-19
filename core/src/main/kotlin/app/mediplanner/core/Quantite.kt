@@ -9,6 +9,10 @@ value class Quantite private constructor(val milliemes: Long) : Comparable<Quant
 
     operator fun plus(autre: Quantite) = Quantite(milliemes + autre.milliemes)
     operator fun minus(autre: Quantite) = Quantite(milliemes - autre.milliemes)
+    operator fun times(n: Int) = Quantite(milliemes * n)
+
+    /** Produit par un ratio ou une autre quantité, arrondi au millième inférieur (ADR 0009). */
+    fun fois(autre: Quantite) = Quantite(milliemes * autre.milliemes / 1000)
     override fun compareTo(other: Quantite) = milliemes.compareTo(other.milliemes)
 
     val estZero: Boolean get() = milliemes == 0L

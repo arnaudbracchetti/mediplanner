@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,10 +61,17 @@ import zxingcpp.BarcodeReader
 /**
  * Scan d'une boîte avec l'appareil photo arrière, sur le téléphone et sans réseau (ADR 0015).
  * [onCode] reçoit le texte de chaque Data Matrix ou EAN-13 lu, sur le fil principal ; c'est à l'appelant de
- * reconnaître un CIP13 et de quitter l'écran. Sans permission, l'écran explique et propose de l'accorder.
+ * reconnaître un CIP13 et de quitter l'écran, ou de le laisser ouvert pour une rafale. Sans permission, l'écran explique
+ * et propose de l'accorder. [bas] : posé sous l'aperçu (bandeau de la dernière lecture, bouton pour finir la rafale).
  */
 @Composable
-fun ScanEcran(onCode: (String) -> Unit, onRetour: () -> Unit) {
+fun ScanEcran(
+    onCode: (String) -> Unit,
+    onRetour: () -> Unit,
+    titre: String = "Scanner une boîte",
+    sousTitre: String = "vise le petit carré imprimé sur la boîte",
+    bas: (@Composable ColumnScope.() -> Unit)? = null,
+) {
     val context = LocalContext.current
     fun permise() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     var autorise by remember { mutableStateOf(permise()) }
@@ -83,10 +91,10 @@ fun ScanEcran(onCode: (String) -> Unit, onRetour: () -> Unit) {
             .windowInsetsPadding(WindowInsets.navigationBars),
     ) {
         BarreRetour(
-            "Scanner une boîte",
+            titre,
             onRetour,
             Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp).semantics { heading() },
-            sousTitre = "vise le petit carré imprimé sur la boîte",
+            sousTitre = sousTitre,
         )
         Box(Modifier.weight(1f).fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
             when {
@@ -117,6 +125,7 @@ fun ScanEcran(onCode: (String) -> Unit, onRetour: () -> Unit) {
                 }
             }
         }
+        if (bas != null) Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp), content = bas)
     }
 }
 

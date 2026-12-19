@@ -1,5 +1,7 @@
 package app.mediplanner.ui
 
+import app.mediplanner.core.Quantite
+import app.mediplanner.core.UniteLigne
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
@@ -24,3 +26,16 @@ private fun jour(d: LocalDate) = if (d.day == 1) "1er" else "${d.day}"
 
 /** "8h04" */
 internal fun heure(t: LocalTime) = "${t.hour}h" + t.minute.toString().padStart(2, '0')
+
+/** "1 comprimé", "1½ comprimés", "10 ml" : l'unité d'une ligne s'accorde au-delà de 1, sauf ml et autre. */
+internal fun quantiteUnite(q: Quantite, unite: UniteLigne): String {
+    val pluriel = q > Quantite.unites(1) && unite != UniteLigne.ML && unite != UniteLigne.AUTRE
+    return "${q.affichage()} ${unite.libelle}" + if (pluriel) "s" else ""
+}
+
+/** L'unité d'une ligne au pluriel, sans nombre : "comprimés", "ml". */
+internal fun uniteAuPluriel(unite: UniteLigne): String = quantiteUnite(Quantite.unites(2), unite).substringAfter(' ')
+
+/** "1 boîte", "3 boîtes" ; [suffixe] s'accorde aussi : "3 boîtes entrées". */
+internal fun boites(n: Int, suffixe: String = ""): String =
+    "$n boîte" + (if (n > 1) "s" else "") + (if (suffixe.isEmpty()) "" else " $suffixe" + if (n > 1) "s" else "")

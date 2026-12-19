@@ -5,6 +5,8 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import app.mediplanner.core.Boite
+import app.mediplanner.core.BoiteId
 import app.mediplanner.core.Duree
 import app.mediplanner.core.Effet
 import app.mediplanner.core.Equivalence
@@ -12,6 +14,8 @@ import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.LigneOrdonnance
 import app.mediplanner.core.Moment
+import app.mediplanner.core.Mouvement
+import app.mediplanner.core.MouvementId
 import app.mediplanner.core.Nature
 import app.mediplanner.core.Ordonnance
 import app.mediplanner.core.OrdonnanceId
@@ -21,11 +25,15 @@ import app.mediplanner.core.Produit
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Rattachement
 import app.mediplanner.core.Rythme
+import app.mediplanner.core.StatutBoite
 import app.mediplanner.core.StatutOrdonnance
+import app.mediplanner.core.Stock
+import app.mediplanner.core.TypeMouvement
 import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import java.util.UUID
 
@@ -46,14 +54,22 @@ fun DepotOrdonnances.lireAJour(aujourdhui: LocalDate): Ordonnances {
     return resultat.ordonnances
 }
 
+/** Lit le stock et exécute les effets rendus par le module métier, avec ceux des ordonnances d'un même geste. */
+interface DepotStock {
+    fun lireStock(): Stock
+    fun executer(effets: List<Effet>)
+}
+
 /** Identifiants uniques, pour que l'export et l'import ne mélangent jamais deux lignes. */
 object IdentifiantsAleatoires : Identifiants {
     override fun ordonnance() = OrdonnanceId(UUID.randomUUID().toString())
     override fun ligne() = LigneId(UUID.randomUUID().toString())
+    override fun boite() = BoiteId(UUID.randomUUID().toString())
+    override fun mouvement() = MouvementId(UUID.randomUUID().toString())
 }
 
 /**
- * Base utilisateur (ADR 0005) : ordonnances et lignes, produits et équivalences.
+ * Base utilisateur (ADR 0005) : ordonnances et lignes, produits et équivalences, boîtes et journal des mouvements.
  * Une ordonnance garde l'ordonnance qu'elle remplace, une ligne reprise la ligne qu'elle reprend.
  * Un produit copie les données de la base médicaments au scan et ne change plus ; un seul produit par CIP13. Aucune clé vers la base médicaments,
  * le rattachement n'en garde que l'identifiant (ADR 0012). Doses en millièmes (ADR 0009).
@@ -61,7 +77,7 @@ object IdentifiantsAleatoires : Identifiants {
  * [nom] null : base en mémoire, pour les tests.
  */
 class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
-    SQLiteOpenHelper(context, nom, null, VERSION), DepotOrdonnances {
+    SQLiteOpenHelper(context, nom, null, VERSION), DepotOrdonnances, DepotStock {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -108,6 +124,45 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         ajouterDureeEtArchivage(db)
         ajouterRythmes(db)
         ajouterRemplacement(db)
+        creerBoites(db)
+    }
+
+    /**
+     * Boîtes et journal des mouvements (ADR 0001). Une boîte désigne son produit et sa ligne (ADR 0017) ; unités et
+     * variations en millièmes (ADR 0009) ; dates ISO. Un mouvement garde la ligne de la boîte au moment où il a eu lieu.
+     */
+    private fun creerBoites(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE boite (
+                id TEXT PRIMARY KEY,
+                produit_id TEXT NOT NULL REFERENCES produit(id),
+                ligne_id TEXT NOT NULL REFERENCES ligne(id),
+                unites_initiales INTEGER NOT NULL,
+                unites_restantes INTEGER NOT NULL,
+                statut TEXT NOT NULL,
+                entree_le TEXT NOT NULL,
+                videe_le TEXT,
+                serie TEXT,
+                lot TEXT,
+                peremption TEXT
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE mouvement (
+                id TEXT PRIMARY KEY,
+                boite_id TEXT NOT NULL REFERENCES boite(id),
+                ligne_id TEXT NOT NULL REFERENCES ligne(id),
+                le TEXT NOT NULL,
+                type TEXT NOT NULL,
+                variation INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX boite_ligne ON boite(ligne_id)")
+        db.execSQL("CREATE INDEX mouvement_boite ON mouvement(boite_id)")
     }
 
     private fun creerProduits(db: SQLiteDatabase) {
@@ -152,6 +207,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 5) ajouterRythmes(db)
         // version 6 : renouvellement (ticket #23)
         if (ancienne < 6) ajouterRemplacement(db)
+        // version 7 : boîtes et mouvements (ticket #53)
+        if (ancienne < 7) creerBoites(db)
     }
 
     /** L'ordonnance remplacée par une ordonnance au renouvellement, et la ligne que reprend une ligne reprise ; null sinon. */
@@ -186,6 +243,52 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         null,
     ).use { c -> buildList { while (c.moveToNext()) add(Equivalence(c.getString(0), LigneId(c.getString(1)), Quantite.milliemes(c.getLong(2)))) } }
 
+    override fun lireStock(): Stock {
+        val boites = readableDatabase.rawQuery(
+            "SELECT b.*, p.cip13 FROM boite b JOIN produit p ON p.id = b.produit_id ORDER BY b.rowid",
+            null,
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    add(
+                        Boite(
+                            id = BoiteId(c.texte("id")),
+                            cip13 = c.texte("cip13"),
+                            ligne = LigneId(c.texte("ligne_id")),
+                            unitesInitiales = Quantite.milliemes(c.getLong(c.getColumnIndexOrThrow("unites_initiales"))),
+                            unitesRestantes = Quantite.milliemes(c.getLong(c.getColumnIndexOrThrow("unites_restantes"))),
+                            statut = StatutBoite.valueOf(c.texte("statut")),
+                            entreeLe = LocalDate.parse(c.texte("entree_le")),
+                            videeLe = c.texteOuNull("videe_le")?.let(LocalDate::parse),
+                            serie = c.texteOuNull("serie"),
+                            lot = c.texteOuNull("lot"),
+                            peremption = c.texteOuNull("peremption")?.let(LocalDate::parse),
+                        ),
+                    )
+                }
+            }
+        }
+        return Stock(produits(), equivalences(), boites)
+    }
+
+    /** Le journal, dans l'ordre où les mouvements ont été ajoutés. */
+    fun mouvements(): List<Mouvement> = readableDatabase.query("mouvement", null, null, null, null, null, "rowid").use { c ->
+        buildList {
+            while (c.moveToNext()) {
+                add(
+                    Mouvement(
+                        id = MouvementId(c.texte("id")),
+                        boite = BoiteId(c.texte("boite_id")),
+                        ligne = LigneId(c.texte("ligne_id")),
+                        le = LocalDateTime.parse(c.texte("le")),
+                        type = TypeMouvement.valueOf(c.texte("type")),
+                        variation = Quantite.milliemes(c.getLong(c.getColumnIndexOrThrow("variation"))),
+                    ),
+                )
+            }
+        }
+    }
+
     override fun lire(): Ordonnances {
         val db = readableDatabase
         val lignes = db.query("ligne", null, null, null, null, null, "ordonnance_id, position").use { c ->
@@ -215,6 +318,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                     is Effet.CiblesAReporter -> Unit
                     // la génération des prises n'existe pas encore (ADR 0011) : rien à recalculer
                     Effet.PrisesARecalculer -> Unit
+                    is Effet.BoiteEntree -> inserer(db, effet.boite)
+                    is Effet.MouvementAjoute -> inserer(db, effet.mouvement)
                 }
             }
             db.setTransactionSuccessful()
@@ -336,16 +441,48 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
 
     /** Une équivalence déjà mémorisée entre ce produit et cette ligne n'est pas recréée. */
     private fun inserer(db: SQLiteDatabase, e: Equivalence) {
-        val produit = db.rawQuery("SELECT id FROM produit WHERE cip13 = ?", arrayOf(e.cip13)).use { c ->
-            check(c.moveToFirst()) { "Équivalence sans produit : ${e.cip13}" }
-            c.getString(0)
-        }
         val valeurs = ContentValues().apply {
-            put("produit_id", produit)
+            put("produit_id", produitId(db, e.cip13))
             put("ligne_id", e.ligne.valeur)
             put("ratio", e.ratio.milliemes)
         }
         db.insertWithOnConflict("equivalence", null, valeurs, SQLiteDatabase.CONFLICT_IGNORE)
+    }
+
+    private fun produitId(db: SQLiteDatabase, cip13: String): String =
+        db.rawQuery("SELECT id FROM produit WHERE cip13 = ?", arrayOf(cip13)).use { c ->
+            check(c.moveToFirst()) { "Produit inconnu : $cip13" }
+            c.getString(0)
+        }
+
+    private fun inserer(db: SQLiteDatabase, b: Boite) {
+        val valeurs = ContentValues().apply {
+            put("id", b.id.valeur)
+            put("produit_id", produitId(db, b.cip13))
+            put("ligne_id", b.ligne.valeur)
+            put("unites_initiales", b.unitesInitiales.milliemes)
+            put("unites_restantes", b.unitesRestantes.milliemes)
+            put("statut", b.statut.name)
+            put("entree_le", b.entreeLe.toString())
+            put("videe_le", b.videeLe?.toString())
+            put("serie", b.serie)
+            put("lot", b.lot)
+            put("peremption", b.peremption?.toString())
+        }
+        db.insertOrThrow("boite", null, valeurs)
+    }
+
+    /** Le journal ne se réécrit jamais : un mouvement s'ajoute. */
+    private fun inserer(db: SQLiteDatabase, m: Mouvement) {
+        val valeurs = ContentValues().apply {
+            put("id", m.id.valeur)
+            put("boite_id", m.boite.valeur)
+            put("ligne_id", m.ligne.valeur)
+            put("le", m.le.toString())
+            put("type", m.type.name)
+            put("variation", m.variation.milliemes)
+        }
+        db.insertOrThrow("mouvement", null, valeurs)
     }
 
     private fun ordonnance(c: Cursor, lignes: List<LigneOrdonnance>) = Ordonnance(
@@ -402,7 +539,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 6
+        private const val VERSION = 7
         private const val NATURE_A_RENOUVELER = "A_RENOUVELER"
         private const val NATURE_PONCTUELLE = "PONCTUELLE"
         private const val RYTHME_TOUS_LES_JOURS = "TOUS_LES_JOURS"

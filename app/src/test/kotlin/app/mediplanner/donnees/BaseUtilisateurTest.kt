@@ -1,6 +1,12 @@
 package app.mediplanner.donnees
 
+import app.mediplanner.core.BoiteId
+import app.mediplanner.core.BrouillonEntree
 import app.mediplanner.core.BrouillonLigne
+import app.mediplanner.core.Effet
+import app.mediplanner.core.MouvementId
+import app.mediplanner.core.Stock
+import kotlinx.datetime.LocalDateTime
 import app.mediplanner.core.BrouillonModification
 import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.BrouillonOrdonnance
@@ -38,6 +44,8 @@ class BaseUtilisateurTest {
         var n = 0
         override fun ordonnance() = OrdonnanceId("o${++n}")
         override fun ligne() = LigneId("l${++n}")
+        override fun boite() = BoiteId("b${++n}")
+        override fun mouvement() = MouvementId("m${++n}")
     }
 
     @Test
@@ -234,6 +242,8 @@ class BaseUtilisateurTest {
             v4.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN dose_par_prise")
             v4.writableDatabase.execSQL("ALTER TABLE ordonnance DROP COLUMN remplace_id")
             v4.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN reprend_id")
+            v4.writableDatabase.execSQL("DROP TABLE mouvement")
+            v4.writableDatabase.execSQL("DROP TABLE boite")
             v4.writableDatabase.version = 4
         }
         val base = BaseUtilisateur(context, nom)
@@ -386,6 +396,8 @@ class BaseUtilisateurTest {
             v5.executer(ancienne.effets)
             v5.writableDatabase.execSQL("ALTER TABLE ordonnance DROP COLUMN remplace_id")
             v5.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN reprend_id")
+            v5.writableDatabase.execSQL("DROP TABLE mouvement")
+            v5.writableDatabase.execSQL("DROP TABLE boite")
             v5.writableDatabase.version = 5
         }
         val base = BaseUtilisateur(context, nom)
@@ -401,5 +413,48 @@ class BaseUtilisateurTest {
         base.executer(renouvelee.effets)
 
         assertEquals(renouvelee.ordonnances, base.lire())
+    }
+
+    /** Une ordonnance active avec Ramipril scanné à la saisie, enregistrée dans [base] ; rend ses ordonnances. */
+    private fun ordonnanceAvecRamipril(base: BaseUtilisateur): Ordonnances {
+        val creee = Ordonnances(emptyList()).creer(brouillonScanne("Ramipril 5 mg"), ids)
+        base.executer(creee.effets)
+        return creee.ordonnances
+    }
+
+    @Test
+    fun `les boîtes entrées et leurs mouvements se relisent après exécution des effets`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val ordonnances = ordonnanceAvecRamipril(base)
+        val ligne = ordonnances.traitement.single().id
+        val brouillon = BrouillonEntree().ajouter(produit, ligne).ajouter(produit, ligne).avecUnitesParBoite(0, 28)
+        val entree = base.lireStock().entrer(brouillon, ordonnances, LocalDateTime(2026, 12, 19, 10, 30), ids)
+
+        base.executer(entree.effets)
+
+        assertEquals(entree.stock, base.lireStock())
+        assertEquals(entree.effets.filterIsInstance<Effet.MouvementAjoute>().map { it.mouvement }, base.mouvements())
+    }
+
+    @Test
+    fun `une base de la version 6 reçoit les boîtes et les mouvements sans perdre ses ordonnances ni ses équivalences`() {
+        val nom = "utilisateur-v6.db"
+        context.deleteDatabase(nom)
+        val ordonnances = BaseUtilisateur(context, nom).use { v6 ->
+            val o = ordonnanceAvecRamipril(v6)
+            v6.writableDatabase.execSQL("DROP TABLE mouvement")
+            v6.writableDatabase.execSQL("DROP TABLE boite")
+            v6.writableDatabase.version = 6
+            o
+        }
+        val base = BaseUtilisateur(context, nom)
+        assertEquals(ordonnances, base.lire())
+        assertEquals(Stock(listOf(produit), listOf(Equivalence(produit.cip13, ordonnances.traitement.single().id, Quantite.unites(1))), emptyList()), base.lireStock())
+
+        val ligne = ordonnances.traitement.single().id
+        val entree = base.lireStock().entrer(BrouillonEntree().ajouter(produit, ligne), ordonnances, LocalDateTime(2026, 12, 19, 10, 30), ids)
+        base.executer(entree.effets)
+
+        assertEquals(entree.stock, base.lireStock())
     }
 }

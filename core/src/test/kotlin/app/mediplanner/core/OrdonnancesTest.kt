@@ -15,6 +15,8 @@ private fun identifiants() = object : Identifiants {
     var l = 0
     override fun ordonnance() = OrdonnanceId("o${++o}")
     override fun ligne() = LigneId("l${++l}")
+    override fun boite() = error("Pas de boîte ici")
+    override fun mouvement() = error("Pas de mouvement ici")
 }
 
 private fun unLeMatin(libelle: String) = BrouillonLigne.libre(libelle).plus(Moment.MATIN).plus(Moment.MATIN)

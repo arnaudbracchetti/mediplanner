@@ -4,6 +4,8 @@
     <!-- scan des boîtes ; l'appli reste utilisable sans appareil photo -->
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- vibration courte à chaque boîte lue pendant le scan en rafale -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- seul usage du réseau : télécharger la base médicaments publique (ADR 0003), sur réseau non facturé en arrière-plan -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

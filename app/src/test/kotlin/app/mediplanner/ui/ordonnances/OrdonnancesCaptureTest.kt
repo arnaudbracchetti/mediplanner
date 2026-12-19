@@ -171,6 +171,8 @@ class OrdonnancesCaptureTest {
         var n = 0
         override fun ordonnance() = OrdonnanceId("o${++n}")
         override fun ligne() = LigneId("l${++n}")
+        override fun boite() = error("Pas de boîte ici")
+        override fun mouvement() = error("Pas de mouvement ici")
     }
 
     private val ponctuelle = BrouillonOrdonnance.nouvelle(aujourdhui)
@@ -233,6 +235,8 @@ class OrdonnancesCaptureTest {
             var n = 0
             override fun ordonnance() = OrdonnanceId("a${++n}")
             override fun ligne() = LigneId("al${++n}")
+            override fun boite() = error("Pas de boîte ici")
+            override fun mouvement() = error("Pas de mouvement ici")
         }
         val trois = troisOrdonnances()
         val martin = trois.ordonnance(OrdonnanceId("o1"))!!
@@ -331,6 +335,8 @@ class OrdonnancesCaptureTest {
             var n = 0
             override fun ordonnance() = OrdonnanceId("n${++n}")
             override fun ligne() = LigneId("n${++n}")
+            override fun boite() = error("Pas de boîte ici")
+            override fun mouvement() = error("Pas de mouvement ici")
         }
         return s.valider(s.existantes, LocalDate(2026, 12, 14), nouveaux, Demarrage.PLUS_TARD).ordonnances
     }

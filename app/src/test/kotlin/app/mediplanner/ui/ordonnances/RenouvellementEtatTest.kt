@@ -19,6 +19,8 @@ class RenouvellementEtatTest {
         var n = 0
         override fun ordonnance() = OrdonnanceId("o${++n}")
         override fun ligne() = LigneId("l${++n}")
+        override fun boite() = error("Pas de boîte ici")
+        override fun mouvement() = error("Pas de mouvement ici")
     }
     private val existantes = Ordonnances(emptyList()).creer(
         BrouillonOrdonnance.nouvelle(LocalDate(2026, 9, 13)).avecPrescripteur("Dr Martin").avecDuree(3)

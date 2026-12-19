@@ -191,6 +191,8 @@ private fun nouveauxIds() = object : Identifiants {
     var n = 0
     override fun ordonnance() = error("Pas d'ordonnance créée par une modification")
     override fun ligne() = LigneId("n${++n}")
+    override fun boite() = error("Pas de boîte ici")
+    override fun mouvement() = error("Pas de mouvement ici")
 }
 
 private val LE_20 = LocalDate(2026, 12, 20)

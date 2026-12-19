@@ -98,6 +98,20 @@ data class LigneOrdonnance(
 
     val estLibre: Boolean get() = rattachement == null
     val estRetiree: Boolean get() = retireeLe != null
+
+    /**
+     * Consommation d'une semaine, en unités de ligne : la somme des doses par moment, fois le nombre de jours de prise par semaine.
+     * `conso_jour` du PRD (§8.1) en est le septième ; le garder entier sur la semaine évite tout arrondi. 0 pour un « si besoin ».
+     */
+    val consoParSemaine: Quantite
+        get() {
+            val jours = when (rythme) {
+                Rythme.TousLesJours -> 7
+                is Rythme.CertainsJours -> rythme.jours.size
+                is Rythme.SiBesoin -> 0
+            }
+            return Moment.entries.fold(Quantite.ZERO) { somme, m -> somme + posologie.dose(m) } * jours
+        }
 }
 
 /** Deux libellés désignent le même médicament : casse et espaces ignorés. */

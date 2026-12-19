@@ -1,0 +1,139 @@
+package app.mediplanner.ui.stock
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import app.mediplanner.core.Boite
+import app.mediplanner.core.BoiteId
+import app.mediplanner.core.BrouillonEntree
+import app.mediplanner.core.Duree
+import app.mediplanner.core.Equivalence
+import app.mediplanner.core.LectureBoite
+import app.mediplanner.core.LigneId
+import app.mediplanner.core.LigneOrdonnance
+import app.mediplanner.core.Moment
+import app.mediplanner.core.Nature
+import app.mediplanner.core.Ordonnance
+import app.mediplanner.core.OrdonnanceId
+import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.Posologie
+import app.mediplanner.core.Produit
+import app.mediplanner.core.Quantite
+import app.mediplanner.core.Rythme
+import app.mediplanner.core.StatutBoite
+import app.mediplanner.core.StatutOrdonnance
+import app.mediplanner.core.Stock
+import app.mediplanner.core.UniteDuree
+import app.mediplanner.core.UniteLigne
+import app.mediplanner.ui.theme.Couleurs
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.datetime.LocalDate
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Captures de l'onglet Stock et de l'entrée de boîtes (l'aperçu de l'appareil photo ne se capture pas : seul le bas du scan).
+ * Enregistrer : ./gradlew :app:recordRoborazziDebug ; vérifier : ./gradlew :app:verifyRoborazziDebug
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w360dp-h780dp-xhdpi")
+class StockCaptureTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val ramipril = LigneOrdonnance(LigneId("l1"), "Ramipril 5 mg", UniteLigne.COMPRIME, Posologie.de(Moment.MATIN to Quantite.unites(1)))
+    private val metformine = LigneOrdonnance(
+        LigneId("l2"), "Metformine 500 mg", UniteLigne.COMPRIME, Posologie.de(Moment.MATIN to Quantite.unites(1), Moment.SOIR to Quantite.unites(1)),
+    )
+    private val kardegic = LigneOrdonnance(LigneId("l3"), "Kardégic 75 mg", UniteLigne.SACHET, Posologie.de(Moment.MIDI to Quantite.unites(1)))
+    private val doliprane = LigneOrdonnance(LigneId("l4"), "Paracétamol 1 g", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(1)))
+
+    private val ordonnances = Ordonnances(
+        listOf(
+            Ordonnance(OrdonnanceId("o1"), LocalDate(2026, 1, 5), "Dr Bernard", Nature.ARenouveler(Duree(12, UniteDuree.MOIS)), StatutOrdonnance.ACTIVE, listOf(ramipril, metformine)),
+            Ordonnance(OrdonnanceId("o2"), LocalDate(2026, 6, 2), "Dr Nguyen", Nature.ARenouveler(Duree(12, UniteDuree.MOIS)), StatutOrdonnance.ACTIVE, listOf(kardegic, doliprane)),
+        ),
+    )
+
+    private val pRamipril = Produit("3400930000038", "Ramipril Biogaran 5 mg", "30 comprimé(s)", 30)
+    private val pMetformine = Produit("3400930000014", "Metformine Arrow 500 mg", "60 comprimé(s)", 60)
+    private val pKardegic = Produit("3400934998331", "Kardégic 75 mg", "30 sachet(s)", null)
+    private val pDoliprane = Produit("3400930000021", "Doliprane 1000 mg", "8 comprimé(s)", 8)
+
+    private fun boite(id: String, ligne: LineRef, restantes: Int, initiales: Int = 30) = Boite(
+        BoiteId(id), ligne.cip13, ligne.id, Quantite.unites(initiales), Quantite.unites(restantes), StatutBoite.ENTAMEE, LocalDate(2026, 12, 1),
+    )
+
+    private data class LineRef(val id: LigneId, val cip13: String)
+
+    private val stock = Stock(
+        listOf(pRamipril, pMetformine, pKardegic, pDoliprane),
+        listOf(
+            Equivalence(pRamipril.cip13, ramipril.id, Quantite.unites(1)),
+            Equivalence(pMetformine.cip13, metformine.id, Quantite.unites(1)),
+            Equivalence(pKardegic.cip13, kardegic.id, Quantite.unites(1)),
+            Equivalence(pDoliprane.cip13, doliprane.id, Quantite.unites(1)),
+        ),
+        listOf(
+            boite("b1", LineRef(ramipril.id, pRamipril.cip13), 9),
+            boite("b2", LineRef(metformine.id, pMetformine.cip13), 22, 60),
+            boite("b3", LineRef(metformine.id, pMetformine.cip13), 60, 60),
+            boite("b4", LineRef(doliprane.id, pDoliprane.cip13), 5, 8),
+        ),
+    )
+
+    private val aujourdhui = LocalDate(2026, 12, 19)
+
+    private fun capturer(fichier: String, contenu: @Composable () -> Unit) {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { contenu() }
+        compose.mainClock.advanceTimeBy(5_000)
+        compose.onRoot().captureRoboImage("src/test/captures/$fichier")
+    }
+
+    @Test
+    fun onglet() = capturer("stock-1-onglet.png") {
+        Box(Modifier.fillMaxSize().background(Couleurs.Pervenche)) { OngletStockEcran(ongletStock(ordonnances, stock, aujourdhui), null, onEntrer = {}) }
+    }
+
+    @Test
+    fun scan() = capturer("stock-2-scan-boite-ajoutee.png") {
+        val brouillon = BrouillonEntree().ajouter(pRamipril, ramipril.id).ajouter(pRamipril, ramipril.id)
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            Column(Modifier.align(Alignment.BottomCenter).padding(20.dp)) {
+                BasDuScan(bandeauScan(LectureBoite.Ajoutee(brouillon, pRamipril)), brouillon.nombreDeBoites, onRecapitulatif = {})
+            }
+        }
+    }
+
+    @Test
+    fun recapitulatif() = capturer("stock-3-recapitulatif.png") {
+        val brouillon = BrouillonEntree().ajouter(pRamipril, ramipril.id).ajouter(pRamipril, ramipril.id).ajouter(pKardegic, kardegic.id)
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            RecapitulatifEntreeEcran(recapitulatifEntree(brouillon, ordonnances), null, { _, _ -> }, {}, {}, {})
+        }
+    }
+
+    @Test
+    fun apresEntree() = capturer("stock-4-boites-entrees.png") {
+        val entrees = stock.copy(
+            boites = stock.boites + boite("b5", LineRef(ramipril.id, pRamipril.cip13), 30) + boite("b6", LineRef(ramipril.id, pRamipril.cip13), 30) +
+                boite("b7", LineRef(kardegic.id, pKardegic.cip13), 30),
+        )
+        Box(Modifier.fillMaxSize().background(Couleurs.Pervenche)) {
+            OngletStockEcran(ongletStock(ordonnances, entrees, aujourdhui), confirmationEntree(3), onEntrer = {})
+        }
+    }
+}

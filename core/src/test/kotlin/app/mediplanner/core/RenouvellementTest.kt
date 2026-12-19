@@ -99,6 +99,8 @@ private class Compteur : Identifiants {
     private var n = 0
     override fun ordonnance() = OrdonnanceId("n${++n}")
     override fun ligne() = LigneId("n${++n}")
+    override fun boite() = error("Pas de boîte ici")
+    override fun mouvement() = error("Pas de mouvement ici")
 }
 
 class DemarrageImmediatTest {

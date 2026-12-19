@@ -40,10 +40,12 @@ data class Ordonnance(
         get() = (nature as? Nature.Ponctuelle)?.duree?.dernierJour(date)
 }
 
-/** Fabrique les identifiants des ordonnances et des lignes créées. Passée en paramètre, comme l'horloge. */
+/** Fabrique les identifiants des ordonnances, des lignes, des boîtes et des mouvements créés. Passée en paramètre, comme l'horloge. */
 interface Identifiants {
     fun ordonnance(): OrdonnanceId
     fun ligne(): LigneId
+    fun boite(): BoiteId
+    fun mouvement(): MouvementId
 }
 
 /** Lien mémorisé entre un produit, désigné par son CIP13, et une ligne d'ordonnance, avec son ratio. */
@@ -75,6 +77,12 @@ sealed interface Effet {
     /** La cible de chaque contenant pour la ligne [de] passe à sa ligne reprise [vers]. */
     data class CiblesAReporter(val de: LigneId, val vers: LigneId) : Effet
     data object PrisesARecalculer : Effet
+
+    /** Une boîte entre en stock, affectée à sa ligne (ADR 0017). Toujours accompagnée de son mouvement d'entrée. */
+    data class BoiteEntree(val boite: Boite) : Effet
+
+    /** Un mouvement s'ajoute au journal, dans la même transaction que l'état qu'il accompagne (ADR 0001). */
+    data class MouvementAjoute(val mouvement: Mouvement) : Effet
 }
 
 /** Ce qui fait d'une ligne qu'on ajoute un doublon : la [ligne] d'une autre ordonnance active qui porte déjà ce médicament, et son [ordonnance]. */
