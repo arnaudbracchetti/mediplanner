@@ -63,10 +63,10 @@ Médicament réellement délivré (nom commercial, ex. "Aspirine Biogaran 75 mg"
 _Avoid_: générique, boîte
 
 **Équivalence**:
-Lien mémorisé entre un produit et une ligne d'ordonnance, avec son ratio.
+Lien mémorisé entre un produit et une ligne d'ordonnance, avec son ratio. Une boîte ne reste affectée à une ligne que tant que son produit a une équivalence avec elle.
 
 **Ratio**:
-Nombre d'unités de ligne représentées par une unité de produit (1 par défaut).
+Nombre d'unités de ligne représentées par une unité de produit (1 par défaut, toujours 1 entre spécialités d'un même groupe générique). Ex. ligne Ramipril 5 mg, produit Ramipril 10 mg : ratio 2.
 
 **Spécialité**:
 Médicament autorisé dans la base médicaments, identifié par son code CIS, avec un nom, un dosage et une forme (ex. "Kardégic 75 mg, poudre pour solution buvable en sachet-dose"). Un même produit appartient à une spécialité ; une spécialité a plusieurs conditionnements.
