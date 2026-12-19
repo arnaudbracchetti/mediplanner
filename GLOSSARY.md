@@ -106,6 +106,12 @@ _Avoid_: réaffectation (ce n'est pas une correction de quantité)
 **Couverture**:
 Nombre de jours de traitement que le stock d'une ligne permet encore.
 
+**Stock bas**:
+Situation d'une ligne du traitement dont la couverture passe sous un seuil unique pour tout le traitement (7 jours par défaut), ou sous les jours de traitement restants s'ils sont moins nombreux (ordonnance ponctuelle avec durée). Une ligne « si besoin » est en stock bas quand son stock passe sous son seuil minimum, si elle en a un. Elle cesse quand le stock remonte au-dessus du seuil.
+
+**Rappel de stock bas**:
+Notification qui liste les lignes en stock bas : envoyée au passage en stock bas, puis tous les deux jours tant qu'une ligne y reste.
+
 **Liste pharmacie**:
 Lignes d'ordonnance à demander au pharmacien, avec le nombre de boîtes conseillé.
 
