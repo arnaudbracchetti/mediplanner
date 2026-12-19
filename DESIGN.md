@@ -280,6 +280,8 @@ Dix tailles, toujours les mêmes, de 12 à 40 sp. Une maquette n'utilise que les
 
 **The Nom D'Ordonnance Rule.** Le nom affiché est celui de la ligne d'ordonnance ("Atorvastatine 20 mg"), jamais celui de la boîte.
 
+**The Prescription Rule.** Le mot "ligne" n'apparaît jamais à l'écran : c'est un mot de la spec et du code. On nomme le médicament prescrit ("Ramipril 5 mg"), avec le médecin quand il faut lever un doute ("Ramipril 5 mg (Dr Bernard)"). Quand il faut un nom commun, on dit "prescription" ("Pour quelle prescription est cette boîte ?").
+
 ## Layout
 
 Écran de téléphone compact (référence : 360 × 780 dp, Galaxy S25). Marges latérales de 20 dp, grille d'espacement de 4 (4, 8, 12, 16, 20, 24). Les éléments d'un même groupe sont à 8 ou 12 dp, les groupes entre eux à 16 à 24 dp.
