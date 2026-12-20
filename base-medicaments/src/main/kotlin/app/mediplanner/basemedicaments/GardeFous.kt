@@ -10,7 +10,8 @@ import org.sqlite.SQLiteConfig
 /**
  * Un vrai médicament qui doit se retrouver tel quel dans toute base publiée : sa présentation [cip13],
  * sa spécialité [cis], ses [unites] par boîte (null : non calculables), son indicateur [commercialisee],
- * son [groupe] générique (null : aucun groupe) et, dans ce groupe, s'il en est le [princeps].
+ * son [groupe] générique (null : aucun groupe) et, dans ce groupe, s'il en est le [princeps], et la clé de sa
+ * [denominationCommune] (null : aucune). Un format de dosage qui change fait ainsi échouer la construction.
  */
 data class Temoin(
     val nom: String,
@@ -20,6 +21,7 @@ data class Temoin(
     val commercialisee: Boolean = true,
     val groupe: String? = null,
     val princeps: Boolean = false,
+    val denominationCommune: String? = null,
 )
 
 /** Les contrôles d'une construction avant publication, réglables pour les tests du mini-jeu. */
@@ -42,8 +44,12 @@ val PLANCHERS = Volumes(specialites = 12_000, presentations = 15_000, groupes = 
 
 /** Médicaments témoins réels, relevés dans le jeu ANSM du 2026-12-14. */
 val TEMOINS = listOf(
-    // Sachets dosés en mg : unités = nombre de sachets. Pas de groupe générique.
-    Temoin("Kardégic 75 mg, 30 sachets", cip13 = "3400934744198", cis = "64755969", unites = 30),
+    // Sachets dosés en mg : unités = nombre de sachets. Pas de groupe générique : dénomination commune, dosée par
+    // la fraction active (acide acétylsalicylique 75 mg) et non par le sel (DL-lysine 135 mg).
+    Temoin(
+        "Kardégic 75 mg, 30 sachets", cip13 = "3400934744198", cis = "64755969", unites = 30,
+        denominationCommune = "acetylsalicylique acide 75 mg / sachet",
+    ),
     // Princeps et générique du même groupe.
     Temoin("Triatec 5 mg, 30 comprimés", cip13 = "3400936440579", cis = "63524315", unites = 30, groupe = "374", princeps = true),
     Temoin("Ramipril Biogaran 5 mg, 30 comprimés", cip13 = "3400937253765", cis = "61599041", unites = 30, groupe = "374"),
@@ -52,10 +58,16 @@ val TEMOINS = listOf(
         "Triatec 1,25 mg, 30 comprimés", cip13 = "3400936439740", cis = "67103203", unites = 30,
         commercialisee = false, groupe = "372", princeps = true,
     ),
-    // Substance sans groupe générique.
-    Temoin("Lévothyrox 88 µg, 30 comprimés", cip13 = "3400930157930", cis = "63409505", unites = 30),
+    // Substance sans groupe générique. La fraction active de la lévothyroxine sodique 88 µg est de 85,58 µg.
+    Temoin(
+        "Lévothyrox 88 µg, 30 comprimés", cip13 = "3400930157930", cis = "63409505", unites = 30,
+        denominationCommune = "levothyroxine 0,08558 mg / comprime",
+    ),
     // Comprimés en plaquettes, unité comptable, sans puis avec nombre de plaquettes.
-    Temoin("Doliprane 1000 mg, 8 comprimés", cip13 = "3400935955838", cis = "60234100", unites = 8),
+    Temoin(
+        "Doliprane 1000 mg, 8 comprimés", cip13 = "3400935955838", cis = "60234100", unites = 8,
+        denominationCommune = "paracetamol 1000 mg / comprime",
+    ),
     Temoin("Famenpax, 2 plaquettes de 20 comprimés", cip13 = "3400926617110", cis = "60014894", unites = 40),
     // Sirop en flacon unique : pas d'unités par boîte.
     Temoin("Toplexil sirop, 1 flacon de 150 ml", cip13 = "3400935957849", cis = "62982231", unites = null, groupe = "912", princeps = true),
@@ -144,10 +156,11 @@ internal fun GardeFous.controlerTemoins(base: Path) {
 
 private fun ecart(c: Connection, temoin: Temoin): String? {
     val sql = """
-        SELECT p.cis, p.unites, s.commercialisee, g.code_groupe, g.role
+        SELECT p.cis, p.unites, s.commercialisee, g.code_groupe, g.role, d.cle
         FROM presentation p
         JOIN specialite s ON s.cis = p.cis
         LEFT JOIN specialite_groupe_generique g ON g.cis = p.cis
+        LEFT JOIN specialite_denomination_commune d ON d.cis = p.cis
         WHERE p.cip = ?
         ORDER BY g.code_groupe
         LIMIT 1
@@ -164,6 +177,7 @@ private fun ecart(c: Connection, temoin: Temoin): String? {
                 commercialisee = r.getInt(3) == 1,
                 groupe = r.getString(4),
                 princeps = r.getString(5) == SchemaBaseMedicaments.ROLE_PRINCEPS,
+                denominationCommune = r.getString(6),
             )
         }
     }
@@ -176,6 +190,8 @@ private fun ecart(c: Connection, temoin: Temoin): String? {
         "groupe ${vu.groupe ?: "aucun"} au lieu de ${temoin.groupe ?: "aucun"}".takeIf { vu.groupe != temoin.groupe },
         "princeps ${ouiNon(vu.princeps)} au lieu de ${ouiNon(temoin.princeps)}"
             .takeIf { temoin.groupe != null && vu.princeps != temoin.princeps },
+        "dénomination commune ${vu.denominationCommune ?: "aucune"} au lieu de ${temoin.denominationCommune ?: "aucune"}"
+            .takeIf { vu.denominationCommune != temoin.denominationCommune },
     )
     return differences.takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = " : ")
 }

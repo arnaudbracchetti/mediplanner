@@ -32,9 +32,12 @@ object JeuDeTest {
         chemin.writeText(texte.replace(avant, apres))
     }
 
-    /** Médicaments témoins du mini-jeu : un par cas (sans groupe, princeps, générique non commercialisé). */
+    /** Médicaments témoins du mini-jeu : un par cas (dénomination commune, princeps, générique non commercialisé). */
     val TEMOINS = listOf(
-        Temoin("Kardégic 75 mg", cip13 = "3400900000011", cis = "60000001", unites = 30),
+        Temoin(
+            "Kardégic 75 mg", cip13 = "3400900000011", cis = "60000001", unites = 30,
+            denominationCommune = "acetylsalicylique acide 75 mg / sachet",
+        ),
         Temoin("Triatec 5 mg", cip13 = "3400900000021", cis = "60000002", unites = 30, groupe = "374", princeps = true),
         Temoin(
             "Ramipril Biogaran 5 mg", cip13 = "3400900000031", cis = "60000003", unites = 30,

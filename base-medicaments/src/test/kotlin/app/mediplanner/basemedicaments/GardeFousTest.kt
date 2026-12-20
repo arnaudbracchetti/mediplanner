@@ -107,4 +107,19 @@ class GardeFousTest {
 
         assertEquals("Garde-fou témoins : Triatec 5 mg (CIP13 3400900000021) : groupe 374 au lieu de aucun", motif)
     }
+
+    @Test
+    fun `un témoin qui change de dénomination commune ou la perd fait échouer la construction`() {
+        val autre = JeuDeTest.TEMOINS[0].copy(denominationCommune = "acetylsalicylique acide 100 mg / sachet")
+        val perdue = JeuDeTest.TEMOINS[1].copy(denominationCommune = "ramipril 5 mg / comprime")
+
+        val motif = echec(JeuDeTest.construire(dossier, gardeFous = JeuDeTest.GARDE_FOUS.copy(temoins = listOf(autre, perdue))), GardeFou.TEMOINS)
+
+        assertEquals(
+            "Garde-fou témoins : Kardégic 75 mg (CIP13 3400900000011) : dénomination commune acetylsalicylique acide 75 mg / sachet " +
+                "au lieu de acetylsalicylique acide 100 mg / sachet ; " +
+                "Triatec 5 mg (CIP13 3400900000021) : dénomination commune aucune au lieu de ramipril 5 mg / comprime",
+            motif,
+        )
+    }
 }
