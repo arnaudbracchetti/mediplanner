@@ -40,12 +40,12 @@ class DenominationsCommunesTest {
     }
 
     @Test
-    fun `une association s'écrit en substances et dosages, quel que soit l'ordre des composants, le sel avec le dosage qu'il porte`() {
+    fun `une association s'écrit en substances et dosages, quel que soit l'ordre des composants, le sel dans la clé seulement`() {
         val base = JeuDeTest.base(dossier)
         val cle = "codeine phosphate 30 mg + paracetamol 500 mg / comprime"
 
         assertEquals(
-            listOf(listOf("Paracétamol 500 mg + codéine (phosphate) 30 mg", "COMPRIME", "paracetamol codeine")),
+            listOf(listOf("Paracétamol 500 mg + codéine 30 mg", "COMPRIME", "paracetamol codeine")),
             lire(base, "SELECT libelle, unite, recherche FROM denomination_commune WHERE cle = '$cle'"),
         )
         assertEquals(
@@ -84,7 +84,7 @@ class DenominationsCommunesTest {
         val base = assertIs<Construction.Reussie>(construction, (construction as? Construction.Echec)?.motif).fichier
 
         assertEquals(
-            listOf(listOf("levothyroxine sodique 0,1 mg / comprime", "Lévothyroxine (sodique) 100 µg", "COMPRIME", "60000006")),
+            listOf(listOf("levothyroxine sodique 0,1 mg / comprime", "Lévothyroxine 100 µg", "COMPRIME", "60000006")),
             lire(
                 base,
                 "SELECT d.cle, d.libelle, d.unite, s.cis FROM denomination_commune d " +
@@ -103,7 +103,7 @@ class DenominationsCommunesTest {
         val construction = JeuDeTest.construire(dossier, jeu)
         val base = assertIs<Construction.Reussie>(construction, (construction as? Construction.Echec)?.motif).fichier
 
-        assertEquals(listOf("Lévothyroxine (sodique) 100 µg"), colonne(base, "SELECT libelle FROM denomination_commune WHERE recherche = 'levothyroxine'"))
+        assertEquals(listOf("Lévothyroxine 100 µg"), colonne(base, "SELECT libelle FROM denomination_commune WHERE recherche = 'levothyroxine'"))
     }
 
     @Test
@@ -131,7 +131,7 @@ class DenominationsCommunesTest {
         val base = assertIs<Construction.Reussie>(construction, (construction as? Construction.Echec)?.motif).fichier
 
         assertEquals(
-            listOf(listOf("levothyroxine sodique 0,1 mg / comprime", "Lévothyroxine (sodique) 100 µg")),
+            listOf(listOf("levothyroxine sodique 0,1 mg / comprime", "Lévothyroxine 100 µg")),
             lire(base, "SELECT cle, libelle FROM denomination_commune WHERE recherche = 'levothyroxine'"),
         )
         assertEquals(
@@ -172,6 +172,20 @@ class DenominationsCommunesTest {
                 "SELECT d.cle, d.libelle, d.recherche, s.cis FROM denomination_commune d " +
                     "JOIN specialite_denomination_commune s ON s.cle = d.cle WHERE d.recherche = 'morphine' ORDER BY d.cle, s.cis",
             ),
+        )
+    }
+
+    @Test
+    fun `sans autre dénomination commune au même libellé, une dosée en sel n'affiche pas son sel, sa clé le garde`() {
+        val jeu = JeuDeTest.copier(dossier)
+        morphine(jeu, "60000040", "ACTISKENAN 10 mg", "sulfate de morphine", "10 mg pour une gélule")
+
+        val construction = JeuDeTest.construire(dossier, jeu)
+        val base = assertIs<Construction.Reussie>(construction, (construction as? Construction.Echec)?.motif).fichier
+
+        assertEquals(
+            listOf(listOf("morphine sulfate 10 mg / gelule", "Morphine 10 mg")),
+            lire(base, "SELECT cle, libelle FROM denomination_commune WHERE recherche = 'morphine'"),
         )
     }
 

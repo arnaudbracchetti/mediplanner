@@ -43,7 +43,7 @@ class ExtraitTest {
 
         assertEquals(
             listOf(
-                listOf("codeine phosphate 30 mg + paracetamol 500 mg / comprime", "Paracétamol 500 mg + codéine (phosphate) 30 mg", "COMPRIME", "paracetamol codeine"),
+                listOf("codeine phosphate 30 mg + paracetamol 500 mg / comprime", "Paracétamol 500 mg + codéine 30 mg", "COMPRIME", "paracetamol codeine"),
                 listOf("paracetamol 1000 mg / comprime", "Paracétamol 1 g", "COMPRIME", "paracetamol"),
             ),
             lire(extrait, "SELECT cle, libelle, unite, recherche FROM denomination_commune ORDER BY cle"),

@@ -68,7 +68,8 @@ val TEMOINS = listOf(
         commercialisee = false, groupe = "372", princeps = true,
     ),
     // Substance sans groupe générique. Dosée comme la boîte et l'ordonnance, par la substance active (lévothyroxine
-    // sodique 88 µg), et non par la fraction active (85,58 µg) : dosée en sel, elle garde son sel.
+    // sodique 88 µg), et non par la fraction active (85,58 µg). Dosée en sel, sa clé garde le sel ; son libellé,
+    // « Lévothyroxine 88 µg », ne l'affiche pas : aucune autre dénomination commune ne s'écrit pareil.
     Temoin(
         "Lévothyrox 88 µg, 30 comprimés", cip13 = "3400930157930", cis = "63409505", unites = 30,
         denominationCommune = "levothyroxine sodique 0,088 mg / comprime",

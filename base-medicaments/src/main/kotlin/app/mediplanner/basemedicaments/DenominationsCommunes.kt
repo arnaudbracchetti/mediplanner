@@ -18,8 +18,8 @@ internal class ComposantLu(
 
 /**
  * Une dénomination commune calculée (ADR 0018) : [cle], la forme normalisée de son libellé et de son unité, qui
- * l'identifie d'une base à l'autre ; [libelle], en substances et dosages sans forme, le sel gardé seulement pour une
- * substance dosée en sel ; [recherche], les noms de ses substances sans sel, normalisés ; [cis], ses spécialités membres.
+ * l'identifie d'une base à l'autre ; [libelle], en substances et dosages sans forme, le sel affiché seulement s'il la
+ * distingue d'une autre ; [recherche], les noms de ses substances sans sel, normalisés ; [cis], ses spécialités membres.
  */
 internal class DenominationCommune(
     val cle: String,
@@ -34,9 +34,12 @@ internal class DenominationCommune(
  * de ligne. Seules comptent celles que l'appelant a déjà retenues : commercialisées et hors de tout groupe générique.
  * Une composition, c'est pour chaque substance la quantité d'une même entité : le dosage que la boîte écrit est celui du
  * sel (sulfate de morphine 10 mg) ou de la base (morphine 10 mg), et ce ne sont pas les mêmes quantités de molécule.
- * Dosée en sel, la substance garde donc son sel dans le libellé et la clé (« Morphine (sulfate) 10 mg ») ; dosée en
- * base, non (« Morphine 10 mg »). Seules l'hydratation et la façon d'écrire le sel (« sulfate de morphine »,
- * « morphine (sulfate de) ») ne comptent pas : deux compositions de même libellé forment une seule dénomination commune.
+ * Dosée en sel, la substance garde donc son sel dans la clé (`morphine sulfate 10 mg / gelule`) ; dosée en base, non
+ * (`morphine 10 mg / gelule`). Le libellé n'affiche le sel que s'il distingue, quand sans lui une autre dénomination
+ * commune aurait le même libellé et la même unité (« Morphine (sulfate) 10 mg » à côté de « Morphine 10 mg ») ; sinon il
+ * s'écrit comme sur l'ordonnance (« Lévothyroxine 88 µg »). Seules l'hydratation et la façon d'écrire le sel
+ * (« sulfate de morphine », « morphine (sulfate de) ») ne comptent pas : deux compositions de même clé forment une seule
+ * dénomination commune.
  * Une spécialité sans unité de ligne, à plusieurs éléments (une boîte qui associe deux sortes de comprimés), ou dont un
  * dosage ne s'interprète pas n'entre dans aucune.
  * Une composition qui a un groupe générique, celle d'une des [specialitesGroupees] (même sel ou même base, même dosage),
@@ -62,19 +65,24 @@ internal fun denominationsCommunes(
         (lecture as? Lecture.Lue)?.let { Composition(cis, unite, it.substances) }
     }
     val avecGroupe = compositions(specialitesGroupees, compter = false).mapTo(mutableSetOf()) { it.cle }
-    val denominations = compositions(specialites, compter = true).filter { it.cle !in avecGroupe }.groupBy { it.cle }
-        .map { (cle, membres) ->
-            // Le libellé suit l'ordre des composants de la spécialité de plus petit CIS : un choix fixe, sans effet sur la clé.
-            val modele = membres.minBy { it.cis }.substances.sortedBy { it.ordre }
-            DenominationCommune(
-                cle = cle,
-                libelle = modele.joinToString(" + ") { "${it.nomAffiche} ${affichage(it.dosage)}" }.replaceFirstChar { it.uppercase() },
-                unite = membres.first().unite,
-                recherche = normaliser(modele.joinToString(" ") { it.nom }),
-                cis = membres.map { it.cis }.sorted(),
-            )
-        }
-        .sortedBy { it.cle }
+    val membres = compositions(specialites, compter = true).filter { it.cle !in avecGroupe }.groupBy { it.cle }
+    // Le libellé suit l'ordre des composants de la spécialité de plus petit CIS : un choix fixe, sans effet sur la clé.
+    val modeles = membres.mapValues { (_, m) -> m.minBy { it.cis }.substances.sortedBy { it.ordre } }
+    fun libelle(cle: String, avecSel: Boolean) = modeles.getValue(cle)
+        .joinToString(" + ") { "${if (avecSel) it.nomAffiche else it.nom} ${affichage(it.dosage)}" }
+        .replaceFirstChar { it.uppercase() }
+    fun unite(cle: String) = membres.getValue(cle).first().unite
+    // Le sel ne s'affiche que s'il distingue : sans lui, une autre dénomination commune aurait le même libellé et la même unité.
+    val ambigues = membres.keys.groupBy { libelle(it, avecSel = false) to unite(it) }.values.filter { it.size > 1 }.flatten().toSet()
+    val denominations = membres.keys.sorted().map { cle ->
+        DenominationCommune(
+            cle = cle,
+            libelle = libelle(cle, avecSel = cle in ambigues),
+            unite = unite(cle),
+            recherche = normaliser(modeles.getValue(cle).joinToString(" ") { it.nom }),
+            cis = membres.getValue(cle).map { it.cis }.sorted(),
+        )
+    }
     return DenominationsCalculees(denominations, lues, illisibles.sorted())
 }
 
@@ -101,8 +109,9 @@ private sealed interface Lecture {
 }
 
 /**
- * La clé se dérive du libellé : les mêmes noms, sel compris pour une substance dosée en sel, normalisés et leurs mots triés, les mêmes dosages ramenés en mg
- * ou en UI, les substances triées, puis l'unité. Deux compositions de même libellé et de même unité ont donc la même clé.
+ * La clé : les noms, sel compris pour une substance dosée en sel (comme le libellé quand il l'affiche), normalisés et
+ * leurs mots triés, les dosages ramenés en mg ou en UI, les substances triées, puis l'unité. Deux compositions de même
+ * clé forment une seule dénomination commune ; deux de même libellé affiché ont la même clé.
  */
 private class Composition(val cis: String, val unite: UniteLigne, val substances: List<SubstanceDosee>) {
     val cle: String = substances.map { "${nomCle(it.nomAffiche)} ${it.dosage.valeur.texte()} ${it.dosage.unite}" }.sorted()
@@ -112,7 +121,7 @@ private class Composition(val cis: String, val unite: UniteLigne, val substances
 /**
  * Une substance de la composition : [nom] sans sel ni hydratation, son [dosage] tel que la boîte l'écrit, et [sel] quand
  * ce dosage est celui d'un sel. [nomAffiche] garde alors le sel (« morphine (sulfate) ») : 10 mg de sulfate de morphine
- * ne sont pas 10 mg de morphine.
+ * ne sont pas 10 mg de morphine. La clé le garde toujours, le libellé seulement s'il distingue.
  */
 private class SubstanceDosee(val nom: String, val sel: String?, val dosage: Dosage, val ordre: Int) {
     val nomAffiche: String get() = if (sel == null) nom else "$nom ($sel)"
