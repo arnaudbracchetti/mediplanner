@@ -186,4 +186,13 @@ class DoublonsTest {
             assertNull(Ordonnances(listOf(o)).doublon(base, ajoutee("Paracétamol 1 g", Rattachement.DenominationCommune("paracetamol 1000 mg / comprime"))))
         }
     }
+
+    @Test
+    fun `sans base médicaments lisible, seuls le même rattachement et le même libellé d'une ligne libre font un doublon`() {
+        val avecTriatec = Ordonnances(listOf(DURAND, ordonnance("o2", "Dr Roux", StatutOrdonnance.ACTIVE, ligne("l5", "Triatec 5 mg", Rattachement.Specialite("60001")))))
+
+        assertEquals(LigneId("l1"), ordonnances.doublon(null, ajoutee("Kardégic", KARDEGIC))?.ligne?.id)
+        assertEquals(LigneId("l3"), ordonnances.doublon(null, ajoutee("magnésium b6"))?.ligne?.id)
+        assertNull(avecTriatec.doublon(null, ajoutee("Ramipril Biogaran 5 mg", Rattachement.Specialite("60003"))))
+    }
 }

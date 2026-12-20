@@ -30,3 +30,12 @@ class BaseMedicamentsDeTest(private val groupes: Map<String, String> = emptyMap(
 
 /** Une base sans groupe : les doublons ne se reconnaissent qu'au même rattachement ou au même libellé. */
 val SANS_GROUPE = BaseMedicamentsDeTest()
+
+/** « Ajouter la ligne », le doublon cherché dans [base] comme le fait le ViewModel. */
+fun <P : ParcoursLigne<P>> P.ajouterLigne(base: BaseMedicaments = SANS_GROUPE): P = ajouterLigne(doublonDeLaLigne(base))
+
+/** « L'ajouter comme nouvelle », le doublon cherché dans [base] comme le fait le ViewModel. */
+fun SaisieOrdonnance.ajouterNouvelleLigne(base: BaseMedicaments = SANS_GROUPE) = ajouterNouvelleLigne(doublonDeLaLigne(base))
+
+/** « L'ajouter comme nouvelle », le doublon cherché dans [base] comme le fait le ViewModel. */
+fun ModificationOrdonnance.ajouterNouvelleLigne(base: BaseMedicaments = SANS_GROUPE) = ajouterNouvelleLigne(doublonDeLaLigne(base))

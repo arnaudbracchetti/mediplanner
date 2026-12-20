@@ -126,11 +126,11 @@ private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewMode
         }
         else -> Box(Modifier.fillMaxSize()) {
             val etape = s.etape
-            EtapeLigne(etape, s.heures, vm::modifier, vm::codeLu, onRetour)
+            EtapeLigne(etape, s.heures, vm::modifier, vm::codeLu, vm::ajouterLigne, onRetour)
             if (etape is Etape.Posologie && etape.proposition != null) {
                 PropositionRemettre(
                     onRemettre = { vm.modifier { it.remettreLaLigne() } },
-                    onNouvelle = { vm.modifier { it.ajouterNouvelleLigne() } },
+                    onNouvelle = vm::ajouterNouvelleLigne,
                     onFermer = { vm.modifier { it.fermerProposition() } },
                     reprise = true,
                 )
@@ -168,11 +168,11 @@ private fun Modification(m: ModificationOrdonnance, erreur: String?, aujourdhui:
         )
         Etape.Recapitulatif -> RecapitulatifEcran(recapitulatifEtat(m.brouillon, aujourdhui, m.heures), erreur, { vm.validerModification() }, onRetour)
         else -> Box(Modifier.fillMaxSize()) {
-            EtapeLigne(etape, m.heures, vm::reviser, vm::codeLu, onRetour)
+            EtapeLigne(etape, m.heures, vm::reviser, vm::codeLu, vm::ajouterLigne, onRetour)
             if (etape is Etape.Posologie && etape.proposition != null) {
                 PropositionRemettre(
                     onRemettre = { vm.reviser { it.remettreLaLigne() } },
-                    onNouvelle = { vm.reviser { it.ajouterNouvelleLigne() } },
+                    onNouvelle = vm::ajouterNouvelleLigne,
                     onFermer = { vm.reviser { it.fermerProposition() } },
                 )
             }
@@ -201,6 +201,7 @@ private fun <P : ParcoursLigne<P>> EtapeLigne(
     heures: HeuresDesMoments,
     modifier: ((P) -> P) -> Unit,
     onCode: (String) -> Unit,
+    onAjouter: () -> Unit,
     onRetour: () -> Unit,
 ) {
     when (etape) {
@@ -241,7 +242,7 @@ private fun <P : ParcoursLigne<P>> EtapeLigne(
                 onSeuil = { t -> modifier { it.avecSeuilMinimum(t) } },
                 onUniteSeuil = { u -> modifier { it.avecUniteSeuil(u) } },
             ),
-            onAjouter = { modifier { it.ajouterLigne() } },
+            onAjouter = onAjouter,
             onRetour = onRetour,
         )
     }

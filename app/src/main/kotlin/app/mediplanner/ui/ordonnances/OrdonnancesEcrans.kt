@@ -785,8 +785,9 @@ fun RechercheEcran(
 }
 
 /**
- * Après le scan d'un produit d'un groupe générique : choisir le nom écrit sur l'ordonnance, le nom sans laboratoire en tête.
- * Toucher un médicament le sélectionne, le bouton principal valide.
+ * Après le scan d'un produit d'un groupe générique ou d'une dénomination commune : choisir le nom écrit sur l'ordonnance,
+ * le nom sans laboratoire en tête (le groupe ou la dénomination commune), puis les marques. Toucher un médicament le
+ * sélectionne, le bouton principal valide.
  */
 @Composable
 fun SubstituablesEcran(

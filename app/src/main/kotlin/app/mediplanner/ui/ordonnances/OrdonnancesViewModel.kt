@@ -8,6 +8,7 @@ import app.mediplanner.core.Demarrage
 import app.mediplanner.core.Devenir
 import app.mediplanner.core.DevenirBoites
 import app.mediplanner.core.Effet
+import app.mediplanner.core.Doublon
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.IssueValidation
 import app.mediplanner.core.BoiteId
@@ -84,6 +85,7 @@ class OrdonnancesViewModel(
     private var recherche: Job? = null
     private var lecture: Job? = null
     private var relecture: Job? = null
+    private var ajout: Job? = null
     private var texteCherche: String? = null
 
     /** null tant que la base n'est pas lue. */
@@ -130,7 +132,7 @@ class OrdonnancesViewModel(
     fun commencerSaisie() {
         _erreur.value = null
         _information.value = null
-        _saisie.value = SaisieOrdonnance.nouvelle(aujourdhui(), base, _ordonnances.value ?: Ordonnances(emptyList()))
+        _saisie.value = SaisieOrdonnance.nouvelle(aujourdhui(), _ordonnances.value ?: Ordonnances(emptyList()))
     }
 
     /** Applique un geste de l'utilisateur au brouillon. */
@@ -144,13 +146,43 @@ class OrdonnancesViewModel(
         val ordonnances = _ordonnances.value ?: return
         val o = ordonnances.ordonnance(id)?.takeIf { it.statut != StatutOrdonnance.ARCHIVEE } ?: return
         _erreur.value = null
-        _modification.value = ModificationOrdonnance.de(o, base, ordonnances)
+        _modification.value = ModificationOrdonnance.de(o, ordonnances)
     }
 
     /** Applique un geste de l'utilisateur à la modification. */
     fun reviser(f: (ModificationOrdonnance) -> ModificationOrdonnance) {
         _modification.update { it?.let(f) }
         rechercherSiBesoin()
+    }
+
+    /** « Ajouter la ligne » sur l'écran de posologie, une fois son doublon cherché (voir [avecDoublon]). */
+    fun ajouterLigne() = avecDoublon({ s, d -> s.ajouterLigne(d) }, { m, d -> m.ajouterLigne(d) })
+
+    /** « L'ajouter comme nouvelle » plutôt que remettre la ligne retirée, une fois son doublon cherché. */
+    fun ajouterNouvelleLigne() = avecDoublon({ s, d -> s.ajouterNouvelleLigne(d) }, { m, d -> m.ajouterNouvelleLigne(d) })
+
+    /**
+     * Cherche le doublon de la ligne de l'écran de posologie dans la base médicaments, hors du thread principal, puis
+     * applique le geste. Une base illisible ne bloque pas l'ajout : seul le même rattachement ou le même libellé compte.
+     * Le geste est oublié si l'écran a changé entre-temps.
+     */
+    private fun avecDoublon(
+        saisie: (SaisieOrdonnance, Doublon?) -> SaisieOrdonnance,
+        modification: (ModificationOrdonnance, Doublon?) -> ModificationOrdonnance,
+    ) {
+        val parcours: ParcoursLigne<*> = _saisie.value ?: _modification.value ?: return
+        val etape = parcours.etape as? Etape.Posologie ?: return
+        if (ajout?.isActive == true) return
+        ajout = viewModelScope.launch {
+            val doublon = try {
+                withContext(Dispatchers.IO) { parcours.doublonDeLaLigne(base) }
+            } catch (e: SQLException) {
+                parcours.doublonDeLaLigne(null)
+            }
+            _saisie.update { s -> s?.takeIf { it.etape == etape }?.let { saisie(it, doublon) } ?: s }
+            _modification.update { m -> m?.takeIf { it.etape == etape }?.let { modification(it, doublon) } ?: m }
+            rechercherSiBesoin()
+        }
     }
 
     /** Étape précédente, ou abandon de la saisie ou de la modification depuis l'en-tête : rien n'est enregistré. */

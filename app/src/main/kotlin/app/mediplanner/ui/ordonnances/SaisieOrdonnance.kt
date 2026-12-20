@@ -1,9 +1,9 @@
 package app.mediplanner.ui.ordonnances
 
-import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.BrouillonRenouvellement
 import app.mediplanner.core.Demarrage
+import app.mediplanner.core.Doublon
 import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.Ordonnance
@@ -25,8 +25,8 @@ sealed interface Remplacement {
 /**
  * Le parcours de saisie : brouillon d'ordonnance et étape affichée.
  * Rien n'est enregistré avant [valider] ; quitter la saisie, c'est oublier cette valeur.
- * [existantes] : les ordonnances déjà enregistrées, pour la question du remplacement et pour avertir d'un doublon.
- * [base] : la base médicaments, pour reconnaître un doublon à travers le groupe générique.
+ * [existantes] : les ordonnances déjà enregistrées, pour la question du remplacement et pour avertir d'un doublon, que
+ * l'appelant cherche dans la base médicaments (même groupe générique, même dénomination commune) et passe à [ajouterLigne].
  * [remplacement] : la réponse à « Elle remplace laquelle ? », null tant qu'elle n'est pas donnée.
  * Pendant un renouvellement, l'en-tête reste dans [brouillon] et les lignes passent par la revue.
  */
@@ -34,14 +34,16 @@ data class SaisieOrdonnance(
     val brouillon: BrouillonOrdonnance,
     override val etape: Etape = Etape.EnTete,
     override val heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT,
-    val existantes: Ordonnances = Ordonnances(emptyList()),
-    val base: BaseMedicaments,
+    override val existantes: Ordonnances = Ordonnances(emptyList()),
     val remplacement: Remplacement? = null,
 ) : ParcoursLigne<SaisieOrdonnance> {
 
     override fun avecEtape(etape: Etape) = copy(etape = etape)
 
     val renouvellement: BrouillonRenouvellement? get() = (remplacement as? Remplacement.Renouvellement)?.brouillon
+
+    /** L'ordonnance qu'on remplace ne compte pas comme doublon. */
+    override val horsDoublon: Set<OrdonnanceId> get() = setOfNotNull(renouvellement?.remplacee?.id)
 
     /**
      * Les réponses à « Elle remplace laquelle ? », hors « Aucune, elle s'ajoute » ; null quand la question n'est pas posée :
@@ -93,12 +95,12 @@ data class SaisieOrdonnance(
      * une ligne de la revue modifiée y revient, et une ligne ajoutée qui correspond à une ligne reprise retirée
      * propose d'abord « Remettre la ligne reprise ».
      */
-    override fun ajouterLigne(): SaisieOrdonnance {
+    override fun ajouterLigne(doublon: Doublon?): SaisieOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
         if (!e.ligne.peutAjouter) return this
         val r = renouvellement
         if (r != null && e.cible != null) return surRenouvellement { it.modifierLigne(e.cible, e.ligne) }.copy(etape = Etape.EnTete)
-        val aRemettre = r?.ligneARemettre(e.ligne) ?: return ajouterNouvelleLigne()
+        val aRemettre = r?.ligneARemettre(e.ligne) ?: return ajouterNouvelleLigne(doublon)
         return copy(etape = e.copy(proposition = aRemettre))
     }
 
@@ -109,10 +111,13 @@ data class SaisieOrdonnance(
         return surRenouvellement { it.remettreAvec(index, e.ligne) }.copy(etape = Etape.EnTete)
     }
 
-    /** La ligne saisie s'ajoute comme nouvelle, sauf doublon d'une autre ordonnance active que celle qu'on remplace. */
-    fun ajouterNouvelleLigne(): SaisieOrdonnance {
+    /**
+     * La ligne saisie s'ajoute comme nouvelle, sauf [doublon] (voir [doublonDeLaLigne]) d'une autre ordonnance active
+     * que celle qu'on remplace.
+     */
+    fun ajouterNouvelleLigne(doublon: Doublon?): SaisieOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
-        val doublon = existantes.doublon(base, e.ligne, sauf = setOfNotNull(renouvellement?.remplacee?.id)) ?: return ajouterQuandMeme()
+        if (doublon == null) return ajouterQuandMeme()
         return copy(etape = e.copy(proposition = null, doublon = doublon))
     }
 
@@ -152,8 +157,8 @@ data class SaisieOrdonnance(
         renouvellement?.let { copy(remplacement = Remplacement.Renouvellement(f(it))) } ?: this
 
     companion object {
-        fun nouvelle(aujourdhui: LocalDate, base: BaseMedicaments, existantes: Ordonnances = Ordonnances(emptyList())) =
-            SaisieOrdonnance(BrouillonOrdonnance.nouvelle(aujourdhui), existantes = existantes, base = base)
+        fun nouvelle(aujourdhui: LocalDate, existantes: Ordonnances = Ordonnances(emptyList())) =
+            SaisieOrdonnance(BrouillonOrdonnance.nouvelle(aujourdhui), existantes = existantes)
     }
 }
 

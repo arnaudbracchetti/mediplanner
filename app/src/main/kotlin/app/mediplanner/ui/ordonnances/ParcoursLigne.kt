@@ -1,11 +1,14 @@
 package app.mediplanner.ui.ordonnances
 
+import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.Doublon
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Moment
+import app.mediplanner.core.OrdonnanceId
+import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.ProduitReconnu
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.UniteLigne
@@ -78,8 +81,17 @@ interface ParcoursLigne<P : ParcoursLigne<P>> {
 
     fun avecEtape(etape: Etape): P
 
-    /** « Ajouter la ligne » sur l'écran de posologie. */
-    fun ajouterLigne(): P
+    /** Les ordonnances enregistrées, où la ligne saisie peut avoir un doublon. */
+    val existantes: Ordonnances
+
+    /** Les ordonnances dont une ligne n'est pas un doublon de la ligne saisie : celle qu'on modifie, celle qu'on remplace. */
+    val horsDoublon: Set<OrdonnanceId>
+
+    /**
+     * « Ajouter la ligne » sur l'écran de posologie. [doublon] : celui de la ligne saisie ([doublonDeLaLigne]), que
+     * l'appelant cherche dans la base médicaments hors du thread principal ; il ne sert que si la ligne s'ajoute comme nouvelle.
+     */
+    fun ajouterLigne(doublon: Doublon?): P
 
     /** « L'ajouter quand même » après l'avertissement de doublon : une ligne indépendante de celle de l'autre ordonnance. */
     fun ajouterQuandMeme(): P
@@ -169,3 +181,10 @@ interface ParcoursLigne<P : ParcoursLigne<P>> {
     private fun surLigne(f: (BrouillonLigne) -> BrouillonLigne): P =
         (etape as? Etape.Posologie)?.let { avecEtape(it.copy(ligne = f(it.ligne))) } ?: moi
 }
+
+/**
+ * Le doublon de la ligne de l'écran de posologie dans les [ParcoursLigne.existantes], null s'il n'y en a pas ou hors de
+ * cet écran. Interroge la [base] médicaments : à appeler hors du thread principal ; sans [base], seul le même rattachement compte.
+ */
+fun ParcoursLigne<*>.doublonDeLaLigne(base: BaseMedicaments?): Doublon? =
+    (etape as? Etape.Posologie)?.let { existantes.doublon(base, it.ligne, horsDoublon) }

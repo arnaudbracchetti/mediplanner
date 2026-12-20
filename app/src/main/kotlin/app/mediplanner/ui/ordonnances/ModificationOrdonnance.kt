@@ -1,11 +1,12 @@
 package app.mediplanner.ui.ordonnances
 
-import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.BrouillonModification
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.Doublon
 import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.Ordonnance
+import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Resultat
 import app.mediplanner.core.StatutOrdonnance
@@ -15,18 +16,24 @@ import kotlinx.datetime.LocalDate
 /**
  * Le parcours de modification d'une ordonnance active ou en attente : la revue de ses lignes sous son en-tête ([Etape.EnTete]),
  * l'écran de posologie d'une ligne, puis le récapitulatif. Rien n'est enregistré avant [valider] ;
- * quitter la revue, c'est oublier cette valeur. [existantes] : les ordonnances enregistrées, pour avertir d'un doublon ;
- * [base] : la base médicaments, pour reconnaître un doublon à travers le groupe générique.
+ * quitter la revue, c'est oublier cette valeur. [existantes] : les ordonnances enregistrées, pour avertir d'un doublon,
+ * que l'appelant cherche dans la base médicaments (même groupe générique, même dénomination commune) et passe à [ajouterLigne].
  */
 data class ModificationOrdonnance(
     val brouillon: BrouillonModification,
     override val etape: Etape = Etape.EnTete,
     override val heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT,
-    val existantes: Ordonnances = Ordonnances(emptyList()),
-    val base: BaseMedicaments,
+    override val existantes: Ordonnances = Ordonnances(emptyList()),
 ) : ParcoursLigne<ModificationOrdonnance> {
 
     override fun avecEtape(etape: Etape) = copy(etape = etape)
+
+    /**
+     * L'ordonnance modifiée ne compte pas comme doublon ; une ordonnance en attente reprend l'ordonnance qu'elle remplace,
+     * qui ne compte pas non plus.
+     */
+    override val horsDoublon: Set<OrdonnanceId>
+        get() = setOfNotNull(brouillon.ordonnance.id, brouillon.ordonnance.remplace.takeIf { brouillon.ordonnance.statut == StatutOrdonnance.EN_ATTENTE })
 
     fun avecDate(date: LocalDate) = enTete { it.avecDate(date) }
     fun avecPrescripteur(texte: String) = enTete { it.avecPrescripteur(texte) }
@@ -46,11 +53,11 @@ data class ModificationOrdonnance(
      * ouvre d'abord la proposition « Remettre la ligne » ; sinon, déjà sur une autre ordonnance active,
      * l'avertissement de doublon.
      */
-    override fun ajouterLigne(): ModificationOrdonnance {
+    override fun ajouterLigne(doublon: Doublon?): ModificationOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
         if (!e.ligne.peutAjouter) return this
         if (e.cible != null) return copy(brouillon = brouillon.modifierLigne(e.cible, e.ligne), etape = Etape.EnTete)
-        val aRemettre = brouillon.ligneARemettre(e.ligne) ?: return ajouterNouvelleLigne()
+        val aRemettre = brouillon.ligneARemettre(e.ligne) ?: return ajouterNouvelleLigne(doublon)
         return copy(etape = e.copy(proposition = aRemettre))
     }
 
@@ -62,13 +69,12 @@ data class ModificationOrdonnance(
     }
 
     /**
-     * La ligne saisie s'ajoute comme nouvelle, même si elle correspond à une ligne retirée, sauf doublon d'une autre ordonnance.
-     * Une ordonnance en attente reprend l'ordonnance qu'elle remplace : celle-ci ne compte pas comme doublon.
+     * La ligne saisie s'ajoute comme nouvelle, même si elle correspond à une ligne retirée, sauf [doublon]
+     * (voir [doublonDeLaLigne]) d'une autre ordonnance.
      */
-    fun ajouterNouvelleLigne(): ModificationOrdonnance {
+    fun ajouterNouvelleLigne(doublon: Doublon?): ModificationOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
-        val sauf = setOfNotNull(brouillon.ordonnance.id, brouillon.ordonnance.remplace.takeIf { brouillon.ordonnance.statut == StatutOrdonnance.EN_ATTENTE })
-        val doublon = existantes.doublon(base, e.ligne, sauf) ?: return ajouterQuandMeme()
+        if (doublon == null) return ajouterQuandMeme()
         return copy(etape = e.copy(proposition = null, doublon = doublon))
     }
 
@@ -95,7 +101,7 @@ data class ModificationOrdonnance(
         copy(brouillon = brouillon.avecEnTete(f))
 
     companion object {
-        fun de(o: Ordonnance, base: BaseMedicaments, existantes: Ordonnances = Ordonnances(emptyList())) =
-            ModificationOrdonnance(BrouillonModification.de(o, existantes), existantes = existantes, base = base)
+        fun de(o: Ordonnance, existantes: Ordonnances = Ordonnances(emptyList())) =
+            ModificationOrdonnance(BrouillonModification.de(o, existantes), existantes = existantes)
     }
 }
