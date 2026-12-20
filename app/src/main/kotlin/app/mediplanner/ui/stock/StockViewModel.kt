@@ -32,7 +32,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,7 +52,8 @@ enum class EtapeEntree { SCAN, RECAPITULATIF }
 
 /**
  * Une entrée de boîtes en cours : son récapitulatif, l'étape affichée et le bandeau de la dernière lecture.
- * [ratiosTapes] : le texte des champs de ratio, par CIP13, tel que tapé. [feuille] : la feuille de rattachement ouverte.
+ * [ratiosTapes] : le texte des champs de ratio, par produit et prescription ([cleRatio]), tel que tapé. [feuille] : la feuille de rattachement ouverte.
+ * [menu] : la rangée dont le menu « Corriger » est déplié ; [repartition] : « Répartir » ouvert sur une rangée.
  */
 data class EntreeEnCours(
     val brouillon: BrouillonEntree,
@@ -56,6 +61,8 @@ data class EntreeEnCours(
     val bandeau: String? = null,
     val ratiosTapes: Map<String, String> = emptyMap(),
     val feuille: FeuilleOuverte? = null,
+    val menu: Int? = null,
+    val repartition: RepartitionOuverte? = null,
 )
 
 /**
@@ -97,7 +104,8 @@ data class FeuilleOuverte(val index: Int, val produit: Produit, val prescription
 
 /**
  * Tient les ordonnances, le stock et le seuil de couverture lus dans la base utilisateur, et l'entrée de boîtes en cours.
- * L'entrée reste en mémoire : seul [valider] écrit dans la base.
+ * Rien n'entre en stock avant [valider] ; l'entrée en cours est gardée dans la base à chaque changement, jusqu'à validation
+ * ou abandon, pour la reprendre après une interruption.
  */
 class StockViewModel(
     private val ordonnancesDepot: DepotOrdonnances,
@@ -117,6 +125,11 @@ class StockViewModel(
     private val _confirmation = MutableStateFlow<String?>(null)
     private val _erreur = MutableStateFlow<String?>(null)
     private val _bandeau = MutableStateFlow<BandeauGeste?>(null)
+    private val _enAttente = MutableStateFlow<BrouillonEntree?>(null)
+    private val _reprise = MutableStateFlow(false)
+
+    /** L'entrée en cours s'écrit dans la base une fois à la fois, et jamais après « Entrer en stock » ou l'abandon. */
+    private val sauvegarde = Mutex()
     private var minuterieBandeau: Job? = null
     private val filtre = FiltreLectures()
     private var enregistrement: Job? = null
@@ -147,6 +160,27 @@ class StockViewModel(
     /** Le bandeau « Annuler » du dernier geste du détail, pendant 5 secondes, même si l'onglet est quitté entre-temps. */
     val bandeau: StateFlow<BandeauGeste?> = _bandeau.asStateFlow()
 
+    /** La feuille « Reprendre l'entrée en cours » est ouverte sur cette entrée laissée en cours ; null sinon. */
+    val reprise: StateFlow<BrouillonEntree?> = combine(_enAttente, _reprise) { b, ouverte -> b.takeIf { ouverte } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    init {
+        // chaque changement du récapitulatif est gardé ; la dernière valeur gagne
+        viewModelScope.launch {
+            _entree.map { it?.brouillon }.distinctUntilChanged().drop(1).collectLatest { garderEntree() }
+        }
+    }
+
+    /** Écrit l'entrée affichée à cet instant ; sans entrée, il n'y a plus rien à reprendre. */
+    private suspend fun garderEntree() = sauvegarde.withLock {
+        val brouillon = _entree.value?.brouillon ?: BrouillonEntree()
+        try {
+            withContext(Dispatchers.IO) { stockDepot.enregistrer(brouillon) }
+        } catch (e: SQLException) {
+            // la reprise après interruption est un filet : l'entrée reste à l'écran
+        }
+    }
+
     /** Relit ordonnances, stock et seuil chaque fois que l'appli ou l'onglet revient au premier plan : ils ont pu changer ailleurs. */
     fun relire() {
         if (enregistrement?.isActive == true) return
@@ -154,9 +188,13 @@ class StockViewModel(
             val (ordonnances, stock, seuil) = withContext(Dispatchers.IO) {
                 Triple(ordonnancesDepot.lireAJour(maintenant().date), stockDepot.lireStock(), reglages.lireSeuilCouverture())
             }
+            val enAttente = if (_entree.value == null) withContext(Dispatchers.IO) { stockDepot.lireEntree() } else null
             _ordonnances.value = ordonnances
             _stock.value = stock
             _seuil.value = seuil
+            // une prescription a pu sortir du traitement pendant l'entrée
+            _entree.update { e -> e?.copy(brouillon = e.brouillon.aJour(ordonnances)) }
+            if (_entree.value == null) _enAttente.value = enAttente
             relireJournal()
         }
     }
@@ -408,11 +446,41 @@ class StockViewModel(
         _detail.update { d -> d?.takeIf { it.ligne == ligne }?.copy(journal = journal, prescrits = prescrits) }
     }
 
-    /** « Entrer des boîtes » : le scanner s'ouvre sur un récapitulatif vide. */
+    /**
+     * « Entrer des boîtes » : le scanner s'ouvre sur un récapitulatif vide ; si une entrée a été laissée en cours, la feuille
+     * propose d'abord de la reprendre ou de recommencer. Sans effet tant que la base n'est pas lue : l'entrée laissée n'est
+     * pas encore connue, et une entrée vide l'effacerait.
+     */
     fun commencerEntree() {
+        if (_stock.value == null) return
         _erreur.value = null
         _confirmation.value = null
+        if (_enAttente.value?.rangees?.isNotEmpty() == true) {
+            _reprise.value = true
+            return
+        }
         _entree.value = EntreeEnCours(BrouillonEntree(), EtapeEntree.SCAN)
+    }
+
+    /** « Reprendre l'entrée en cours » : son récapitulatif s'ouvre, à jour du traitement d'aujourd'hui. */
+    fun reprendreEntree() {
+        val brouillon = _enAttente.value ?: return
+        val ordonnances = _ordonnances.value ?: return
+        fermerReprise()
+        _enAttente.value = null
+        _entree.value = EntreeEnCours(brouillon.aJour(ordonnances), EtapeEntree.RECAPITULATIF)
+    }
+
+    /** « Recommencer » : l'entrée laissée en cours est oubliée, le scanner s'ouvre sur un récapitulatif vide. */
+    fun recommencerEntree() {
+        fermerReprise()
+        _enAttente.value = null
+        _entree.value = EntreeEnCours(BrouillonEntree(), EtapeEntree.SCAN)
+    }
+
+    /** La feuille se ferme sans choix : l'entrée reste en attente. */
+    fun fermerReprise() {
+        _reprise.value = false
     }
 
     /**
@@ -443,20 +511,22 @@ class StockViewModel(
     fun reprendreScan() = _entree.update { it?.copy(etape = EtapeEntree.SCAN) }
 
     /** Les unités par boîte tapées dans une rangée ; seuls les chiffres comptent, un champ vide bloque le bouton final. */
-    fun unites(index: Int, texte: String) = _entree.update { it?.copy(brouillon = it.brouillon.avecUnitesParBoite(index, unitesTapees(texte))) }
+    fun unites(index: Int, texte: String) = modifier { it.copy(brouillon = it.brouillon.avecUnitesParBoite(index, unitesTapees(texte))) }
 
     /** Le choix d'une prescription sur la rangée [index] « à choisir ». */
     fun choisir(index: Int, ligne: LigneId) {
         val stock = _stock.value ?: return
-        _entree.update { it?.copy(brouillon = it.brouillon.choisir(index, ligne, stock)) }
+        modifier { it.copy(brouillon = it.brouillon.choisir(index, ligne, stock)) }
     }
 
     /** « Rattacher à une prescription » ou « Changer de prescription » : la feuille s'ouvre, les probables en tête. */
     fun ouvrirRattachement(index: Int) {
         val ordonnances = _ordonnances.value ?: return
-        val produit = _entree.value?.brouillon?.rangees?.getOrNull(index)?.produit ?: return
+        val rangee = _entree.value?.brouillon?.rangees?.getOrNull(index) ?: return
+        val produit = rangee.produit
         viewModelScope.launch {
-            val prescriptions = withContext(Dispatchers.IO) { ordonnances.prescriptionsARattacher(produit, base) }
+            // la prescription actuelle de la rangée n'est pas un changement
+            val prescriptions = withContext(Dispatchers.IO) { ordonnances.prescriptionsARattacher(produit, base) }.filter { it.ligne.id != rangee.ligne }
             _entree.update { it?.copy(feuille = FeuilleOuverte(index, produit, prescriptions)) }
         }
     }
@@ -472,22 +542,62 @@ class StockViewModel(
             lectures.withLock {
                 val brouillon = _entree.value?.brouillon ?: return@withLock
                 val rattache = withContext(Dispatchers.IO) { brouillon.rattacher(feuille.index, choisie, stock, base) }
-                _entree.update { it?.copy(brouillon = rattache, feuille = null, ratiosTapes = it.ratiosTapes - feuille.produit.cip13) }
+                modifier { it.copy(brouillon = rattache, feuille = null, ratiosTapes = it.ratiosTapes - cleRatio(feuille.produit.cip13, ligne)) }
             }
         }
     }
 
     /** Le ratio tapé dans la phrase d'une rangée rattachée à la main ; un texte illisible ou vide bloque le bouton final. */
-    fun ratio(index: Int, texte: String) = _entree.update { e ->
-        val rangee = e?.brouillon?.rangees?.getOrNull(index)?.takeIf { it.affectation is Affectation.Manuelle } ?: return@update e
+    fun ratio(index: Int, texte: String) = modifier { e ->
+        val rangee = e.brouillon.rangees.getOrNull(index) ?: return@modifier e
+        val manuelle = rangee.affectation as? Affectation.Manuelle ?: return@modifier e
         val tape = ratioTape(texte)
-        e.copy(brouillon = e.brouillon.avecRatio(index, ratioLu(tape)), ratiosTapes = e.ratiosTapes + (rangee.produit.cip13 to tape))
+        e.copy(brouillon = e.brouillon.avecRatio(index, ratioLu(tape)), ratiosTapes = e.ratiosTapes + (cleRatio(rangee.produit.cip13, manuelle.ligne) to tape))
     }
 
-    /** « Retirer » : la rangée quitte le récapitulatif. */
-    fun retirer(index: Int) = _entree.update { it?.copy(brouillon = it.brouillon.retirerRangee(index)) }
+    /** « Retirer la rangée » : la rangée et ses boîtes quittent le récapitulatif. */
+    fun retirer(index: Int) = corriger { it.retirerRangee(index) }
 
-    /** Retour depuis le scan : rien n'entre en stock. */
+    /** « Retirer une boîte » : la dernière scannée quitte la rangée. */
+    fun retirerUneBoite(index: Int) = corriger { it.retirerUneBoite(index) }
+
+    /** « Une boîte est entamée » : elle sort dans sa propre rangée, qui attend ses unités restantes. */
+    fun entamer(index: Int) = corriger { it.entamer(index) }
+
+    /** Les unités restantes tapées dans une rangée entamée ; seuls les chiffres comptent. */
+    fun restantes(index: Int, texte: String) = modifier { it.copy(brouillon = it.brouillon.avecUnitesRestantes(index, unitesTapees(texte))) }
+
+    /** « Corriger » sur une rangée : son menu se déplie ; touché à nouveau, il se replie. */
+    fun basculerMenu(index: Int) = _entree.update { it?.copy(menu = if (it.menu == index) null else index, repartition = null) }
+
+    /** « Répartir » dans le menu : la question s'ouvre sur la rangée, une boîte proposée. */
+    fun ouvrirRepartition(index: Int) = _entree.update { it?.copy(menu = null, repartition = RepartitionOuverte(index, "1")) }
+
+    /** Le nombre de boîtes tapé sous « Répartir » : chiffres seuls. */
+    fun repartitionTapee(texte: String) = _entree.update { e -> e?.copy(repartition = e.repartition?.copy(texte = texte.filter(Char::isDigit).take(3))) }
+
+    /** « Annuler » sous « Répartir » : rien ne change. */
+    fun fermerRepartition() = _entree.update { it?.copy(repartition = null) }
+
+    /** « Répartir » sous la question : ces boîtes passent dans une rangée en dessous, prescription à choisir. */
+    fun repartir() {
+        val e = _entree.value ?: return
+        val r = e.repartition ?: return
+        val rangee = e.brouillon.rangees.getOrNull(r.index)?.takeIf { it.peutRepartir } ?: return
+        val nombre = nombreAPartager(r.texte, rangee) ?: return
+        corriger { it.repartir(r.index, nombre) }
+    }
+
+    /** Un geste du menu : il change les rangées, donc le menu et « Répartir » se referment. */
+    private fun corriger(geste: (BrouillonEntree) -> BrouillonEntree) = modifier { it.copy(brouillon = geste(it.brouillon), menu = null, repartition = null) }
+
+    /** Change l'entrée en cours, sauf pendant « Entrer en stock » : les boîtes entrent telles qu'elles étaient au toucher. */
+    private fun modifier(f: (EntreeEnCours) -> EntreeEnCours) {
+        if (enregistrement?.isActive == true) return
+        _entree.update { it?.let(f) }
+    }
+
+    /** Retour depuis le scan ou le récapitulatif : rien n'entre en stock, et l'entrée n'est plus à reprendre. */
     fun abandonner() {
         _entree.value = null
         _erreur.value = null
@@ -514,9 +624,20 @@ class StockViewModel(
             _erreur.value = "Une de ces prescriptions n'est plus en cours. Recommence l'entrée."
             return
         }
-        ecrire(resultat, "Les boîtes n'ont pas pu être entrées. Réessaie.") {
-            _entree.value = null
-            _confirmation.value = confirmationEntree(entree.brouillon.nombreDeBoites)
+        // l'entrée en cours s'efface avec les boîtes, et aucune sauvegarde en retard ne la fait revenir
+        enregistrement = viewModelScope.launch {
+            sauvegarde.withLock {
+                try {
+                    withContext(Dispatchers.IO) { stockDepot.terminerEntree(resultat.effets) }
+                } catch (e: SQLException) {
+                    _erreur.value = "Les boîtes n'ont pas pu être entrées. Réessaie."
+                    return@withLock
+                }
+                _erreur.value = null
+                _stock.value = resultat.stock
+                _entree.value = null
+                _confirmation.value = confirmationEntree(entree.brouillon.nombreDeBoites)
+            }
         }
     }
 }

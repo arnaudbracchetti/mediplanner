@@ -5,7 +5,9 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import app.mediplanner.core.Affectation
 import app.mediplanner.core.Boite
+import app.mediplanner.core.BrouillonEntree
 import app.mediplanner.core.BoiteId
 import app.mediplanner.core.Duree
 import app.mediplanner.core.Effet
@@ -24,6 +26,7 @@ import app.mediplanner.core.Posologie
 import app.mediplanner.core.Produit
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.RaisonAjustement
+import app.mediplanner.core.Rangee
 import app.mediplanner.core.Rattachement
 import app.mediplanner.core.Rythme
 import app.mediplanner.core.SeuilCouverture
@@ -65,6 +68,15 @@ interface DepotStock {
     /** Les mouvements de la [ligne], dans l'ordre où ils ont été ajoutés au journal. */
     fun mouvements(ligne: LigneId): List<Mouvement>
     fun executer(effets: List<Effet>)
+
+    /** L'entrée de boîtes laissée en cours, pour la reprendre après une interruption ; null s'il n'y en a pas. */
+    fun lireEntree(): BrouillonEntree?
+
+    /** Garde l'entrée en cours telle quelle ; une entrée sans rangée l'efface. */
+    fun enregistrer(entree: BrouillonEntree)
+
+    /** « Entrer en stock » : exécute les [effets] et efface l'entrée en cours, dans une seule transaction. */
+    fun terminerEntree(effets: List<Effet>)
 }
 
 /** Lit et enregistre les réglages de l'utilisateur. */
@@ -142,6 +154,36 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         ajouterSeuilsEtReglages(db)
         ajouterRaisonsAjustement(db)
         ajouterLigneArrivee(db)
+        creerEntreeEnCours(db)
+    }
+
+    /**
+     * L'entrée de boîtes en cours, une rangée par ligne de table dans l'ordre du récapitulatif. Le produit y est copié : il
+     * n'est mémorisé qu'à « Entrer en stock ». Aucune clé vers les lignes, qui peuvent sortir du traitement entre-temps ;
+     * les prescriptions possibles sont des identifiants séparés par des espaces. Ratio en millièmes (ADR 0009).
+     */
+    private fun creerEntreeEnCours(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE rangee_entree (
+                position INTEGER PRIMARY KEY,
+                cip13 TEXT NOT NULL,
+                nom TEXT NOT NULL,
+                conditionnement TEXT NOT NULL,
+                unites_produit INTEGER,
+                affectation TEXT NOT NULL,
+                ligne_id TEXT,
+                ratio INTEGER,
+                prescription_probable INTEGER NOT NULL DEFAULT 0,
+                a_choisir TEXT NOT NULL DEFAULT '',
+                candidates TEXT NOT NULL DEFAULT '',
+                nombre INTEGER NOT NULL,
+                unites_par_boite INTEGER,
+                entamee INTEGER NOT NULL DEFAULT 0,
+                unites_restantes INTEGER
+            )
+            """.trimIndent(),
+        )
     }
 
     /** La ligne d'arrivée d'une réaffectation ; null pour les autres mouvements. */
@@ -250,6 +292,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 9) ajouterRaisonsAjustement(db)
         // version 10 : ligne d'arrivée d'une réaffectation (ticket #58)
         if (ancienne < 10) ajouterLigneArrivee(db)
+        // version 11 : entrée de boîtes en cours (ticket #60)
+        if (ancienne < 11) creerEntreeEnCours(db)
     }
 
     override fun lireSeuilCouverture(): SeuilCouverture =
@@ -364,35 +408,103 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         return Ordonnances(ordonnances)
     }
 
-    override fun executer(effets: List<Effet>) {
+    override fun executer(effets: List<Effet>) = enTransaction { db -> executer(db, effets) }
+
+    override fun terminerEntree(effets: List<Effet>) = enTransaction { db ->
+        executer(db, effets)
+        db.delete("rangee_entree", null, null)
+    }
+
+    override fun lireEntree(): BrouillonEntree? =
+        readableDatabase.query("rangee_entree", null, null, null, null, null, "position").use { c ->
+            buildList { while (c.moveToNext()) add(rangeeEntree(c)) }
+        }.takeIf { it.isNotEmpty() }?.let(::BrouillonEntree)
+
+    override fun enregistrer(entree: BrouillonEntree) = enTransaction { db ->
+        db.delete("rangee_entree", null, null)
+        entree.rangees.forEachIndexed { i, r -> db.insertOrThrow("rangee_entree", null, valeurs(i, r)) }
+    }
+
+    private fun valeurs(position: Int, r: Rangee) = ContentValues().apply {
+        val a = r.affectation
+        put("position", position)
+        put("cip13", r.produit.cip13)
+        put("nom", r.produit.nom)
+        put("conditionnement", r.produit.conditionnement)
+        put("unites_produit", r.produit.unitesParBoite)
+        put("affectation", when (a) {
+            is Affectation.Memorisee -> AFFECTATION_MEMORISEE
+            is Affectation.Generique -> AFFECTATION_GENERIQUE
+            is Affectation.Manuelle -> AFFECTATION_MANUELLE
+            is Affectation.Aucune -> AFFECTATION_AUCUNE
+            is Affectation.AChoisir -> AFFECTATION_A_CHOISIR
+        })
+        put("ligne_id", a.ligne?.valeur)
+        put("ratio", (a as? Affectation.Manuelle)?.ratio?.milliemes)
+        put("prescription_probable", if ((a as? Affectation.Aucune)?.prescriptionProbable == true) 1 else 0)
+        put("a_choisir", (a as? Affectation.AChoisir)?.candidates.orEmpty().joinToString(" ") { it.valeur })
+        put("candidates", r.candidates.joinToString(" ") { it.valeur })
+        put("nombre", r.nombre)
+        put("unites_par_boite", r.unitesParBoite)
+        put("entamee", if (r.entamee) 1 else 0)
+        put("unites_restantes", r.unitesRestantes)
+    }
+
+    private fun rangeeEntree(c: Cursor): Rangee {
+        fun entier(colonne: String) = c.texteOuNull(colonne)?.toInt()
+        fun lignes(colonne: String) = c.texte(colonne).split(' ').filter { it.isNotEmpty() }.map(::LigneId)
+        val ligne = c.texteOuNull("ligne_id")?.let(::LigneId)
+        val affectation = when (c.texte("affectation")) {
+            AFFECTATION_MEMORISEE -> Affectation.Memorisee(checkNotNull(ligne))
+            AFFECTATION_GENERIQUE -> Affectation.Generique(checkNotNull(ligne))
+            AFFECTATION_MANUELLE -> Affectation.Manuelle(checkNotNull(ligne), c.texteOuNull("ratio")?.let { Quantite.milliemes(it.toLong()) })
+            AFFECTATION_AUCUNE -> Affectation.Aucune(entier("prescription_probable") == 1)
+            else -> Affectation.AChoisir(lignes("a_choisir"))
+        }
+        return Rangee(
+            produit = Produit(c.texte("cip13"), c.texte("nom"), c.texte("conditionnement"), entier("unites_produit")),
+            affectation = affectation,
+            nombre = entier("nombre") ?: 0,
+            unitesParBoite = entier("unites_par_boite"),
+            candidates = lignes("candidates"),
+            entamee = entier("entamee") == 1,
+            unitesRestantes = entier("unites_restantes"),
+        )
+    }
+
+    private fun enTransaction(bloc: (SQLiteDatabase) -> Unit) {
         val db = writableDatabase
         db.beginTransaction()
         try {
-            effets.forEach { effet ->
-                when (effet) {
-                    is Effet.OrdonnanceCreee -> inserer(db, effet.ordonnance)
-                    is Effet.OrdonnanceModifiee -> modifier(db, effet.ordonnance)
-                    is Effet.ProduitCree -> inserer(db, effet.produit)
-                    is Effet.EquivalenceCreee -> inserer(db, effet.equivalence)
-                    is Effet.EquivalenceModifiee -> modifier(db, effet.equivalence)
-                    is Effet.EquivalenceSupprimee -> supprimerEquivalence(db, effet)
-                    is Effet.OrdonnanceDemarree -> demarrer(db, effet.ordonnance)
-                    is Effet.OrdonnanceSupprimee -> supprimer(db, effet.ordonnance)
-                    is Effet.OrdonnanceArchivee -> archiver(db, effet)
-                    is Effet.EquivalencesRecopiees -> recopier(db, effet)
-                    // les contenants n'existent pas encore : aucune cible à reporter
-                    is Effet.CiblesAReporter -> Unit
-                    // la génération des prises n'existe pas encore (ADR 0011) : rien à recalculer
-                    Effet.PrisesARecalculer -> Unit
-                    is Effet.BoiteEntree -> inserer(db, effet.boite)
-                    is Effet.BoiteModifiee -> modifier(db, effet.boite)
-                    is Effet.MouvementAjoute -> inserer(db, effet.mouvement)
-                    is Effet.MouvementEfface -> effacer(db, effet.mouvement)
-                }
-            }
+            bloc(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+        }
+    }
+
+    private fun executer(db: SQLiteDatabase, effets: List<Effet>) {
+        effets.forEach { effet ->
+            when (effet) {
+                is Effet.OrdonnanceCreee -> inserer(db, effet.ordonnance)
+                is Effet.OrdonnanceModifiee -> modifier(db, effet.ordonnance)
+                is Effet.ProduitCree -> inserer(db, effet.produit)
+                is Effet.EquivalenceCreee -> inserer(db, effet.equivalence)
+                is Effet.EquivalenceModifiee -> modifier(db, effet.equivalence)
+                is Effet.EquivalenceSupprimee -> supprimerEquivalence(db, effet)
+                is Effet.OrdonnanceDemarree -> demarrer(db, effet.ordonnance)
+                is Effet.OrdonnanceSupprimee -> supprimer(db, effet.ordonnance)
+                is Effet.OrdonnanceArchivee -> archiver(db, effet)
+                is Effet.EquivalencesRecopiees -> recopier(db, effet)
+                // les contenants n'existent pas encore : aucune cible à reporter
+                is Effet.CiblesAReporter -> Unit
+                // la génération des prises n'existe pas encore (ADR 0011) : rien à recalculer
+                Effet.PrisesARecalculer -> Unit
+                is Effet.BoiteEntree -> inserer(db, effet.boite)
+                is Effet.BoiteModifiee -> modifier(db, effet.boite)
+                is Effet.MouvementAjoute -> inserer(db, effet.mouvement)
+                is Effet.MouvementEfface -> effacer(db, effet.mouvement)
+            }
         }
     }
 
@@ -642,7 +754,12 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 10
+        private const val VERSION = 11
+        private const val AFFECTATION_MEMORISEE = "MEMORISEE"
+        private const val AFFECTATION_GENERIQUE = "GENERIQUE"
+        private const val AFFECTATION_MANUELLE = "MANUELLE"
+        private const val AFFECTATION_AUCUNE = "AUCUNE"
+        private const val AFFECTATION_A_CHOISIR = "A_CHOISIR"
         private const val REGLAGE_SEUIL_COUVERTURE = "seuil_couverture"
         private const val NATURE_A_RENOUVELER = "A_RENOUVELER"
         private const val NATURE_PONCTUELLE = "PONCTUELLE"

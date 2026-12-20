@@ -30,6 +30,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
     val erreur by vm.erreur.collectAsStateWithLifecycle()
     val detail by vm.detail.collectAsStateWithLifecycle()
     val bandeau by vm.bandeau.collectAsStateWithLifecycle()
+    val reprise by vm.reprise.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LifecycleStartEffect(vm) {
         vm.relire()
@@ -93,6 +94,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
             }
         } else {
             OngletStockEcran(ongletStock(o, s, aujourdhui, seuil), confirmation, onEntrer = vm::commencerEntree, onCarte = vm::ouvrirDetail)
+            reprise?.let { FeuilleReprise(feuilleReprise(it.nombreDeBoites), vm::reprendreEntree, vm::recommencerEntree, vm::fermerReprise) }
         }
         EtapeEntree.SCAN -> {
             val retour = { if (e.brouillon.nombreDeBoites > 0) vm.voirRecapitulatif() else vm.abandonner() }
@@ -109,7 +111,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
         EtapeEntree.RECAPITULATIF -> {
             BackHandler(onBack = vm::abandonner)
             RecapitulatifEntreeEcran(
-                recapitulatifEntree(e.brouillon, o, e.ratiosTapes),
+                recapitulatifEntree(e.brouillon, o, s, e.ratiosTapes, e.menu, e.repartition),
                 erreur,
                 GestesRecapitulatif(
                     onUnites = vm::unites,
@@ -118,9 +120,17 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
                     onAction = { index, action ->
                         when (action) {
                             ActionRangee.CHANGER, ActionRangee.RATTACHER -> vm.ouvrirRattachement(index)
+                            ActionRangee.ENTAMEE -> vm.entamer(index)
+                            ActionRangee.REPARTIR -> vm.ouvrirRepartition(index)
+                            ActionRangee.RETIRER_UNE -> vm.retirerUneBoite(index)
                             ActionRangee.RETIRER -> vm.retirer(index)
                         }
                     },
+                    onRestantes = vm::restantes,
+                    onMenu = vm::basculerMenu,
+                    onRepartition = vm::repartitionTapee,
+                    onRepartir = vm::repartir,
+                    onFermerRepartition = vm::fermerRepartition,
                 ),
                 onScanner = vm::reprendreScan,
                 onValider = vm::valider,

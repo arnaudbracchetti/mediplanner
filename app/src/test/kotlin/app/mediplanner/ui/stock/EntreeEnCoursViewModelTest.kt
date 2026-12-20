@@ -1,0 +1,165 @@
+package app.mediplanner.ui.stock
+
+import android.os.Looper
+import app.mediplanner.core.BaseMedicaments
+import app.mediplanner.core.BoiteId
+import app.mediplanner.core.BrouillonLigne
+import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.GroupeGenerique
+import app.mediplanner.core.Identifiants
+import app.mediplanner.core.LigneId
+import app.mediplanner.core.MembreGroupe
+import app.mediplanner.core.Moment
+import app.mediplanner.core.MouvementId
+import app.mediplanner.core.OrdonnanceId
+import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.Presentation
+import app.mediplanner.core.Produit
+import app.mediplanner.core.Specialite
+import app.mediplanner.donnees.BaseUtilisateur
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.fail
+
+/** L'entrée de boîtes en cours est gardée dans la base jusqu'à validation ou abandon, et se reprend à la réouverture. */
+@RunWith(RobolectricTestRunner::class)
+class EntreeEnCoursViewModelTest {
+    private val base = BaseUtilisateur(RuntimeEnvironment.getApplication(), nom = null)
+    private val ramipril = Produit("3400930000038", "Ramipril Biogaran 5 mg", "plaquette(s) de 30 comprimé(s)", 30)
+
+    private val ids = object : Identifiants {
+        var n = 0
+        override fun ordonnance() = OrdonnanceId("o${++n}")
+        override fun ligne() = LigneId("l${++n}")
+        override fun boite() = BoiteId("b${++n}")
+        override fun mouvement() = MouvementId("m${++n}")
+    }
+
+    /** Rien n'est dans la base médicaments : le produit scanné vient du stock. */
+    private val medicaments = object : BaseMedicaments {
+        override fun groupesParSubstance(texte: String) = emptyList<GroupeGenerique>()
+        override fun specialitesParNom(texte: String) = emptyList<Specialite>()
+        override fun specialitesHorsGroupeParSubstance(texte: String) = emptyList<Specialite>()
+        override fun specialite(cis: String): Specialite? = null
+        override fun groupe(code: String): GroupeGenerique? = null
+        override fun presentation(cip13: String): Presentation? = null
+        override fun groupeDeLaSpecialite(cis: String): GroupeGenerique? = null
+        override fun membres(codeGroupe: String) = emptyList<MembreGroupe>()
+        override fun substances(cis: String) = emptyList<String>()
+    }
+
+    private var horloge = 0L
+
+    /** Deux prescriptions du Dr Martin, toutes deux équivalentes au Ramipril scanné à la saisie. */
+    private val lignes: List<LigneId> = run {
+        val brouillon = listOf("Ramipril 5 mg", "Ramipril 5 mg bis").fold(
+            BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13)).avecPrescripteur("Dr Martin").avecDuree(12),
+        ) { b, libelle -> b.ajouterLigne(BrouillonLigne(libelle, produitScanne = ramipril).plus(Moment.SOIR)) }
+        val creee = Ordonnances(emptyList()).creer(brouillon, ids)
+        base.executer(creee.effets)
+        creee.ordonnances.traitement.map { it.id }
+    }
+
+    private fun ouvrir(): StockViewModel =
+        StockViewModel(base, base, base, medicaments, ids, { LocalDateTime(2026, 12, 19, 10, 30) }, { horloge += 2_000; horloge }).also {
+            it.relire()
+            attendre { it.stock.value != null }
+        }
+
+    /** Trois Ramipril scannés, la première rangée choisie et une boîte entamée, puis l'appli s'arrête. */
+    private fun entreeLaissee(): StockViewModel {
+        val vm = ouvrir()
+        vm.commencerEntree()
+        repeat(3) { vm.codeLu(ramipril.cip13) {} }
+        attendre { vm.entree.value?.brouillon?.nombreDeBoites == 3 }
+        vm.voirRecapitulatif()
+        vm.choisir(0, lignes[0])
+        vm.entamer(0)
+        vm.restantes(1, "12")
+        attendre { base.lireEntree() == vm.entree.value?.brouillon }
+        return vm
+    }
+
+    @Test
+    fun `chaque geste du récapitulatif est gardé, et l'entrée se reprend à la réouverture`() {
+        val laissee = checkNotNull(entreeLaissee().entree.value).brouillon
+
+        val vm = ouvrir()
+        vm.commencerEntree()
+
+        assertEquals(laissee, vm.reprise.value)
+        assertEquals("Reprendre l'entrée en cours (3 boîtes)", feuilleReprise(checkNotNull(vm.reprise.value).nombreDeBoites).reprendre)
+        assertNull(vm.entree.value)
+        vm.reprendreEntree()
+        assertEquals(laissee, vm.entree.value?.brouillon)
+        assertEquals(EtapeEntree.RECAPITULATIF, vm.entree.value?.etape)
+        assertNull(vm.reprise.value)
+    }
+
+    @Test
+    fun `« Recommencer » oublie l'entrée laissée et ouvre le scanner sur un récapitulatif vide`() {
+        entreeLaissee()
+        val vm = ouvrir()
+        vm.commencerEntree()
+
+        vm.recommencerEntree()
+
+        assertEquals(EtapeEntree.SCAN, vm.entree.value?.etape)
+        assertEquals(0, vm.entree.value?.brouillon?.nombreDeBoites)
+        attendre { base.lireEntree() == null }
+    }
+
+    @Test
+    fun `« Entrer en stock » efface l'entrée en cours avec l'entrée des boîtes`() {
+        val vm = entreeLaissee()
+        vm.choisir(1, lignes[1])
+        vm.valider()
+
+        attendre { vm.entree.value == null }
+        attendre { base.lireStock().boites.size == 3 }
+        assertNull(base.lireEntree())
+    }
+
+    @Test
+    fun `« Entrer des boîtes » touché avant la lecture de la base n'efface pas l'entrée laissée`() {
+        val laissee = checkNotNull(entreeLaissee().entree.value).brouillon
+        val vm = StockViewModel(base, base, base, medicaments, ids, { LocalDateTime(2026, 12, 19, 10, 30) })
+
+        vm.commencerEntree()
+        vm.relire()
+        attendre { vm.stock.value != null }
+        vm.commencerEntree()
+
+        assertEquals(laissee, vm.reprise.value)
+        assertEquals(laissee, base.lireEntree())
+    }
+
+    @Test
+    fun `l'abandon efface l'entrée en cours`() {
+        val vm = entreeLaissee()
+
+        vm.abandonner()
+
+        attendre { base.lireEntree() == null }
+        vm.commencerEntree()
+        assertNull(vm.reprise.value)
+    }
+
+    /** Fait tourner le fil principal jusqu'à ce que [condition] soit vraie, les lectures se faisant sur un autre fil. */
+    private fun attendre(condition: () -> Boolean) {
+        val limite = System.currentTimeMillis() + 5_000
+        while (true) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (condition()) return
+            if (System.currentTimeMillis() > limite) fail("condition jamais remplie")
+            Thread.sleep(5)
+        }
+    }
+}

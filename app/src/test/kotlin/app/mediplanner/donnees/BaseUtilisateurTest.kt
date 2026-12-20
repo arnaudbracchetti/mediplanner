@@ -255,6 +255,7 @@ class BaseUtilisateurTest {
             v4.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN seuil_min_valeur")
             v4.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN seuil_min_unite")
             v4.writableDatabase.execSQL("DROP TABLE reglage")
+            v4.writableDatabase.execSQL("DROP TABLE rangee_entree")
             v4.writableDatabase.version = 4
         }
         val base = BaseUtilisateur(context, nom)
@@ -412,6 +413,7 @@ class BaseUtilisateurTest {
             v5.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN seuil_min_valeur")
             v5.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN seuil_min_unite")
             v5.writableDatabase.execSQL("DROP TABLE reglage")
+            v5.writableDatabase.execSQL("DROP TABLE rangee_entree")
             v5.writableDatabase.version = 5
         }
         val base = BaseUtilisateur(context, nom)
@@ -491,6 +493,7 @@ class BaseUtilisateurTest {
             v6.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN seuil_min_valeur")
             v6.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN seuil_min_unite")
             v6.writableDatabase.execSQL("DROP TABLE reglage")
+            v6.writableDatabase.execSQL("DROP TABLE rangee_entree")
             v6.writableDatabase.version = 6
             o
         }
@@ -530,6 +533,7 @@ class BaseUtilisateurTest {
             v7.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN raison")
             v7.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN note")
             v7.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN vers_ligne_id")
+            v7.writableDatabase.execSQL("DROP TABLE rangee_entree")
             v7.writableDatabase.version = 7
             o to v7.lireStock()
         }
@@ -577,6 +581,7 @@ class BaseUtilisateurTest {
             v8.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN raison")
             v8.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN note")
             v8.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN vers_ligne_id")
+            v8.writableDatabase.execSQL("DROP TABLE rangee_entree")
             v8.writableDatabase.version = 8
             journal
         }
@@ -636,6 +641,7 @@ class BaseUtilisateurTest {
             v9.executer(v9.lireStock().entrer(BrouillonEntree().ajouter(produit, o.traitement.single().id), o, LocalDateTime(2026, 12, 19, 10, 30), ids).effets)
             val journal = v9.mouvements()
             v9.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN vers_ligne_id")
+            v9.writableDatabase.execSQL("DROP TABLE rangee_entree")
             v9.writableDatabase.version = 9
             journal
         }
@@ -666,5 +672,67 @@ class BaseUtilisateurTest {
 
         assertEquals(sansL2, base.lireStock())
         assertEquals(journal, base.mouvements())
+    }
+
+    @Test
+    fun `l'entrée en cours se relit telle qu'elle a été laissée, rangée par rangée`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val creee = Ordonnances(emptyList()).creer(brouillonScanne("Ramipril 5 mg", "Ramipril 5 mg bis"), ids)
+        base.executer(creee.effets)
+        val (l1, l2) = creee.ordonnances.traitement.map { it.id }
+        val kardegic = Produit("3400934998331", "Kardégic 75 mg", "30 sachet(s)", null)
+        val brouillon = BrouillonEntree()
+            .ajouter(produit, Affectation.AChoisir(listOf(l1, l2)))
+            .ajouter(produit, Affectation.AChoisir(listOf(l1, l2)))
+            .ajouter(produit, Affectation.AChoisir(listOf(l1, l2)))
+            .choisir(0, l1, base.lireStock())
+            .repartir(0, 1)
+            .entamer(0)
+            .avecUnitesRestantes(1, 12)
+            .ajouter(kardegic, Affectation.Manuelle(l2, Quantite.parse("0,5")))
+            .ajouter(Produit("3400930000014", "Triatec 5 mg", "30 comprimé(s)", 30), Affectation.Aucune(prescriptionProbable = false))
+            .avecUnitesParBoite(3, null)
+
+        assertEquals(null, base.lireEntree())
+        base.enregistrer(brouillon)
+        assertEquals(brouillon, base.lireEntree())
+        base.enregistrer(brouillon.retirerRangee(4))
+        assertEquals(brouillon.retirerRangee(4), base.lireEntree())
+        base.enregistrer(BrouillonEntree())
+        assertEquals(null, base.lireEntree())
+    }
+
+    @Test
+    fun `« Entrer en stock » efface l'entrée en cours dans la même transaction que les boîtes`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val ordonnances = ordonnanceAvecRamipril(base)
+        val brouillon = BrouillonEntree().ajouter(produit, ordonnances.traitement.single().id)
+        base.enregistrer(brouillon)
+        val entree = base.lireStock().entrer(brouillon, ordonnances, LocalDateTime(2026, 12, 19, 10, 30), ids)
+
+        base.terminerEntree(entree.effets)
+
+        assertEquals(entree.stock, base.lireStock())
+        assertEquals(null, base.lireEntree())
+    }
+
+    @Test
+    fun `une base de la version 10 reçoit l'entrée en cours sans perdre son stock`() {
+        val nom = "utilisateur-v10.db"
+        context.deleteDatabase(nom)
+        val (ordonnances, stock) = BaseUtilisateur(context, nom).use { v10 ->
+            val o = ordonnanceAvecRamipril(v10)
+            v10.executer(v10.lireStock().entrer(BrouillonEntree().ajouter(produit, o.traitement.single().id), o, LocalDateTime(2026, 12, 19, 10, 30), ids).effets)
+            v10.writableDatabase.execSQL("DROP TABLE rangee_entree")
+            v10.writableDatabase.version = 10
+            o to v10.lireStock()
+        }
+        val base = BaseUtilisateur(context, nom)
+
+        assertEquals(stock, base.lireStock())
+        assertEquals(null, base.lireEntree())
+        val brouillon = BrouillonEntree().ajouter(produit, ordonnances.traitement.single().id)
+        base.enregistrer(brouillon)
+        assertEquals(brouillon, base.lireEntree())
     }
 }

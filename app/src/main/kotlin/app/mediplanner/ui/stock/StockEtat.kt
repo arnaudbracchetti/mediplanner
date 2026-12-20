@@ -9,6 +9,7 @@ import app.mediplanner.core.Ordonnance
 import app.mediplanner.core.PrescriptionARattacher
 import app.mediplanner.core.Produit
 import app.mediplanner.core.Quantite
+import app.mediplanner.core.Rangee
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.uniteDepuisForme
 import app.mediplanner.core.Ordonnances
@@ -131,12 +132,39 @@ private fun jaugeSiBesoin(s: SituationStock, seuil: SeuilCouverture): Jauge {
 /** Le récapitulatif d'une entrée de boîtes, déjà mis en mots. */
 data class RecapEntreeEtat(val titre: String, val rangees: List<RangeeRecap>, val bouton: String, val boutonActif: Boolean)
 
-/** Les gestes d'une rangée du récapitulatif, avec leur texte. */
+/**
+ * Les gestes d'une rangée du récapitulatif, avec leur texte : sous la rangée, ou dans son menu « Corriger ». Le mot « rangée »
+ * n'est jamais à l'écran : on parle des boîtes. « Retirer une boîte » enlève la dernière scannée ; sur une rangée d'une seule
+ * boîte, c'est le seul retrait offert.
+ */
 enum class ActionRangee(val libelle: String) {
     CHANGER("Changer de prescription"),
     RATTACHER("Rattacher à une prescription"),
-    RETIRER("Retirer"),
+    ENTAMEE("Une boîte est entamée"),
+    REPARTIR("Répartir"),
+    RETIRER_UNE("Retirer une boîte"),
+    RETIRER("Retirer toutes ces boîtes"),
 }
+
+/**
+ * Le champ d'une boîte entrée entamée : « [avant] [valeur] [apres] », soit « Il en reste [12] comprimés ». [aRemplir] : vide,
+ * nul ou plus qu'une boîte pleine, il bloque « Entrer en stock », et [aide] dit quoi faire.
+ */
+data class ChampRestantes(val avant: String, val valeur: String, val apres: String, val aRemplir: Boolean, val aide: String? = null)
+
+/** « Répartir » ouvert sur la rangée [index], avec le nombre de boîtes tapé tel quel. */
+data class RepartitionOuverte(val index: Int, val texte: String)
+
+/** Le panneau « Répartir » d'une rangée : sa [question], le champ du nombre de boîtes et si le bouton est [permis]. */
+data class PanneauRepartition(val question: String, val valeur: String, val permis: Boolean)
+
+/** La feuille qui s'ouvre sur « Entrer des boîtes » quand une entrée a été laissée en cours. */
+data class FeuilleRepriseEtat(val titre: String, val reprendre: String, val recommencer: String)
+
+fun feuilleReprise(boites: Int) = FeuilleRepriseEtat("Une entrée est en cours", "Reprendre l'entrée en cours (${boites(boites)})", "Recommencer")
+
+/** Le nombre de boîtes tapé dans « Répartir » : il en faut au moins une de chaque côté. */
+fun nombreAPartager(texte: String, rangee: Rangee): Int? = unitesTapees(texte)?.takeIf { it in 1 until rangee.nombre }
 
 /**
  * La phrase du ratio d'un rattachement à la main : « [avant] [valeur] [apres] », soit « 1 comprimé de Ramipril 10 mg = [2]
@@ -144,14 +172,18 @@ enum class ActionRangee(val libelle: String) {
  */
 data class PhraseRatio(val avant: String, val valeur: String, val apres: String, val aRemplir: Boolean)
 
-/** Une prescription qu'on peut choisir pour une rangée : son libellé et son ordonnance (« Dr Martin · ordonnance du 2 nov. 2026 »). */
-data class OptionPrescription(val ligne: LigneId, val libelle: String, val ordonnance: String)
+/**
+ * Une prescription qu'on peut choisir pour une rangée : son libellé et son ordonnance (« Dr Martin · ordonnance du 2 nov. 2026 »).
+ * Dans le récapitulatif, [deja] dit les unités de ce produit qui lui sont déjà affectées, et [choisie] marque le choix fait.
+ */
+data class OptionPrescription(val ligne: LigneId, val libelle: String, val ordonnance: String, val deja: String? = null, val choisie: Boolean = false)
 
 /**
  * Une rangée du récapitulatif : le nom du produit, « ×N », la prescription, et le champ des unités par boîte ([unites], vide
  * quand la base ne les donne pas) suivi de [uniteParBoite]. [aRemplir] : le champ est vide et bloque « Entrer en stock » (PRO-7).
  * [ratio] : la phrase d'un rattachement à la main. [choix] : les prescriptions d'une rangée « à choisir ». [message] : ce qu'il
- * faut faire d'une boîte qui n'est sur aucune ordonnance.
+ * faut faire d'une boîte qui n'est sur aucune ordonnance. [menu] : les gestes de « Corriger », déplié quand [menuOuvert].
+ * [entamee] et [restantes] : la boîte entrée entamée. [repartition] : « Répartir » ouvert sur cette rangée.
  */
 data class RangeeRecap(
     val produit: String,
@@ -164,18 +196,33 @@ data class RangeeRecap(
     val choix: List<OptionPrescription> = emptyList(),
     val actions: List<ActionRangee> = emptyList(),
     val message: String? = null,
+    val menu: List<ActionRangee> = emptyList(),
+    val menuOuvert: Boolean = false,
+    val entamee: Boolean = false,
+    val restantes: ChampRestantes? = null,
+    val repartition: PanneauRepartition? = null,
 )
 
 /**
- * Le récapitulatif d'une entrée. [ratiosTapes] : le texte tapé dans le champ du ratio, par CIP13, gardé tel quel pendant la
- * frappe (« 1, ») ; à défaut, le ratio de la rangée.
+ * Le récapitulatif d'une entrée. [stock] : pour dire, à chaque prescription possible, ce qui lui est déjà affecté du produit.
+ * [ratiosTapes] : le texte tapé dans le champ du ratio, par produit et prescription ([cleRatio]), gardé tel quel pendant la frappe (« 1, ») ; à défaut, le
+ * ratio de la rangée. [menu] : la rangée dont le menu « Corriger » est déplié ; [repartition] : « Répartir » ouvert.
  */
-fun recapitulatifEntree(brouillon: BrouillonEntree, ordonnances: Ordonnances, ratiosTapes: Map<String, String> = emptyMap()): RecapEntreeEtat {
+fun recapitulatifEntree(
+    brouillon: BrouillonEntree,
+    ordonnances: Ordonnances,
+    stock: Stock = Stock(emptyList(), emptyList(), emptyList()),
+    ratiosTapes: Map<String, String> = emptyMap(),
+    menu: Int? = null,
+    repartition: RepartitionOuverte? = null,
+): RecapEntreeEtat {
     val lignes = ordonnances.liste.flatMap { o -> o.lignes.map { it.id to (it to o) } }.toMap()
-    val rangees = brouillon.rangees.map { r ->
-        val choisie = r.ligne?.let { lignes.getValue(it) }
+    val rangees = brouillon.rangees.mapIndexed { i, r ->
+        val choisie = r.ligne?.let { lignes[it] }
         val pour = choisie?.let { (ligne, o) -> "${ligne.libelle} · ${o.prescripteur}" }
         val a = r.affectation
+        val possibles = (a as? Affectation.AChoisir)?.candidates ?: r.candidates
+        val unite = choisie?.let { uniteAuPluriel(it.first.unite) } ?: "unités"
         RangeeRecap(
             produit = r.produit.nom,
             fois = "×${r.nombre}",
@@ -186,23 +233,61 @@ fun recapitulatifEntree(brouillon: BrouillonEntree, ordonnances: Ordonnances, ra
                 is Affectation.Aucune -> "Aucune prescription de tes ordonnances actives"
             },
             unites = r.unitesParBoite?.toString().orEmpty(),
-            uniteParBoite = "${choisie?.let { uniteAuPluriel(it.first.unite) } ?: "unités"} par boîte",
+            uniteParBoite = "$unite par boîte",
             aRemplir = r.unitesARemplir,
             ratio = (a as? Affectation.Manuelle)?.let { m ->
-                phraseRatio(r.produit, lignes.getValue(m.ligne).first, ratiosTapes[r.produit.cip13] ?: m.ratio?.let(::decimal).orEmpty(), r.ratioARemplir)
+                lignes[m.ligne]?.let { phraseRatio(r.produit, it.first, ratiosTapes[cleRatio(r.produit.cip13, m.ligne)] ?: m.ratio?.let(::decimal).orEmpty(), r.ratioARemplir) }
             },
-            choix = (a as? Affectation.AChoisir)?.candidates.orEmpty().map { option(lignes.getValue(it).first, lignes.getValue(it).second) },
-            actions = when (a) {
-                is Affectation.Generique, is Affectation.Manuelle -> listOf(ActionRangee.CHANGER)
-                is Affectation.Aucune -> listOfNotNull(ActionRangee.RATTACHER.takeIf { ordonnances.traitement.isNotEmpty() }, ActionRangee.RETIRER)
-                else -> emptyList()
+            choix = possibles.mapNotNull { id ->
+                val (ligne, o) = lignes[id] ?: return@mapNotNull null
+                option(ligne, o).copy(deja = deja(stock, r.produit, ligne), choisie = id == r.ligne)
+            },
+            actions = if (a is Affectation.Aucune) {
+                listOfNotNull(ActionRangee.RATTACHER.takeIf { ordonnances.traitement.isNotEmpty() }, retirer(r))
+            } else {
+                listOf(ActionRangee.CHANGER)
             },
             message = "${r.produit.nom} n'est sur aucune de tes ordonnances : saisis d'abord l'ordonnance."
                 .takeIf { a is Affectation.Aucune && !a.prescriptionProbable },
+            menu = listOfNotNull(
+                ActionRangee.ENTAMEE.takeIf { r.peutEntamer },
+                ActionRangee.REPARTIR.takeIf { r.peutRepartir },
+                ActionRangee.RETIRER_UNE.takeIf { a !is Affectation.Aucune || r.nombre > 1 },
+                ActionRangee.RETIRER.takeIf { a !is Affectation.Aucune && r.nombre > 1 },
+            ),
+            menuOuvert = menu == i,
+            entamee = r.entamee,
+            restantes = if (!r.entamee) null else ChampRestantes(
+                avant = "Il en reste",
+                valeur = r.unitesRestantes?.toString().orEmpty(),
+                apres = unite,
+                aRemplir = r.restantesARemplir,
+                aide = when {
+                    !r.restantesARemplir -> null
+                    (r.unitesRestantes ?: 0) > (r.unitesParBoite ?: Int.MAX_VALUE) -> "Pas plus de ${r.unitesParBoite} : c'est une boîte pleine."
+                    else -> "Compte ce qu'il reste dans la boîte entamée."
+                },
+            ),
+            repartition = repartition?.takeIf { it.index == i && r.peutRepartir }?.let {
+                PanneauRepartition("Combien de ces ${boites(r.nombre)} vont sur une autre prescription ?", it.texte, nombreAPartager(it.texte, r) != null)
+            },
         )
     }
     val titre = if (brouillon.nombreDeBoites == 0) "Aucune boîte" else boites(brouillon.nombreDeBoites) + " à entrer"
     return RecapEntreeEtat(titre, rangees, "Entrer en stock", brouillon.peutValider)
+}
+
+/** Retirer d'une rangée sans prescription, à côté de « Rattacher » : toutes ses boîtes, ou la seule qu'elle a. */
+private fun retirer(r: Rangee) = if (r.nombre > 1) ActionRangee.RETIRER else ActionRangee.RETIRER_UNE
+
+/** Le texte tapé d'un ratio se garde par produit et par prescription : deux rangées du même produit peuvent en avoir deux. */
+fun cleRatio(cip13: String, ligne: LigneId) = "$cip13 ${ligne.valeur}"
+
+/** « déjà 12 comprimés de ce produit » : les unités restantes de ce [produit] déjà affectées à la [ligne]. */
+private fun deja(stock: Stock, produit: Produit, ligne: LigneOrdonnance): String {
+    val unites = stock.unitesDuProduit(produit.cip13, ligne.id)
+    if (unites.estZero) return "aucune boîte de ce produit"
+    return "déjà ${quantiteUnite(unites, uniteDepuisForme(produit.conditionnement) ?: ligne.unite)} de ce produit"
 }
 
 /** « 1 comprimé de Ramipril 10 mg = [valeur] comprimé(s) de Ramipril 5 mg », pour ce [produit] et cette [ligne]. */

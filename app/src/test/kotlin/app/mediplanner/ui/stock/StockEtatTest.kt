@@ -206,10 +206,19 @@ class RecapitulatifEntreeEtatTest {
 
         assertEquals("3 boîtes à entrer", etat.titre)
         assertEquals(
-            RangeeRecap("Ramipril Biogaran 5 mg", "×2", "pour Ramipril 5 mg · Dr Martin", "30", "comprimés par boîte"),
+            RangeeRecap(
+                "Ramipril Biogaran 5 mg", "×2", "pour Ramipril 5 mg · Dr Martin", "30", "comprimés par boîte",
+                actions = listOf(ActionRangee.CHANGER),
+                menu = listOf(ActionRangee.ENTAMEE, ActionRangee.RETIRER_UNE, ActionRangee.RETIRER),
+            ),
             etat.rangees[0],
         )
-        assertEquals(RangeeRecap("Kardégic 75 mg", "×1", "pour Kardégic 75 mg · Dr Nguyen", "", "sachets par boîte", aRemplir = true), etat.rangees[1])
+        assertEquals(
+            RangeeRecap("Kardégic 75 mg", "×1", "pour Kardégic 75 mg · Dr Nguyen", "", "sachets par boîte", aRemplir = true,
+                actions = listOf(ActionRangee.CHANGER), menu = listOf(ActionRangee.ENTAMEE, ActionRangee.RETIRER_UNE),
+            ),
+            etat.rangees[1],
+        )
         assertFalse(etat.boutonActif)
         assertEquals("Entrer en stock", etat.bouton)
     }
@@ -267,11 +276,11 @@ class GeneriquesEtRattachementEtatTest {
     fun `un ratio vide est à remplir et bloque le bouton final, le texte tapé est gardé tel quel`() {
         val brouillon = BrouillonEntree().ajouter(zentiva, Affectation.Manuelle(RAMIPRIL.id, null))
 
-        val etat = recapitulatifEntree(brouillon, ordonnances, ratiosTapes = mapOf(zentiva.cip13 to ""))
+        val etat = recapitulatifEntree(brouillon, ordonnances, ratiosTapes = mapOf(cleRatio(zentiva.cip13, RAMIPRIL.id) to ""))
         assertEquals(PhraseRatio("1 comprimé de Ramipril Zentiva 10 mg =", "", "comprimé(s) de Ramipril 5 mg", aRemplir = true), etat.rangees.single().ratio)
         assertFalse(etat.boutonActif)
 
-        val enCours = recapitulatifEntree(brouillon.avecRatio(0, Quantite.unites(1)), ordonnances, ratiosTapes = mapOf(zentiva.cip13 to "1,"))
+        val enCours = recapitulatifEntree(brouillon.avecRatio(0, Quantite.unites(1)), ordonnances, ratiosTapes = mapOf(cleRatio(zentiva.cip13, RAMIPRIL.id) to "1,"))
         assertEquals("1,", enCours.rangees.single().ratio?.valeur)
     }
 
@@ -285,8 +294,8 @@ class GeneriquesEtRattachementEtatTest {
         assertEquals("Prescription à choisir", r.prescription)
         assertEquals(
             listOf(
-                OptionPrescription(RAMIPRIL.id, "Ramipril 5 mg", "Dr Martin · ordonnance du 2 nov. 2026"),
-                OptionPrescription(KARDEGIC.id, "Kardégic 75 mg", "Dr Nguyen · ordonnance du 2 nov. 2026"),
+                OptionPrescription(RAMIPRIL.id, "Ramipril 5 mg", "Dr Martin · ordonnance du 2 nov. 2026", "aucune boîte de ce produit"),
+                OptionPrescription(KARDEGIC.id, "Kardégic 75 mg", "Dr Nguyen · ordonnance du 2 nov. 2026", "aucune boîte de ce produit"),
             ),
             r.choix,
         )
@@ -298,7 +307,7 @@ class GeneriquesEtRattachementEtatTest {
         val r = rangee(Affectation.Aucune(prescriptionProbable = true))
 
         assertEquals("Aucune prescription de tes ordonnances actives", r.prescription)
-        assertEquals(listOf(ActionRangee.RATTACHER, ActionRangee.RETIRER), r.actions)
+        assertEquals(listOf(ActionRangee.RATTACHER, ActionRangee.RETIRER_UNE), r.actions)
         assertEquals(null, r.message)
     }
 
@@ -307,7 +316,7 @@ class GeneriquesEtRattachementEtatTest {
         val r = rangee(Affectation.Aucune(prescriptionProbable = false))
 
         assertEquals("Ramipril Zentiva 10 mg n'est sur aucune de tes ordonnances : saisis d'abord l'ordonnance.", r.message)
-        assertEquals(listOf(ActionRangee.RATTACHER, ActionRangee.RETIRER), r.actions)
+        assertEquals(listOf(ActionRangee.RATTACHER, ActionRangee.RETIRER_UNE), r.actions)
     }
 
     @Test
@@ -341,6 +350,124 @@ class GeneriquesEtRattachementEtatTest {
             .ajouter(P_KARDEGIC, Affectation.Aucune(false))
         val textes = recapitulatifEntree(brouillon, ordonnances).rangees
             .flatMap { listOfNotNull(it.prescription, it.message, it.ratio?.avant, it.ratio?.apres) + it.actions.map { a -> a.libelle } }
+        assertTrue(textes.none { "ligne" in it.lowercase() })
+    }
+}
+
+class CasCourantsRecapitulatifEtatTest {
+    private val leroy = RAMIPRIL.copy(id = LigneId("l8"))
+    private val ordonnances = Ordonnances(ORDONNANCES.liste + ordonnance("o4", "Dr Leroy", StatutOrdonnance.ACTIVE, leroy))
+    private val stock = Stock(
+        listOf(P_RAMIPRIL),
+        listOf(Equivalence(P_RAMIPRIL.cip13, RAMIPRIL.id, Quantite.unites(1)), Equivalence(P_RAMIPRIL.cip13, leroy.id, Quantite.unites(1))),
+        listOf(boite("b1", RAMIPRIL.id, P_RAMIPRIL.cip13, 12)),
+    )
+    private val trois = (1..3).fold(BrouillonEntree()) { b, _ -> b.ajouter(P_RAMIPRIL, Affectation.AChoisir(listOf(RAMIPRIL.id, leroy.id))) }
+
+    @Test
+    fun `avec plusieurs prescriptions, chacune dit son ordonnance et ce qui lui est déjà affecté de ce produit, sans présélection`() {
+        val r = recapitulatifEntree(trois, ordonnances, stock).rangees.single()
+
+        assertEquals("Prescription à choisir", r.prescription)
+        assertEquals(
+            listOf(
+                OptionPrescription(RAMIPRIL.id, "Ramipril 5 mg", "Dr Martin · ordonnance du 2 nov. 2026", "déjà 12 comprimés de ce produit"),
+                OptionPrescription(leroy.id, "Ramipril 5 mg", "Dr Leroy · ordonnance du 2 nov. 2026", "aucune boîte de ce produit"),
+            ),
+            r.choix,
+        )
+    }
+
+    @Test
+    fun `une fois choisie, le sélecteur reste et marque la prescription choisie`() {
+        val etat = recapitulatifEntree(trois.choisir(0, leroy.id, stock), ordonnances, stock)
+
+        val r = etat.rangees.single()
+        assertEquals("pour Ramipril 5 mg · Dr Leroy", r.prescription)
+        assertEquals(listOf(false, true), r.choix.map { it.choisie })
+        assertEquals(listOf(ActionRangee.CHANGER), r.actions)
+        assertTrue(etat.boutonActif)
+    }
+
+    @Test
+    fun `une seule prescription possible, pas de sélecteur`() {
+        val r = recapitulatifEntree(BrouillonEntree().ajouter(P_RAMIPRIL, RAMIPRIL.id), ORDONNANCES).rangees.single()
+
+        assertEquals(emptyList(), r.choix)
+    }
+
+    @Test
+    fun `le menu « Corriger » offre la boîte entamée, « Répartir », « Retirer une boîte » et « Retirer toutes ces boîtes » selon les boîtes`() {
+        val brouillon = trois.choisir(0, RAMIPRIL.id, stock).ajouter(P_KARDEGIC, KARDEGIC.id).entamer(0)
+
+        val (fermees, entamee, kardegic) = recapitulatifEntree(brouillon, ordonnances, stock).rangees
+
+        assertEquals(listOf(ActionRangee.ENTAMEE, ActionRangee.REPARTIR, ActionRangee.RETIRER_UNE, ActionRangee.RETIRER), fermees.menu)
+        assertEquals(listOf(ActionRangee.RETIRER_UNE), entamee.menu)
+        assertEquals(listOf(ActionRangee.ENTAMEE, ActionRangee.RETIRER_UNE), kardegic.menu)
+        assertEquals(listOf("Une boîte est entamée", "Répartir", "Retirer une boîte", "Retirer toutes ces boîtes"), fermees.menu.map { it.libelle })
+    }
+
+    @Test
+    fun `chaque rangée qui a une prescription, ou qui attend un choix, peut changer de prescription`() {
+        val brouillon = trois.choisir(0, RAMIPRIL.id, stock).repartir(0, 1).entamer(0).ajouter(P_KARDEGIC, KARDEGIC.id)
+
+        val rangees = recapitulatifEntree(brouillon, ordonnances, stock).rangees
+
+        assertEquals(List(4) { listOf(ActionRangee.CHANGER) }, rangees.map { it.actions })
+    }
+
+    @Test
+    fun `le mot « rangée » n'apparaît jamais à l'écran`() {
+        val brouillon = trois.choisir(0, RAMIPRIL.id, stock).ajouter(P_KARDEGIC, Affectation.Aucune(true))
+        val textes = ActionRangee.entries.map { it.libelle } +
+            recapitulatifEntree(brouillon, ordonnances, stock, menu = 0, repartition = RepartitionOuverte(0, "1")).rangees
+                .flatMap { listOfNotNull(it.prescription, it.message, it.repartition?.question) }
+        assertTrue(textes.none { "rangée" in it.lowercase() })
+    }
+
+    @Test
+    fun `seul le menu touché est ouvert`() {
+        val etat = recapitulatifEntree(trois.ajouter(P_KARDEGIC, KARDEGIC.id), ordonnances, stock, menu = 1)
+
+        assertEquals(listOf(false, true), etat.rangees.map { it.menuOuvert })
+    }
+
+    @Test
+    fun `la boîte entamée a sa rangée ×1 et demande ce qu'il en reste, sans dépasser une boîte pleine`() {
+        val entamee = BrouillonEntree().ajouter(P_RAMIPRIL, RAMIPRIL.id).ajouter(P_RAMIPRIL, RAMIPRIL.id).entamer(0)
+
+        val etat = recapitulatifEntree(entamee, ORDONNANCES)
+        val r = etat.rangees[1]
+        assertEquals("×1", r.fois)
+        assertTrue(r.entamee)
+        assertFalse(etat.rangees[0].entamee)
+        assertEquals(ChampRestantes("Il en reste", "", "comprimés", aRemplir = true, aide = "Compte ce qu'il reste dans la boîte entamée."), r.restantes)
+        assertFalse(etat.boutonActif)
+        assertEquals(ChampRestantes("Il en reste", "12", "comprimés", aRemplir = false), recapitulatifEntree(entamee.avecUnitesRestantes(1, 12), ORDONNANCES).rangees[1].restantes)
+        assertEquals("Pas plus de 30 : c'est une boîte pleine.", recapitulatifEntree(entamee.avecUnitesRestantes(1, 31), ORDONNANCES).rangees[1].restantes?.aide)
+        assertEquals(null, etat.rangees[0].restantes)
+    }
+
+    @Test
+    fun `« Répartir » demande combien de boîtes vont sur une autre prescription, en en laissant au moins une`() {
+        fun panneau(texte: String) = recapitulatifEntree(trois, ordonnances, stock, repartition = RepartitionOuverte(0, texte)).rangees.single().repartition
+
+        assertEquals(PanneauRepartition("Combien de ces 3 boîtes vont sur une autre prescription ?", "1", permis = true), panneau("1"))
+        assertEquals(false, panneau("3")?.permis)
+        assertEquals(false, panneau("")?.permis)
+        assertEquals(null, recapitulatifEntree(trois, ordonnances, stock).rangees.single().repartition)
+    }
+
+    @Test
+    fun `à la réouverture, l'entrée en cours se reprend ou se recommence`() {
+        assertEquals(FeuilleRepriseEtat("Une entrée est en cours", "Reprendre l'entrée en cours (3 boîtes)", "Recommencer"), feuilleReprise(3))
+        assertEquals("Reprendre l'entrée en cours (1 boîte)", feuilleReprise(1).reprendre)
+    }
+
+    @Test
+    fun `le mot « ligne » n'apparaît jamais dans les nouveaux gestes`() {
+        val textes = ActionRangee.entries.map { it.libelle } + feuilleReprise(2).let { listOf(it.titre, it.reprendre, it.recommencer) }
         assertTrue(textes.none { "ligne" in it.lowercase() })
     }
 }

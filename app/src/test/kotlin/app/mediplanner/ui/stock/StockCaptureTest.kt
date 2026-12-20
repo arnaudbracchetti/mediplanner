@@ -319,4 +319,53 @@ class StockCaptureTest {
             "rattachement",
         )
     }
+
+    /** Trois Ramipril que le Dr Bernard et le Dr Leroy prescrivent tous les deux. */
+    private val troisRamipril = (1..3).fold(BrouillonEntree()) { b, _ -> b.ajouter(pRamipril, Affectation.AChoisir(listOf(ramipril.id, bisoprolol.id))) }
+
+    @Test
+    fun plusieursPrescriptions() = capturer("stock-16-plusieurs-prescriptions.png") {
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            RecapitulatifEntreeEcran(recapitulatifEntree(troisRamipril, ordonnances, stock), null, gestes, {}, {}, {})
+        }
+    }
+
+    @Test
+    fun repartir() = capturer("stock-17-repartir.png") {
+        val brouillon = troisRamipril.choisir(0, ramipril.id, stock)
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            RecapitulatifEntreeEcran(recapitulatifEntree(brouillon, ordonnances, stock, repartition = RepartitionOuverte(0, "1")), null, gestes, {}, {}, {})
+        }
+    }
+
+    @Test
+    fun repartiEtEntamee() = capturer("stock-18-reparti-et-boite-entamee.png") {
+        val brouillon = troisRamipril.choisir(0, ramipril.id, stock).repartir(0, 1).choisir(1, bisoprolol.id, stock)
+            .ajouter(pMetformine, metformine.id).ajouter(pMetformine, metformine.id).entamer(2)
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            RecapitulatifEntreeEcran(recapitulatifEntree(brouillon, ordonnances, stock, menu = 0), null, gestes, {}, {}, {})
+        }
+    }
+
+    @Test
+    fun boiteEntameeEnBas() {
+        val brouillon = troisRamipril.choisir(0, ramipril.id, stock).repartir(0, 1).choisir(1, bisoprolol.id, stock)
+            .ajouter(pMetformine, metformine.id).ajouter(pMetformine, metformine.id).entamer(2)
+        compose.setContent {
+            Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+                RecapitulatifEntreeEcran(recapitulatifEntree(brouillon, ordonnances, stock), null, gestes, {}, {}, {})
+            }
+        }
+        compose.onAllNodesWithText("Scanner d'autres boîtes", useUnmergedTree = true).onLast().performScrollTo()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("src/test/captures/stock-19-boite-entamee.png")
+    }
+
+    @Test
+    fun reprendreEntree() = capturer("stock-20-reprendre-l-entree.png") {
+        Box(Modifier.fillMaxSize().background(Couleurs.Pervenche)) {
+            OngletStockEcran(ongletStock(ordonnances, stock, aujourdhui, SeuilCouverture.PAR_DEFAUT), null, onEntrer = {})
+            FeuilleReprise(feuilleReprise(5), {}, {}, {})
+        }
+    }
 }

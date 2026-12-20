@@ -289,6 +289,10 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
     /** Les boîtes non vides de ce produit sur la [ligne] : elles doivent changer de prescription ou sortir du stock avant [supprimerEquivalence]. */
     fun boitesARegler(cip13: String, ligne: LigneId): List<Boite> = boitesEnStock(ligne).filter { it.cip13 == cip13 }
 
+    /** Les unités restantes de ce produit déjà affectées à la [ligne], en unités de produit : pour choisir à l'entrée en connaissance de cause. */
+    fun unitesDuProduit(cip13: String, ligne: LigneId): Quantite =
+        boitesARegler(cip13, ligne).fold(Quantite.ZERO) { somme, b -> somme + b.unitesRestantes }
+
     /**
      * « Ce n'est pas ce médicament » : l'équivalence entre ce produit et la [ligne] disparaît. Refusé tant qu'il reste des
      * [boitesARegler] : une boîte non vide n'est jamais sur une ligne sans équivalence avec son produit. Les boîtes vides et le
@@ -335,7 +339,8 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
 
     /**
      * « Entrer en stock » à la fin du récapitulatif : [Rangee.nombre] boîtes fermées par rangée, avec ses unités par boîte,
-     * entrées [maintenant], et un mouvement « entrée de boîte » par boîte. Une rangée proposée par le groupe ou rattachée à la
+     * entrées [maintenant], et un mouvement « entrée de boîte » par boîte. La boîte d'une rangée entamée entre entamée, avec
+     * ses unités restantes, que son mouvement ajoute au stock. Une rangée proposée par le groupe ou rattachée à la
      * main mémorise d'abord son produit, s'il est nouveau, et son équivalence (PRO-5). Rien n'entre avant cet appel.
      */
     fun entrer(brouillon: BrouillonEntree, ordonnances: Ordonnances, maintenant: LocalDateTime, identifiants: Identifiants): ResultatStock {
@@ -355,11 +360,13 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
         effets += nouvellesEquivalences.map { Effet.EquivalenceCreee(it) }
         val entrees = brouillon.rangees.flatMap { r ->
             val unites = Quantite.unites(checkNotNull(r.unitesParBoite))
+            val restantes = if (r.entamee) Quantite.unites(checkNotNull(r.unitesRestantes)) else unites
+            val statut = if (r.entamee) StatutBoite.ENTAMEE else StatutBoite.FERMEE
             val ligne = checkNotNull(r.ligne)
             List(r.nombre) {
-                val boite = Boite(identifiants.boite(), r.produit.cip13, ligne, unites, unites, StatutBoite.FERMEE, maintenant.date)
+                val boite = Boite(identifiants.boite(), r.produit.cip13, ligne, unites, restantes, statut, maintenant.date)
                 effets += Effet.BoiteEntree(boite)
-                effets += Effet.MouvementAjoute(Mouvement(identifiants.mouvement(), boite.id, ligne, maintenant, TypeMouvement.ENTREE_DE_BOITE, unites))
+                effets += Effet.MouvementAjoute(Mouvement(identifiants.mouvement(), boite.id, ligne, maintenant, TypeMouvement.ENTREE_DE_BOITE, restantes))
                 boite
             }
         }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import app.mediplanner.R
 import app.mediplanner.core.LigneId
 import app.mediplanner.ui.composants.BarreRetour
+import app.mediplanner.ui.composants.BoutonEncre
 import app.mediplanner.ui.composants.BoutonLien
 import app.mediplanner.ui.composants.BoutonPetit
 import app.mediplanner.ui.composants.BoutonPrincipal
@@ -235,12 +237,17 @@ fun ColumnScope.BasDuScan(bandeau: String?, boites: Int, onRecapitulatif: () -> 
     )
 }
 
-/** Les gestes d'une rangée du récapitulatif, par index de rangée. */
+/** Les gestes d'une rangée du récapitulatif, par index de rangée ; « Répartir » porte sur la rangée où il est ouvert. */
 class GestesRecapitulatif(
     val onUnites: (Int, String) -> Unit,
     val onRatio: (Int, String) -> Unit,
     val onChoisir: (Int, LigneId) -> Unit,
     val onAction: (Int, ActionRangee) -> Unit,
+    val onRestantes: (Int, String) -> Unit = { _, _ -> },
+    val onMenu: (Int) -> Unit = {},
+    val onRepartition: (String) -> Unit = {},
+    val onRepartir: () -> Unit = {},
+    val onFermerRepartition: () -> Unit = {},
 )
 
 /**
@@ -292,6 +299,7 @@ private fun RangeeRecapitulatif(r: RangeeRecap, index: Int, gestes: GestesRecapi
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Texte(r.produit, Typo.item, Modifier.weight(1f))
+            if (r.entamee) Etiquette("entamée", index + 11)
             Texte(r.fois, Typo.handLg)
         }
         Texte(r.prescription, Typo.label, Modifier.padding(top = 2.dp))
@@ -315,7 +323,17 @@ private fun RangeeRecapitulatif(r: RangeeRecap, index: Int, gestes: GestesRecapi
             Texte(r.uniteParBoite, Typo.small)
         }
         if (r.aRemplir) Texte("Compte les unités d'une boîte et écris-les ici.", Typo.handSm, Modifier.padding(top = 6.dp))
-        if (r.actions.isNotEmpty()) {
+        r.restantes?.let { c ->
+            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Texte(c.avant, Typo.small)
+                ChampNombre(c.valeur, c.aRemplir, index + 13, "${c.apres} restants dans la boîte entamée, ${r.produit}", KeyboardType.Number) {
+                    gestes.onRestantes(index, it)
+                }
+                Texte(c.apres, Typo.small)
+            }
+            c.aide?.let { Texte(it, Typo.handSm, Modifier.padding(top = 6.dp)) }
+        }
+        if (r.actions.isNotEmpty() || r.menu.isNotEmpty()) {
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 r.actions.forEach { action ->
                     when (action) {
@@ -323,8 +341,51 @@ private fun RangeeRecapitulatif(r: RangeeRecap, index: Int, gestes: GestesRecapi
                         else -> BoutonLien(action.libelle, { gestes.onAction(index, action) }, description = "${action.libelle}, ${r.produit}")
                     }
                 }
+                if (r.menu.isNotEmpty()) {
+                    Spacer(Modifier.weight(1f))
+                    BoutonLien(
+                        if (r.menuOuvert) "Fermer" else "Corriger",
+                        { gestes.onMenu(index) },
+                        description = (if (r.menuOuvert) "Fermer le menu, " else "Corriger, ") + r.produit,
+                    )
+                }
             }
         }
+        if (r.menuOuvert) {
+            Column(Modifier.padding(top = 4.dp)) {
+                r.menu.forEach { action -> BoutonLien(action.libelle, { gestes.onAction(index, action) }, description = "${action.libelle}, ${r.produit}") }
+            }
+        }
+        r.repartition?.let { p ->
+            Column(Modifier.padding(top = 10.dp)) {
+                Texte(p.question, Typo.small)
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ChampNombre(p.valeur, !p.permis, index + 17, "${p.question}, ${r.produit}", KeyboardType.Number, gestes.onRepartition)
+                    BoutonEncre("Répartir", gestes.onRepartir, actif = p.permis)
+                    BoutonLien("Annuler", gestes.onFermerRepartition)
+                }
+            }
+        }
+    }
+}
+
+/** L'étiquette « entamée » d'une rangée, comme le statut d'une boîte dans le détail. */
+@Composable
+private fun Etiquette(texte: String, graine: Int) {
+    Texte(
+        texte,
+        Typo.label,
+        // un état sans couleur à lui : l'encre et un mot (DESIGN.md, Un Rôle Une Couleur)
+        Modifier.encre(Couleurs.Blanc, Coins.Etiquette, Ombre.Aucune, graine = graine).padding(horizontal = 8.dp, vertical = 2.dp),
+    )
+}
+
+/** « Une entrée est en cours » : la reprendre, ou recommencer à zéro. */
+@Composable
+fun FeuilleReprise(etat: FeuilleRepriseEtat, onReprendre: () -> Unit, onRecommencer: () -> Unit, onFermer: () -> Unit) {
+    FeuilleDuBas(etat.titre, onFermer) {
+        BoutonPrincipal(etat.reprendre, onReprendre, Modifier.fillMaxWidth())
+        BoutonLien(etat.recommencer, onRecommencer, Modifier.padding(top = 8.dp))
     }
 }
 
@@ -351,7 +412,10 @@ internal fun ChampNombre(valeur: String, aRemplir: Boolean, graine: Int, descrip
     )
 }
 
-/** Une prescription à toucher : son libellé, puis son ordonnance (médecin, date). */
+/**
+ * Une prescription à toucher : son libellé, son ordonnance (médecin, date), puis ce qui lui est déjà affecté du produit.
+ * La prescription choisie est pervenche.
+ */
 @Composable
 internal fun BoutonPrescription(o: OptionPrescription, onClick: () -> Unit) {
     Column(
@@ -359,14 +423,15 @@ internal fun BoutonPrescription(o: OptionPrescription, onClick: () -> Unit) {
             .fillMaxWidth()
             .padding(bottom = 8.dp)
             .heightIn(min = 52.dp)
-            .encre(Couleurs.Papier, Coins.Carte, Ombre.Petite, graine = o.libelle.length)
-            .clickable(role = Role.Button, onClick = onClick)
+            .encre(if (o.choisie) Couleurs.Pervenche else Couleurs.Papier, Coins.Carte, Ombre.Petite, graine = o.libelle.length + o.ordonnance.length)
+            .selectable(o.choisie, role = Role.RadioButton, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         Texte(o.libelle, Typo.body.copy(fontWeight = FontWeight(700)))
         Texte(o.ordonnance, Typo.label)
+        o.deja?.let { Texte(it, Typo.handSm) }
     }
 }
 
