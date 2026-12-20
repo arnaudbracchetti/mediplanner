@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -38,7 +42,7 @@ import app.mediplanner.ui.theme.encre
  * Écran Réglages, ouvert depuis l'en-tête d'Aujourd'hui. Une section par réglage : « Stock », puis « Base médicaments ».
  * Sans état : tout vient de [etat] (null tant que les réglages ne sont pas lus) ; [onMettreAJour] lance une vérification
  * de la base, [onMoinsSeuil] et [onPlusSeuil] changent le seuil de couverture, [onMoinsHorizon] et [onPlusHorizon] l'horizon de
- * la liste pharmacie.
+ * la liste pharmacie, [onBasculerRappels] active ou coupe les rappels de stock bas.
  */
 @Composable
 fun ReglagesEcran(
@@ -49,6 +53,7 @@ fun ReglagesEcran(
     onPlusSeuil: () -> Unit,
     onMoinsHorizon: () -> Unit,
     onPlusHorizon: () -> Unit,
+    onBasculerRappels: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -61,7 +66,7 @@ fun ReglagesEcran(
         BarreRetour("Réglages", onRetour, Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp).semantics { heading() })
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
             if (etat != null) {
-                SectionStock(etat.stock, onMoinsSeuil, onPlusSeuil, onMoinsHorizon, onPlusHorizon)
+                SectionStock(etat.stock, onMoinsSeuil, onPlusSeuil, onMoinsHorizon, onPlusHorizon, onBasculerRappels)
                 SectionBase(etat.baseMedicaments, onMettreAJour)
             }
         }
@@ -69,13 +74,45 @@ fun ReglagesEcran(
 }
 
 @Composable
-private fun SectionStock(section: SectionStock, onMoins: () -> Unit, onPlus: () -> Unit, onMoinsHorizon: () -> Unit, onPlusHorizon: () -> Unit) {
+private fun SectionStock(
+    section: SectionStock,
+    onMoins: () -> Unit,
+    onPlus: () -> Unit,
+    onMoinsHorizon: () -> Unit,
+    onPlusHorizon: () -> Unit,
+    onBasculerRappels: () -> Unit,
+) {
     Texte("Stock", Typo.title, Modifier.padding(bottom = 10.dp).semantics { heading() })
     Reglage("Seuil de stock bas", "Seuil", "un jour", section.seuil, section.explication, section.moinsActif, section.plusActif, onMoins, onPlus, graine = 7)
     Reglage(
         "Horizon de la liste pharmacie", "Horizon", "5 jours", section.horizon, section.explicationHorizon,
         section.moinsHorizonActif, section.plusHorizonActif, onMoinsHorizon, onPlusHorizon, graine = 11,
     )
+    ReglageInterrupteur("Rappels de stock bas", section.rappels, section.explicationRappels, onBasculerRappels, graine = 13)
+}
+
+/** Une carte de réglage tout ou rien : toute la carte bascule l'interrupteur, pervenche quand il est [actif]. */
+@Composable
+private fun ReglageInterrupteur(titre: String, actif: Boolean, explication: String, onBasculer: () -> Unit, graine: Int) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 24.dp)
+            .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = graine)
+            .toggleable(value = actif, role = Role.Switch, onValueChange = { onBasculer() })
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Texte(titre, Typo.item, Modifier.weight(1f))
+            Box(
+                Modifier.size(width = 52.dp, height = 30.dp).encre(if (actif) Couleurs.Pervenche else Couleurs.Papier, Coins.Pilule, Ombre.Petite, graine = graine),
+                contentAlignment = if (actif) Alignment.CenterEnd else Alignment.CenterStart,
+            ) {
+                Box(Modifier.padding(horizontal = 5.dp).size(20.dp).background(if (actif) Couleurs.Blanc else Couleurs.Encre.copy(alpha = .35f), CircleShape))
+            }
+        }
+        Texte(explication, Typo.small, Modifier.padding(top = 8.dp))
+    }
 }
 
 /** Une carte de réglage en jours, avec ses boutons − et + qui la changent de [pas] (« un jour », « 5 jours »). */

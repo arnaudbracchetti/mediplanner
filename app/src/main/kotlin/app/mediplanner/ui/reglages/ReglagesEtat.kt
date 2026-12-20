@@ -16,7 +16,7 @@ data class ReglagesEtat(
 
 /**
  * La section « Stock » : le [seuil] de couverture (« 7 jours »), ce qu'il déclenche, et les boutons − et + permis ; puis
- * l'[horizon] de la liste pharmacie (« 30 jours »), de même.
+ * l'[horizon] de la liste pharmacie (« 30 jours »), de même ; enfin l'interrupteur des [rappels] de stock bas et ce qu'il fait.
  */
 data class SectionStock(
     val seuil: String,
@@ -27,6 +27,8 @@ data class SectionStock(
     val explicationHorizon: String,
     val moinsHorizonActif: Boolean,
     val plusHorizonActif: Boolean,
+    val rappels: Boolean,
+    val explicationRappels: String,
 )
 
 /**
@@ -50,7 +52,7 @@ data class SectionBaseMedicaments(
 private const val LICENCE = "Licence : Open Database License (ODbL)"
 
 /**
- * L'état de l'écran Réglages, depuis le [seuil] de couverture et l'[horizon] de la liste pharmacie réglés et l'état [base] de la base installée et de sa mise à
+ * L'état de l'écran Réglages, depuis le [seuil] de couverture, l'[horizon] de la liste pharmacie et les [rappels] de stock bas réglés et l'état [base] de la base installée et de sa mise à
  * jour, conservés entre deux lancements. [enCours] : une vérification lancée par le bouton tourne. [resultat] : ce qu'a donné le dernier appui
  * sur le bouton depuis l'ouverture de l'écran.
  */
@@ -60,6 +62,7 @@ fun reglagesEtat(
     resultat: ResultatMiseAJour? = null,
     seuil: SeuilCouverture = SeuilCouverture.PAR_DEFAUT,
     horizon: HorizonPharmacie = HorizonPharmacie.PAR_DEFAUT,
+    rappels: Boolean = true,
 ): ReglagesEtat {
     val publication = base.publication
     val (donnees, credit) = if (publication == null) {
@@ -79,6 +82,12 @@ fun reglagesEtat(
             explicationHorizon = "La liste pharmacie demande de quoi tenir ${jours(horizon.jours)}.",
             moinsHorizonActif = horizon.jours > HorizonPharmacie.BORNES.first,
             plusHorizonActif = horizon.jours < HorizonPharmacie.BORNES.last,
+            rappels = rappels,
+            explicationRappels = if (rappels) {
+                "Le matin, une notification liste les prescriptions en stock bas, puis tous les deux jours tant qu'elles y restent."
+            } else {
+                "Aucune notification : l'onglet Stock signale toujours les prescriptions en stock bas."
+            },
         ),
         SectionBaseMedicaments(
             donnees = donnees,

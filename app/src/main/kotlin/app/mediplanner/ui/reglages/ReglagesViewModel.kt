@@ -22,8 +22,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Tient le seuil de couverture, l'horizon de la liste pharmacie, l'état de la base médicaments et la vérification lancée par
- * « Mettre à jour maintenant ». Le seuil et l'horizon sont enregistrés à chaque toucher sur − ou +.
+ * Tient le seuil de couverture, l'horizon de la liste pharmacie, l'interrupteur des rappels de stock bas, l'état de la base médicaments et la vérification lancée par
+ * « Mettre à jour maintenant ». Le seuil et l'horizon sont enregistrés à chaque toucher sur − ou +,
+ * l'interrupteur à chaque bascule.
  * L'état est relu par [lireEtat] à l'ouverture et après chaque vérification : une base mise à jour montre aussitôt
  * sa nouvelle date. Les deux opérations tournent hors du fil principal.
  */
@@ -41,18 +42,25 @@ class ReglagesViewModel(
     private val resultat = MutableStateFlow<ResultatMiseAJour?>(null)
     private val seuil = MutableStateFlow<SeuilCouverture?>(null)
     private val horizon = MutableStateFlow<HorizonPharmacie?>(null)
+    private val rappels = MutableStateFlow<Boolean?>(null)
     private val ecritures = Mutex()
 
-    /** null tant que la base, le seuil et l'horizon ne sont pas lus. */
-    val etat: StateFlow<ReglagesEtat?> = combine(base, enCours, resultat, seuil, horizon) { base, enCours, resultat, seuil, horizon ->
-        if (base == null || seuil == null || horizon == null) null else reglagesEtat(base, enCours, resultat, seuil, horizon)
+    /** null tant que la base, le seuil, l'horizon et l'interrupteur des rappels ne sont pas lus. */
+    val etat: StateFlow<ReglagesEtat?> = combine(
+        combine(base, enCours, resultat, ::Triple),
+        combine(seuil, horizon, rappels, ::Triple),
+    ) { (base, enCours, resultat), (seuil, horizon, rappels) ->
+        if (base == null || seuil == null || horizon == null || rappels == null) null else reglagesEtat(base, enCours, resultat, seuil, horizon, rappels)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
         viewModelScope.launch {
-            val (s, h) = withContext(Dispatchers.IO) { reglages.lireSeuilCouverture() to reglages.lireHorizonPharmacie() }
+            val (s, h, r) = withContext(Dispatchers.IO) {
+                Triple(reglages.lireSeuilCouverture(), reglages.lireHorizonPharmacie(), reglages.lireRappelsStockBas())
+            }
             seuil.value = s
             horizon.value = h
+            rappels.value = r
             relire()
         }
     }
@@ -79,6 +87,12 @@ class ReglagesViewModel(
         if (jours !in HorizonPharmacie.BORNES) return
         horizon.value = HorizonPharmacie(jours)
         enregistrer("de l'horizon de la liste pharmacie") { horizon.value?.let(reglages::enregistrer) }
+    }
+
+    /** Active ou coupe les rappels de stock bas ; l'onglet Stock signale toujours le stock bas. */
+    fun basculerRappels() {
+        rappels.value = !(rappels.value ?: return)
+        enregistrer("des rappels de stock bas") { rappels.value?.let(reglages::enregistrerRappelsStockBas) }
     }
 
     /**

@@ -162,4 +162,18 @@ class SectionStockEtatTest {
         assertFalse(reglagesEtat(base, horizon = HorizonPharmacie(10)).stock.moinsHorizonActif)
         assertFalse(reglagesEtat(base, horizon = HorizonPharmacie(90)).stock.plusHorizonActif)
     }
+
+    @Test
+    fun `les rappels de stock bas sont activés par défaut et disent quand ils arrivent`() {
+        val s = reglagesEtat(base).stock
+        assertTrue(s.rappels)
+        assertEquals("Le matin, une notification liste les prescriptions en stock bas, puis tous les deux jours tant qu'elles y restent.", s.explicationRappels)
+    }
+
+    @Test
+    fun `rappels coupés, la section dit que l'onglet Stock signale toujours le stock bas`() {
+        val s = reglagesEtat(base, rappels = false).stock
+        assertFalse(s.rappels)
+        assertEquals("Aucune notification : l'onglet Stock signale toujours les prescriptions en stock bas.", s.explicationRappels)
+    }
 }

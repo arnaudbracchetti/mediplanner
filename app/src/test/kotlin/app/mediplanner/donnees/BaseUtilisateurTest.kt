@@ -32,6 +32,7 @@ import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.UniteSeuil
 import app.mediplanner.core.SeuilCouverture
 import app.mediplanner.core.HorizonPharmacie
+import app.mediplanner.core.MemoireRappelStockBas
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -40,6 +41,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** La base utilisateur relit ce qu'elle a enregistré, y compris une base créée par une version précédente. */
 @RunWith(RobolectricTestRunner::class)
@@ -530,6 +533,31 @@ class BaseUtilisateurTest {
 
         assertEquals(HorizonPharmacie(60), base.lireHorizonPharmacie())
         assertEquals(SeuilCouverture(10), base.lireSeuilCouverture())
+    }
+
+    @Test
+    fun `les rappels de stock bas sont activés tant qu'ils ne sont pas réglés, puis se relisent tels qu'enregistrés`() {
+        val base = BaseUtilisateur(context, nom = null)
+        assertTrue(base.lireRappelsStockBas())
+
+        base.enregistrerRappelsStockBas(false)
+
+        assertFalse(base.lireRappelsStockBas())
+    }
+
+    @Test
+    fun `la mémoire du rappel de stock bas est vide au départ, puis se relit telle qu'enregistrée`() {
+        val base = BaseUtilisateur(context, nom = null)
+        assertEquals(MemoireRappelStockBas(), base.lireMemoireRappelStockBas())
+        val memoire = MemoireRappelStockBas(
+            setOf(LigneId("l1"), LigneId("l2")), LocalDateTime(2026, 12, 20, 8, 0), LocalDateTime(2026, 12, 19, 15, 30),
+        )
+
+        base.enregistrer(memoire)
+
+        assertEquals(memoire, base.lireMemoireRappelStockBas())
+        base.enregistrer(MemoireRappelStockBas())
+        assertEquals(MemoireRappelStockBas(), base.lireMemoireRappelStockBas())
     }
 
     @Test

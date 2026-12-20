@@ -31,6 +31,7 @@ import app.mediplanner.core.Rattachement
 import app.mediplanner.core.Rythme
 import app.mediplanner.core.SeuilCouverture
 import app.mediplanner.core.HorizonPharmacie
+import app.mediplanner.core.MemoireRappelStockBas
 import app.mediplanner.core.SeuilMinimum
 import app.mediplanner.core.UniteSeuil
 import app.mediplanner.core.StatutBoite
@@ -89,6 +90,17 @@ interface DepotReglages {
     /** L'horizon de la liste pharmacie réglé, 30 jours tant qu'il ne l'a jamais été. */
     fun lireHorizonPharmacie(): HorizonPharmacie
     fun enregistrer(horizon: HorizonPharmacie)
+
+    /** L'interrupteur « rappels de stock bas », activé tant qu'il n'a jamais été réglé. */
+    fun lireRappelsStockBas(): Boolean
+    fun enregistrerRappelsStockBas(actifs: Boolean)
+}
+
+/** Ce que le rappel de stock bas retient d'une évaluation à l'autre. */
+interface DepotRappelStockBas {
+    /** La mémoire enregistrée, vide tant qu'aucune évaluation n'a eu lieu. */
+    fun lireMemoireRappelStockBas(): MemoireRappelStockBas
+    fun enregistrer(memoire: MemoireRappelStockBas)
 }
 
 /** Identifiants uniques, pour que l'export et l'import ne mélangent jamais deux lignes. */
@@ -108,7 +120,13 @@ object IdentifiantsAleatoires : Identifiants {
  * [nom] null : base en mémoire, pour les tests.
  */
 class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
-    SQLiteOpenHelper(context, nom, null, VERSION), DepotOrdonnances, DepotStock, DepotReglages {
+    SQLiteOpenHelper(context, nom, null, VERSION), DepotOrdonnances, DepotStock, DepotReglages, DepotRappelStockBas {
+
+    /**
+     * Appelé après chaque écriture qui peut changer le stock bas, une fois la transaction validée : mouvements et changements
+     * d'ordonnance (effets exécutés), et chaque réglage enregistré. L'appli y réévalue le rappel de stock bas.
+     */
+    @Volatile var apresChangement: (() -> Unit)? = null
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -311,17 +329,44 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
 
     override fun enregistrer(horizon: HorizonPharmacie) = enregistrerReglage(REGLAGE_HORIZON_PHARMACIE, horizon.jours.toString())
 
+    override fun lireRappelsStockBas(): Boolean = lireReglage(REGLAGE_RAPPELS_STOCK_BAS)?.toBoolean() ?: true
+
+    override fun enregistrerRappelsStockBas(actifs: Boolean) = enregistrerReglage(REGLAGE_RAPPELS_STOCK_BAS, actifs.toString())
+
+    override fun lireMemoireRappelStockBas() = MemoireRappelStockBas(
+        lireReglage(MEMOIRE_LIGNES_SIGNALEES)?.split(' ')?.filter { it.isNotEmpty() }?.map(::LigneId)?.toSet() ?: emptySet(),
+        lireReglage(MEMOIRE_DERNIERE_NOTIFICATION)?.let(LocalDateTime::parse),
+        lireReglage(MEMOIRE_DERNIER_PASSAGE)?.let(LocalDateTime::parse),
+    )
+
+    /** Gardée dans la table des réglages, une valeur par clé ; une valeur absente efface sa clé. */
+    override fun enregistrer(memoire: MemoireRappelStockBas) = enTransaction { db ->
+        val valeurs = listOf(
+            MEMOIRE_LIGNES_SIGNALEES to memoire.lignesSignalees.joinToString(" ") { it.valeur },
+            MEMOIRE_DERNIERE_NOTIFICATION to memoire.derniereNotification?.toString(),
+            MEMOIRE_DERNIER_PASSAGE to memoire.dernierPassage?.toString(),
+        )
+        valeurs.forEach { (cle, valeur) ->
+            if (valeur == null) db.delete("reglage", "cle = ?", arrayOf(cle)) else ecrireReglage(db, cle, valeur)
+        }
+    }
+
     private fun lireReglage(cle: String): String? =
         readableDatabase.rawQuery("SELECT valeur FROM reglage WHERE cle = ?", arrayOf(cle)).use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         }
 
     private fun enregistrerReglage(cle: String, valeur: String) {
+        ecrireReglage(writableDatabase, cle, valeur)
+        apresChangement?.invoke()
+    }
+
+    private fun ecrireReglage(db: SQLiteDatabase, cle: String, valeur: String) {
         val valeurs = ContentValues().apply {
             put("cle", cle)
             put("valeur", valeur)
         }
-        writableDatabase.insertWithOnConflict("reglage", null, valeurs, SQLiteDatabase.CONFLICT_REPLACE)
+        db.insertWithOnConflict("reglage", null, valeurs, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     /** L'ordonnance remplacée par une ordonnance au renouvellement, et la ligne que reprend une ligne reprise ; null sinon. */
@@ -423,11 +468,17 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         return Ordonnances(ordonnances)
     }
 
-    override fun executer(effets: List<Effet>) = enTransaction { db -> executer(db, effets) }
+    override fun executer(effets: List<Effet>) {
+        enTransaction { db -> executer(db, effets) }
+        apresChangement?.invoke()
+    }
 
-    override fun terminerEntree(effets: List<Effet>) = enTransaction { db ->
-        executer(db, effets)
-        db.delete("rangee_entree", null, null)
+    override fun terminerEntree(effets: List<Effet>) {
+        enTransaction { db ->
+            executer(db, effets)
+            db.delete("rangee_entree", null, null)
+        }
+        apresChangement?.invoke()
     }
 
     override fun lireEntree(): BrouillonEntree? =
@@ -777,6 +828,10 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         private const val AFFECTATION_A_CHOISIR = "A_CHOISIR"
         private const val REGLAGE_SEUIL_COUVERTURE = "seuil_couverture"
         private const val REGLAGE_HORIZON_PHARMACIE = "horizon_pharmacie"
+        private const val REGLAGE_RAPPELS_STOCK_BAS = "rappels_stock_bas"
+        private const val MEMOIRE_LIGNES_SIGNALEES = "rappel_stock_bas_lignes"
+        private const val MEMOIRE_DERNIERE_NOTIFICATION = "rappel_stock_bas_notification"
+        private const val MEMOIRE_DERNIER_PASSAGE = "rappel_stock_bas_passage"
         private const val NATURE_A_RENOUVELER = "A_RENOUVELER"
         private const val NATURE_PONCTUELLE = "PONCTUELLE"
         private const val RYTHME_TOUS_LES_JOURS = "TOUS_LES_JOURS"

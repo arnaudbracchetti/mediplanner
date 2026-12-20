@@ -27,6 +27,7 @@ class ReglagesViewModelTest {
     private val seuils = object : DepotReglages {
         var seuil = SeuilCouverture(7)
         var horizon = HorizonPharmacie(30)
+        var rappels = true
         override fun lireSeuilCouverture() = seuil
         override fun enregistrer(seuil: SeuilCouverture) {
             this.seuil = seuil
@@ -34,6 +35,10 @@ class ReglagesViewModelTest {
         override fun lireHorizonPharmacie() = horizon
         override fun enregistrer(horizon: HorizonPharmacie) {
             this.horizon = horizon
+        }
+        override fun lireRappelsStockBas() = rappels
+        override fun enregistrerRappelsStockBas(actifs: Boolean) {
+            rappels = actifs
         }
     }
 
@@ -117,6 +122,19 @@ class ReglagesViewModelTest {
     }
 
     /** Fait tourner le fil principal jusqu'à ce que [condition] soit vraie, les lectures se faisant sur un autre fil. */
+    @Test
+    fun `l'interrupteur des rappels de stock bas est lu à l'ouverture, puis chaque toucher le bascule et l'enregistre`() {
+        seuils.rappels = false
+        val vm = ReglagesViewModel(seuils, ::etatBase) { ResultatMiseAJour.AJour }
+        attendre { vm.etat.value != null }
+        assertEquals(false, vm.etat.value!!.stock.rappels)
+
+        vm.basculerRappels()
+
+        attendre { vm.etat.value!!.stock.rappels }
+        attendre { seuils.rappels }
+    }
+
     private fun attendre(condition: () -> Boolean) {
         val limite = System.currentTimeMillis() + 5_000
         while (true) {

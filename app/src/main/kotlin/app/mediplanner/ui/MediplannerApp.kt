@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,11 +49,20 @@ import kotlin.time.Clock
 /** Heure locale du téléphone (ADR 0010). */
 fun heureDuTelephone(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
 
+/** L'appli ; [ongletDemande] (appui sur une notification) s'ouvre par-dessus tout, puis [onOngletOuvert] l'oublie. */
 @Composable
-fun MediplannerApp() {
+fun MediplannerApp(ongletDemande: Onglet? = null, onOngletOuvert: () -> Unit = {}) {
     var onglet by rememberSaveable { mutableStateOf(Onglet.AUJOURDHUI) }
     var ordonnancesOuvertes by rememberSaveable { mutableStateOf(false) }
     var reglagesOuverts by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(ongletDemande) {
+        if (ongletDemande != null) {
+            onglet = ongletDemande
+            ordonnancesOuvertes = false
+            reglagesOuverts = false
+            onOngletOuvert()
+        }
+    }
     if (ordonnancesOuvertes) {
         Ordonnances(onFermer = { ordonnancesOuvertes = false })
         return
@@ -148,6 +158,7 @@ private fun Reglages(onFermer: () -> Unit) {
     ReglagesEcran(
         etat, onFermer, vm::mettreAJour,
         onMoinsSeuil = vm::moinsSeuil, onPlusSeuil = vm::plusSeuil, onMoinsHorizon = vm::moinsHorizon, onPlusHorizon = vm::plusHorizon,
+        onBasculerRappels = vm::basculerRappels,
     )
 }
 
