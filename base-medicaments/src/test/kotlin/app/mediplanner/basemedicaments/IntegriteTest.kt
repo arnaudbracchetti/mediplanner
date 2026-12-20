@@ -62,4 +62,38 @@ class IntegriteTest {
             motif(base),
         )
     }
+
+    @Test
+    fun `une spécialité à la fois dans un groupe générique et dans une dénomination commune est refusée`() {
+        val base = abimer("INSERT INTO specialite_denomination_commune (cis, cle) VALUES ('60000002', 'paracetamol 1000 mg / comprime')")
+
+        assertEquals(
+            "Garde-fou intégrité : spécialités à la fois dans un groupe générique et une dénomination commune : 60000002",
+            motif(base),
+        )
+    }
+
+    @Test
+    fun `un membre de dénomination commune sans spécialité ou sans dénomination commune est refusé`() {
+        val base = abimer(
+            "INSERT INTO specialite_denomination_commune (cis, cle) VALUES ('69999999', 'paracetamol 1000 mg / comprime')",
+            "UPDATE specialite_denomination_commune SET cle = 'inconnue 1 mg / comprime' WHERE cis = '60000023'",
+        )
+
+        assertEquals(
+            "Garde-fou intégrité : CIS absents de specialite : specialite_denomination_commune.cis 69999999 ; " +
+                "dénominations communes absentes de denomination_commune : inconnue 1 mg / comprime",
+            motif(base),
+        )
+    }
+
+    @Test
+    fun `une dénomination commune sans spécialité est refusée`() {
+        val base = abimer("DELETE FROM specialite_denomination_commune WHERE cle = 'paracetamol 1000 mg / gelule'")
+
+        assertEquals(
+            "Garde-fou intégrité : dénominations communes sans spécialité : paracetamol 1000 mg / gelule",
+            motif(base),
+        )
+    }
 }

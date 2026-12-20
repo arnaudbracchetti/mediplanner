@@ -86,8 +86,9 @@ internal fun GardeFous.controlerVolumes(volumes: Volumes, derniers: Volumes?) {
 private fun pourcent(fraction: Double) = Math.round(fraction * 100)
 
 /**
- * Intégrité : la [base] écrite se rouvre, a la version du schéma et toutes ses tables,
- * et chaque `cis` de `presentation` et de `specialite_groupe_generique` existe dans `specialite`.
+ * Intégrité : la [base] écrite se rouvre, a la version du schéma et toutes ses tables ; chaque `cis` de `presentation`,
+ * de `specialite_groupe_generique` et de `specialite_denomination_commune` existe dans `specialite` ; chaque dénomination
+ * commune a au moins une spécialité, et aucune spécialité n'est à la fois dans un groupe et dans une dénomination commune.
  */
 internal fun controlerIntegrite(base: Path) {
     fun refus(motif: String): Nothing = throw EchecConstruction(GardeFou.INTEGRITE, "Garde-fou intégrité : $motif")
@@ -108,12 +109,28 @@ internal fun controlerIntegrite(base: Path) {
         val tables = colonne("SELECT name FROM sqlite_master WHERE type = 'table'").toSet()
         val absentes = SchemaBaseMedicaments.TABLES.filterNot { it in tables }
         if (absentes.isNotEmpty()) refus("tables absentes : " + absentes.joinToString(", "))
-        val orphelins = listOf("presentation", "specialite_groupe_generique").mapNotNull { table ->
+        fun liste(valeurs: List<String>) = valeurs.take(10).joinToString(", ") + if (valeurs.size > 10) " (${valeurs.size} en tout)" else ""
+        val orphelins = listOf("presentation", "specialite_groupe_generique", "specialite_denomination_commune").mapNotNull { table ->
             colonne("SELECT DISTINCT cis FROM $table WHERE cis NOT IN (SELECT cis FROM specialite) ORDER BY cis")
                 .takeIf { it.isNotEmpty() }
-                ?.let { "$table.cis " + it.take(10).joinToString(", ") + if (it.size > 10) " (${it.size} en tout)" else "" }
+                ?.let { "$table.cis " + liste(it) }
         }
-        if (orphelins.isNotEmpty()) refus("CIS absents de specialite : " + orphelins.joinToString(" ; "))
+        val sansDenomination = colonne(
+            "SELECT DISTINCT cle FROM specialite_denomination_commune WHERE cle NOT IN (SELECT cle FROM denomination_commune) ORDER BY cle",
+        )
+        val ecarts = listOfNotNull(
+            orphelins.takeIf { it.isNotEmpty() }?.let { "CIS absents de specialite : " + it.joinToString(" ; ") },
+            sansDenomination.takeIf { it.isNotEmpty() }?.let { "dénominations communes absentes de denomination_commune : " + liste(it) },
+        )
+        if (ecarts.isNotEmpty()) refus(ecarts.joinToString(" ; "))
+        val vides = colonne(
+            "SELECT cle FROM denomination_commune WHERE cle NOT IN (SELECT cle FROM specialite_denomination_commune) ORDER BY cle",
+        )
+        if (vides.isNotEmpty()) refus("dénominations communes sans spécialité : " + liste(vides))
+        val enDouble = colonne(
+            "SELECT cis FROM specialite_denomination_commune WHERE cis IN (SELECT cis FROM specialite_groupe_generique) ORDER BY cis",
+        )
+        if (enDouble.isNotEmpty()) refus("spécialités à la fois dans un groupe générique et une dénomination commune : " + liste(enDouble))
     }
 }
 
