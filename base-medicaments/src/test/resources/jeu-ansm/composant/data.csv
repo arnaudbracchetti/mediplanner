@@ -21,3 +21,4 @@ cis,numero_element,numero_composant,code_substance,substance,nature,dosage,ordre
 60000027,1,1,00005,acide acétylsalicylique,Substance active,75 mg pour un sachet,1
 60000028,1,1,02202,paracétamol,Substance active,"2,4 g pour 100 ml",1
 60000029,1,1,02202,paracétamol,Substance active,,1
+60000030,1,1,11532,ramipril,Substance active,5 mg pour un comprimé,1

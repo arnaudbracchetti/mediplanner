@@ -25,6 +25,7 @@ class PerimetreTest {
                 "3400900000201", "3400900000211", "3400900000221", "3400900000231", "3400900000241", // paracétamol 1 g
                 "3400900000251", "3400900000261", // paracétamol et codéine
                 "3400900000271", "3400900000281", "3400900000291", // aspirine, sirop, sans dosage
+                "3400900000301", // Triatec d'importation, hors groupe
             ),
             colonne(base, "SELECT cip FROM presentation ORDER BY cip"),
         )
@@ -42,7 +43,7 @@ class PerimetreTest {
                 listOf("60000005", 0), // Ramipril limite, arrêté
                 listOf("60000006", 0), // Lévothyrox, suspendu
                 listOf("60000012", 1), // Associé
-            ) + (20..29).map { listOf("600000$it", 1) }, // les cas des dénominations communes, commercialisés
+            ) + (20..30).map { listOf("600000$it", 1) }, // les cas des dénominations communes, commercialisés
 
             lire(base, "SELECT cis, commercialisee FROM specialite ORDER BY cis"),
         )

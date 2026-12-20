@@ -183,6 +183,7 @@ private fun lireContenu(jeu: JeuAnsm, dateConstruction: LocalDate): Contenu {
     val codesGroupes = groupes.mapTo(mutableSetOf()) { it.code }
     val denominations = denominationsCommunes(
         specialites.filter { it.commercialisee && it.cis !in dansUnGroupe }.map { it.cis to it.denomination },
+        specialites.filter { it.cis in dansUnGroupe }.map { it.cis to it.denomination },
         composantsLus,
         references,
     )

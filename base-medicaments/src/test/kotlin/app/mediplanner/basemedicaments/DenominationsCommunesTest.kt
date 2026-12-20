@@ -87,12 +87,20 @@ class DenominationsCommunesTest {
         val base = JeuDeTest.base(dossier)
 
         // Absentes : 60000002 (groupe 374), 60000012 (complémentarité posologique du groupe 374),
+        // 60000030 (Triatec d'importation, hors groupe, mais sa composition a le groupe 374),
         // 60000003, 60000005 et 60000006 (non commercialisées), 60000028 (dosage pour 100 ml), 60000029 (sans dosage).
         assertEquals(
             listOf("60000001", "60000020", "60000021", "60000022", "60000023", "60000024", "60000025", "60000026", "60000027"),
             colonne(base, "SELECT cis FROM specialite_denomination_commune ORDER BY cis"),
         )
         assertEquals(listOf("5"), colonne(base, "SELECT count(*) FROM denomination_commune"))
+    }
+
+    @Test
+    fun `une composition qui a un groupe générique n'a pas de dénomination commune, même pour une spécialité hors groupe`() {
+        val base = JeuDeTest.base(dossier)
+
+        assertEquals(listOf("0"), colonne(base, "SELECT count(*) FROM denomination_commune WHERE recherche = 'ramipril'"))
     }
 
     @Test

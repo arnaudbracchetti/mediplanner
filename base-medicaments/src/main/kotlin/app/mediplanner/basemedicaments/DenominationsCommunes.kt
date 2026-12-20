@@ -32,20 +32,24 @@ internal class DenominationCommune(
  * Réunit sous une dénomination commune les [specialites] (CIS et dénomination) de même composition et de même unité
  * de ligne. Seules comptent celles que l'appelant a déjà retenues : commercialisées et hors de tout groupe générique.
  * Une spécialité sans unité de ligne, à plusieurs éléments, ou dont un dosage ne s'interprète pas n'entre dans aucune.
+ * Une composition qui a un groupe générique, celle d'une des [specialitesGroupees], n'a pas de dénomination commune :
+ * une importation parallèle hors groupe reste sans elle.
  * [references] : la `reference_dosage` de chaque élément (CIS, numéro d'élément), pour un dosage écrit sans « pour ».
  */
 internal fun denominationsCommunes(
     specialites: List<Pair<String, String>>,
+    specialitesGroupees: List<Pair<String, String>>,
     composants: List<ComposantLu>,
     references: Map<Pair<String, String>, String?>,
 ): List<DenominationCommune> {
     val parCis = composants.groupBy { it.cis }
-    val compositions = specialites.mapNotNull { (cis, denomination) ->
+    fun compositions(liste: List<Pair<String, String>>) = liste.mapNotNull { (cis, denomination) ->
         val unite = uniteDepuisForme(denomination.substringAfterLast(", ", "")) ?: return@mapNotNull null
         val substances = substances(parCis[cis].orEmpty(), references) ?: return@mapNotNull null
         Composition(cis, unite, substances)
     }
-    return compositions.groupBy { it.cle }
+    val avecGroupe = compositions(specialitesGroupees).mapTo(mutableSetOf()) { it.cle }
+    return compositions(specialites).filter { it.cle !in avecGroupe }.groupBy { it.cle }
         .map { (cle, membres) ->
             // Le libellé suit l'ordre des composants de la spécialité de plus petit CIS : un choix fixe, sans effet sur la clé.
             val modele = membres.minBy { it.cis }.substances.sortedBy { it.ordre }

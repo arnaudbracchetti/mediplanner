@@ -48,9 +48,9 @@ class DescriptionTest {
         assertEquals(sha256(sqlite), json["sha256"]!!.jsonPrimitive.content)
         assertEquals(gz.fileSize(), json["tailleCompressee"]!!.jsonPrimitive.long)
         assertEquals(64, json["empreinteContenu"]!!.jsonPrimitive.content.length)
-        // Le mini-jeu retient 16 spécialités, 16 présentations et le seul groupe 374.
+        // Le mini-jeu retient 17 spécialités, 17 présentations et le seul groupe 374.
         val volumes = json["volumes"]!!.jsonObject
-        assertEquals(listOf(16, 16, 1), listOf("specialites", "presentations", "groupes").map { volumes[it]!!.jsonPrimitive.int })
+        assertEquals(listOf(17, 17, 1), listOf("specialites", "presentations", "groupes").map { volumes[it]!!.jsonPrimitive.int })
     }
 
     private fun empreinte(construction: Construction) =
