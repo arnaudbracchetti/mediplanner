@@ -46,7 +46,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
     val o = ordonnances ?: Ordonnances(emptyList())
     val s = stock ?: Stock(emptyList(), emptyList(), emptyList())
     val d = detail
-    val etatDetail = d?.let { detailPrescription(it.ligne, o, s, it.journal, aujourdhui, seuil, it.journalDeplie, it.ajustement, it.videsDepliees) }
+    val etatDetail = d?.let { detailPrescription(it.ligne, o, s, it.journal, aujourdhui, seuil, it.journalDeplie, it.ajustement, it.videsDepliees, it.ratioEdite, it.pasCeMedicament, it.prescrits) }
     // une prescription retirée ou archivée ailleurs n'a plus de détail : retour à l'onglet
     LaunchedEffect(d?.ligne, etatDetail == null, ordonnances != null) {
         if (d != null && etatDetail == null && ordonnances != null) vm.fermerDetail()
@@ -66,12 +66,31 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
                     onFermerAjustement = vm::fermerAjustement,
                     onVides = vm::basculerVides,
                     onRemettre = vm::remettreEnStock,
+                    onAutrePrescription = vm::ouvrirReaffectation,
+                    onModifierRatio = vm::modifierRatio,
+                    onRatio = vm::ratioEquivalence,
+                    onEnregistrerRatio = vm::enregistrerRatio,
+                    onFermerRatio = vm::fermerRatio,
+                    onPasCeMedicament = vm::pasCeMedicament,
+                    onFermerPasCeMedicament = vm::fermerPasCeMedicament,
+                    onChangerDePrescription = vm::changerDePrescription,
+                    onSortirDuStock = vm::sortirDuStock,
+                    onConfirmerPasCeMedicament = vm::confirmerPasCeMedicament,
                 ),
                 vm::fermerDetail,
                 bandeau = bandeau?.texte,
-                onAnnuler = vm::annulerAjustement,
+                onAnnuler = vm::annuler,
                 erreur = erreur,
             )
+            d.feuille?.let { f ->
+                FeuilleReaffectation(
+                    feuilleReaffectation(f.produit, f.prescriptions, f.choix, f.ratioTape),
+                    vm::choisirPrescription,
+                    vm::ratioReaffectation,
+                    vm::enregistrerReaffectation,
+                    vm::fermerReaffectation,
+                )
+            }
         } else {
             OngletStockEcran(ongletStock(o, s, aujourdhui, seuil), confirmation, onEntrer = vm::commencerEntree, onCarte = vm::ouvrirDetail)
         }

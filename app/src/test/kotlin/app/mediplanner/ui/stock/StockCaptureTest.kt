@@ -9,7 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import app.mediplanner.core.Boite
 import app.mediplanner.core.Affectation
@@ -261,5 +264,59 @@ class StockCaptureTest {
                 gestesDetail, {},
             )
         }
+    }
+
+    /** Ramipril : une boîte Biogaran entamée et une boîte Zentiva 10 mg, comptée double. */
+    private val avecZentiva = stock.copy(
+        produits = stock.produits + pZentiva,
+        equivalences = stock.equivalences + Equivalence(pZentiva.cip13, ramipril.id, Quantite.unites(2)),
+        boites = stock.boites + Boite(BoiteId("b14"), pZentiva.cip13, ramipril.id, Quantite.unites(30), Quantite.unites(18), StatutBoite.ENTAMEE, LocalDate(2026, 12, 5)),
+    )
+    private val journalZentiva = journalRamipril.take(1) +
+        Mouvement(MouvementId("m5"), BoiteId("b14"), ramipril.id, LocalDateTime(2026, 12, 5, 9, 0), TypeMouvement.ENTREE_DE_BOITE, Quantite.unites(30))
+
+    private fun detailZentiva(ratioEdite: RatioEdite? = null, pasCeMedicament: String? = null) = checkNotNull(
+        detailPrescription(ramipril.id, ordonnances, avecZentiva, journalZentiva, aujourdhui, SeuilCouverture.PAR_DEFAUT, false, ratioEdite = ratioEdite, pasCeMedicament = pasCeMedicament),
+    )
+
+    @Test
+    fun produitsEquivalents() = defiler("stock-11-produits-equivalents.png", detailZentiva(), "1 cp = 2 cp de Ramipril 5 mg")
+
+    @Test
+    fun modifierLeRatio() = defiler("stock-12-modifier-le-ratio.png", detailZentiva(ratioEdite = RatioEdite(pZentiva.cip13, "2")), "Enregistrer")
+
+    @Test
+    fun pasCeMedicament() = defiler("stock-13-pas-ce-medicament.png", detailZentiva(pasCeMedicament = pZentiva.cip13), "Sortir du stock")
+
+    /** Capture le détail après avoir fait défiler jusqu'au dernier texte [jusqua]. */
+    private fun defiler(fichier: String, etat: DetailPrescriptionEtat, jusqua: String) {
+        compose.setContent { Box(Modifier.fillMaxSize().background(Couleurs.Papier)) { DetailPrescriptionEcran(etat, gestesDetail, {}) } }
+        compose.onAllNodesWithText(jusqua, useUnmergedTree = true).onLast().performScrollTo()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("src/test/captures/$fichier")
+    }
+
+    @Test
+    fun autrePrescription() = capturer("stock-14-autre-prescription.png") {
+        val (o1, o2) = ordonnances.liste
+        val prescriptions = listOf(PrescriptionARattacher(metformine, o1, probable = false), PrescriptionARattacher(kardegic, o2, probable = false))
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            DetailPrescriptionEcran(detailZentiva(), gestesDetail, {})
+            FeuilleReaffectation(
+                feuilleReaffectation(pZentiva, prescriptions, Affectation.Manuelle(metformine.id, Quantite.unites(1)), "1"),
+                {}, {}, {}, {},
+            )
+        }
+    }
+
+    @Test
+    fun apresRattachement() {
+        val reaffectee = avecZentiva.reaffecter(BoiteId("b14"), Affectation.Manuelle(bisoprolol.id, Quantite.unites(4)), ordonnances, LocalDateTime(2026, 12, 19, 11, 0), ids)
+        val journal = journalZentiva + reaffectee.effets.filterIsInstance<app.mediplanner.core.Effet.MouvementAjoute>().map { it.mouvement }
+        defiler(
+            "stock-15-rattachement-au-journal.png",
+            checkNotNull(detailPrescription(ramipril.id, ordonnances, reaffectee.stock, journal, aujourdhui, SeuilCouverture.PAR_DEFAUT, false)),
+            "rattachement",
+        )
     }
 }

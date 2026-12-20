@@ -189,13 +189,7 @@ fun recapitulatifEntree(brouillon: BrouillonEntree, ordonnances: Ordonnances, ra
             uniteParBoite = "${choisie?.let { uniteAuPluriel(it.first.unite) } ?: "unités"} par boîte",
             aRemplir = r.unitesARemplir,
             ratio = (a as? Affectation.Manuelle)?.let { m ->
-                val ligne = lignes.getValue(m.ligne).first
-                PhraseRatio(
-                    avant = "1 ${(uniteDepuisForme(r.produit.conditionnement) ?: ligne.unite).libelle} de ${r.produit.nom} =",
-                    valeur = ratiosTapes[r.produit.cip13] ?: m.ratio?.let(::decimal).orEmpty(),
-                    apres = "${unitesIndefinies(ligne.unite)} de ${ligne.libelle}",
-                    aRemplir = r.ratioARemplir,
-                )
+                phraseRatio(r.produit, lignes.getValue(m.ligne).first, ratiosTapes[r.produit.cip13] ?: m.ratio?.let(::decimal).orEmpty(), r.ratioARemplir)
             },
             choix = (a as? Affectation.AChoisir)?.candidates.orEmpty().map { option(lignes.getValue(it).first, lignes.getValue(it).second) },
             actions = when (a) {
@@ -211,6 +205,14 @@ fun recapitulatifEntree(brouillon: BrouillonEntree, ordonnances: Ordonnances, ra
     return RecapEntreeEtat(titre, rangees, "Entrer en stock", brouillon.peutValider)
 }
 
+/** « 1 comprimé de Ramipril 10 mg = [valeur] comprimé(s) de Ramipril 5 mg », pour ce [produit] et cette [ligne]. */
+internal fun phraseRatio(produit: Produit, ligne: LigneOrdonnance, valeur: String, aRemplir: Boolean) = PhraseRatio(
+    avant = "1 ${(uniteDepuisForme(produit.conditionnement) ?: ligne.unite).libelle} de ${produit.nom} =",
+    valeur = valeur,
+    apres = "${unitesIndefinies(ligne.unite)} de ${ligne.libelle}",
+    aRemplir = aRemplir,
+)
+
 /** « comprimé(s) » : l'unité d'une valeur qu'on ne connaît pas encore. */
 private fun unitesIndefinies(unite: UniteLigne) = if (unite == UniteLigne.ML || unite == UniteLigne.AUTRE) unite.libelle else "${unite.libelle}(s)"
 
@@ -221,7 +223,7 @@ internal fun decimal(q: Quantite): String {
     return if (reste == 0L) "$entier" else "$entier," + reste.toString().padStart(3, '0').trimEnd('0')
 }
 
-private fun option(ligne: LigneOrdonnance, o: Ordonnance) =
+internal fun option(ligne: LigneOrdonnance, o: Ordonnance) =
     OptionPrescription(ligne.id, ligne.libelle, "${o.prescripteur} · ordonnance du ${dateAvecAnnee(o.date)}")
 
 /** La feuille « Pour quelle prescription est cette boîte ? » : les prescriptions probables, puis les autres. */

@@ -16,6 +16,7 @@ import app.mediplanner.core.Demarrage
 import app.mediplanner.core.Equivalence
 import app.mediplanner.core.Produit
 import app.mediplanner.core.RaisonAjustement
+import app.mediplanner.core.ReglementBoite
 import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LigneId
@@ -528,6 +529,7 @@ class BaseUtilisateurTest {
             v7.writableDatabase.execSQL("DROP TABLE reglage")
             v7.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN raison")
             v7.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN note")
+            v7.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN vers_ligne_id")
             v7.writableDatabase.version = 7
             o to v7.lireStock()
         }
@@ -574,6 +576,7 @@ class BaseUtilisateurTest {
             val journal = v8.mouvements()
             v8.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN raison")
             v8.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN note")
+            v8.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN vers_ligne_id")
             v8.writableDatabase.version = 8
             journal
         }
@@ -584,5 +587,84 @@ class BaseUtilisateurTest {
         val ajuste = stock.ajuster(stock.boites.single().id, RaisonAjustement.PERTE, Quantite.unites(2), null, LocalDateTime(2026, 12, 20, 8, 0), ids)
         base.executer(ajuste.effets)
         assertEquals(ajuste.stock, base.lireStock())
+    }
+
+    @Test
+    fun `une boîte réaffectée se relit sur sa nouvelle prescription, et son rattachement figure dans les deux journaux`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val creee = Ordonnances(emptyList()).creer(brouillonScanne("Ramipril 5 mg", "Ramipril 5 mg bis"), ids)
+        base.executer(creee.effets)
+        val (l1, l2) = creee.ordonnances.traitement.map { it.id }
+        val entree = base.lireStock().entrer(BrouillonEntree().ajouter(produit, l1), creee.ordonnances, LocalDateTime(2026, 12, 19, 10, 30), ids)
+        base.executer(entree.effets)
+
+        val reaffectee = entree.stock.reaffecter(entree.stock.boites.single().id, Affectation.Memorisee(l2), creee.ordonnances, LocalDateTime(2026, 12, 20, 8, 0), ids)
+        base.executer(reaffectee.effets)
+
+        assertEquals(reaffectee.stock, base.lireStock())
+        val rattachement = reaffectee.effets.filterIsInstance<Effet.MouvementAjoute>().single().mouvement
+        assertEquals(rattachement, base.mouvements(l1).last())
+        assertEquals(listOf(rattachement), base.mouvements(l2))
+    }
+
+    @Test
+    fun `un ratio modifié et une équivalence supprimée se relisent, la boîte sortie du stock aussi`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val ordonnances = ordonnanceAvecRamipril(base)
+        val ligne = ordonnances.traitement.single().id
+        val entree = base.lireStock().entrer(BrouillonEntree().ajouter(produit, ligne), ordonnances, LocalDateTime(2026, 12, 19, 10, 30), ids)
+        base.executer(entree.effets)
+
+        val ratio = entree.stock.modifierRatio(produit.cip13, ligne, Quantite.parse("0,5"))
+        base.executer(ratio.effets)
+        assertEquals(ratio.stock, base.lireStock())
+
+        val sortie = ratio.stock.reglerPasCeMedicament(
+            ratio.stock.boites.single().id, ReglementBoite.SortirDuStock, ordonnances, LocalDateTime(2026, 12, 20, 8, 0), ids,
+        )
+        base.executer(sortie.effets)
+        assertEquals(sortie.stock, base.lireStock())
+        assertEquals(emptyList(), base.lireStock().equivalences)
+    }
+
+    @Test
+    fun `une base de la version 9 reçoit la ligne d'arrivée des mouvements sans perdre son journal`() {
+        val nom = "utilisateur-v9.db"
+        context.deleteDatabase(nom)
+        val journal = BaseUtilisateur(context, nom).use { v9 ->
+            val o = ordonnanceAvecRamipril(v9)
+            v9.executer(v9.lireStock().entrer(BrouillonEntree().ajouter(produit, o.traitement.single().id), o, LocalDateTime(2026, 12, 19, 10, 30), ids).effets)
+            val journal = v9.mouvements()
+            v9.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN vers_ligne_id")
+            v9.writableDatabase.version = 9
+            journal
+        }
+        val base = BaseUtilisateur(context, nom)
+
+        assertEquals(journal, base.mouvements())
+    }
+
+    @Test
+    fun `annuler le changement de prescription de la dernière boîte « pas ce médicament » rétablit tout dans la base`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val creee = Ordonnances(emptyList()).creer(brouillonScanne("Ramipril 5 mg", "Ramipril 5 mg bis"), ids)
+        base.executer(creee.effets)
+        val (l1, l2) = creee.ordonnances.traitement.map { it.id }
+        val entree = base.lireStock().entrer(BrouillonEntree().ajouter(produit, l1), creee.ordonnances, LocalDateTime(2026, 12, 19, 10, 30), ids)
+        base.executer(entree.effets)
+        val sansL2 = entree.stock.copy(equivalences = entree.stock.equivalences.filter { it.ligne == l1 })
+        base.executer(entree.stock.equivalences.filter { it.ligne == l2 }.map { Effet.EquivalenceSupprimee(it.cip13, it.ligne) })
+        val journal = base.mouvements()
+
+        val reglee = sansL2.reglerPasCeMedicament(
+            sansL2.boites.single().id, ReglementBoite.ChangerDePrescription(Affectation.Manuelle(l2, Quantite.parse("1,5"))),
+            creee.ordonnances, LocalDateTime(2026, 12, 20, 8, 0), ids,
+        )
+        base.executer(reglee.effets)
+        val annulee = reglee.stock.annuler(checkNotNull(reglee.annulation))
+        base.executer(annulee.effets)
+
+        assertEquals(sansL2, base.lireStock())
+        assertEquals(journal, base.mouvements())
     }
 }

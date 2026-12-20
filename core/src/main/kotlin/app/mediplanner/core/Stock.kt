@@ -30,8 +30,11 @@ data class Boite(
     val peremption: LocalDate? = null,
 )
 
-/** Types de mouvement. Les autres (ouverture, prise, réaffectation) viendront avec leurs gestes. */
-enum class TypeMouvement { ENTREE_DE_BOITE, AJUSTEMENT }
+/**
+ * Types de mouvement. Une réaffectation fait passer une boîte d'une ligne à une autre sans changer ses unités ; à l'écran,
+ * elle s'appelle « rattachement ». Les autres (ouverture, prise) viendront avec leurs gestes.
+ */
+enum class TypeMouvement { ENTREE_DE_BOITE, AJUSTEMENT, REAFFECTATION }
 
 /**
  * Raisons d'un ajustement offertes sur une boîte du traitement. Rapportée en pharmacie et sortie du suivi, réservées aux
@@ -50,7 +53,8 @@ enum class SaisieAjustement { COMPTE_REEL, EN_MOINS, AUCUNE }
 
 /**
  * Une variation de stock d'une [boite], en unités de produit, pour la [ligne] à laquelle elle est affectée (ADR 0001).
- * Un ajustement porte sa [raison], et une [note] facultative.
+ * Un ajustement porte sa [raison], et une [note] facultative. Une réaffectation part de [ligne] et arrive sur [vers],
+ * avec une variation nulle.
  */
 data class Mouvement(
     val id: MouvementId,
@@ -61,13 +65,35 @@ data class Mouvement(
     val variation: Quantite,
     val raison: RaisonAjustement? = null,
     val note: String? = null,
+    val vers: LigneId? = null,
 )
 
-/** Nouvel état du stock et effets à exécuter ; après un ajustement, son [annulation], pour le bandeau « Annuler ». */
+/** Ce que devient une boîte d'un produit qui n'est « pas ce médicament » pour sa ligne. */
+sealed interface ReglementBoite {
+    /** Elle passe sur la ligne de l'[affectation], comme par « Pour quelle prescription est cette boîte ? ». */
+    data class ChangerDePrescription(val affectation: Affectation) : ReglementBoite
+
+    /** Elle sort entière par un ajustement « autre ». */
+    data object SortirDuStock : ReglementBoite
+}
+
+/** La note de l'ajustement « autre » qui sort une boîte d'un produit qui n'est « pas ce médicament ». */
+const val NOTE_PAS_CE_MEDICAMENT = "pas ce médicament"
+
+/** Nouvel état du stock et effets à exécuter ; après un geste du détail, son [annulation], pour le bandeau « Annuler ». */
 data class ResultatStock(val stock: Stock, val effets: List<Effet>, val annulation: Annulation? = null)
 
-/** De quoi défaire un ajustement : le [mouvement] à effacer et la boîte telle qu'elle était [avant]. */
-data class Annulation(val mouvement: MouvementId, val avant: Boite)
+/**
+ * De quoi défaire un geste : les [mouvements] qu'il a ajoutés, à effacer ; les [boites] qu'il a changées, telles qu'elles
+ * étaient ; les équivalences qu'il a supprimées ou dont il a changé le ratio, telles qu'elles étaient ([equivalencesAvant]) ;
+ * celles qu'il a créées, à supprimer ([equivalencesCreees]).
+ */
+data class Annulation(
+    val mouvements: List<MouvementId>,
+    val boites: List<Boite>,
+    val equivalencesAvant: List<Equivalence>,
+    val equivalencesCreees: List<Equivalence>,
+)
 
 /**
  * Le stock de l'utilisateur : produits, équivalences et boîtes, vides comprises. Valeur immuable sur le modèle d'[Ordonnances] :
@@ -79,6 +105,17 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
 
     /** Une équivalence est déjà mémorisée entre ce produit et cette [ligne]. */
     fun estEquivalent(cip13: String, ligne: LigneId?): Boolean = equivalences.any { it.cip13 == cip13 && it.ligne == ligne }
+
+    /**
+     * Comment ce [produit] tiendrait à la [ligne] choisie à la main : une équivalence déjà mémorisée la garde ; une ligne que le
+     * groupe générique reconnaît est un générique de ratio 1, sans question ; sinon le ratio est demandé, prérempli par
+     * [ratioPrerempli].
+     */
+    fun affectationPour(produit: Produit, ligne: LigneOrdonnance, base: BaseMedicaments): Affectation = when {
+        estEquivalent(produit.cip13, ligne.id) -> Affectation.Memorisee(ligne.id)
+        base.reconnaitre(produit.cip13)?.reconnait(ligne) == true -> Affectation.Generique(ligne.id)
+        else -> Affectation.Manuelle(ligne.id, ratioPrerempli(produit.nom, ligne.libelle))
+    }
 
     /** Les lignes du traitement (non retirées, d'ordonnances actives) qui ont une équivalence avec ce produit. */
     fun lignesPossibles(cip13: String, ordonnances: Ordonnances): List<LigneOrdonnance> {
@@ -107,19 +144,22 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
     }
 
     /** Une boîte non vide a toujours une équivalence avec sa ligne ; à défaut, ses unités comptent telles quelles. */
-    internal fun ratio(cip13: String, ligne: LigneId): Quantite =
+    fun ratio(cip13: String, ligne: LigneId): Quantite =
         equivalences.firstOrNull { it.cip13 == cip13 && it.ligne == ligne }?.ratio ?: Quantite.unites(1)
 
     /**
      * « Enregistrer » est permis : inventaire et autre prennent un compte réel entre 0 et les unités initiales, non nul pour une
      * boîte vide ; perte et casse, une quantité en moins positive ; perte, casse et jeté, une boîte qui n'est pas vide.
+     * Une boîte vide ne revient pas en stock sur une ligne qui n'a plus d'équivalence avec son produit (« Ce n'est pas ce
+     * médicament ») : elle serait comptée sans conversion possible.
      */
     fun peutAjuster(boite: BoiteId, raison: RaisonAjustement, quantite: Quantite?): Boolean {
         val b = boites.firstOrNull { it.id == boite } ?: return false
         val vide = b.statut == StatutBoite.VIDE
         return when (raison.saisie) {
             SaisieAjustement.COMPTE_REEL ->
-                quantite != null && quantite >= Quantite.ZERO && quantite <= b.unitesInitiales && !(vide && quantite.estZero)
+                quantite != null && quantite >= Quantite.ZERO && quantite <= b.unitesInitiales &&
+                    !(vide && (quantite.estZero || !estEquivalent(b.cip13, b.ligne)))
             SaisieAjustement.EN_MOINS -> !vide && quantite != null && quantite > Quantite.ZERO
             SaisieAjustement.AUCUNE -> !vide
         }
@@ -157,21 +197,139 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
         return ResultatStock(
             remplacer(apres),
             listOf(Effet.BoiteModifiee(apres), Effet.MouvementAjoute(mouvement)),
-            Annulation(mouvement.id, avant),
+        ).annulable(this)
+    }
+
+    /**
+     * « Annuler » dans le bandeau qui suit un geste : seule exception au journal jamais réécrit (ADR 0001), ses mouvements sont
+     * effacés, les équivalences qu'il a créées disparaissent, celles qu'il a supprimées ou changées reviennent telles qu'elles
+     * étaient, et ses boîtes reprennent leur ligne, leurs unités et leur statut d'avant, dans la même transaction.
+     */
+    fun annuler(annulation: Annulation): ResultatStock {
+        annulation.boites.forEach { a -> check(boites.any { it.id == a.id }) { "Boîte inconnue : ${a.id.valeur}" } }
+        val effets = mutableListOf<Effet>()
+        var eqs = equivalences.filterNot { e -> annulation.equivalencesCreees.any { it.meme(e) } }
+        effets += annulation.equivalencesCreees.map { Effet.EquivalenceSupprimee(it.cip13, it.ligne) }
+        annulation.equivalencesAvant.forEach { avant ->
+            if (eqs.any { it.meme(avant) }) {
+                eqs = eqs.map { if (it.meme(avant)) avant else it }
+                effets += Effet.EquivalenceModifiee(avant)
+            } else {
+                eqs = eqs + avant
+                effets += Effet.EquivalenceCreee(avant)
+            }
+        }
+        effets += annulation.boites.map { Effet.BoiteModifiee(it) }
+        effets += annulation.mouvements.map { Effet.MouvementEfface(it) }
+        val remises = annulation.boites.associateBy { it.id }
+        return ResultatStock(copy(equivalences = eqs, boites = boites.map { remises[it.id] ?: it }), effets)
+    }
+
+    /**
+     * Ce résultat, avec de quoi revenir au stock [avant] : la différence entre les deux pour les boîtes déjà là et les
+     * équivalences, et les mouvements ajoutés.
+     */
+    private fun ResultatStock.annulable(avant: Stock): ResultatStock {
+        val apres = stock
+        return copy(
+            annulation = Annulation(
+                mouvements = effets.filterIsInstance<Effet.MouvementAjoute>().map { it.mouvement.id },
+                boites = avant.boites.filter { b -> apres.boites.firstOrNull { it.id == b.id } != b },
+                equivalencesAvant = avant.equivalences.filter { it !in apres.equivalences },
+                equivalencesCreees = apres.equivalences.filter { e -> avant.equivalences.none { it.meme(e) } },
+            ),
         )
     }
 
     /**
-     * « Annuler » dans le bandeau qui suit un ajustement : seule exception au journal jamais réécrit (ADR 0001), le mouvement
-     * est effacé et la boîte reprend ses unités et son statut d'avant, dans la même transaction.
+     * « Pour quelle prescription est cette boîte ? » : la [boite] non vide passe sur la ligne de l'[affectation], qui doit être
+     * dans le traitement, sans changer ses unités. Une équivalence qui manque est créée avec le ratio de l'affectation
+     * (1 pour un générique, celui de la phrase pour un rattachement à la main). Un mouvement « réaffectation » daté de
+     * [maintenant] garde la ligne d'origine et la ligne d'arrivée.
      */
-    fun annuler(annulation: Annulation): ResultatStock {
-        check(boites.any { it.id == annulation.avant.id }) { "Boîte inconnue : ${annulation.avant.id.valeur}" }
+    fun reaffecter(
+        boite: BoiteId,
+        affectation: Affectation,
+        ordonnances: Ordonnances,
+        maintenant: LocalDateTime,
+        identifiants: Identifiants,
+    ): ResultatStock {
+        val avant = boites.single { it.id == boite }
+        val vers = checkNotNull(affectation.ligne) { "Aucune prescription choisie" }
+        check(avant.statut != StatutBoite.VIDE) { "Une boîte vide ne change pas de prescription" }
+        check(vers != avant.ligne) { "La boîte est déjà sur cette prescription" }
+        check(ordonnances.traitement.any { it.id == vers }) { "Prescription hors du traitement" }
+        val equivalence = if (estEquivalent(avant.cip13, vers)) null else {
+            val ratio = checkNotNull(affectation.ratioACreer) { "Il faut un ratio pour cette prescription" }
+            check(ratio > Quantite.ZERO) { "Ratio nul" }
+            Equivalence(avant.cip13, vers, ratio)
+        }
+        val apres = avant.copy(ligne = vers)
+        val mouvement = Mouvement(identifiants.mouvement(), boite, avant.ligne, maintenant, TypeMouvement.REAFFECTATION, Quantite.ZERO, vers = vers)
         return ResultatStock(
-            remplacer(annulation.avant),
-            listOf(Effet.BoiteModifiee(annulation.avant), Effet.MouvementEfface(annulation.mouvement)),
-        )
+            copy(equivalences = equivalences + listOfNotNull(equivalence), boites = boites.map { if (it.id == boite) apres else it }),
+            listOfNotNull(equivalence?.let { Effet.EquivalenceCreee(it) }) + Effet.BoiteModifiee(apres) + Effet.MouvementAjoute(mouvement),
+        ).annulable(this)
     }
+
+    /**
+     * « Modifier le ratio » d'un produit équivalent à la [ligne] : il vaut pour toutes les boîtes de ce produit sur la ligne,
+     * et le stock se recalcule tout de suite, sans mouvement.
+     */
+    fun modifierRatio(cip13: String, ligne: LigneId, ratio: Quantite): ResultatStock {
+        check(ratio > Quantite.ZERO) { "Ratio nul" }
+        check(estEquivalent(cip13, ligne)) { "Équivalence inconnue" }
+        val modifiee = Equivalence(cip13, ligne, ratio)
+        return ResultatStock(
+            copy(equivalences = equivalences.map { if (it.cip13 == cip13 && it.ligne == ligne) modifiee else it }),
+            listOf(Effet.EquivalenceModifiee(modifiee)),
+        ).annulable(this)
+    }
+
+    /** Les boîtes non vides de ce produit sur la [ligne] : elles doivent changer de prescription ou sortir du stock avant [supprimerEquivalence]. */
+    fun boitesARegler(cip13: String, ligne: LigneId): List<Boite> = boitesEnStock(ligne).filter { it.cip13 == cip13 }
+
+    /**
+     * « Ce n'est pas ce médicament » : l'équivalence entre ce produit et la [ligne] disparaît. Refusé tant qu'il reste des
+     * [boitesARegler] : une boîte non vide n'est jamais sur une ligne sans équivalence avec son produit. Les boîtes vides et le
+     * journal gardent leur ancienne affectation.
+     */
+    fun supprimerEquivalence(cip13: String, ligne: LigneId): ResultatStock {
+        check(estEquivalent(cip13, ligne)) { "Équivalence inconnue" }
+        check(boitesARegler(cip13, ligne).isEmpty()) { "Il reste des boîtes de ce produit sur cette prescription" }
+        return ResultatStock(
+            copy(equivalences = equivalences.filterNot { it.cip13 == cip13 && it.ligne == ligne }),
+            listOf(Effet.EquivalenceSupprimee(cip13, ligne)),
+        ).annulable(this)
+    }
+
+    /**
+     * « Ce n'est pas ce médicament », boîte par boîte : une boîte non vide change de prescription ou sort du stock, pour
+     * l'équivalence entre son produit et sa ligne. Quand c'était la dernière, l'équivalence disparaît dans le même résultat, donc dans la
+     * même transaction ; « Annuler » la rétablit alors avec la boîte.
+     */
+    fun reglerPasCeMedicament(
+        boite: BoiteId,
+        reglement: ReglementBoite,
+        ordonnances: Ordonnances,
+        maintenant: LocalDateTime,
+        identifiants: Identifiants,
+    ): ResultatStock {
+        val b = boites.single { it.id == boite }
+        val cip13 = b.cip13
+        val ligne = b.ligne
+        check(b.statut != StatutBoite.VIDE) { "Cette boîte n'est pas à régler" }
+        val reglee = when (reglement) {
+            is ReglementBoite.ChangerDePrescription -> reaffecter(boite, reglement.affectation, ordonnances, maintenant, identifiants)
+            ReglementBoite.SortirDuStock -> ajuster(boite, RaisonAjustement.AUTRE, Quantite.ZERO, NOTE_PAS_CE_MEDICAMENT, maintenant, identifiants)
+        }
+        if (reglee.stock.boitesARegler(cip13, ligne).isNotEmpty()) return reglee
+        val suppression = reglee.stock.supprimerEquivalence(cip13, ligne)
+        return ResultatStock(suppression.stock, reglee.effets + suppression.effets).annulable(this)
+    }
+
+    /** La même équivalence, quel que soit son ratio : même produit, même ligne. */
+    private fun Equivalence.meme(autre: Equivalence) = cip13 == autre.cip13 && ligne == autre.ligne
 
     private fun remplacer(boite: Boite) = copy(boites = boites.map { if (it.id == boite.id) boite else it })
 

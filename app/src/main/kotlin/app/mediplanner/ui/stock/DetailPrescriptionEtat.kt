@@ -1,12 +1,16 @@
 package app.mediplanner.ui.stock
 
+import app.mediplanner.core.Affectation
 import app.mediplanner.core.Boite
 import app.mediplanner.core.BoiteId
 import app.mediplanner.core.Effet
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.LigneOrdonnance
 import app.mediplanner.core.Mouvement
+import app.mediplanner.core.NOTE_PAS_CE_MEDICAMENT
 import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.PrescriptionARattacher
+import app.mediplanner.core.Produit
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.ResultatStock
@@ -18,6 +22,7 @@ import app.mediplanner.core.TypeMouvement
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.situations
 import app.mediplanner.core.uniteDepuisForme
+import app.mediplanner.ui.boites as nombreDeBoites
 import app.mediplanner.ui.dateAvecAnnee
 import app.mediplanner.ui.dateCourte
 import app.mediplanner.ui.jours
@@ -34,6 +39,7 @@ import kotlinx.datetime.minus
  * [couverture] et ses [mentions] ; puis, sous [sectionBoites], ses boîtes non vides rangées par produit ([aucuneBoite] quand il
  * n'y en a pas) ; puis
  * ses derniers [mouvements] ([journalVide] quand il n'y en a pas), et [lienJournal], le lien qui déplie ou replie la suite ;
+ * puis, sous [titreEquivalents], les produits [equivalents] à la prescription et leur ratio ;
  * enfin [vides], ses boîtes vides repliées, null quand il n'y en a pas.
  */
 data class DetailPrescriptionEtat(
@@ -50,25 +56,75 @@ data class DetailPrescriptionEtat(
     val journalVide: String?,
     val lienJournal: String?,
     val vides: BoitesVides? = null,
+    val equivalents: List<ProduitEquivalent> = emptyList(),
+    val titreEquivalents: String = "Produits équivalents",
 )
+
+/**
+ * Un produit équivalent à la prescription : son [nom] et son [ratio] en clair (« 1 cp = 2 cp de Ramipril 5 mg »), les gestes
+ * [modifier] et [pasCeMedicament], et le panneau ouvert de l'un ou de l'autre : [ratioOuvert] ou [retrait].
+ */
+data class ProduitEquivalent(
+    val cip13: String,
+    val nom: String,
+    val ratio: String,
+    val ratioOuvert: PanneauRatio? = null,
+    val retrait: PanneauPasCeMedicament? = null,
+    val modifier: String = "Modifier le ratio",
+    val pasCeMedicament: String = "Ce n'est pas ce médicament",
+)
+
+/** « Modifier le ratio » ouvert : la [phrase] et son champ, « Enregistrer » si [peutEnregistrer]. */
+data class PanneauRatio(val phrase: PhraseRatio, val peutEnregistrer: Boolean)
+
+/**
+ * « Ce n'est pas ce médicament » ouvert : la [phrase], puis chaque boîte non vide de ce produit avec [changer] et [sortir] ;
+ * sans boîte, « Confirmer » si [peutConfirmer].
+ */
+data class PanneauPasCeMedicament(
+    val phrase: String,
+    val boites: List<BoiteARegler>,
+    val peutConfirmer: Boolean,
+    val changer: String = "Changer de prescription",
+    val sortir: String = "Sortir du stock",
+)
+
+/** Une boîte à régler avant que l'équivalence disparaisse : « entamée · 12 / 30 comprimés · entrée le 1er déc. ». */
+data class BoiteARegler(val id: BoiteId, val texte: String)
+
+/** « Modifier le ratio » ouvert sur le produit [cip13], avec le [texte] tapé. */
+data class RatioEdite(val cip13: String, val texte: String) {
+    val ratioLu: Quantite? get() = ratioLu(texte)
+    val permis: Boolean get() = ratioPermis(ratioLu)
+}
 
 /** « Boîtes vides (N) », replié tant que [boites] est vide. */
 data class BoitesVides(val titre: String, val nombre: String, val boites: List<LigneBoiteVide>)
 
-/** Une boîte vide : son produit, quand elle s'est vidée, le geste [action] et, ouvert, le panneau de [remise] en stock. */
-data class LigneBoiteVide(val id: BoiteId, val nom: String, val detail: String, val action: String, val remise: PanneauAjustement? = null)
+/**
+ * Une boîte vide : son produit, quand elle s'est vidée, le geste [action] (null quand son produit ne compte plus pour la
+ * prescription) et, ouvert, le panneau de [remise] en stock.
+ */
+data class LigneBoiteVide(val id: BoiteId, val nom: String, val detail: String, val action: String?, val remise: PanneauAjustement? = null)
 
 /** Le titre de la zone des boîtes, et leur nombre à côté, pour qu'on sache que les cartes blanches sont des boîtes. */
 data class SectionBoites(val titre: String, val nombre: String)
 
-/** Les boîtes d'un même produit, sous son vrai nom. */
-data class GroupeProduit(val nom: String, val boites: List<CarteBoite>)
+/** Les boîtes d'un même produit, sous son vrai nom ; [ratio] en clair quand il ne vaut pas 1. */
+data class GroupeProduit(val nom: String, val boites: List<CarteBoite>, val ratio: String? = null)
 
 /**
  * La carte d'une boîte : son [statut] (fermée, entamée), sa [quantite] restante sur initiale en unités du produit, et le
  * [detail] (date d'entrée, péremption quand elle est connue). [ajustement] : le panneau « Ajuster » déplié dans la carte.
  */
-data class CarteBoite(val id: BoiteId, val statut: String, val quantite: String, val detail: String, val ajustement: PanneauAjustement? = null)
+data class CarteBoite(
+    val id: BoiteId,
+    val statut: String,
+    val quantite: String,
+    val detail: String,
+    val ajustement: PanneauAjustement? = null,
+    val autrePrescription: String = "Cette boîte est pour une autre prescription ?",
+)
 
 /**
  * « Ajuster » ouvert sur la [boite], tel que tapé : la [raison] choisie, la [quantite] et la [note] (pour « autre »).
@@ -128,7 +184,9 @@ private const val DERNIERS_MOUVEMENTS = 4
 /**
  * Le détail de la prescription [ligne] [aujourdhui], avec son [journal] dans l'ordre où il a été écrit. [journalDeplie] :
  * tous les mouvements, sinon les 4 derniers. [ajustement] : « Ajuster » ouvert sur une boîte ; [videsDepliees] : les boîtes
- * vides montrées. Null quand la prescription n'est plus dans le traitement.
+ * vides montrées ; [ratioEdite] : « Modifier le ratio » ouvert ; [pasCeMedicament] : le CIP13 du produit sur lequel « Ce n'est pas ce
+ * médicament » est ouvert ; [prescrits] : les CIP13 des produits qui sont le médicament prescrit lui-même, absents des
+ * produits équivalents (leurs boîtes se corrigent par « Ajuster »). Null quand la prescription n'est plus dans le traitement.
  */
 fun detailPrescription(
     ligne: LigneId,
@@ -140,6 +198,9 @@ fun detailPrescription(
     journalDeplie: Boolean,
     ajustement: AjustementOuvert? = null,
     videsDepliees: Boolean = false,
+    ratioEdite: RatioEdite? = null,
+    pasCeMedicament: String? = null,
+    prescrits: Set<String> = emptySet(),
 ): DetailPrescriptionEtat? {
     val s = stock.situations(ordonnances, aujourdhui, seuil).firstOrNull { it.ligne.id == ligne } ?: return null
     val l = s.ligne
@@ -150,13 +211,27 @@ fun detailPrescription(
     }
     val boites = stock.boitesEnStock(ligne).sortedBy { it.entreeLe }
     val produits = boites.groupBy { it.cip13 }.map { (cip13, bs) ->
-        GroupeProduit(stock.nomProduit(cip13), bs.map { b ->
-            val unite = uniteProduit(stock, b.cip13, l)
-            carteBoite(b, unite).copy(ajustement = ajustement?.takeIf { it.boite == b.id && !it.remise }?.let { panneau(it, b, unite, stock) })
-        })
+        GroupeProduit(
+            stock.nomProduit(cip13),
+            bs.map { b ->
+                val unite = uniteProduit(stock, b.cip13, l)
+                carteBoite(b, unite).copy(ajustement = ajustement?.takeIf { it.boite == b.id && !it.remise }?.let { panneau(it, b, unite, stock) })
+            },
+            ratioEnClair(stock, cip13, l).takeIf { stock.ratio(cip13, ligne) != Quantite.unites(1) },
+        )
+    }
+    val equivalents = stock.equivalences.filter { it.ligne == ligne && it.cip13 !in prescrits }.map { e ->
+        val produit = stock.produit(e.cip13) ?: Produit(e.cip13, e.cip13, "", null)
+        ProduitEquivalent(
+            cip13 = e.cip13,
+            nom = produit.nom,
+            ratio = ratioEnClair(stock, e.cip13, l),
+            ratioOuvert = ratioEdite?.takeIf { it.cip13 == e.cip13 }?.let { r -> PanneauRatio(phraseRatio(produit, l, r.texte, !r.permis), r.permis) },
+            retrait = pasCeMedicament?.takeIf { it == e.cip13 }?.let { panneauRetrait(stock, produit, l) },
+        )
     }
     val vides = stock.boites.filter { it.ligne == ligne && it.statut == StatutBoite.VIDE }.sortedByDescending { it.videeLe ?: it.entreeLe }
-    val recents = journal.asReversed().filter { it.ligne == ligne }
+    val recents = journal.asReversed().filter { it.ligne == ligne || it.vers == ligne }
     val montres = if (journalDeplie) recents else recents.take(DERNIERS_MOUVEMENTS)
     return DetailPrescriptionEtat(
         ligne = ligne,
@@ -169,7 +244,7 @@ fun detailPrescription(
         produits = produits,
         aucuneBoite = "Aucune boîte. Scanne une boîte de ce médicament pour l'ajouter.".takeIf { produits.isEmpty() },
         mouvements = montres.groupBy { jour(it.le.date, aujourdhui) }.map { (jour, ms) ->
-            JourMouvements(jour, ms.map { ligneJournal(it, stock) })
+            JourMouvements(jour, ms.map { ligneJournal(it, ligne, stock, ordonnances) })
         },
         journalVide = "Rien encore : aucune boîte n'est entrée pour ce médicament.".takeIf { recents.isEmpty() },
         lienJournal = when {
@@ -177,19 +252,111 @@ fun detailPrescription(
             journalDeplie -> "Moins"
             else -> "Tout le journal"
         },
+        equivalents = equivalents,
         vides = vides.takeIf { it.isNotEmpty() }?.let { vs ->
             BoitesVides("Boîtes vides", "${vs.size}", if (!videsDepliees) emptyList() else vs.map { b ->
                 LigneBoiteVide(
                     id = b.id,
                     nom = stock.nomProduit(b.cip13),
                     detail = b.videeLe?.let { "vidée le ${jourCourt(it)}" } ?: "entrée le ${jourCourt(b.entreeLe)}",
-                    action = "Remettre en stock",
+                    action = "Remettre en stock".takeIf { stock.estEquivalent(b.cip13, ligne) },
                     remise = ajustement?.takeIf { it.boite == b.id && it.remise }?.let { panneau(it, b, uniteProduit(stock, b.cip13, l), stock) },
                 )
             })
         },
     )
 }
+
+/** « 1 cp = 2 cp de Ramipril 5 mg » : le ratio de ce produit pour la prescription [l], en abrégé. */
+private fun ratioEnClair(stock: Stock, cip13: String, l: LigneOrdonnance): String {
+    val ratio = stock.ratio(cip13, l.id)
+    return "1 ${abrege(Quantite.unites(1), uniteProduit(stock, cip13, l))} = ${decimal(ratio)} ${abrege(ratio, l.unite)} de ${l.libelle}"
+}
+
+/** « cp », « gél. », « pulv. », « appl. » ; les autres unités en toutes lettres, accordées. */
+private fun abrege(q: Quantite, unite: UniteLigne): String = when (unite) {
+    UniteLigne.COMPRIME -> "cp"
+    UniteLigne.GELULE -> "gél."
+    UniteLigne.PULVERISATION -> "pulv."
+    UniteLigne.APPLICATION -> "appl."
+    else -> quantiteUnite(q, unite).substringAfter(' ')
+}
+
+private fun panneauRetrait(stock: Stock, produit: Produit, l: LigneOrdonnance): PanneauPasCeMedicament {
+    val boites = stock.boitesARegler(produit.cip13, l.id).sortedBy { it.entreeLe }
+    val unite = uniteProduit(stock, produit.cip13, l)
+    return PanneauPasCeMedicament(
+        phrase = if (boites.isEmpty()) "${produit.nom} ne comptera plus pour ${l.libelle}."
+        else "Il reste ${nombreDeBoites(boites.size)} de ${produit.nom} pour cette prescription. " +
+            if (boites.size > 1) "Que deviennent-elles ?" else "Que devient-elle ?",
+        boites = boites.map { b -> carteBoite(b, unite).let { c -> BoiteARegler(b.id, "${c.statut} · ${c.quantite} · ${c.detail}") } },
+        peutConfirmer = boites.isEmpty(),
+    )
+}
+
+/** La feuille « Pour quelle prescription est cette boîte ? » ouverte depuis le détail, puis, au besoin, la phrase du ratio. */
+data class FeuilleReaffectationEtat(
+    val titre: String,
+    val produit: String,
+    val probables: List<OptionPrescription>,
+    val autres: List<OptionPrescription>,
+    val choisie: OptionPrescription? = null,
+    val ratio: PhraseRatio? = null,
+    val peutEnregistrer: Boolean = false,
+)
+
+/**
+ * La feuille qui déplace une boîte de ce [produit] : les [prescriptions] du traitement, probables d'abord. Une fois choisie
+ * une prescription sans équivalence avec le produit ([choix]), la phrase du ratio et son texte [ratioTape] ; « Enregistrer »
+ * exige un ratio positif.
+ */
+fun feuilleReaffectation(
+    produit: Produit,
+    prescriptions: List<PrescriptionARattacher>,
+    choix: Affectation.Manuelle?,
+    ratioTape: String?,
+): FeuilleReaffectationEtat {
+    val liste = feuilleRattachement(produit, prescriptions)
+    val choisie = choix?.let { c -> prescriptions.firstOrNull { it.ligne.id == c.ligne } }
+    val permis = ratioPermis(choix?.ratio)
+    return FeuilleReaffectationEtat(
+        titre = liste.titre,
+        produit = liste.produit,
+        probables = liste.probables,
+        autres = liste.autres,
+        choisie = choisie?.let { option(it.ligne, it.ordonnance) },
+        ratio = choisie?.let { phraseRatio(produit, it.ligne, ratioTape ?: choix.ratio?.let(::decimal).orEmpty(), !permis) },
+        peutEnregistrer = choisie != null && permis,
+    )
+}
+
+/**
+ * Le bandeau qui suit un geste du détail, avec « Annuler » : « Ramipril Arrow 10 mg compté pour Ramipril 5 mg (Dr Roux) »,
+ * « … sorti du stock », « … ne compte plus pour Ramipril 5 mg (Dr Martin) » quand l'équivalence disparaît, le nouveau ratio
+ * (« Ramipril Arrow 10 mg : 1 cp = 3 cp de Ramipril 5 mg »), ou, pour un ajustement, [bandeauAjustement].
+ */
+fun bandeauStock(resultat: ResultatStock, avant: Stock, ordonnances: Ordonnances): String {
+    val supprimee = resultat.effets.filterIsInstance<Effet.EquivalenceSupprimee>().firstOrNull()
+    val modifiee = resultat.effets.filterIsInstance<Effet.EquivalenceModifiee>().firstOrNull()?.equivalence
+    val mouvement = resultat.effets.filterIsInstance<Effet.MouvementAjoute>().firstOrNull()?.mouvement
+    return when {
+        supprimee != null -> "${avant.nomProduit(supprimee.cip13)} ne compte plus pour ${nomPrescription(supprimee.ligne, ordonnances)}"
+        modifiee != null -> {
+            val ligne = ordonnances.liste.flatMap { it.lignes }.single { it.id == modifiee.ligne }
+            "${avant.nomProduit(modifiee.cip13)} : ${ratioEnClair(resultat.stock, modifiee.cip13, ligne)}"
+        }
+        mouvement == null -> error("Geste sans effet à dire")
+        mouvement.type == TypeMouvement.REAFFECTATION ->
+            "${avant.nomProduit(avant.boites.single { it.id == mouvement.boite }.cip13)} compté pour ${nomPrescription(checkNotNull(mouvement.vers), ordonnances)}"
+        mouvement.note == NOTE_PAS_CE_MEDICAMENT -> "${avant.nomProduit(avant.boites.single { it.id == mouvement.boite }.cip13)} sorti du stock"
+        else -> bandeauAjustement(resultat, avant, ordonnances)
+    }
+}
+
+/** « Ramipril 5 mg (Dr Roux) » : le médecin lève le doute entre deux prescriptions du même médicament. */
+private fun nomPrescription(ligne: LigneId, ordonnances: Ordonnances): String =
+    ordonnances.liste.firstNotNullOfOrNull { o -> o.lignes.firstOrNull { it.id == ligne }?.let { "${it.libelle} (${o.prescripteur})" } }
+        ?: "une autre prescription"
 
 private val LIBELLES_RAISON = mapOf(
     RaisonAjustement.INVENTAIRE to "inventaire",
@@ -244,16 +411,23 @@ private fun carteBoite(b: Boite, unite: UniteLigne) = CarteBoite(
     detail = listOfNotNull("entrée le ${jourCourt(b.entreeLe)}", b.peremption?.let { "périme le ${dateAvecAnnee(it)}" }).joinToString(" · "),
 )
 
-private fun ligneJournal(m: Mouvement, stock: Stock): LigneJournal {
+/** Une rangée du journal de la prescription [ligne] ; un rattachement dit d'où vient la boîte, ou où elle est partie. */
+private fun ligneJournal(m: Mouvement, ligne: LigneId, stock: Stock, ordonnances: Ordonnances): LigneJournal {
     val produit = stock.boites.firstOrNull { it.id == m.boite }?.let { stock.nomProduit(it.cip13) }.orEmpty()
+    val precision = when {
+        m.type == TypeMouvement.REAFFECTATION && m.vers == ligne -> "depuis " + nomPrescription(m.ligne, ordonnances)
+        m.type == TypeMouvement.REAFFECTATION -> "vers " + nomPrescription(checkNotNull(m.vers), ordonnances)
+        else -> m.raison?.let { r -> listOfNotNull(LIBELLES_RAISON.getValue(r), m.note).joinToString(", ") }
+    }
     return LigneJournal(
         type = when (m.type) {
             TypeMouvement.ENTREE_DE_BOITE -> "entrée"
             TypeMouvement.AJUSTEMENT -> "ajustement"
+            TypeMouvement.REAFFECTATION -> "rattachement"
         },
-        texte = listOfNotNull(produit, m.raison?.let { r -> listOfNotNull(LIBELLES_RAISON.getValue(r), m.note).joinToString(", ") })
-            .joinToString(" · "),
-        variation = variation(m.variation),
+        texte = listOfNotNull(produit, precision).joinToString(" · "),
+        // une boîte qui change de prescription garde ses unités
+        variation = if (m.type == TypeMouvement.REAFFECTATION) "" else variation(m.variation),
     )
 }
 

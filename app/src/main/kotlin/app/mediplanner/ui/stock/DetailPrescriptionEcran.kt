@@ -15,6 +15,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import app.mediplanner.core.BoiteId
+import app.mediplanner.core.LigneId
+import app.mediplanner.ui.composants.FeuilleDuBas
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.ui.composants.BoutonEncre
 import app.mediplanner.ui.composants.BoutonPetit
@@ -55,7 +57,11 @@ import app.mediplanner.ui.theme.Ombre
 import app.mediplanner.ui.theme.Typo
 import app.mediplanner.ui.theme.encre
 
-/** Les gestes du détail d'une prescription : « Ajuster » et son panneau, « Boîtes vides », « Remettre en stock ». */
+/**
+ * Les gestes du détail d'une prescription : « Ajuster » et son panneau, « Boîtes vides », « Remettre en stock » ;
+ * « Cette boîte est pour une autre prescription ? » ; sur un produit équivalent, « Modifier le ratio » et « Ce n'est pas ce
+ * médicament », avec ses boîtes à régler.
+ */
 data class GestesDetail(
     val onJournal: () -> Unit,
     val onAjuster: (BoiteId) -> Unit,
@@ -66,12 +72,23 @@ data class GestesDetail(
     val onFermerAjustement: () -> Unit,
     val onVides: () -> Unit,
     val onRemettre: (BoiteId) -> Unit,
+    val onAutrePrescription: (BoiteId) -> Unit = {},
+    val onModifierRatio: (String) -> Unit = {},
+    val onRatio: (String) -> Unit = {},
+    val onEnregistrerRatio: () -> Unit = {},
+    val onFermerRatio: () -> Unit = {},
+    val onPasCeMedicament: (String) -> Unit = {},
+    val onFermerPasCeMedicament: () -> Unit = {},
+    val onChangerDePrescription: (BoiteId) -> Unit = {},
+    val onSortirDuStock: (BoiteId) -> Unit = {},
+    val onConfirmerPasCeMedicament: () -> Unit = {},
 )
 
 /**
  * Le détail d'une prescription, tout sur un écran (variante D) : en tête le stock et la couverture, puis les boîtes rangées
  * par produit, chacune avec « Ajuster » déplié dans sa carte, puis les derniers mouvements et « Tout le journal », enfin les
- * boîtes vides repliées. [bandeau] : le bandeau « Annuler » qui suit un ajustement ; [erreur] : un enregistrement échoué.
+ * boîtes vides repliées. [bandeau] : le bandeau « Annuler » qui suit un geste ;
+ * [erreur] : un enregistrement échoué.
  */
 @Composable
 fun DetailPrescriptionEcran(
@@ -91,8 +108,15 @@ fun DetailPrescriptionEcran(
                 Section(etat.sectionBoites.titre, etat.sectionBoites.nombre)
                 etat.aucuneBoite?.let { Texte(it, Typo.hand, Modifier.padding(bottom = 12.dp)) }
                 etat.produits.forEachIndexed { p, groupe ->
-                    Texte(groupe.nom, Typo.item, Modifier.padding(top = 4.dp, bottom = 8.dp).semantics { heading() })
+                    Column(Modifier.padding(top = 4.dp, bottom = 8.dp).semantics(mergeDescendants = true) { heading() }) {
+                        Texte(groupe.nom, Typo.item)
+                        groupe.ratio?.let { Texte(it, Typo.label, Modifier.padding(top = 2.dp)) }
+                    }
                     groupe.boites.forEachIndexed { i, b -> CarteDeBoite(b, p * 10 + i, gestes) }
+                }
+                if (etat.equivalents.isNotEmpty()) {
+                    Section(etat.titreEquivalents)
+                    Equivalents(etat.equivalents, gestes)
                 }
                 Section("Mouvements")
                 Journal(etat, gestes.onJournal)
@@ -156,6 +180,8 @@ private fun CarteDeBoite(b: CarteBoite, graine: Int, gestes: GestesDetail) {
         val panneau = b.ajustement
         if (panneau == null) {
             BoutonPetit("Ajuster", { gestes.onAjuster(b.id) }, Modifier.padding(top = 10.dp).semantics { contentDescription = "Ajuster cette boîte, ${b.quantite}" })
+            // l'action rare : un lien (DESIGN.md)
+            BoutonLien(b.autrePrescription, { gestes.onAutrePrescription(b.id) }, Modifier.padding(top = 4.dp))
         } else {
             Panneau(panneau, gestes, graine)
         }
@@ -236,6 +262,119 @@ private fun ChampQuantite(valeur: String, description: String, graine: Int, onVa
     )
 }
 
+/** Les produits équivalents : nom, ratio en clair, « Modifier le ratio » et « Ce n'est pas ce médicament », dépliés sur place. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Equivalents(equivalents: List<ProduitEquivalent>, gestes: GestesDetail) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp)
+            .encre(Couleurs.Papier, Coins.Carte, Ombre.Moyenne, graine = 41)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+    ) {
+        equivalents.forEachIndexed { i, e ->
+            if (i > 0) Filet()
+            Column(Modifier.padding(vertical = 8.dp)) {
+                Column(Modifier.semantics(mergeDescendants = true) {}) {
+                    Texte(e.nom, Typo.small.copy(fontWeight = FontWeight(700)))
+                    Texte(e.ratio, Typo.hand)
+                }
+                val ratio = e.ratioOuvert
+                val retrait = e.retrait
+                when {
+                    ratio != null -> PanneauDuRatio(ratio, gestes, 43 + i)
+                    retrait != null -> PanneauRetrait(e.nom, retrait, gestes)
+                    else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        BoutonLien(e.modifier, { gestes.onModifierRatio(e.cip13) }, description = "${e.modifier}, ${e.nom}")
+                        BoutonLien(e.pasCeMedicament, { gestes.onPasCeMedicament(e.cip13) }, description = "${e.pasCeMedicament} : ${e.nom}")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** « Modifier le ratio » ouvert : la phrase et son champ, « Annuler », « Enregistrer ». */
+@Composable
+private fun PanneauDuRatio(p: PanneauRatio, gestes: GestesDetail, graine: Int) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        PhraseDuRatio(p.phrase, graine, gestes.onRatio)
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            BoutonLien("Annuler", gestes.onFermerRatio, description = "Garder le ratio")
+            BoutonEncre("Enregistrer", gestes.onEnregistrerRatio, actif = p.peutEnregistrer)
+        }
+    }
+}
+
+/** La phrase du ratio : « 1 comprimé de X = », le champ, « comprimé(s) de Y ». */
+@Composable
+private fun PhraseDuRatio(phrase: PhraseRatio, graine: Int, onValeur: (String) -> Unit) {
+    Texte(phrase.avant, Typo.small)
+    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ChampNombre(phrase.valeur, phrase.aRemplir, graine, "ratio, ${phrase.avant} ${phrase.apres}", KeyboardType.Decimal, onValeur)
+        Texte(phrase.apres, Typo.small, Modifier.weight(1f))
+    }
+}
+
+/** « Ce n'est pas ce médicament » ouvert : chaque boîte à régler et ses deux gestes, ou « Confirmer » quand il n'en reste pas. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PanneauRetrait(nom: String, p: PanneauPasCeMedicament, gestes: GestesDetail) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Texte(p.phrase, Typo.hand)
+        p.boites.forEach { b ->
+            Column(Modifier.padding(top = 10.dp)) {
+                Texte(b.texte, Typo.label)
+                FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BoutonPetit(p.changer, { gestes.onChangerDePrescription(b.id) }, Modifier.semantics { contentDescription = "${p.changer}, $nom, ${b.texte}" })
+                    BoutonPetit(p.sortir, { gestes.onSortirDuStock(b.id) }, Modifier.semantics { contentDescription = "${p.sortir}, $nom, ${b.texte}" })
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            BoutonLien("Annuler", gestes.onFermerPasCeMedicament, description = "Garder ce médicament")
+            if (p.peutConfirmer) BoutonEncre("Confirmer", gestes.onConfirmerPasCeMedicament)
+        }
+    }
+}
+
+/**
+ * La feuille « Pour quelle prescription est cette boîte ? » : les probables d'abord, puis les autres prescriptions ; une fois
+ * choisie une prescription sans équivalence avec le produit, la phrase du ratio et « Enregistrer ».
+ */
+@Composable
+fun FeuilleReaffectation(
+    etat: FeuilleReaffectationEtat,
+    onChoisir: (LigneId) -> Unit,
+    onRatio: (String) -> Unit,
+    onEnregistrer: () -> Unit,
+    onFermer: () -> Unit,
+) {
+    FeuilleDuBas(etat.titre, onFermer) {
+        Texte(etat.produit, Typo.small, Modifier.padding(bottom = 12.dp))
+        val ratio = etat.ratio
+        val choisie = etat.choisie
+        if (ratio != null && choisie != null) {
+            Texte("pour ${choisie.libelle} · ${choisie.ordonnance}", Typo.label, Modifier.padding(bottom = 10.dp))
+            PhraseDuRatio(ratio, 17, onRatio)
+            BoutonEncre("Enregistrer", onEnregistrer, Modifier.fillMaxWidth().padding(top = 16.dp), actif = etat.peutEnregistrer)
+            return@FeuilleDuBas
+        }
+        if (etat.probables.isEmpty() && etat.autres.isEmpty()) {
+            Texte("Aucune autre prescription dans tes ordonnances actives.", Typo.hand)
+        }
+        if (etat.probables.isNotEmpty()) {
+            Texte("Probables", Typo.label, Modifier.padding(bottom = 6.dp))
+            etat.probables.forEach { BoutonPrescription(it) { onChoisir(it.ligne) } }
+        }
+        if (etat.autres.isNotEmpty()) {
+            if (etat.probables.isNotEmpty()) Texte("Autres prescriptions", Typo.label, Modifier.padding(top = 8.dp, bottom = 6.dp))
+            etat.autres.forEach { BoutonPrescription(it) { onChoisir(it.ligne) } }
+        }
+    }
+}
+
 /** « Boîtes vides (N) » replié en bas du détail ; déplié, chaque boîte vide et « Remettre en stock ». */
 @Composable
 private fun BoitesVidesRepliees(v: BoitesVides, gestes: GestesDetail) {
@@ -270,7 +409,8 @@ private fun BoitesVidesRepliees(v: BoitesVides, gestes: GestesDetail) {
                         Texte(b.nom, Typo.small.copy(fontWeight = FontWeight(700)))
                         Texte(b.detail, Typo.label)
                     }
-                    if (b.remise == null) BoutonPetit(b.action, { gestes.onRemettre(b.id) })
+                    val action = b.action
+                    if (b.remise == null && action != null) BoutonPetit(action, { gestes.onRemettre(b.id) })
                 }
                 b.remise?.let { Panneau(it, gestes, 61 + i) }
             }

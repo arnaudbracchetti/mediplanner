@@ -330,7 +330,7 @@ private fun RangeeRecapitulatif(r: RangeeRecap, index: Int, gestes: GestesRecapi
 
 /** Le champ d'un nombre à confirmer : orange quand il est à remplir. */
 @Composable
-private fun ChampNombre(valeur: String, aRemplir: Boolean, graine: Int, description: String, clavier: KeyboardType, onValeur: (String) -> Unit) {
+internal fun ChampNombre(valeur: String, aRemplir: Boolean, graine: Int, description: String, clavier: KeyboardType, onValeur: (String) -> Unit) {
     BasicTextField(
         value = valeur,
         onValueChange = onValeur,
@@ -353,7 +353,7 @@ private fun ChampNombre(valeur: String, aRemplir: Boolean, graine: Int, descript
 
 /** Une prescription à toucher : son libellé, puis son ordonnance (médecin, date). */
 @Composable
-private fun BoutonPrescription(o: OptionPrescription, onClick: () -> Unit) {
+internal fun BoutonPrescription(o: OptionPrescription, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()

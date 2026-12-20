@@ -98,15 +98,7 @@ data class BrouillonEntree(val rangees: List<Rangee> = emptyList()) {
      * sinon le ratio est posé, prérempli par [ratioPrerempli].
      */
     fun rattacher(index: Int, ligne: LigneOrdonnance, stock: Stock, base: BaseMedicaments): BrouillonEntree = remplacer(index) { r ->
-        val memorisee = stock.estEquivalent(r.produit.cip13, ligne.id)
-        val parGroupe = base.reconnaitre(r.produit.cip13)?.reconnait(ligne) == true
-        r.copy(
-            affectation = when {
-                memorisee -> Affectation.Memorisee(ligne.id)
-                parGroupe -> Affectation.Generique(ligne.id)
-                else -> Affectation.Manuelle(ligne.id, ratioPrerempli(r.produit.nom, ligne.libelle))
-            },
-        )
+        r.copy(affectation = stock.affectationPour(r.produit, ligne, base))
     }
 
     /** Le ratio tapé dans la phrase de la rangée [index], rattachée à la main ; null quand le champ est vide. */

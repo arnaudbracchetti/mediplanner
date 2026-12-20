@@ -16,6 +16,9 @@ import app.mediplanner.core.PrescriptionARattacher
 import app.mediplanner.core.Produit
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.RaisonAjustement
+import app.mediplanner.core.ReglementBoite
+import app.mediplanner.core.ResultatStock
+import app.mediplanner.core.estLeMedicamentPrescrit
 import app.mediplanner.core.prescriptionsARattacher
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Stock
@@ -57,7 +60,8 @@ data class EntreeEnCours(
 
 /**
  * Le détail ouvert de la prescription [ligne] : son [journal], dans l'ordre où il a été écrit, et [journalDeplie] pour « Tout
- * le journal » ; [ajustement] : « Ajuster » ou « Remettre en stock » ouvert sur une boîte ; [videsDepliees] : « Boîtes vides ».
+ * le journal » ; [ajustement] : « Ajuster » ou « Remettre en stock » ouvert sur une boîte ; [videsDepliees] : « Boîtes vides » ;
+ * [prescrits] : les CIP13 des produits qui sont le médicament prescrit, lus dans la base médicaments avec le journal.
  */
 data class DetailOuvert(
     val ligne: LigneId,
@@ -65,10 +69,28 @@ data class DetailOuvert(
     val journalDeplie: Boolean = false,
     val ajustement: AjustementOuvert? = null,
     val videsDepliees: Boolean = false,
+    val feuille: FeuilleReaffectationOuverte? = null,
+    val ratioEdite: RatioEdite? = null,
+    val pasCeMedicament: String? = null,
+    val prescrits: Set<String> = emptySet(),
 )
 
-/** Le bandeau « Annuler » qui suit un ajustement, pendant 5 secondes : son [texte] et de quoi défaire l'ajustement. */
-data class BandeauAjustement(val texte: String, val annulation: Annulation)
+/**
+ * « Pour quelle prescription est cette boîte ? » ouverte sur la [boite] de ce [produit], avec les [prescriptions] du traitement
+ * autres que la sienne. [choix] : la prescription touchée qui attend la phrase du ratio, avec son texte [ratioTape].
+ * [depuisPasCeMedicament] : ouverte depuis « Ce n'est pas ce médicament » ; l'équivalence disparaît avec la dernière boîte.
+ */
+data class FeuilleReaffectationOuverte(
+    val boite: BoiteId,
+    val produit: Produit,
+    val prescriptions: List<PrescriptionARattacher>,
+    val depuisPasCeMedicament: Boolean,
+    val choix: Affectation.Manuelle? = null,
+    val ratioTape: String? = null,
+)
+
+/** Le bandeau qui suit un geste du détail, pendant 5 secondes : son [texte] et de quoi défaire le geste. */
+data class BandeauGeste(val texte: String, val annulation: Annulation)
 
 /** La feuille « Pour quelle prescription est cette boîte ? », ouverte sur la rangée [index]. */
 data class FeuilleOuverte(val index: Int, val produit: Produit, val prescriptions: List<PrescriptionARattacher>)
@@ -94,7 +116,7 @@ class StockViewModel(
     private val _detail = MutableStateFlow<DetailOuvert?>(null)
     private val _confirmation = MutableStateFlow<String?>(null)
     private val _erreur = MutableStateFlow<String?>(null)
-    private val _bandeau = MutableStateFlow<BandeauAjustement?>(null)
+    private val _bandeau = MutableStateFlow<BandeauGeste?>(null)
     private var minuterieBandeau: Job? = null
     private val filtre = FiltreLectures()
     private var enregistrement: Job? = null
@@ -122,8 +144,8 @@ class StockViewModel(
     /** Message affiché si l'enregistrement a échoué ; le récapitulatif est gardé pour réessayer. */
     val erreur: StateFlow<String?> = _erreur.asStateFlow()
 
-    /** Le bandeau « Annuler » du dernier ajustement, pendant 5 secondes, même si l'onglet est quitté entre-temps. */
-    val bandeau: StateFlow<BandeauAjustement?> = _bandeau.asStateFlow()
+    /** Le bandeau « Annuler » du dernier geste du détail, pendant 5 secondes, même si l'onglet est quitté entre-temps. */
+    val bandeau: StateFlow<BandeauGeste?> = _bandeau.asStateFlow()
 
     /** Relit ordonnances, stock et seuil chaque fois que l'appli ou l'onglet revient au premier plan : ils ont pu changer ailleurs. */
     fun relire() {
@@ -148,7 +170,163 @@ class StockViewModel(
 
     fun fermerDetail() {
         _detail.value = null
-        oublierAjustement()
+        oublierBandeau()
+    }
+
+    /** « Cette boîte est pour une autre prescription ? » : la feuille s'ouvre sur les autres prescriptions, les probables en tête. */
+    fun ouvrirReaffectation(boite: BoiteId) = ouvrirFeuille(boite, depuisPasCeMedicament = false)
+
+    /** « Changer de prescription » sous « Ce n'est pas ce médicament ». */
+    fun changerDePrescription(boite: BoiteId) = ouvrirFeuille(boite, depuisPasCeMedicament = true)
+
+    private fun ouvrirFeuille(boite: BoiteId, depuisPasCeMedicament: Boolean) {
+        val ordonnances = _ordonnances.value ?: return
+        val stock = _stock.value ?: return
+        val b = stock.boites.firstOrNull { it.id == boite } ?: return
+        val produit = stock.produit(b.cip13) ?: return
+        viewModelScope.launch {
+            val prescriptions = withContext(Dispatchers.IO) { ordonnances.prescriptionsARattacher(produit, base) }.filter { it.ligne.id != b.ligne }
+            _detail.update { it?.copy(feuille = FeuilleReaffectationOuverte(boite, produit, prescriptions, depuisPasCeMedicament), ajustement = null) }
+        }
+    }
+
+    fun fermerReaffectation() = _detail.update { it?.copy(feuille = null) }
+
+    /**
+     * Une prescription touchée dans la feuille : avec une équivalence, ou par le groupe générique, la boîte y passe tout de
+     * suite ; sinon la phrase du ratio s'affiche, préremplie.
+     */
+    fun choisirPrescription(ligne: LigneId) {
+        val stock = _stock.value ?: return
+        val feuille = _detail.value?.feuille ?: return
+        val choisie = feuille.prescriptions.firstOrNull { it.ligne.id == ligne }?.ligne ?: return
+        viewModelScope.launch {
+            when (val affectation = withContext(Dispatchers.IO) { stock.affectationPour(feuille.produit, choisie, base) }) {
+                is Affectation.Manuelle -> _detail.update { d ->
+                    d?.copy(feuille = d.feuille?.copy(choix = affectation, ratioTape = affectation.ratio?.let(::decimal)))
+                }
+                else -> reaffecter(feuille, affectation)
+            }
+        }
+    }
+
+    /** Le ratio tapé dans la phrase de la feuille. */
+    fun ratioReaffectation(texte: String) = _detail.update { d ->
+        val f = d?.feuille ?: return@update d
+        val choix = f.choix ?: return@update d
+        val tape = ratioTape(texte)
+        d.copy(feuille = f.copy(choix = choix.copy(ratio = ratioLu(tape)), ratioTape = tape))
+    }
+
+    /** « Enregistrer » sous la phrase du ratio : la boîte passe sur la prescription choisie, l'équivalence est créée. */
+    fun enregistrerReaffectation() {
+        val feuille = _detail.value?.feuille ?: return
+        val choix = feuille.choix?.takeIf { ratioPermis(it.ratio) } ?: return
+        reaffecter(feuille, choix)
+    }
+
+    private fun reaffecter(feuille: FeuilleReaffectationOuverte, affectation: Affectation) {
+        val stock = _stock.value ?: return
+        val ordonnances = _ordonnances.value ?: return
+        val resultat = try {
+            if (feuille.depuisPasCeMedicament) {
+                stock.reglerPasCeMedicament(feuille.boite, ReglementBoite.ChangerDePrescription(affectation), ordonnances, maintenant(), identifiants)
+            } else {
+                stock.reaffecter(feuille.boite, affectation, ordonnances, maintenant(), identifiants)
+            }
+        } catch (e: IllegalStateException) {
+            _erreur.value = "Cette prescription n'est plus en cours."
+            return
+        }
+        geste(resultat, stock, "La boîte n'a pas pu changer de prescription. Réessaie.")
+    }
+
+    /** « Modifier le ratio » d'un produit équivalent : la phrase s'ouvre, préremplie ; touché à nouveau, elle se replie. */
+    fun modifierRatio(cip13: String) {
+        val stock = _stock.value ?: return
+        _detail.update { d ->
+            d?.copy(
+                ratioEdite = if (d.ratioEdite?.cip13 == cip13) null else RatioEdite(cip13, decimal(stock.ratio(cip13, d.ligne))),
+                pasCeMedicament = null,
+            )
+        }
+    }
+
+    fun ratioEquivalence(texte: String) = _detail.update { d -> d?.copy(ratioEdite = d.ratioEdite?.copy(texte = ratioTape(texte))) }
+
+    fun fermerRatio() = _detail.update { it?.copy(ratioEdite = null) }
+
+    /** « Enregistrer » le ratio : toutes les boîtes de ce produit sur la prescription sont recomptées, sans mouvement. */
+    fun enregistrerRatio() {
+        val stock = _stock.value ?: return
+        val d = _detail.value ?: return
+        val r = d.ratioEdite?.takeIf { it.permis } ?: return
+        geste(stock.modifierRatio(r.cip13, d.ligne, checkNotNull(r.ratioLu)), stock, "Le ratio n'a pas pu être enregistré. Réessaie.")
+    }
+
+    /** « Ce n'est pas ce médicament » sur un produit équivalent : le panneau s'ouvre ; touché à nouveau, il se replie. */
+    fun pasCeMedicament(cip13: String) = _detail.update { d ->
+        d?.copy(pasCeMedicament = if (d.pasCeMedicament == cip13) null else cip13, ratioEdite = null)
+    }
+
+    fun fermerPasCeMedicament() = _detail.update { it?.copy(pasCeMedicament = null) }
+
+    /** « Sortir du stock » : la boîte sort entière par un ajustement « autre » ; la dernière emporte l'équivalence. */
+    fun sortirDuStock(boite: BoiteId) {
+        val stock = _stock.value ?: return
+        val ordonnances = _ordonnances.value ?: return
+        if (_detail.value?.pasCeMedicament == null) return
+        val resultat = stock.reglerPasCeMedicament(boite, ReglementBoite.SortirDuStock, ordonnances, maintenant(), identifiants)
+        geste(resultat, stock, "La boîte n'a pas pu sortir du stock. Réessaie.")
+    }
+
+    /** « Confirmer », quand il ne reste aucune boîte non vide de ce produit : l'équivalence disparaît. */
+    fun confirmerPasCeMedicament() {
+        val stock = _stock.value ?: return
+        val d = _detail.value ?: return
+        val cip13 = d.pasCeMedicament ?: return
+        if (stock.boitesARegler(cip13, d.ligne).isNotEmpty()) return
+        geste(stock.supprimerEquivalence(cip13, d.ligne), stock, "L'équivalence n'a pas pu être supprimée. Réessaie.")
+    }
+
+    /**
+     * Un geste du détail : tout s'écrit en une transaction, puis seulement le nouveau stock s'affiche ; les panneaux et la
+     * feuille se replient, et le bandeau dit ce qui s'est passé, avec « Annuler ».
+     */
+    private fun geste(resultat: ResultatStock, avant: Stock, echec: String) {
+        val ordonnances = _ordonnances.value ?: return
+        val annulation = checkNotNull(resultat.annulation) { "Un geste du détail s'annule toujours" }
+        ecrire(resultat, echec) {
+            _detail.update { d ->
+                d?.copy(
+                    feuille = null,
+                    ajustement = null,
+                    ratioEdite = null,
+                    pasCeMedicament = d.pasCeMedicament?.takeIf { resultat.stock.estEquivalent(it, d.ligne) },
+                )
+            }
+            relireJournal()
+            montrerBandeau(BandeauGeste(bandeauStock(resultat, avant, ordonnances), annulation))
+        }
+    }
+
+    /**
+     * Écrit les effets du [resultat] en une transaction, hors du fil principal, un enregistrement à la fois. En cas d'échec,
+     * [echec] s'affiche et rien ne change à l'écran ; sinon le nouveau stock s'affiche, puis [ensuite].
+     */
+    private fun ecrire(resultat: ResultatStock, echec: String, ensuite: suspend () -> Unit) {
+        if (enregistrement?.isActive == true) return
+        enregistrement = viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { stockDepot.executer(resultat.effets) }
+            } catch (e: SQLException) {
+                _erreur.value = echec
+                return@launch
+            }
+            _erreur.value = null
+            _stock.value = resultat.stock
+            ensuite()
+        }
     }
 
     /** « Ajuster » sur une boîte : le panneau se déplie dans sa carte ; touché à nouveau, il se replie. */
@@ -184,29 +362,14 @@ class StockViewModel(
      * replie et le bandeau « Annuler » apparaît.
      */
     fun enregistrerAjustement() {
-        if (enregistrement?.isActive == true) return
         val stock = _stock.value ?: return
-        val ordonnances = _ordonnances.value ?: return
         val a = _detail.value?.ajustement ?: return
         val raison = a.raison ?: return
         if (!stock.peutAjuster(a.boite, raison, a.quantiteLue)) return
-        val resultat = stock.ajuster(a.boite, raison, a.quantiteLue, a.noteLue, maintenant(), identifiants)
-        enregistrement = viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) { stockDepot.executer(resultat.effets) }
-            } catch (e: SQLException) {
-                _erreur.value = "L'ajustement n'a pas pu être enregistré. Réessaie."
-                return@launch
-            }
-            _erreur.value = null
-            _stock.value = resultat.stock
-            _detail.update { it?.copy(ajustement = null) }
-            relireJournal()
-            montrerBandeau(BandeauAjustement(bandeauAjustement(resultat, stock, ordonnances), checkNotNull(resultat.annulation)))
-        }
+        geste(stock.ajuster(a.boite, raison, a.quantiteLue, a.noteLue, maintenant(), identifiants), stock, "L'ajustement n'a pas pu être enregistré. Réessaie.")
     }
 
-    private fun montrerBandeau(bandeau: BandeauAjustement) {
+    private fun montrerBandeau(bandeau: BandeauGeste) {
         _bandeau.value = bandeau
         minuterieBandeau?.cancel()
         minuterieBandeau = viewModelScope.launch {
@@ -215,27 +378,17 @@ class StockViewModel(
         }
     }
 
-    /** « Annuler » dans le bandeau : le mouvement s'efface et la boîte reprend ses unités et son statut, en une transaction. */
-    fun annulerAjustement() {
+    /** « Annuler » dans le bandeau : le dernier geste est défait, en une transaction (voir [Stock.annuler]). */
+    fun annuler() {
         if (enregistrement?.isActive == true) return
         val stock = _stock.value ?: return
-        val bandeau = _bandeau.value ?: return
-        oublierAjustement()
-        val resultat = stock.annuler(bandeau.annulation)
-        enregistrement = viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) { stockDepot.executer(resultat.effets) }
-            } catch (e: SQLException) {
-                _erreur.value = "L'ajustement n'a pas pu être annulé."
-                return@launch
-            }
-            _stock.value = resultat.stock
-            relireJournal()
-        }
+        val annulation = _bandeau.value?.annulation ?: return
+        oublierBandeau()
+        ecrire(stock.annuler(annulation), "Ce geste n'a pas pu être annulé.") { relireJournal() }
     }
 
-    /** Le dernier ajustement ne s'annule plus. */
-    private fun oublierAjustement() {
+    /** Le dernier geste ne s'annule plus. */
+    private fun oublierBandeau() {
         minuterieBandeau?.cancel()
         _bandeau.value = null
     }
@@ -243,10 +396,16 @@ class StockViewModel(
     /** « Tout le journal », puis « Moins ». */
     fun basculerJournal() = _detail.update { it?.copy(journalDeplie = !it.journalDeplie) }
 
+    /** Relit le journal de la prescription ouverte, et lesquels de ses produits sont le médicament prescrit lui-même. */
     private suspend fun relireJournal() {
         val ligne = _detail.value?.ligne ?: return
-        val journal = withContext(Dispatchers.IO) { stockDepot.mouvements(ligne) }
-        _detail.update { d -> d?.takeIf { it.ligne == ligne }?.copy(journal = journal) }
+        val stock = _stock.value
+        val l = _ordonnances.value?.traitement?.firstOrNull { it.id == ligne }
+        val (journal, prescrits) = withContext(Dispatchers.IO) {
+            val produits = stock?.equivalences.orEmpty().filter { it.ligne == ligne }.mapNotNull { stock?.produit(it.cip13) }
+            stockDepot.mouvements(ligne) to produits.filter { p -> l != null && base.estLeMedicamentPrescrit(p, l) }.map { it.cip13 }.toSet()
+        }
+        _detail.update { d -> d?.takeIf { it.ligne == ligne }?.copy(journal = journal, prescrits = prescrits) }
     }
 
     /** « Entrer des boîtes » : le scanner s'ouvre sur un récapitulatif vide. */
@@ -355,22 +514,14 @@ class StockViewModel(
             _erreur.value = "Une de ces prescriptions n'est plus en cours. Recommence l'entrée."
             return
         }
-        enregistrement = viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) { stockDepot.executer(resultat.effets) }
-            } catch (e: SQLException) {
-                _erreur.value = "Les boîtes n'ont pas pu être entrées. Réessaie."
-                return@launch
-            }
-            _erreur.value = null
-            _stock.value = resultat.stock
+        ecrire(resultat, "Les boîtes n'ont pas pu être entrées. Réessaie.") {
             _entree.value = null
             _confirmation.value = confirmationEntree(entree.brouillon.nombreDeBoites)
         }
     }
 }
 
-/** Le bandeau « Annuler » d'un ajustement reste 5 secondes (DESIGN.md, Snackbar). */
+/** Le bandeau « Annuler » d'un geste reste 5 secondes (DESIGN.md, Snackbar). */
 private const val DUREE_BANDEAU_MS = 5_000L
 
 /** Un ratio tapé au clavier : chiffres et une seule virgule, au plus trois décimales. */
@@ -379,6 +530,9 @@ internal fun ratioTape(texte: String): String {
     val entier = propre.substringBefore(',').take(4)
     return if (',' in propre) entier + "," + propre.substringAfter(',').filter(Char::isDigit).take(3) else entier
 }
+
+/** Un ratio s'enregistre seulement s'il est positif. */
+internal fun ratioPermis(ratio: Quantite?): Boolean = ratio != null && ratio > Quantite.ZERO
 
 /** La valeur d'un ratio tapé ; null quand il n'y a pas de chiffre. */
 internal fun ratioLu(tape: String): Quantite? =

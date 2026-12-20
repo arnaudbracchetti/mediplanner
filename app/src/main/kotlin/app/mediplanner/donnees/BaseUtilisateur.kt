@@ -141,6 +141,12 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         creerBoites(db)
         ajouterSeuilsEtReglages(db)
         ajouterRaisonsAjustement(db)
+        ajouterLigneArrivee(db)
+    }
+
+    /** La ligne d'arrivée d'une réaffectation ; null pour les autres mouvements. */
+    private fun ajouterLigneArrivee(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE mouvement ADD COLUMN vers_ligne_id TEXT")
     }
 
     /** La raison d'un ajustement et sa note facultative ; null pour les autres mouvements. */
@@ -242,6 +248,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 8) ajouterSeuilsEtReglages(db)
         // version 9 : raison et note des ajustements (ticket #56)
         if (ancienne < 9) ajouterRaisonsAjustement(db)
+        // version 10 : ligne d'arrivée d'une réaffectation (ticket #58)
+        if (ancienne < 10) ajouterLigneArrivee(db)
     }
 
     override fun lireSeuilCouverture(): SeuilCouverture =
@@ -320,7 +328,9 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
     /** Le journal, dans l'ordre où les mouvements ont été ajoutés. */
     fun mouvements(): List<Mouvement> = lireMouvements(null, null)
 
-    override fun mouvements(ligne: LigneId): List<Mouvement> = lireMouvements("ligne_id = ?", arrayOf(ligne.valeur))
+    /** Une réaffectation figure dans le journal de la ligne qu'elle quitte et dans celui de la ligne où elle arrive. */
+    override fun mouvements(ligne: LigneId): List<Mouvement> =
+        lireMouvements("ligne_id = ? OR vers_ligne_id = ?", arrayOf(ligne.valeur, ligne.valeur))
 
     private fun lireMouvements(selection: String?, arguments: Array<String>?): List<Mouvement> =
         readableDatabase.query("mouvement", null, selection, arguments, null, null, "rowid").use { c ->
@@ -336,6 +346,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                             variation = Quantite.milliemes(c.getLong(c.getColumnIndexOrThrow("variation"))),
                             raison = c.texteOuNull("raison")?.let(RaisonAjustement::valueOf),
                             note = c.texteOuNull("note"),
+                            vers = c.texteOuNull("vers_ligne_id")?.let(::LigneId),
                         ),
                     )
                 }
@@ -363,6 +374,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                     is Effet.OrdonnanceModifiee -> modifier(db, effet.ordonnance)
                     is Effet.ProduitCree -> inserer(db, effet.produit)
                     is Effet.EquivalenceCreee -> inserer(db, effet.equivalence)
+                    is Effet.EquivalenceModifiee -> modifier(db, effet.equivalence)
+                    is Effet.EquivalenceSupprimee -> supprimerEquivalence(db, effet)
                     is Effet.OrdonnanceDemarree -> demarrer(db, effet.ordonnance)
                     is Effet.OrdonnanceSupprimee -> supprimer(db, effet.ordonnance)
                     is Effet.OrdonnanceArchivee -> archiver(db, effet)
@@ -506,6 +519,19 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         db.insertWithOnConflict("equivalence", null, valeurs, SQLiteDatabase.CONFLICT_IGNORE)
     }
 
+    private fun modifier(db: SQLiteDatabase, e: Equivalence) {
+        val valeurs = ContentValues().apply { put("ratio", e.ratio.milliemes) }
+        check(db.update("equivalence", valeurs, "produit_id = ? AND ligne_id = ?", arrayOf(produitId(db, e.cip13), e.ligne.valeur)) == 1) {
+            "Équivalence inconnue : ${e.cip13} / ${e.ligne.valeur}"
+        }
+    }
+
+    private fun supprimerEquivalence(db: SQLiteDatabase, e: Effet.EquivalenceSupprimee) {
+        check(db.delete("equivalence", "produit_id = ? AND ligne_id = ?", arrayOf(produitId(db, e.cip13), e.ligne.valeur)) == 1) {
+            "Équivalence inconnue : ${e.cip13} / ${e.ligne.valeur}"
+        }
+    }
+
     private fun produitId(db: SQLiteDatabase, cip13: String): String =
         db.rawQuery("SELECT id FROM produit WHERE cip13 = ?", arrayOf(cip13)).use { c ->
             check(c.moveToFirst()) { "Produit inconnu : $cip13" }
@@ -529,9 +555,10 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         db.insertOrThrow("boite", null, valeurs)
     }
 
-    /** Seuls les unités restantes, le statut et la date où elle s'est vidée changent ; le reste d'une boîte ne bouge plus. */
+    /** Seuls la ligne, les unités restantes, le statut et la date où elle s'est vidée changent ; le reste d'une boîte ne bouge plus. */
     private fun modifier(db: SQLiteDatabase, b: Boite) {
         val valeurs = ContentValues().apply {
+            put("ligne_id", b.ligne.valeur)
             put("unites_restantes", b.unitesRestantes.milliemes)
             put("statut", b.statut.name)
             put("videe_le", b.videeLe?.toString())
@@ -555,6 +582,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             put("variation", m.variation.milliemes)
             put("raison", m.raison?.name)
             put("note", m.note)
+            put("vers_ligne_id", m.vers?.valeur)
         }
         db.insertOrThrow("mouvement", null, valeurs)
     }
@@ -614,7 +642,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 9
+        private const val VERSION = 10
         private const val REGLAGE_SEUIL_COUVERTURE = "seuil_couverture"
         private const val NATURE_A_RENOUVELER = "A_RENOUVELER"
         private const val NATURE_PONCTUELLE = "PONCTUELLE"

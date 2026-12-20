@@ -65,6 +65,12 @@ sealed interface Effet {
     data class ProduitCree(val produit: Produit) : Effet
     data class EquivalenceCreee(val equivalence: Equivalence) : Effet
 
+    /** Le ratio de l'équivalence entre ce produit et cette ligne est remplacé ; le stock de la ligne se recalcule, sans mouvement. */
+    data class EquivalenceModifiee(val equivalence: Equivalence) : Effet
+
+    /** L'équivalence entre ce produit et cette ligne disparaît ; les boîtes vides et le journal gardent leur affectation. */
+    data class EquivalenceSupprimee(val cip13: String, val ligne: LigneId) : Effet
+
     /** L'ordonnance en attente disparaît avec ses lignes, et les équivalences de ses lignes. */
     data class OrdonnanceSupprimee(val ordonnance: OrdonnanceId) : Effet
 
@@ -81,7 +87,7 @@ sealed interface Effet {
     /** Une boîte entre en stock, affectée à sa ligne (ADR 0017). Toujours accompagnée de son mouvement d'entrée. */
     data class BoiteEntree(val boite: Boite) : Effet
 
-    /** Les unités restantes, le statut et la date où elle s'est vidée d'une boîte déjà en stock sont remplacés. */
+    /** La ligne, les unités restantes, le statut et la date où elle s'est vidée d'une boîte déjà en stock sont remplacés. */
     data class BoiteModifiee(val boite: Boite) : Effet
 
     /** Un mouvement s'ajoute au journal, dans la même transaction que l'état qu'il accompagne (ADR 0001). */

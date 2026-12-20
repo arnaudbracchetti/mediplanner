@@ -61,3 +61,14 @@ private fun dosage(libelle: String): Pair<Quantite, String>? {
 }
 
 private val DOSAGE = Regex("""(\d+(?:[.,]\d{1,3})?)\s*(microgrammes?|milligrammes?|grammes?|µg|mcg|mg|g|ml|ui)(?![\p{L}])""")
+
+/**
+ * Le [produit] est le médicament écrit sur la [ligne], et non l'un de ses équivalents : de la spécialité à laquelle elle est
+ * rattachée, quel que soit le conditionnement ; pour une ligne libre ou rattachée à un groupe, du même libellé (sans casse,
+ * accents ni ponctuation).
+ */
+fun BaseMedicaments.estLeMedicamentPrescrit(produit: Produit, ligne: LigneOrdonnance): Boolean {
+    val r = ligne.rattachement
+    if (r is Rattachement.Specialite) return presentation(produit.cip13)?.cis == r.code
+    return normaliser(produit.nom).replace(" ", "") == normaliser(ligne.libelle).replace(" ", "")
+}
