@@ -13,17 +13,25 @@ data class NomDeSubstance(val nom: String, val sel: String?) {
  * Sépare le nom d'une substance de son sel, qu'il soit écrit comme dans la composition ANSM (« sulfate de morphine »,
  * « morphine (sulfate de) », « lévothyroxine sodique ») ou en capitales comme dans les libellés de groupe
  * (« AMLODIPINE (BESILATE D') », « ATORVASTATINE CALCIQUE TRIHYDRATEE »). Seul le nom de la substance est attendu, sans
- * dosage. « acétylsalicylique (acide) » devient « acide acétylsalicylique ». Les esters écrits en tête (propionate de
- * fluticasone) ne sont pas des sels : ce sont d'autres médicaments. Seule fonction de retrait des sels : le libellé court
+ * dosage. « acétylsalicylique (acide) » devient « acide acétylsalicylique ». Seuls les sels connus se séparent : un ester
+ * (propionate de fluticasone) ou un autre composé (bromure de céthexonium) est un autre médicament, et s'il est écrit
+ * entre parenthèses il passe en tête (« fluticasone (propionate de) » devient « propionate de fluticasone »). Seule fonction de retrait des sels : le libellé court
  * des groupes ne garde que [NomDeSubstance.nom], le libellé d'une dénomination commune dosée en sel garde le sel.
  */
 fun separerSel(substance: String): NomDeSubstance {
     var n = substance.trim()
     val sels = mutableListOf<String>()
     ACIDE_ENTRE_PARENTHESES.matchEntire(n)?.let { n = "${it.groupValues[2]} ${it.groupValues[1]}" }
-    SEL_ENTRE_PARENTHESES.matchEntire(n)?.let {
-        sels += it.groupValues[2]
-        n = (it.groupValues[1] + it.groupValues[3]).trim()
+    ENTRE_PARENTHESES.matchEntire(n)?.let {
+        val (nom, tete, liaison, reste) = it.destructured
+        if (estUnSelEnTete(tete)) {
+            sels += tete
+            n = (nom + reste).trim()
+        } else {
+            // « céthexonium (bromure de) » s'écrit comme « bromure de céthexonium » : un même nom, une même clé.
+            val lie = if (liaison.length == 2 && liaison[1].lowercaseChar() == 'e') "$liaison " else "${liaison[0]}'"
+            n = "$tete $lie$nom$reste".trim()
+        }
     }
     SEL_EN_TETE.matchEntire(n)?.takeIf { estUnSelEnTete(it.groupValues[1]) }?.let {
         sels += it.groupValues[1]
@@ -46,8 +54,11 @@ fun separerSel(substance: String): NomDeSubstance {
 
 private val ACIDE_ENTRE_PARENTHESES = Regex("""^([^()]+?) \((acide)\)$""", RegexOption.IGNORE_CASE)
 
-/** « morphine (sulfate de) », « AMLODIPINE (BESILATE D') », suivi éventuellement de l'hydratation. */
-private val SEL_ENTRE_PARENTHESES = Regex("""^([^()]+?) \(([^()]+?) (?:de|d['’\u001A])\s*\)(.*)$""", RegexOption.IGNORE_CASE)
+/**
+ * « morphine (sulfate de) », « AMLODIPINE (BESILATE D') », suivi éventuellement de l'hydratation : un sel s'il est connu,
+ * sinon une autre façon d'écrire le nom (« céthexonium (bromure de) »).
+ */
+private val ENTRE_PARENTHESES = Regex("""^([^()]+?) \(([^()]+?) (de|d['’\u001A])\s*\)(.*)$""", RegexOption.IGNORE_CASE)
 
 private val SEL_EN_TETE = Regex("""^(\S+) (?:de |d['’])(.+)$""", RegexOption.IGNORE_CASE)
 

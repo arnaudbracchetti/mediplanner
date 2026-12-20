@@ -122,4 +122,25 @@ class GardeFousTest {
             motif,
         )
     }
+
+    @Test
+    fun `trop de spécialités hors groupe écartées pour un dosage illisible font échouer la construction`() {
+        // Le mini-jeu en compte 2 sur 12 : 60000028 (dosé pour 100 ml) et 60000029 (sans dosage).
+        val gardeFous = JeuDeTest.GARDE_FOUS.copy(dosagesIllisiblesMaximum = 0.15)
+
+        val motif = echec(JeuDeTest.construire(dossier, gardeFous = gardeFous), GardeFou.DOSAGES)
+
+        assertEquals(
+            "Garde-fou dosages : 2 spécialités hors groupe sur 12 écartées des dénominations communes pour un dosage illisible, " +
+                "soit 17 % (au plus 15 %) : 60000028, 60000029",
+            motif,
+        )
+    }
+
+    @Test
+    fun `une part de dosages illisibles sous le seuil passe`() {
+        val construction = JeuDeTest.construire(dossier, gardeFous = JeuDeTest.GARDE_FOUS.copy(dosagesIllisiblesMaximum = 0.17))
+
+        assertIs<Construction.Reussie>(construction, (construction as? Construction.Echec)?.motif)
+    }
 }

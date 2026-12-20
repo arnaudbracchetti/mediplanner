@@ -48,7 +48,7 @@ sealed interface Construction {
 }
 
 /** Les contrôles qui peuvent refuser une construction. */
-enum class GardeFou { DESCRIPTION, FORMAT, VOLUMES, TEMOINS, INTEGRITE }
+enum class GardeFou { DESCRIPTION, FORMAT, DOSAGES, VOLUMES, TEMOINS, INTEGRITE }
 
 /** Noms des fichiers d'une publication, d'après la version du schéma. */
 object FichiersPublication {
@@ -88,6 +88,7 @@ fun construireBaseMedicaments(
             versionSource = ansm.version,
         )
         val contenu = lireContenu(ansm, utc.toLocalDate())
+        gardeFous.controlerDosages(contenu.dosagesLus, contenu.dosagesIllisibles)
         DriverManager.getConnection("jdbc:sqlite:$fichier").use { ecrire(it, contenu, publication) }
         val volumes = Volumes(contenu.specialites.size, contenu.presentations.size, contenu.groupes.size)
         controlerIntegrite(fichier)
@@ -128,6 +129,9 @@ private class Contenu(
     val groupes: List<GroupeGenerique>,
     val membres: List<Membre>,
     val denominationsCommunes: List<DenominationCommune>,
+    /** Spécialités hors groupe dont on a lu les dosages, et celles écartées pour un dosage illisible. */
+    val dosagesLus: Int,
+    val dosagesIllisibles: List<String>,
 )
 
 /** Rôle d'une spécialité qui ne se substitue pas seule : elle n'est pas rattachée au groupe générique. */
@@ -181,13 +185,16 @@ private fun lireContenu(jeu: JeuAnsm, dateConstruction: LocalDate): Contenu {
         .map { GroupeGenerique(it["code_groupe"]!!, texte(it["libelle"])) }
         .toList()
     val codesGroupes = groupes.mapTo(mutableSetOf()) { it.code }
-    val denominations = denominationsCommunes(
+    val calculees = denominationsCommunes(
         specialites.filter { it.commercialisee && it.cis !in dansUnGroupe }.map { it.cis to it.denomination },
         specialites.filter { it.cis in dansUnGroupe }.map { it.cis to it.denomination },
         composantsLus,
         references,
     )
-    return Contenu(specialites, presentations, composants, groupes, membres.filter { it.codeGroupe in codesGroupes }, denominations)
+    return Contenu(
+        specialites, presentations, composants, groupes, membres.filter { it.codeGroupe in codesGroupes },
+        calculees.denominations, calculees.lues, calculees.dosagesIllisibles,
+    )
 }
 
 /**

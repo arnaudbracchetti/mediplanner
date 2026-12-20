@@ -31,6 +31,8 @@ data class GardeFous(
     val planchers: Volumes = PLANCHERS,
     /** Baisse relative tolérée de chaque volume par rapport à la dernière description. */
     val baisseMaximale: Double = BAISSE_MAXIMALE,
+    /** Part maximale des spécialités hors groupe écartées des dénominations communes pour un dosage illisible. */
+    val dosagesIllisiblesMaximum: Double = DOSAGES_ILLISIBLES_MAXIMUM,
 ) {
     companion object {
         /** Les garde-fous d'une vraie publication. */
@@ -39,6 +41,13 @@ data class GardeFous(
 }
 
 const val BAISSE_MAXIMALE = 0.10
+
+/**
+ * Jeu du 2026-12-14 : 688 spécialités hors groupe sur 2382 écartées pour un dosage illisible (29 %), surtout des gels,
+ * solutions et collyres dosés pour 100 ml et des préparations homéopathiques. Un format de dosage qui change les fait
+ * toutes passer au-delà ; la marge absorbe les variations d'un mois à l'autre.
+ */
+const val DOSAGES_ILLISIBLES_MAXIMUM = 0.40
 
 val PLANCHERS = Volumes(specialites = 12_000, presentations = 15_000, groupes = 1_000)
 
@@ -59,10 +68,10 @@ val TEMOINS = listOf(
         commercialisee = false, groupe = "372", princeps = true,
     ),
     // Substance sans groupe générique. Dosée comme la boîte et l'ordonnance, par la substance active (lévothyroxine
-    // sodique 88 µg), et non par la fraction active (85,58 µg).
+    // sodique 88 µg), et non par la fraction active (85,58 µg) : dosée en sel, elle garde son sel.
     Temoin(
         "Lévothyrox 88 µg, 30 comprimés", cip13 = "3400930157930", cis = "63409505", unites = 30,
-        denominationCommune = "levothyroxine 0,088 mg / comprime",
+        denominationCommune = "levothyroxine sodique 0,088 mg / comprime",
     ),
     // Comprimés en plaquettes, unité comptable, sans puis avec nombre de plaquettes.
     Temoin(
@@ -97,6 +106,23 @@ internal fun GardeFous.controlerVolumes(volumes: Volumes, derniers: Volumes?) {
 }
 
 private fun pourcent(fraction: Double) = Math.round(fraction * 100)
+
+/**
+ * Dosages : si le format des dosages change dans le jeu ANSM, les dénominations communes se vident sans bruit. La part
+ * des [lues] (spécialités hors groupe dont on a lu les dosages) écartées pour un dosage [illisibles] ne dépasse pas
+ * [GardeFous.dosagesIllisiblesMaximum].
+ */
+internal fun GardeFous.controlerDosages(lues: Int, illisibles: List<String>) {
+    if (lues == 0) return
+    val part = illisibles.size.toDouble() / lues
+    if (part <= dosagesIllisiblesMaximum) return
+    throw EchecConstruction(
+        GardeFou.DOSAGES,
+        "Garde-fou dosages : ${illisibles.size} spécialités hors groupe sur $lues écartées des dénominations communes " +
+            "pour un dosage illisible, soit ${pourcent(part)} % (au plus ${pourcent(dosagesIllisiblesMaximum)} %) : " +
+            illisibles.take(10).joinToString(", ") + if (illisibles.size > 10) "…" else "",
+    )
+}
 
 /**
  * Intégrité : la [base] écrite se rouvre, a la version du schéma et toutes ses tables ; chaque `cis` de `presentation`,

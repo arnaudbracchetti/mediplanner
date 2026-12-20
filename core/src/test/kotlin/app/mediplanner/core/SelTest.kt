@@ -16,7 +16,7 @@ class SelTest {
         assertEquals(listOf("morphine", "sulfate"), separe("morphine (sulfate de)"))
         assertEquals(listOf("amlodipine", "bésilate"), separe("bésilate d'amlodipine"))
         assertEquals(listOf("AMLODIPINE", "BESILATE"), separe("AMLODIPINE (BESILATE D')"))
-        assertEquals(listOf("QUINAPRIL", "CHLOHRYDRATE"), separe("QUINAPRIL (CHLOHRYDRATE DE)"))
+        assertEquals(listOf("QUINAPRIL", "DICHLORHYDRATE"), separe("QUINAPRIL (DICHLORHYDRATE DE)"))
         assertEquals(listOf("CISATRACURIUM", "BESILATE"), separe("BESILATE DE CISATRACURIUM"))
     }
 
@@ -36,6 +36,15 @@ class SelTest {
         assertEquals(listOf("acide acétylsalicylique", null), separe("acétylsalicylique (acide)"))
         assertEquals(listOf("chlorure de sodium", null), separe("chlorure de sodium"))
         assertEquals(listOf("sodique", null), separe("sodique"))
+    }
+
+    @Test
+    fun `ce qui n'est pas un sel, entre parenthèses, s'écrit en tête comme on l'écrit d'habitude`() {
+        assertEquals(listOf("dipropionate de béclométasone", null), separe("béclométasone (dipropionate de)"))
+        assertEquals(listOf("dipropionate de béclométasone", null), separe("dipropionate de béclométasone"))
+        assertEquals(listOf("bromure de céthexonium", null), separe("céthexonium (bromure de)"))
+        assertEquals(listOf("carbonate de magnésium lourd", null), separe("magnésium (carbonate de) lourd"))
+        assertEquals(listOf("extrait sec d'harpagophyton", null), separe("harpagophyton (extrait sec d')"))
     }
 
     @Test

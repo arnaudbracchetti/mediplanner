@@ -40,12 +40,12 @@ class DenominationsCommunesTest {
     }
 
     @Test
-    fun `une association s'écrit en substances et dosages, quel que soit l'ordre des composants, sans sel`() {
+    fun `une association s'écrit en substances et dosages, quel que soit l'ordre des composants, le sel avec le dosage qu'il porte`() {
         val base = JeuDeTest.base(dossier)
-        val cle = "codeine 30 mg + paracetamol 500 mg / comprime"
+        val cle = "codeine phosphate 30 mg + paracetamol 500 mg / comprime"
 
         assertEquals(
-            listOf(listOf("Paracétamol 500 mg + codéine 30 mg", "COMPRIME", "paracetamol codeine")),
+            listOf(listOf("Paracétamol 500 mg + codéine (phosphate) 30 mg", "COMPRIME", "paracetamol codeine")),
             lire(base, "SELECT libelle, unite, recherche FROM denomination_commune WHERE cle = '$cle'"),
         )
         assertEquals(
@@ -80,10 +80,11 @@ class DenominationsCommunesTest {
         val jeu = JeuDeTest.copier(dossier)
         levothyroxCommercialise(jeu)
 
-        val base = assertIs<Construction.Reussie>(JeuDeTest.construire(dossier, jeu)).fichier
+        val construction = JeuDeTest.construire(dossier, jeu)
+        val base = assertIs<Construction.Reussie>(construction, (construction as? Construction.Echec)?.motif).fichier
 
         assertEquals(
-            listOf(listOf("levothyroxine 0,1 mg / comprime", "Lévothyroxine 100 µg", "COMPRIME", "60000006")),
+            listOf(listOf("levothyroxine sodique 0,1 mg / comprime", "Lévothyroxine (sodique) 100 µg", "COMPRIME", "60000006")),
             lire(
                 base,
                 "SELECT d.cle, d.libelle, d.unite, s.cis FROM denomination_commune d " +
@@ -99,9 +100,10 @@ class DenominationsCommunesTest {
         // « D3 100 microgrammes » ne se lit pas « 3 100 microgrammes ».
         JeuDeTest.remplacer(jeu, "specialite/data.csv", "LÉVOTHYROX 100 microgrammes", "LÉVOTHYROX D3 100 microgrammes")
 
-        val base = assertIs<Construction.Reussie>(JeuDeTest.construire(dossier, jeu)).fichier
+        val construction = JeuDeTest.construire(dossier, jeu)
+        val base = assertIs<Construction.Reussie>(construction, (construction as? Construction.Echec)?.motif).fichier
 
-        assertEquals(listOf("Lévothyroxine 100 µg"), colonne(base, "SELECT libelle FROM denomination_commune WHERE recherche = 'levothyroxine'"))
+        assertEquals(listOf("Lévothyroxine (sodique) 100 µg"), colonne(base, "SELECT libelle FROM denomination_commune WHERE recherche = 'levothyroxine'"))
     }
 
     @Test
@@ -110,13 +112,14 @@ class DenominationsCommunesTest {
         levothyroxCommercialise(jeu)
         JeuDeTest.remplacer(jeu, "specialite/data.csv", "LÉVOTHYROX 100 microgrammes", "LÉVOTHYROX")
 
-        val base = assertIs<Construction.Reussie>(JeuDeTest.construire(dossier, jeu)).fichier
+        val construction = JeuDeTest.construire(dossier, jeu)
+        val base = assertIs<Construction.Reussie>(construction, (construction as? Construction.Echec)?.motif).fichier
 
         assertEquals(listOf("Lévothyroxine 97,25 µg"), colonne(base, "SELECT libelle FROM denomination_commune WHERE recherche = 'levothyroxine'"))
     }
 
     @Test
-    fun `deux sels ou deux hydratations au même libellé forment une seule dénomination commune`() {
+    fun `deux hydratations d'un même sel au même dosage forment une seule dénomination commune`() {
         val jeu = JeuDeTest.copier(dossier)
         levothyroxCommercialise(jeu)
         JeuDeTest.ajouter(jeu, "specialite/data.csv", "60000031,\"LEVOTHYROXINE ARROW 100 microgrammes, comprimé\",,NATIONALE,ACTIVE")
@@ -124,15 +127,74 @@ class DenominationsCommunesTest {
         JeuDeTest.ajouter(jeu, "element/data.csv", "60000031,1,comprimé,1,pour un comprimé")
         JeuDeTest.ajouter(jeu, "composant/data.csv", "60000031,1,1,02346,lévothyroxine sodique anhydre,Substance active,100 microgrammes,1")
 
-        val base = assertIs<Construction.Reussie>(JeuDeTest.construire(dossier, jeu)).fichier
+        val construction = JeuDeTest.construire(dossier, jeu)
+        val base = assertIs<Construction.Reussie>(construction, (construction as? Construction.Echec)?.motif).fichier
 
         assertEquals(
-            listOf(listOf("levothyroxine 0,1 mg / comprime", "Lévothyroxine 100 µg")),
+            listOf(listOf("levothyroxine sodique 0,1 mg / comprime", "Lévothyroxine (sodique) 100 µg")),
             lire(base, "SELECT cle, libelle FROM denomination_commune WHERE recherche = 'levothyroxine'"),
         )
         assertEquals(
             listOf("60000006", "60000031"),
-            colonne(base, "SELECT cis FROM specialite_denomination_commune WHERE cle = 'levothyroxine 0,1 mg / comprime' ORDER BY cis"),
+            colonne(base, "SELECT cis FROM specialite_denomination_commune WHERE cle = 'levothyroxine sodique 0,1 mg / comprime' ORDER BY cis"),
+        )
+    }
+
+    /** Une gélule de morphine commercialisée, hors groupe : [substance], dosée à [dosage], et sa fraction active s'il y en a une. */
+    private fun morphine(jeu: Path, cis: String, nom: String, substance: String, dosage: String, fraction: String? = null) {
+        JeuDeTest.ajouter(jeu, "specialite/data.csv", "$cis,\"$nom, gélule\",,NATIONALE,ACTIVE")
+        JeuDeTest.ajouter(jeu, "presentation/data.csv", "$cis,3400${cis}1,,plaquette(s) de 14 gélule(s),COMMERCIALISEE,2010-01-01,,ACTIVE")
+        JeuDeTest.ajouter(jeu, "element/data.csv", "$cis,1,gélule,1,pour une gélule")
+        JeuDeTest.ajouter(jeu, "composant/data.csv", "$cis,1,1,01099,$substance,Substance active,$dosage,1")
+        if (fraction != null) JeuDeTest.ajouter(jeu, "composant/data.csv", "$cis,1,2,15686,morphine,Fraction active,$fraction,1")
+    }
+
+    @Test
+    fun `dosées en sel ou en base, deux compositions de même libellé sans sel ne se réunissent pas`() {
+        val jeu = JeuDeTest.copier(dossier)
+        // Actiskenan : 10 mg de sulfate de morphine, sans fraction active. Moscontin : la boîte écrit le sel, 10 mg.
+        morphine(jeu, "60000040", "ACTISKENAN 10 mg", "sulfate de morphine", "10 mg pour une gélule")
+        morphine(jeu, "60000041", "MOSCONTIN 10 mg", "morphine (sulfate de) pentahydraté", "10 mg pour une gélule", fraction = "\"7,5 mg\"")
+        // Une morphine dosée en base : 10 mg de morphine.
+        morphine(jeu, "60000042", "MORPHINE BASE 10 mg", "morphine", "10 mg pour une gélule")
+
+        val construction = JeuDeTest.construire(dossier, jeu)
+        val base = assertIs<Construction.Reussie>(construction, (construction as? Construction.Echec)?.motif).fichier
+
+        assertEquals(
+            listOf(
+                listOf("morphine 10 mg / gelule", "Morphine 10 mg", "morphine", "60000042"),
+                listOf("morphine sulfate 10 mg / gelule", "Morphine (sulfate) 10 mg", "morphine", "60000040"),
+                listOf("morphine sulfate 10 mg / gelule", "Morphine (sulfate) 10 mg", "morphine", "60000041"),
+            ),
+            lire(
+                base,
+                "SELECT d.cle, d.libelle, d.recherche, s.cis FROM denomination_commune d " +
+                    "JOIN specialite_denomination_commune s ON s.cle = d.cle WHERE d.recherche = 'morphine' ORDER BY d.cle, s.cis",
+            ),
+        )
+    }
+
+    @Test
+    fun `une composition dosée en sel garde sa dénomination commune quand la même dosée en base a un groupe, et l'inverse`() {
+        val jeu = JeuDeTest.copier(dossier)
+        morphine(jeu, "60000040", "ACTISKENAN 10 mg", "sulfate de morphine", "10 mg pour une gélule")
+        morphine(jeu, "60000042", "MORPHINE BASE 10 mg", "morphine", "10 mg pour une gélule")
+        // Une morphine dosée en base, dans un groupe générique ; une autre, dosée en sel à 20 mg, dans un autre.
+        morphine(jeu, "60000043", "MORPHINE GROUPEE 10 mg", "morphine", "10 mg pour une gélule")
+        morphine(jeu, "60000044", "MORPHINE SEL GROUPEE 20 mg", "sulfate de morphine", "20 mg pour une gélule")
+        morphine(jeu, "60000045", "MORPHINE BASE 20 mg", "morphine", "20 mg pour une gélule")
+        JeuDeTest.ajouter(jeu, "groupe_generique/data.csv", "600,\"MORPHINE 10 mg - MORPHINE GROUPEE 10 mg, gélule\",1,")
+        JeuDeTest.ajouter(jeu, "groupe_generique/data.csv", "601,\"SULFATE DE MORPHINE 20 mg - MORPHINE SEL GROUPEE 20 mg, gélule\",1,")
+        JeuDeTest.ajouter(jeu, "specialite_groupe_generique/data.csv", "600,60000043,REFERENCE,1")
+        JeuDeTest.ajouter(jeu, "specialite_groupe_generique/data.csv", "601,60000044,REFERENCE,1")
+
+        val construction = JeuDeTest.construire(dossier, jeu)
+        val base = assertIs<Construction.Reussie>(construction, (construction as? Construction.Echec)?.motif).fichier
+
+        assertEquals(
+            listOf(listOf("morphine 20 mg / gelule", "60000045"), listOf("morphine sulfate 10 mg / gelule", "60000040")),
+            lire(base, "SELECT cle, cis FROM specialite_denomination_commune WHERE cle LIKE 'morphine%' ORDER BY cle"),
         )
     }
 
@@ -141,7 +203,8 @@ class DenominationsCommunesTest {
         val jeu = JeuDeTest.copier(dossier)
         JeuDeTest.remplacer(jeu, "composant/data.csv", "acide acétylsalicylique,Substance active,75 mg pour un sachet", "acétylsalicylique (acide),Substance active,75 mg pour un sachet")
 
-        val base = assertIs<Construction.Reussie>(JeuDeTest.construire(dossier, jeu)).fichier
+        val construction = JeuDeTest.construire(dossier, jeu)
+        val base = assertIs<Construction.Reussie>(construction, (construction as? Construction.Echec)?.motif).fichier
 
         assertEquals(
             listOf("60000001", "60000027"),

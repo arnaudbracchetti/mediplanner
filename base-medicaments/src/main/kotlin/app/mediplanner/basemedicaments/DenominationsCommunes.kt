@@ -2,6 +2,7 @@ package app.mediplanner.basemedicaments
 
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.normaliser
+import app.mediplanner.core.separerSel
 import app.mediplanner.core.uniteDepuisForme
 import java.math.BigDecimal
 
@@ -17,8 +18,8 @@ internal class ComposantLu(
 
 /**
  * Une dénomination commune calculée (ADR 0018) : [cle], la forme normalisée de son libellé et de son unité, qui
- * l'identifie d'une base à l'autre ; [libelle], en substances et dosages sans sel ni forme ; [recherche], les noms de ses substances normalisés ;
- * [cis], ses spécialités membres.
+ * l'identifie d'une base à l'autre ; [libelle], en substances et dosages sans forme, le sel gardé seulement pour une
+ * substance dosée en sel ; [recherche], les noms de ses substances sans sel, normalisés ; [cis], ses spécialités membres.
  */
 internal class DenominationCommune(
     val cle: String,
@@ -30,11 +31,16 @@ internal class DenominationCommune(
 
 /**
  * Réunit sous une dénomination commune les [specialites] (CIS et dénomination) de même composition et de même unité
- * de ligne. Deux compositions qui ne diffèrent que par le sel ou l'hydratation d'une substance, au même dosage, ont le
- * même libellé et forment une seule dénomination commune. Seules comptent celles que l'appelant a déjà retenues : commercialisées et hors de tout groupe générique.
- * Une spécialité sans unité de ligne, à plusieurs éléments, ou dont un dosage ne s'interprète pas n'entre dans aucune.
- * Une composition qui a un groupe générique, celle d'une des [specialitesGroupees], n'a pas de dénomination commune :
- * une importation parallèle hors groupe reste sans elle.
+ * de ligne. Seules comptent celles que l'appelant a déjà retenues : commercialisées et hors de tout groupe générique.
+ * Une composition, c'est pour chaque substance la quantité d'une même entité : le dosage que la boîte écrit est celui du
+ * sel (sulfate de morphine 10 mg) ou de la base (morphine 10 mg), et ce ne sont pas les mêmes quantités de molécule.
+ * Dosée en sel, la substance garde donc son sel dans le libellé et la clé (« Morphine (sulfate) 10 mg ») ; dosée en
+ * base, non (« Morphine 10 mg »). Seules l'hydratation et la façon d'écrire le sel (« sulfate de morphine »,
+ * « morphine (sulfate de) ») ne comptent pas : deux compositions de même libellé forment une seule dénomination commune.
+ * Une spécialité sans unité de ligne, à plusieurs éléments (une boîte qui associe deux sortes de comprimés), ou dont un
+ * dosage ne s'interprète pas n'entre dans aucune.
+ * Une composition qui a un groupe générique, celle d'une des [specialitesGroupees] (même sel ou même base, même dosage),
+ * n'a pas de dénomination commune : une importation parallèle hors groupe reste sans elle.
  * [references] : la `reference_dosage` de chaque élément (CIS, numéro d'élément), pour un dosage écrit sans « pour ».
  */
 internal fun denominationsCommunes(
@@ -42,40 +48,75 @@ internal fun denominationsCommunes(
     specialitesGroupees: List<Pair<String, String>>,
     composants: List<ComposantLu>,
     references: Map<Pair<String, String>, String?>,
-): List<DenominationCommune> {
+): DenominationsCalculees {
     val parCis = composants.groupBy { it.cis }
-    fun compositions(liste: List<Pair<String, String>>) = liste.mapNotNull { (cis, denomination) ->
+    val illisibles = mutableListOf<String>()
+    var lues = 0
+    fun compositions(liste: List<Pair<String, String>>, compter: Boolean) = liste.mapNotNull { (cis, denomination) ->
         val unite = uniteDepuisForme(denomination.substringAfterLast(", ", "")) ?: return@mapNotNull null
-        val substances = substances(parCis[cis].orEmpty(), references, dosagesEcrits(denomination)) ?: return@mapNotNull null
-        Composition(cis, unite, substances)
+        val lecture = substances(parCis[cis].orEmpty(), references, dosagesEcrits(denomination))
+        if (compter && lecture != Lecture.Ecartee) {
+            lues++
+            if (lecture == Lecture.DosageIllisible) illisibles += cis
+        }
+        (lecture as? Lecture.Lue)?.let { Composition(cis, unite, it.substances) }
     }
-    val avecGroupe = compositions(specialitesGroupees).mapTo(mutableSetOf()) { it.cle }
-    return compositions(specialites).filter { it.cle !in avecGroupe }.groupBy { it.cle }
+    val avecGroupe = compositions(specialitesGroupees, compter = false).mapTo(mutableSetOf()) { it.cle }
+    val denominations = compositions(specialites, compter = true).filter { it.cle !in avecGroupe }.groupBy { it.cle }
         .map { (cle, membres) ->
             // Le libellé suit l'ordre des composants de la spécialité de plus petit CIS : un choix fixe, sans effet sur la clé.
             val modele = membres.minBy { it.cis }.substances.sortedBy { it.ordre }
             DenominationCommune(
                 cle = cle,
-                libelle = modele.joinToString(" + ") { "${it.nom} ${affichage(it.dosage)}" }.replaceFirstChar { it.uppercase() },
+                libelle = modele.joinToString(" + ") { "${it.nomAffiche} ${affichage(it.dosage)}" }.replaceFirstChar { it.uppercase() },
                 unite = membres.first().unite,
                 recherche = normaliser(modele.joinToString(" ") { it.nom }),
                 cis = membres.map { it.cis }.sorted(),
             )
         }
         .sortedBy { it.cle }
+    return DenominationsCalculees(denominations, lues, illisibles.sorted())
 }
 
 /**
- * La clé se dérive du libellé : les mêmes noms sans sel, normalisés et leurs mots triés, les mêmes dosages ramenés en mg
+ * Ce que rend [denominationsCommunes] : les [denominations], et de quoi surveiller le format des dosages. [lues] : les
+ * spécialités hors groupe qui ont une unité de ligne et un seul élément, dont on a lu les dosages ; [dosagesIllisibles] :
+ * celles d'entre elles écartées parce qu'un dosage ne s'interprète pas (leurs CIS).
+ */
+internal class DenominationsCalculees(
+    val denominations: List<DenominationCommune>,
+    val lues: Int,
+    val dosagesIllisibles: List<String>,
+)
+
+/** La lecture des substances d'une spécialité. */
+private sealed interface Lecture {
+    class Lue(val substances: List<SubstanceDosee>) : Lecture
+
+    /** Un dosage, celui du composant retenu, ne s'interprète pas (absent, unité inconnue, pour 100 ml). */
+    data object DosageIllisible : Lecture
+
+    /** Une composition qu'on ne sait pas lire sûrement : plusieurs éléments, plusieurs fractions actives, sans nom. */
+    data object Ecartee : Lecture
+}
+
+/**
+ * La clé se dérive du libellé : les mêmes noms, sel compris pour une substance dosée en sel, normalisés et leurs mots triés, les mêmes dosages ramenés en mg
  * ou en UI, les substances triées, puis l'unité. Deux compositions de même libellé et de même unité ont donc la même clé.
  */
 private class Composition(val cis: String, val unite: UniteLigne, val substances: List<SubstanceDosee>) {
-    val cle: String = substances.map { "${nomCle(it.nom)} ${it.dosage.valeur.texte()} ${it.dosage.unite}" }.sorted()
+    val cle: String = substances.map { "${nomCle(it.nomAffiche)} ${it.dosage.valeur.texte()} ${it.dosage.unite}" }.sorted()
         .joinToString(" + ") + " / " + unite.name.lowercase()
 }
 
-/** Une substance de la composition : [nom] sans sel ni hydratation, son [dosage] tel que la boîte l'écrit. */
-private class SubstanceDosee(val nom: String, val dosage: Dosage, val ordre: Int)
+/**
+ * Une substance de la composition : [nom] sans sel ni hydratation, son [dosage] tel que la boîte l'écrit, et [sel] quand
+ * ce dosage est celui d'un sel. [nomAffiche] garde alors le sel (« morphine (sulfate) ») : 10 mg de sulfate de morphine
+ * ne sont pas 10 mg de morphine.
+ */
+private class SubstanceDosee(val nom: String, val sel: String?, val dosage: Dosage, val ordre: Int) {
+    val nomAffiche: String get() = if (sel == null) nom else "$nom ($sel)"
+}
 
 /** Un dosage unitaire ramené à une forme unique : une masse en mg, ou des UI. */
 private class Dosage(valeur: BigDecimal, val unite: String) {
@@ -85,9 +126,9 @@ private class Dosage(valeur: BigDecimal, val unite: String) {
 }
 
 /**
- * Les substances dosées d'une spécialité, null si on ne peut pas les interpréter sûrement. Les composants d'un même
+ * Les substances dosées d'une spécialité, ou pourquoi on ne peut pas les interpréter sûrement. Les composants d'un même
  * [ComposantLu.ordre] décrivent une substance : sa substance active, et sa fraction active s'il y en a une.
- * Le composant retenu, son nom sans sel et son dosage, est celui dont la boîte et l'ordonnance écrivent le dosage, lu
+ * Le composant retenu, son nom, son sel s'il en a un, et son dosage, est celui dont la boîte et l'ordonnance écrivent le dosage, lu
  * dans les [dosagesEcrits] de la dénomination : la substance active (Lévothyrox 88 µg, lévothyroxine sodique), ou la
  * fraction active (Kardégic 75 mg, acide acétylsalicylique, et non DL-lysine (acétylsalicylate de) 135 mg). Si elle
  * écrit les deux, ou aucun, la fraction active s'il y en a une : elle porte le nom de la molécule.
@@ -96,12 +137,12 @@ private fun substances(
     composants: List<ComposantLu>,
     references: Map<Pair<String, String>, String?>,
     dosagesEcrits: Set<Dosage>,
-): List<SubstanceDosee>? {
-    if (composants.isEmpty() || composants.map { it.element }.distinct().size != 1) return null
-    return composants.groupBy { it.ordre }.map { (ordre, liees) ->
-        val active = liees.filter { it.nature == Tables.NATURE_SUBSTANCE_ACTIVE }.singleOrNull() ?: return null
+): Lecture {
+    if (composants.isEmpty() || composants.map { it.element }.distinct().size != 1) return Lecture.Ecartee
+    return Lecture.Lue(composants.groupBy { it.ordre }.map { (ordre, liees) ->
+        val active = liees.filter { it.nature == Tables.NATURE_SUBSTANCE_ACTIVE }.singleOrNull() ?: return Lecture.Ecartee
         val fractions = liees.filter { it.nature == Tables.NATURE_FRACTION_ACTIVE }
-        if (fractions.size > 1) return null
+        if (fractions.size > 1) return Lecture.Ecartee
         val fraction = fractions.singleOrNull()
         fun dosageDe(c: ComposantLu?) = c?.let { dosageUnitaire(it.dosage, references[it.cis to it.element]) }
         val dosageActive = dosageDe(active)
@@ -112,10 +153,11 @@ private fun substances(
             dosageFraction != null -> fraction
             else -> active
         }
-        val nom = retenu?.substance ?: return null
-        val dosage = (if (retenu === active) dosageActive else dosageFraction) ?: return null
-        SubstanceDosee(nomSansSel(nom), dosage, ordre?.toIntOrNull() ?: return null)
-    }
+        val nom = retenu?.substance ?: return Lecture.Ecartee
+        val dosage = (if (retenu === active) dosageActive else dosageFraction) ?: return Lecture.DosageIllisible
+        val separe = separerSel(nom)
+        SubstanceDosee(separe.nom, separe.sel, dosage, ordre?.toIntOrNull() ?: return Lecture.Ecartee)
+    })
 }
 
 /**
@@ -173,32 +215,4 @@ private fun affichage(dosage: Dosage): String = when {
     dosage.valeur >= BigDecimal(1000) -> "${dosage.valeur.divide(BigDecimal(1000)).texte()} g"
     dosage.valeur < BigDecimal.ONE -> "${dosage.valeur.multiply(BigDecimal(1000)).texte()} µg"
     else -> "${dosage.valeur.texte()} mg"
-}
-
-private const val SELS = "chlorhydrate|dichlorhydrate|bromhydrate|sulfate|hydrogénosulfate|phosphate|maléate|fumarate|" +
-    "tartrate|mésilate|dimésilate|mésylate|bésilate|citrate|succinate|tosilate|embonate"
-
-private val SEL_ENTRE_PARENTHESES = Regex("""^([^()]+?) \((?:$SELS) (?:de|d')\).*$""")
-private val SEL_EN_TETE = Regex("""^(?:$SELS) (?:de |d')(.+)$""")
-private val ACIDE_ENTRE_PARENTHESES = Regex("""^([^()]+?) \(acide\)$""")
-
-/** Mots qui disent la forme du sel ou son hydratation, retirés en fin de nom. */
-private val QUALIFICATIFS = setOf(
-    "anhydre", "hydraté", "hémihydraté", "monohydraté", "dihydraté", "trihydraté", "sesquihydraté",
-    "sodique", "potassique", "calcique", "magnésique", "base",
-)
-
-/**
- * Le nom d'une substance sans son sel ni son hydratation, pour le libellé : « codéine (phosphate de) hémihydraté »,
- * « phosphate de codéine » et « lévothyroxine sodique » deviennent « codéine » et « lévothyroxine ».
- * Les esters (propionate de fluticasone) sont gardés : ce sont d'autres médicaments.
- */
-internal fun nomSansSel(nom: String): String {
-    var n = nom.trim()
-    ACIDE_ENTRE_PARENTHESES.matchEntire(n)?.let { n = "acide ${it.groupValues[1]}" }
-    SEL_ENTRE_PARENTHESES.matchEntire(n)?.let { n = it.groupValues[1] }
-    SEL_EN_TETE.matchEntire(n)?.let { n = it.groupValues[1] }
-    val mots = n.split(' ').toMutableList()
-    while (mots.size > 1 && mots.last() in QUALIFICATIFS) mots.removeAt(mots.lastIndex)
-    return mots.joinToString(" ")
 }
