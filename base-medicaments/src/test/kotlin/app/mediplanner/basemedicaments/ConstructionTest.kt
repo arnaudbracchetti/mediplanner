@@ -85,8 +85,26 @@ class ConstructionTest {
         val base = assertIs<Construction.Reussie>(JeuDeTest.construire(dossier, jeu)).fichier
 
         assertEquals(
-            listOf(listOf("HOE 498 sodium", "hoe 498")),
+            listOf(listOf("hoe 498", "hoe 498")),
             lire(base, "SELECT nom, recherche FROM synonyme WHERE cis = '60000002'"),
+        )
+    }
+
+    @Test
+    fun `un synonyme s'écrit comme un libellé, sans sel ni parenthèses ni capitales`() {
+        val jeu = JeuDeTest.copier(dossier)
+        listOf(
+            "11532,90004,vitamine R2 (chlorhydrate de),SYNONYME",
+            "11532,90005,RAMIPRILUM (HOMEOPATHIE),SYNONYME",
+            "11532,90006,chlorhydrate de triaprilate,SYNONYME",
+            "11532,90007,triaprilate,SYNONYME",
+        ).forEach { JeuDeTest.ajouter(jeu, "substance_nom/data.csv", it) }
+
+        val base = assertIs<Construction.Reussie>(JeuDeTest.construire(dossier, jeu)).fichier
+
+        assertEquals(
+            listOf(listOf("ramiprilum", "ramiprilum"), listOf("triaprilate", "triaprilate"), listOf("vitamine R2", "vitamine r2")),
+            lire(base, "SELECT nom, recherche FROM synonyme WHERE cis = '60000002' ORDER BY nom"),
         )
     }
 

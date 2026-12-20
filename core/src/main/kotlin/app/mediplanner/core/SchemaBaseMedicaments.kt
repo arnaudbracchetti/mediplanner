@@ -41,7 +41,7 @@ object SchemaBaseMedicaments {
         )
         """,
         // Les autres noms des substances d'une spécialité, d'après l'ANSM (« aspirine » pour l'acide acétylsalicylique),
-        // sans ceux qui ne font que réécrire un nom de ses composants. [nom] tel qu'écrit ; [recherche] ses mots qui font un
+        // sans ceux qui ne font que réécrire un nom de ses composants. [nom] écrit comme un libellé, sans sel ni parenthèses ; [recherche] ses mots qui font un
         // nom, normalisés, sans sel ni contre-ion (« ramipril sodium » se cherche par « ramipril »).
         """
         CREATE TABLE synonyme (
