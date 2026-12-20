@@ -2,8 +2,9 @@ package app.mediplanner.core
 
 /**
  * Une réponse à « Pour quelle prescription est cette boîte ? » : une [ligne] du traitement, avec son [ordonnance] pour la
- * reconnaître (médecin, date). [probable] : même substance que le produit d'après la base, ou ligne libre dont le libellé
- * partage un mot avec le nom du produit.
+ * reconnaître (médecin, date). [probable] : même substance que le produit d'après la base, rattachée à la dénomination
+ * commune du produit ou à l'une de ses spécialités (même sel ou non, ADR 0018), ou ligne libre dont le libellé partage un mot
+ * avec le nom du produit. Probable ne veut pas dire reconnue : la boîte n'y est jamais rangée d'office.
  */
 data class PrescriptionARattacher(val ligne: LigneOrdonnance, val ordonnance: Ordonnance, val probable: Boolean)
 
@@ -12,13 +13,18 @@ data class PrescriptionARattacher(val ligne: LigneOrdonnance, val ordonnance: Or
  * attente, les probables en tête. Pas de recherche : l'ordre des ordonnances est gardé dans chaque groupe.
  */
 fun Ordonnances.prescriptionsARattacher(produit: Produit, base: BaseMedicaments): List<PrescriptionARattacher> {
-    val substancesDuProduit = produit.cip13?.let { base.presentation(it) }?.let { base.substances(it.cis) }.orEmpty().map(::normaliser).toSet()
+    val cis = produit.cip13?.let { base.presentation(it) }?.cis
+    val substancesDuProduit = cis?.let { base.substances(it) }.orEmpty().map(::normaliser).toSet()
+    val denominationDuProduit = cis?.let { base.denominationCommuneDeLaSpecialite(it) }
+    val memeDenomination = denominationDuProduit?.let { d ->
+        base.specialitesDeLaDenominationCommune(d.cle).map { it.rattachement } + d.rattachement
+    }.orEmpty().toSet()
     val motsDuProduit = mots(produit.nom)
     return liste.filter { it.statut == StatutOrdonnance.ACTIVE }
         .flatMap { o -> o.lignes.filter { !it.estRetiree }.map { it to o } }
         .map { (ligne, o) ->
             val probable = if (ligne.estLibre) mots(ligne.libelle).any { it in motsDuProduit }
-            else substances(ligne.rattachement, base).any { it in substancesDuProduit }
+            else ligne.rattachement in memeDenomination || substances(ligne.rattachement, base).any { it in substancesDuProduit }
             PrescriptionARattacher(ligne, o, probable)
         }
         .sortedBy { !it.probable }
