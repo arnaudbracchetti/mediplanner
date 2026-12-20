@@ -25,3 +25,10 @@
 67770378 # PARACETAMOL ACCORD 500 mg, comprimé sécable, même dénomination commune
 61109911 # DAFALGAN CODEINE, comprimé effervescent, hors groupe mais sa composition a un groupe : sans dénomination commune
 64406362 # CODOLIPRANE ADULTES 400 mg/20 mg, comprimé, association sans groupe, « Codéine 20 mg + paracétamol 400 mg »
+65265765 # ASPIRINE UPSA 500 mg, comprimé effervescent, « Acide acétylsalicylique 500 mg », trouvée par le synonyme « aspirine »
+68799614 # ASPIRINE DU RHONE 500 mg, comprimé, même dénomination commune
+68985138 # ASPRO 500 EFFERVESCENT, même dénomination commune, une marque
+61464022 # ASPIRINE PROTECT 100 mg, comprimé gastro-résistant, « Acide acétylsalicylique 100 mg »
+66313736 # ACIDE ACETYLSALICYLIQUE BIOGARAN 100 mg, même dénomination commune, générique de laboratoire
+61952274 # DUOPLAVIN 75 mg/75 mg, princeps du groupe 1708 (clopidogrel + acide acétylsalicylique)
+62103929 # CLOPIDOGREL/ACIDE ACETYLSALICYLIQUE ZENTIVA 75 mg/75mg, générique du groupe 1708

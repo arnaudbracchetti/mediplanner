@@ -68,6 +68,28 @@ class BaseMedicamentsSqliteTest {
     }
 
     @Test
+    fun `aspirine propose les entrées sans laboratoire de l'acide acétylsalicylique, par le synonyme ANSM, sans Aspirine Upsa`() {
+        val r = base.rechercher("aspirine")
+        assertEquals(
+            listOf(
+                "Clopidogrel 75 mg + acide acetylsalicylique 75 mg", "Acide acétylsalicylique 100 mg", "Acide acétylsalicylique 500 mg",
+                "Acide acétylsalicylique 75 mg", "Duoplavin 75 mg/75 mg",
+            ),
+            r.map { it.libelleCourt },
+        )
+        assertEquals(listOf("aspirine", "aspirine", "aspirine", "aspirine", null), r.map { it.synonyme })
+        assertEquals(listOf("Aspirine upsa 500 mg"), base.rechercher("aspirine upsa").map { it.libelleCourt })
+        assertEquals(listOf("aspirin DL-lysine", "aspirine"), base.synonymes("64755969"))
+    }
+
+    @Test
+    fun `une substance trouvée par son nom officiel ne dit pas de synonyme`() {
+        val r = base.rechercher("acide acétyl")
+        assertEquals(List(r.size) { null }, r.map { it.synonyme })
+        assertTrue(r.isNotEmpty())
+    }
+
+    @Test
     fun `une dénomination commune se lit par sa clé, avec ses spécialités, comme dans le faux en mémoire`() {
         val cle = "paracetamol 1000 mg / comprime"
         val comprime = base.denominationCommune(cle)!!

@@ -125,14 +125,43 @@ class BaseMedicamentsSqlite(
         cis,
     ).firstOrNull()
 
+    override fun synonymes(cis: String): List<String> =
+        lignes("SELECT DISTINCT nom FROM synonyme WHERE cis = ? ORDER BY nom", cis) { it.getString(0) }
+
+    override fun groupesParSynonyme(texte: String): List<GroupeGenerique> = lignes(
+        """
+        SELECT g.code_groupe, g.libelle, MIN(y.nom) FROM groupe_generique g
+        JOIN specialite_groupe_generique sg ON sg.code_groupe = g.code_groupe
+        JOIN specialite s ON s.cis = sg.cis AND s.commercialisee = 1
+        JOIN synonyme y ON y.cis = sg.cis
+        WHERE ' ' || y.recherche LIKE ? GROUP BY g.code_groupe, g.libelle ORDER BY g.libelle
+        """,
+        debutDeMot(texte),
+    ) { GroupeGenerique(it.getString(0), it.getString(1), it.getString(2)) }
+
+    override fun denominationsCommunesParSynonyme(texte: String): List<DenominationCommune> = denominations(
+        """
+        SELECT d.cle, d.libelle, d.unite, MIN(y.nom) FROM denomination_commune d
+        JOIN specialite_denomination_commune sd ON sd.cle = d.cle
+        JOIN specialite s ON s.cis = sd.cis AND s.commercialisee = 1
+        JOIN synonyme y ON y.cis = sd.cis
+        WHERE ' ' || y.recherche LIKE ? GROUP BY d.cle, d.libelle, d.unite ORDER BY d.libelle, d.cle
+        """,
+        debutDeMot(texte),
+    )
+
     private fun debutDeMot(texte: String) = "% $texte%"
 
     private fun specialites(sql: String, argument: String) = lignes(sql, argument) { Specialite(it.getString(0), it.getString(1)) }
     private fun groupes(sql: String, argument: String) = lignes(sql, argument) { GroupeGenerique(it.getString(0), it.getString(1)) }
 
-    /** Une unité que l'appli ne connaît pas (base plus récente) écarte la dénomination commune plutôt que de planter. */
+    /**
+     * Une unité que l'appli ne connaît pas (base plus récente) écarte la dénomination commune plutôt que de planter.
+     * Une quatrième colonne, quand la requête en a une, est le synonyme par lequel elle a été trouvée.
+     */
     private fun denominations(sql: String, argument: String) = lignes(sql, argument) { c ->
-        UniteLigne.entries.firstOrNull { it.name == c.getString(2) }?.let { DenominationCommune(c.getString(0), c.getString(1), it) }
+        UniteLigne.entries.firstOrNull { it.name == c.getString(2) }
+            ?.let { DenominationCommune(c.getString(0), c.getString(1), it, if (c.columnCount > 3) c.getString(3) else null) }
     }.filterNotNull()
 
     private fun <T> lignes(sql: String, argument: String, lire: (Cursor) -> T): List<T> {

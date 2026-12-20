@@ -180,6 +180,23 @@ class RechercheEtatTest {
     }
 
     @Test
+    fun `une entrée trouvée par un synonyme garde son nom officiel et montre le synonyme en petit, devant la forme`() {
+        val aspirine100 = DenominationCommune("acetylsalicylique acide 100 mg / comprime", "Acide acétylsalicylique 100 mg", UniteLigne.COMPRIME, "aspirine")
+        val duoplavin = GroupeGenerique(
+            "1708",
+            "CLOPIDOGREL (HYDROGENOSULFATE DE) équivalant à CLOPIDOGREL 75 mg + ACIDE ACETYLSALICYLIQUE 75 mg - DUOPLAVIN 75 mg/75 mg, comprimé pelliculé",
+            "aspirine",
+        )
+        val e = rechercheEtat("aspirine", listOf(aspirine100, duoplavin))
+        assertEquals(listOf("Acide acétylsalicylique 100 mg", "Clopidogrel 75 mg + acide acetylsalicylique 75 mg"), e.resultats.map { it.affichage })
+        assertEquals(
+            listOf("aspirine · comprimé", "générique de Duoplavin · aspirine · comprimé pelliculé"),
+            e.resultats.map { it.detail },
+        )
+        assertEquals("Acide acétylsalicylique 100 mg", BrouillonLigne.depuis(aspirine100).libelle)
+    }
+
+    @Test
     fun `le texte tapé est proposé tel quel, rien tant que le champ est vide`() {
         assertEquals("Utiliser \"Préparation magistrale\" tel quel", rechercheEtat("  Préparation magistrale ", emptyList()).telQuel)
     }

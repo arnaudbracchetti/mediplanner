@@ -552,6 +552,8 @@ private fun natureTexte(n: Nature) = when (n) {
 /**
  * Un résultat de l'autocomplétion : nom et dosage, forme en petit, précédée de « générique de <princeps> » pour un groupe.
  * Une dénomination commune s'affiche comme un groupe, sans marque : sa forme est le nom de son unité.
+ * Trouvé par un synonyme d'une de ses substances, l'un ou l'autre garde son nom officiel et montre le synonyme en petit,
+ * devant la forme : « aspirine · comprimé ».
  */
 data class ResultatRecherche(val entree: EntreeMedicament, val affichage: String, val detail: String)
 
@@ -561,8 +563,8 @@ data class RechercheEtat(val resultats: List<ResultatRecherche>, val telQuel: St
 fun rechercheEtat(texte: String, resultats: List<EntreeMedicament>, message: String? = null) = RechercheEtat(
     resultats = if (texte.isBlank()) emptyList() else resultats.map {
         val detail = when (it) {
-            is GroupeGenerique -> listOf(generiqueDe(it), it.forme).filter(String::isNotEmpty).joinToString(" · ")
-            is DenominationCommune -> it.forme
+            is GroupeGenerique -> listOfNotNull(generiqueDe(it), it.synonyme, it.forme).filter(String::isNotEmpty).joinToString(" · ")
+            is DenominationCommune -> listOfNotNull(it.synonyme, it.forme).joinToString(" · ")
             is Specialite -> it.forme
         }
         ResultatRecherche(it, it.libelleCourt, detail)

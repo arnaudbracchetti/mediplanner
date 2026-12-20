@@ -16,6 +16,7 @@ import app.mediplanner.core.BrouillonModification
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.Demarrage
 import app.mediplanner.core.EntreeMedicament
+import app.mediplanner.core.DenominationCommune
 import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Identifiants
@@ -123,6 +124,22 @@ class OrdonnancesCaptureTest {
             Specialite("69000001", "TRIATEC 5 mg, comprimé sécable"),
         )
         RechercheEcran("rami", rechercheEtat("rami", resultats), {}, {}, {}, {}, {})
+    }
+
+    @Test
+    fun rechercheParSynonyme() = capture("ordonnance-34-recherche-synonyme") {
+        val resultats = listOf(
+            GroupeGenerique(
+                "1708",
+                "CLOPIDOGREL (HYDROGENOSULFATE DE) équivalant à CLOPIDOGREL 75 mg + ACIDE ACETYLSALICYLIQUE 75 mg - DUOPLAVIN 75 mg/75 mg, comprimé pelliculé",
+                "aspirine",
+            ),
+            DenominationCommune("acetylsalicylique acide 100 mg / comprime", "Acide acétylsalicylique 100 mg", UniteLigne.COMPRIME, "aspirine"),
+            DenominationCommune("acetylsalicylique acide 500 mg / comprime", "Acide acétylsalicylique 500 mg", UniteLigne.COMPRIME, "aspirine"),
+            DenominationCommune("acetylsalicylique acide 75 mg / sachet", "Acide acétylsalicylique 75 mg", UniteLigne.SACHET, "aspirine"),
+            Specialite("61952274", "DUOPLAVIN 75 mg/75 mg, comprimé pelliculé"),
+        )
+        RechercheEcran("aspirine", rechercheEtat("aspirine", resultats), {}, {}, {}, {}, {})
     }
 
     @Test
