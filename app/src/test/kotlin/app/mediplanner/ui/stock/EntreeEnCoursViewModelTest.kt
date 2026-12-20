@@ -28,6 +28,7 @@ import app.mediplanner.core.Produit
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.StatutBoite
+import app.mediplanner.core.DenominationCommune
 import app.mediplanner.core.Specialite
 import app.mediplanner.donnees.BaseUtilisateur
 import kotlinx.datetime.LocalDate
@@ -69,6 +70,10 @@ class EntreeEnCoursViewModelTest {
         override fun groupeDeLaSpecialite(cis: String): GroupeGenerique? = null
         override fun membres(codeGroupe: String) = emptyList<MembreGroupe>()
         override fun substances(cis: String) = emptyList<String>()
+        override fun denominationsCommunesParSubstance(texte: String) = emptyList<DenominationCommune>()
+        override fun denominationCommune(cle: String): DenominationCommune? = null
+        override fun specialitesDeLaDenominationCommune(cle: String) = emptyList<Specialite>()
+        override fun denominationCommuneDeLaSpecialite(cis: String): DenominationCommune? = null
     }
 
     private var horloge = 0L

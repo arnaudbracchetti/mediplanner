@@ -4,11 +4,13 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import app.mediplanner.core.BaseMedicaments
+import app.mediplanner.core.DenominationCommune
 import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.MembreGroupe
 import app.mediplanner.core.SchemaBaseMedicaments
 import app.mediplanner.core.Presentation
 import app.mediplanner.core.Specialite
+import app.mediplanner.core.UniteLigne
 import java.io.File
 
 /**
@@ -16,7 +18,7 @@ import java.io.File
  * [fichier] est appelé à la première requête, hors du fil principal : il peut installer la base (voir [MiseAJourBaseMedicaments]).
  * Quand [miseEnService] change, une nouvelle base a pris la place du fichier : la requête suivante ouvre une connexion
  * sur elle, et l'ancienne connexion n'est fermée qu'une fois finies les requêtes qui l'utilisent encore.
- * L'autocomplétion et les membres d'un groupe ne lisent que les spécialités commercialisées ; les lectures par CIS,
+ * L'autocomplétion et les membres d'un groupe ou d'une dénomination commune ne lisent que les spécialités commercialisées ; les lectures par CIS,
  * par code groupe et par CIP13 lisent tout, pour reconnaître une boîte arrêtée et relire un rattachement.
  * Le texte cherché est un seul mot déjà normalisé par [app.mediplanner.core.rechercher] : il ne contient que des lettres,
  * des chiffres et des espaces, donc aucun caractère spécial pour LIKE.
@@ -97,10 +99,41 @@ class BaseMedicamentsSqlite(
     override fun substances(cis: String): List<String> =
         lignes("SELECT substance FROM composant WHERE cis = ? ORDER BY substance", cis) { it.getString(0) }
 
+    override fun denominationsCommunesParSubstance(texte: String): List<DenominationCommune> = denominations(
+        "SELECT cle, libelle, unite FROM denomination_commune WHERE ' ' || recherche LIKE ? ORDER BY libelle, cle",
+        debutDeMot(texte),
+    )
+
+    override fun denominationCommune(cle: String): DenominationCommune? =
+        denominations("SELECT cle, libelle, unite FROM denomination_commune WHERE cle = ?", cle).firstOrNull()
+
+    override fun specialitesDeLaDenominationCommune(cle: String): List<Specialite> = specialites(
+        """
+        SELECT s.cis, s.denomination FROM specialite_denomination_commune sd
+        JOIN specialite s ON s.cis = sd.cis
+        WHERE sd.cle = ? AND s.commercialisee = 1 ORDER BY s.denomination
+        """,
+        cle,
+    )
+
+    override fun denominationCommuneDeLaSpecialite(cis: String): DenominationCommune? = denominations(
+        """
+        SELECT d.cle, d.libelle, d.unite FROM denomination_commune d
+        JOIN specialite_denomination_commune sd ON sd.cle = d.cle
+        WHERE sd.cis = ?
+        """,
+        cis,
+    ).firstOrNull()
+
     private fun debutDeMot(texte: String) = "% $texte%"
 
     private fun specialites(sql: String, argument: String) = lignes(sql, argument) { Specialite(it.getString(0), it.getString(1)) }
     private fun groupes(sql: String, argument: String) = lignes(sql, argument) { GroupeGenerique(it.getString(0), it.getString(1)) }
+
+    /** Une unité que l'appli ne connaît pas (base plus récente) écarte la dénomination commune plutôt que de planter. */
+    private fun denominations(sql: String, argument: String) = lignes(sql, argument) { c ->
+        UniteLigne.entries.firstOrNull { it.name == c.getString(2) }?.let { DenominationCommune(c.getString(0), c.getString(1), it) }
+    }.filterNotNull()
 
     private fun <T> lignes(sql: String, argument: String, lire: (Cursor) -> T): List<T> {
         val connexion = prendre()

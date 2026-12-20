@@ -19,6 +19,10 @@ import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.BrouillonRenouvellement
 import app.mediplanner.core.Demarrage
+import app.mediplanner.core.DenominationCommune
+import app.mediplanner.core.GroupeGenerique
+import app.mediplanner.core.Rattachement
+import app.mediplanner.core.Specialite
 import app.mediplanner.core.Equivalence
 import app.mediplanner.core.Produit
 import app.mediplanner.core.ProduitId
@@ -81,6 +85,32 @@ class BaseUtilisateurTest {
         base.executer(resultat.effets)
 
         assertEquals(resultat.ordonnances, base.lire())
+    }
+
+    @Test
+    fun `une ligne rattachée à une dénomination commune, à un groupe ou à une spécialité relit son rattachement`() {
+        val paracetamol = BrouillonLigne.depuis(DenominationCommune("paracetamol 1000 mg / comprime", "Paracétamol 1 g", UniteLigne.COMPRIME))
+        val ramipril = BrouillonLigne.depuis(GroupeGenerique("1110", "RAMIPRIL 5 mg - TRIATEC 5 mg, comprimé sécable"))
+        val doliprane = BrouillonLigne.depuis(Specialite("60234100", "DOLIPRANE 1000 mg, comprimé"))
+        val brouillon = BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13))
+            .avecPrescripteur("Dr Martin")
+            .avecDuree(12)
+            .ajouterLigne(paracetamol.plus(Moment.MATIN))
+            .ajouterLigne(ramipril.plus(Moment.SOIR))
+            .ajouterLigne(doliprane.plus(Moment.MIDI))
+        val resultat = Ordonnances(emptyList()).creer(brouillon, ids)
+        val base = BaseUtilisateur(context, nom = null)
+
+        base.executer(resultat.effets)
+
+        assertEquals(
+            listOf(
+                Rattachement.DenominationCommune("paracetamol 1000 mg / comprime"),
+                Rattachement.GroupeGenerique("1110"),
+                Rattachement.Specialite("60234100"),
+            ),
+            base.lire().liste.single().lignes.map { it.rattachement },
+        )
     }
 
     @Test

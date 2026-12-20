@@ -8,6 +8,7 @@ import app.mediplanner.core.Presentation
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.BrouillonModification
 import app.mediplanner.core.DelaiAlerteValidite
+import app.mediplanner.core.DenominationCommune
 import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.Specialite
@@ -165,6 +166,17 @@ class RechercheEtatTest {
         val r = rechercheEtat("ator", listOf(tahor)).resultats.single()
         assertEquals("Atorvastatine 10 mg", r.affichage)
         assertEquals("générique de Tahor · comprimé pelliculé", r.detail)
+    }
+
+    @Test
+    fun `une dénomination commune s'affiche comme un groupe, avec sa forme en petit et sans marque`() {
+        val gelule = DenominationCommune("paracetamol 1000 mg / gelule", "Paracétamol 1 g", UniteLigne.GELULE)
+        val doliprane = Specialite("69309629", "DOLIPRANE 1000 mg, gélule")
+        val e = rechercheEtat("paracétamol 1", listOf(gelule, doliprane))
+        assertEquals(listOf("Paracétamol 1 g", "Doliprane 1000 mg"), e.resultats.map { it.affichage })
+        assertEquals(listOf("gélule", "gélule"), e.resultats.map { it.detail })
+        assertEquals("générique", posologieEtat(BrouillonLigne.depuis(gelule), gelule).rattachement)
+        assertEquals("générique", posologieEtat(BrouillonLigne.depuis(gelule), null).rattachement)
     }
 
     @Test

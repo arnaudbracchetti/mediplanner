@@ -1,5 +1,6 @@
 package app.mediplanner.donnees
 
+import app.mediplanner.core.DenominationCommune
 import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.Rattachement
 import app.mediplanner.core.Specialite
@@ -45,11 +46,47 @@ class BaseMedicamentsSqliteTest {
     }
 
     @Test
-    fun `une substance propose ses groupes sans sel, leur princeps, puis les spécialités sans groupe qui la contiennent`() {
+    fun `une substance propose ses groupes sans sel, ses dénominations communes, le princeps, puis les marques sans groupe`() {
+        val levothyrox88 = base.denominationCommuneDeLaSpecialite("63409505")!! // le libellé dépend de la construction : lu dans la base
         assertEquals(
-            listOf("Levothyroxine 75 microgrammes", "Levothyrox 75 microgrammes", "Levothyrox 88 microgrammes"),
+            listOf("Levothyroxine 75 microgrammes", levothyrox88.libelleCourt, "Levothyrox 75 microgrammes", "Levothyrox 88 microgrammes"),
             base.rechercher("lévothyroxine").map { it.libelleCourt },
         )
+    }
+
+    @Test
+    fun `paracétamol 1 propose Paracétamol 1 g en comprimé, gélule et sachet, puis les marques, sans Paracetamol Arrow ni Biogaran`() {
+        val r = base.rechercher("paracétamol 1")
+        val entete = r.take(3).map { assertIs<DenominationCommune>(it) }
+        assertEquals(List(3) { "Paracétamol 1 g" }, entete.map { it.libelleCourt })
+        assertEquals(listOf(UniteLigne.COMPRIME, UniteLigne.GELULE, UniteLigne.SACHET), entete.map { it.unite })
+        val cis = r.drop(3).map { assertIs<Specialite>(it).cis }
+        assertTrue(cis.containsAll(listOf("60234100", "69309629", "67154532", "61681702"))) // Doliprane et Dafalgan, des marques
+        assertFalse("69767594" in cis) // Paracetamol Arrow 1 g
+        assertFalse("68787715" in cis) // Paracetamol Biogaran 1 g
+        assertEquals(listOf("69767594"), base.rechercher("paracetamol arrow").map { assertIs<Specialite>(it).cis })
+    }
+
+    @Test
+    fun `une dénomination commune se lit par sa clé, avec ses spécialités, comme dans le faux en mémoire`() {
+        val cle = "paracetamol 1000 mg / comprime"
+        val comprime = base.denominationCommune(cle)!!
+        assertEquals(DenominationCommune(cle, "Paracétamol 1 g", UniteLigne.COMPRIME), comprime)
+        assertEquals(setOf("60234100", "69767594", "68787715"), base.specialitesDeLaDenominationCommune(cle).map { it.cis }.toSet())
+        assertEquals("paracetamol 1000 mg / gelule", base.denominationCommuneDeLaSpecialite("67154532")?.cle)
+        assertNull(base.denominationCommuneDeLaSpecialite("60091086")) // Paracetamol Teva, arrêté
+        assertEquals(comprime, base.lire(Rattachement.DenominationCommune(cle)))
+        assertNull(base.lire(Rattachement.DenominationCommune("paracetamol 1000 mg / suppositoire")))
+        assertEquals(
+            setOf("paracetamol 1000 mg / comprime", "paracetamol 1000 mg / gelule", "paracetamol 1000 mg / sachet", "paracetamol 500 mg / comprime"),
+            base.denominationsCommunesParSubstance("paracet").map { it.cle }.filter { "codeine" !in it }.toSet(),
+        )
+    }
+
+    @Test
+    fun `« Saisir à la main » ouvre Paracétamol 1 g en spécialités de chaque laboratoire`() {
+        val cis = base.rechercherSpecialites("paracetamol 1").specialites.map { it.cis }
+        assertTrue(cis.containsAll(listOf("60234100", "69767594", "68787715")))
     }
 
     @Test
