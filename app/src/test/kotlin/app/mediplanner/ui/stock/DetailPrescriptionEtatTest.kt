@@ -107,16 +107,16 @@ class DetailPrescriptionEtatTest {
         val etat = detail(stock = STOCK.copy(boites = emptyList()), journal = emptyList())
 
         assertEquals("0 comprimé", etat.stock)
-        assertEquals("aucune boîte", etat.couverture)
+        assertEquals("0 jour de traitement", etat.couverture)
         assertEquals(listOf(MentionStock.AUCUNE_BOITE), etat.mentions)
         assertEquals(emptyList(), etat.produits)
-        assertEquals("Aucune boîte. Scanne une boîte de ce médicament pour l'ajouter.", etat.aucuneBoite)
+        assertEquals("Aucune boîte. Pour en ajouter, scanne-la depuis l'onglet Stock.", etat.aucuneBoite)
         assertEquals("Rien encore : aucune boîte n'est entrée pour ce médicament.", etat.journalVide)
     }
 
     @Test
     fun `un « si besoin » donne son seuil au lieu d'une couverture`() {
-        assertEquals("si besoin · seuil 8 comprimés", detail(DOLIPRANE, journal = emptyList()).couverture)
+        assertEquals("si besoin · alerte sous 8 comprimés", detail(DOLIPRANE, journal = emptyList()).couverture)
     }
 
     @Test
@@ -137,8 +137,8 @@ class DetailPrescriptionEtatTest {
     fun `chaque boîte donne son statut, ses unités restantes sur ses unités initiales, sa date d'entrée et sa péremption connue`() {
         val (entamee, fermee) = detail().produits.first().boites
 
-        assertEquals(CarteBoite(BoiteId("b2"), "entamée", "12½ / 30 comprimés", "entrée le 2 déc. · périme le 30 avr. 2028"), entamee)
-        assertEquals(CarteBoite(BoiteId("b4"), "fermée", "30 / 30 comprimés", "entrée le 12 déc."), fermee)
+        assertEquals(CarteBoite(BoiteId("b2"), "entamée", "12½ sur 30 comprimés", "entrée le 2 déc. · périme le 30 avr. 2028"), entamee)
+        assertEquals(CarteBoite(BoiteId("b4"), "fermée", "30 comprimés", "entrée le 12 déc."), fermee)
     }
 
     @Test
@@ -156,7 +156,7 @@ class DetailPrescriptionEtatTest {
             ),
             etat.mouvements,
         )
-        assertEquals("Tout le journal", etat.lienJournal)
+        assertEquals("Tout l'historique", etat.lienJournal)
     }
 
     @Test
@@ -203,7 +203,7 @@ class DetailPrescriptionEtatTest {
 
         val p = panneau(null)
 
-        assertEquals(listOf("inventaire", "perte", "casse", "jeté", "autre"), p.raisons.map { it.libelle })
+        assertEquals(listOf("recompté", "perte", "casse", "jeté", "autre"), p.raisons.map { it.libelle })
         assertEquals(emptyList(), p.raisons.filter { it.choisie })
         assertNull(p.question)
         assertFalse(p.peutEnregistrer)
@@ -286,7 +286,7 @@ class DetailPrescriptionEtatTest {
         val aujourdhui = detail(journal = listOf(perte, autre)).mouvements.single()
 
         assertEquals(
-            listOf(LigneJournal("ajustement", "Ramipril Biogaran 5 mg · autre, retrouvée", "+1½"), LigneJournal("ajustement", "Ramipril Biogaran 5 mg · perte", "-2")),
+            listOf(LigneJournal("correction", "Ramipril Biogaran 5 mg · autre, retrouvée", "+1½"), LigneJournal("correction", "Ramipril Biogaran 5 mg · perte", "-2")),
             aujourdhui.mouvements,
         )
     }
@@ -297,7 +297,7 @@ class DetailPrescriptionEtatTest {
         assertEquals("Ramipril Biogaran 5 mg : perte, -2 comprimés", bandeauAjustement(perte, STOCK, ORDONNANCES))
 
         val rien = STOCK.ajuster(b2.id, RaisonAjustement.INVENTAIRE, Quantite.parse("12,5"), null, LocalDateTime(2026, 12, 19, 9, 0), IdsTest)
-        assertEquals("Inventaire noté, rien ne change", bandeauAjustement(rien, STOCK, ORDONNANCES))
+        assertEquals("Recompté : rien ne change", bandeauAjustement(rien, STOCK, ORDONNANCES))
     }
 }
 

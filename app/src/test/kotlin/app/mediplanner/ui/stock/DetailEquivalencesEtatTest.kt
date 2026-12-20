@@ -78,18 +78,18 @@ private fun detail(stock: Stock = STOCK, journal: List<Mouvement> = emptyList(),
 
 class DetailEquivalencesEtatTest {
     @Test
-    fun `chaque boîte offre le lien discret « Cette boîte est pour une autre prescription ? »`() {
-        assertTrue(detail().produits.flatMap { it.boites }.all { it.autrePrescription == "Cette boîte est pour une autre prescription ?" })
+    fun `chaque boîte offre le lien discret « Changer de prescription »`() {
+        assertTrue(detail().produits.flatMap { it.boites }.all { it.autrePrescription == "Changer de prescription" })
     }
 
     @Test
     fun `le détail liste les produits équivalents avec leur ratio en clair`() {
         val etat = detail()
 
-        assertEquals("Produits équivalents", etat.titreEquivalents)
+        assertEquals("Ces produits sont équivalents à Ramipril 5 mg", etat.titreEquivalents)
         assertEquals(listOf("Ramipril Biogaran 5 mg", "Ramipril Arrow 10 mg"), etat.equivalents.map { it.nom })
-        assertEquals(listOf("1 cp = 1 cp de Ramipril 5 mg", "1 cp = 2 cp de Ramipril 5 mg"), etat.equivalents.map { it.ratio })
-        assertEquals("Modifier le ratio", etat.equivalents.first().modifier)
+        assertEquals(listOf("1 comprimé = 1 comprimé de Ramipril 5 mg", "1 comprimé = 2 comprimés de Ramipril 5 mg"), etat.equivalents.map { it.ratio })
+        assertEquals("Modifier l'équivalence", etat.equivalents.first().modifier)
         assertEquals("Ce n'est pas ce médicament", etat.equivalents.first().pasCeMedicament)
     }
 
@@ -98,7 +98,7 @@ class DetailEquivalencesEtatTest {
         val etat = detail(stock = STOCK.copy(boites = STOCK.boites.filter { it.produit == ARROW_10.id }))
 
         assertEquals(2, etat.equivalents.size)
-        assertEquals("1 cp = 2 cp de Ramipril 5 mg", etat.produits.single().ratio)
+        assertEquals("1 comprimé = 2 comprimés de Ramipril 5 mg", etat.produits.single().ratio)
         assertNull(detail().produits.first().ratio)
     }
 
@@ -120,8 +120,8 @@ class DetailEquivalencesEtatTest {
         assertEquals("Il reste 2 boîtes de Ramipril Arrow 10 mg pour cette prescription. Que deviennent-elles ?", panneau.phrase)
         assertEquals(
             listOf(
-                BoiteARegler(BoiteId("b2"), "entamée · 12 / 30 comprimés · entrée le 1er déc."),
-                BoiteARegler(BoiteId("b3"), "fermée · 30 / 30 comprimés · entrée le 1er déc."),
+                BoiteARegler(BoiteId("b2"), "entamée · 12 sur 30 comprimés · entrée le 1er déc."),
+                BoiteARegler(BoiteId("b3"), "fermée · 30 comprimés · entrée le 1er déc."),
             ),
             panneau.boites,
         )
@@ -145,11 +145,11 @@ class DetailEquivalencesEtatTest {
         val rattachement = Mouvement(MouvementId("m1"), BoiteId("b2"), RAMIPRIL.id, MAINTENANT, TypeMouvement.REAFFECTATION, Quantite.ZERO, vers = RAMIPRIL_ROUX.id)
 
         assertEquals(
-            LigneJournal("rattachement", "Ramipril Arrow 10 mg · vers Ramipril 5 mg (Dr Roux)", ""),
+            LigneJournal("déplacée", "Ramipril Arrow 10 mg · vers Ramipril 5 mg (Dr Roux)", ""),
             detail(journal = listOf(rattachement)).mouvements.single().mouvements.single(),
         )
         val chezRoux = checkNotNull(detailPrescription(RAMIPRIL_ROUX.id, ORDONNANCES, STOCK, listOf(rattachement), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT, false))
-        assertEquals(LigneJournal("rattachement", "Ramipril Arrow 10 mg · depuis Ramipril 5 mg (Dr Martin)", ""), chezRoux.mouvements.single().mouvements.single())
+        assertEquals(LigneJournal("déplacée", "Ramipril Arrow 10 mg · depuis Ramipril 5 mg (Dr Martin)", ""), chezRoux.mouvements.single().mouvements.single())
     }
 
     @Test
@@ -212,7 +212,7 @@ class DetailEquivalencesEtatTest {
     @Test
     fun `le bandeau d'un ratio modifié donne le nouveau ratio, celui d'une équivalence supprimée sans boîte le dit aussi`() {
         val modifie = STOCK.modifierRatio(ARROW_10.id, RAMIPRIL.id, Quantite.unites(3))
-        assertEquals("Ramipril Arrow 10 mg : 1 cp = 3 cp de Ramipril 5 mg", bandeauStock(modifie, STOCK, ORDONNANCES))
+        assertEquals("Ramipril Arrow 10 mg : 1 comprimé = 3 comprimés de Ramipril 5 mg", bandeauStock(modifie, STOCK, ORDONNANCES))
 
         val sansArrow = STOCK.copy(boites = STOCK.boites.filter { it.produit != ARROW_10.id })
         val supprimee = sansArrow.supprimerEquivalence(ARROW_10.id, RAMIPRIL.id)

@@ -76,27 +76,26 @@ class OngletStockEtatTest {
     fun `les prescriptions en stock bas sont dans le bandeau, triées par couverture, puis le reste du traitement`() {
         // Kardégic : 6 jours ; Ramipril : 52 jours ; Doliprane : si besoin sans seuil
         assertEquals("Bientôt épuisés", etat.alerte?.titre)
-        assertEquals("sous 7 jours", etat.alerte?.precision)
+        assertEquals("moins de 7 jours", etat.alerte?.precision)
         assertEquals(listOf("Kardégic 75 mg"), etat.alerte?.cartes?.map { it.libelle })
         assertEquals(listOf("Ramipril 5 mg", "Doliprane 1000 mg"), etat.reste.map { it.libelle })
         assertEquals("Le reste du traitement", etat.titreReste)
     }
 
     @Test
-    fun `la ligne de contexte donne la date et le nombre de prescriptions bientôt épuisées`() {
+    fun `la ligne de contexte donne la date, la légende dit ce que comptent les cartes et où tombe l'alerte`() {
         assertEquals("Sam. 19 déc.", etat.contexte)
-        assertEquals("1 bientôt épuisé", etat.bientotEpuises)
-        val sansBoite = ongletStock(ORDONNANCES, STOCK.copy(boites = emptyList()), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT)
-        assertEquals("2 bientôt épuisés", sansBoite.bientotEpuises)
+        assertEquals("Jours de traitement restants. Le pointillé marque l'alerte à 7 jours.", etat.legende)
         val rienDeBas = ongletStock(ORDONNANCES, STOCK, AUJOURDHUI, SeuilCouverture(3))
-        assertNull(rienDeBas.bientotEpuises)
+        assertEquals("Jours de traitement restants. Le pointillé marque l'alerte à 3 jours.", rienDeBas.legende)
         assertNull(rienDeBas.alerte)
+        assertNull(ongletStock(Ordonnances(emptyList()), STOCK, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT).legende)
     }
 
     @Test
     fun `le bandeau trie par couverture, la moins couverte d'abord, et suit le seuil réglé`() {
         val etat = ongletStock(ORDONNANCES, STOCK, AUJOURDHUI, SeuilCouverture(30))
-        assertEquals("sous 30 jours", etat.alerte?.precision)
+        assertEquals("moins de 30 jours", etat.alerte?.precision)
         assertEquals(listOf("Kardégic 75 mg"), etat.alerte?.cartes?.map { it.libelle })
         val tous = ongletStock(ORDONNANCES, STOCK.copy(boites = listOf(boite("b1", RAMIPRIL.id, P_RAMIPRIL.id, 20))), AUJOURDHUI, SeuilCouverture(30))
         assertEquals(listOf("Kardégic 75 mg", "Ramipril 5 mg"), tous.alerte?.cartes?.map { it.libelle })
@@ -105,9 +104,9 @@ class OngletStockEtatTest {
     @Test
     fun `chaque carte donne le médecin, le stock en unités de la prescription, la couverture en jours et sa jauge`() {
         val ramipril = etat.reste.single { it.libelle == "Ramipril 5 mg" }
-        assertEquals(CarteStock(RAMIPRIL.id, "Ramipril 5 mg", "52", "jours", "Dr Martin · 52 comprimés", Jauge(1f, 7 / 30f, bas = false)), ramipril)
+        assertEquals(CarteStock(RAMIPRIL.id, "Ramipril 5 mg", "52", "jours", "Dr Martin · 52 comprimés", Jauge(52 / 90f, 7 / 90f, bas = false)), ramipril)
         assertEquals(
-            CarteStock(KARDEGIC.id, "Kardégic 75 mg", "6", "jours", "Dr Nguyen · 6 sachets", Jauge(6 / 30f, 7 / 30f, bas = true), listOf(MentionStock.STOCK_BAS)),
+            CarteStock(KARDEGIC.id, "Kardégic 75 mg", "6", "jours", "Dr Nguyen · 6 sachets", Jauge(6 / 90f, 7 / 90f, bas = true), listOf(MentionStock.STOCK_BAS)),
             etat.alerte?.cartes?.single(),
         )
     }
@@ -121,8 +120,9 @@ class OngletStockEtatTest {
         )
         val carte = ongletStock(expiree, STOCK.copy(boites = emptyList()), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT).alerte!!.cartes.single()
         assertEquals(listOf(MentionStock.AUCUNE_BOITE, MentionStock.ORDONNANCE_EXPIREE), carte.mentions)
-        assertEquals("Dr Leroy", carte.detail)
-        assertEquals(Jauge(0f, 7 / 30f, bas = true), carte.jauge)
+        // un seul médecin : il ne lève aucun doute, la carte ne le répète pas
+        assertEquals("", carte.detail)
+        assertEquals(Jauge(0f, 7 / 90f, bas = true), carte.jauge)
     }
 
     @Test
@@ -141,20 +141,20 @@ class OngletStockEtatTest {
         )
         val stock = STOCK.copy(boites = listOf(boite("b1", RAMIPRIL.id, P_RAMIPRIL.id, 6)))
         val carte = ongletStock(ponctuelle, stock, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT).reste.single()
-        assertEquals(Jauge(6 / 30f, 3 / 30f, bas = false), carte.jauge)
+        assertEquals(Jauge(6 / 90f, 3 / 90f, bas = false), carte.jauge)
     }
 
     @Test
-    fun `un « si besoin » compte en unités, jauge pleine à seuil × 30 sur 7, pointillé au même endroit que les autres`() {
+    fun `un « si besoin » compte en unités, jauge pleine à seuil × 90 sur 7, pointillé au même endroit que les autres`() {
         val paracetamol = DOLIPRANE.copy(seuilMinimum = SeuilMinimum(7, UniteSeuil.UNITES))
         val ordonnances = Ordonnances(listOf(ordonnance("o2", "Dr Nguyen", StatutOrdonnance.ACTIVE, paracetamol)))
         val stock = STOCK.copy(
             equivalences = STOCK.equivalences + Equivalence(P_RAMIPRIL.id, DOLIPRANE.id, Quantite.unites(1)),
             boites = listOf(boite("b1", DOLIPRANE.id, P_RAMIPRIL.id, 15)),
         )
-        // plein à 7 × 30/7 = 30 comprimés ; 15 → la moitié
+        // plein à 7 × 90/7 = 90 comprimés ; 15 → un sixième
         val carte = ongletStock(ordonnances, stock, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT).reste.single()
-        assertEquals(CarteStock(DOLIPRANE.id, "Doliprane 1000 mg", "15", "comprimés", "Dr Nguyen · si besoin · seuil 7 comprimés", Jauge(.5f, 7 / 30f, bas = false)), carte)
+        assertEquals(CarteStock(DOLIPRANE.id, "Doliprane 1000 mg", "15", "comprimés", "si besoin · alerte sous 7 comprimés", Jauge(15 / 90f, 7 / 90f, bas = false)), carte)
 
         val sous = ongletStock(ordonnances, stock.copy(boites = listOf(boite("b1", DOLIPRANE.id, P_RAMIPRIL.id, 3))), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT)
         assertEquals(listOf(MentionStock.STOCK_BAS), sous.alerte!!.cartes.single().mentions)
@@ -179,7 +179,7 @@ class OngletStockEtatTest {
     fun `l'écran sans traitement l'explique`() {
         assertEquals(null, etat.vide)
         assertEquals(
-            "Aucune ordonnance active : ajoute d'abord tes ordonnances, puis entre tes boîtes.",
+            "Aucune ordonnance en cours : ajoute d'abord tes ordonnances, puis entre tes boîtes.",
             ongletStock(Ordonnances(emptyList()), STOCK, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT).vide,
         )
     }
@@ -188,7 +188,7 @@ class OngletStockEtatTest {
     fun `le mot « ligne » n'apparaît jamais`() {
         val cartes = etat.reste + etat.alerte!!.cartes
         val textes = cartes.flatMap { listOf(it.libelle, it.couverture, it.unite, it.detail) + it.mentions.map { m -> m.libelle } } +
-            listOfNotNull(etat.contexte, etat.bientotEpuises, etat.alerte!!.titre, etat.alerte!!.precision, etat.titreReste)
+            listOfNotNull(etat.contexte, etat.legende, etat.alerte!!.titre, etat.alerte!!.precision, etat.titreReste)
         assertTrue(textes.none { "ligne" in it.lowercase() })
     }
 
@@ -257,7 +257,7 @@ class CommencerUneOrdonnanceEtatTest {
         val etat = recapitulatifEntree(brouillon, ORDONNANCES)
 
         assertEquals(
-            listOf(BandeauCommencer(leroy, "Ces boîtes sont pour l'ordonnance du Dr Leroy, en attente. La commencer ?", "Commencer", "Pas maintenant")),
+            listOf(BandeauCommencer(leroy, "Ces boîtes sont pour la nouvelle ordonnance du Dr Leroy, pas encore commencée. La commencer ? Ses médicaments compteront dans ton traitement.", "Commencer", "Pas maintenant")),
             etat.aCommencer,
         )
     }
@@ -331,7 +331,7 @@ class GeneriquesEtRattachementEtatTest {
     fun `une rangée sans prescription se rattache ou se retire, et bloque le bouton final`() {
         val r = rangee(Affectation.Aucune(prescriptionProbable = true))
 
-        assertEquals("Aucune prescription de tes ordonnances actives", r.prescription)
+        assertEquals("Sur aucune de tes ordonnances en cours", r.prescription)
         assertEquals(listOf(ActionRangee.RATTACHER, ActionRangee.RETIRER_UNE), r.actions)
         assertEquals(null, r.message)
     }
@@ -452,7 +452,7 @@ class CasCourantsRecapitulatifEtatTest {
         assertEquals(listOf(ActionRangee.ENTAMEE, ActionRangee.REPARTIR, ActionRangee.RETIRER_UNE, ActionRangee.RETIRER), fermees.menu)
         assertEquals(listOf(ActionRangee.RETIRER_UNE), entamee.menu)
         assertEquals(listOf(ActionRangee.ENTAMEE, ActionRangee.RETIRER_UNE), kardegic.menu)
-        assertEquals(listOf("Une boîte est entamée", "Répartir", "Retirer une boîte", "Retirer toutes ces boîtes"), fermees.menu.map { it.libelle })
+        assertEquals(listOf("Une boîte est déjà entamée", "Partager avec une autre prescription", "Retirer une boîte", "Retirer toutes ces boîtes"), fermees.menu.map { it.libelle })
     }
 
     @Test
@@ -508,7 +508,7 @@ class CasCourantsRecapitulatifEtatTest {
 
     @Test
     fun `à la réouverture, l'entrée en cours se reprend ou se recommence`() {
-        assertEquals(FeuilleRepriseEtat("Une entrée est en cours", "Reprendre l'entrée en cours (3 boîtes)", "Recommencer"), feuilleReprise(3))
+        assertEquals(FeuilleRepriseEtat("Une entrée est en cours", "Reprendre l'entrée en cours (3 boîtes)", "Recommencer à zéro"), feuilleReprise(3))
         assertEquals("Reprendre l'entrée en cours (1 boîte)", feuilleReprise(1).reprendre)
     }
 
@@ -523,7 +523,7 @@ class BandeauScanTest {
     @Test
     fun `chaque lecture donne son bandeau`() {
         assertEquals("Ramipril Biogaran 5 mg ajouté", bandeauScan(LectureBoite.Ajoutee(BrouillonEntree(), P_RAMIPRIL)))
-        assertEquals("Code non reconnu", bandeauScan(LectureBoite.NonReconnue))
+        assertEquals("Code non reconnu : vise le petit carré imprimé sur la boîte", bandeauScan(LectureBoite.NonReconnue))
         val inconnu = Produit("3400930000090", "", "", null)
         assertEquals(
             "Produit inconnu ajouté : complète-le au récapitulatif",
@@ -532,7 +532,7 @@ class BandeauScanTest {
         fun ajoutee(affectation: Affectation) = LectureBoite.Ajoutee(BrouillonEntree().ajouter(P_RAMIPRIL, affectation), P_RAMIPRIL)
         assertEquals("Ramipril Biogaran 5 mg ajouté", bandeauScan(ajoutee(Affectation.Generique(RAMIPRIL.id))))
         assertEquals("Ramipril Biogaran 5 mg ajouté : prescription à choisir", bandeauScan(ajoutee(Affectation.AChoisir(listOf(RAMIPRIL.id)))))
-        assertEquals("Ramipril Biogaran 5 mg ajouté : à rattacher à une prescription", bandeauScan(ajoutee(Affectation.Aucune(true))))
+        assertEquals("Ramipril Biogaran 5 mg ajouté : prescription à choisir", bandeauScan(ajoutee(Affectation.Aucune(true))))
         assertEquals(
             "Ramipril Biogaran 5 mg n'est sur aucune de tes ordonnances : saisis d'abord l'ordonnance",
             bandeauScan(ajoutee(Affectation.Aucune(false))),
@@ -550,7 +550,7 @@ class BandeauScanTest {
         assertEquals("Cette boîte est déjà en stock (entrée le 3 nov.)", bandeauScan(LectureBoite.DejaEnStock(boite(StatutBoite.FERMEE))))
         assertEquals("Ramipril Biogaran 5 mg : boîte vidée le 2 déc.", bandeauScan(LectureBoite.Videe(boite(StatutBoite.VIDE), P_RAMIPRIL, peutRevenir = true)))
         assertEquals(
-            "Ramipril Biogaran 5 mg : boîte vidée le 2 déc., elle ne peut plus revenir sur sa prescription",
+            "Ramipril Biogaran 5 mg : boîte vidée le 2 déc., elle ne peut plus revenir en stock",
             bandeauScan(LectureBoite.Videe(boite(StatutBoite.VIDE), P_RAMIPRIL, peutRevenir = false)),
         )
         assertEquals("Ramipril Biogaran 5 mg : à remettre en stock, dis au récapitulatif ce qu'il en reste", bandeauRemise(P_RAMIPRIL))
@@ -563,7 +563,7 @@ class BandeauScanTest {
 
         assertEquals("Ramipril Biogaran 5 mg : rapportée en pharmacie le 2 déc.", bandeauScan(LectureBoite.Videe(rapportee, P_RAMIPRIL, peutRevenir = false)))
         assertEquals(
-            "Ramipril Biogaran 5 mg : sortie du suivi le 2 déc., elle ne peut plus revenir sur sa prescription",
+            "Ramipril Biogaran 5 mg : gardée hors suivi le 2 déc., elle ne peut plus revenir en stock",
             bandeauScan(LectureBoite.Videe(sortie, P_RAMIPRIL, peutRevenir = false)),
         )
     }

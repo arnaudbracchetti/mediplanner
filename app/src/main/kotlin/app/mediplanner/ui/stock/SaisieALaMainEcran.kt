@@ -16,6 +16,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -90,13 +94,15 @@ fun SaisieALaMainEcran(etat: SaisieEtat, gestes: GestesSaisie) {
 /** Une spécialité ou un conditionnement à toucher : le libellé en gras, puis le détail. */
 @Composable
 private fun Option(o: OptionSaisie, onClick: () -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
+    val appuye by interactions.collectIsPressedAsState()
     Column(
         Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
             .heightIn(min = 52.dp)
-            .encre(Couleurs.Papier, Coins.Carte, Ombre.Petite, graine = o.libelle.length + o.detail.length)
-            .clickable(role = Role.Button, onClick = onClick)
+            .encre(Couleurs.Papier, Coins.Carte, Ombre.Petite, graine = o.libelle.length + o.detail.length, enfoncement = { if (appuye) 1f else 0f })
+            .clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,

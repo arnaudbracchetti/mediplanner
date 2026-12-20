@@ -50,6 +50,8 @@ data class DetailPrescriptionEtat(
     val stock: String,
     val couverture: String,
     val mentions: List<MentionStock>,
+    /** Les jours de traitement mènent le résumé ; un « si besoin », sans couverture, garde ses unités en tête. */
+    val enJours: Boolean = true,
     val sectionBoites: SectionBoites,
     val produits: List<GroupeProduit>,
     val aucuneBoite: String?,
@@ -58,7 +60,7 @@ data class DetailPrescriptionEtat(
     val lienJournal: String?,
     val vides: BoitesVides? = null,
     val equivalents: List<ProduitEquivalent> = emptyList(),
-    val titreEquivalents: String = "Produits équivalents",
+    val titreEquivalents: String = "",
 )
 
 /**
@@ -71,7 +73,7 @@ data class ProduitEquivalent(
     val ratio: String,
     val ratioOuvert: PanneauRatio? = null,
     val retrait: PanneauPasCeMedicament? = null,
-    val modifier: String = "Modifier le ratio",
+    val modifier: String = "Modifier l'équivalence",
     val pasCeMedicament: String = "Ce n'est pas ce médicament",
 )
 
@@ -124,7 +126,7 @@ data class CarteBoite(
     val quantite: String,
     val detail: String,
     val ajustement: PanneauAjustement? = null,
-    val autrePrescription: String = "Cette boîte est pour une autre prescription ?",
+    val autrePrescription: String = "Changer de prescription",
 )
 
 /**
@@ -206,8 +208,7 @@ fun detailPrescription(
     val s = stock.situations(ordonnances, aujourdhui, seuil).firstOrNull { it.ligne.id == ligne } ?: return null
     val l = s.ligne
     val couverture = when {
-        s.couverture == null -> listOfNotNull("si besoin", l.seuilMinimum?.let { "seuil " + seuilTexte(it, l.unite) }).joinToString(" · ")
-        s.sansBoite -> MentionStock.AUCUNE_BOITE.libelle
+        s.couverture == null -> listOfNotNull("si besoin", l.seuilMinimum?.let { "alerte sous " + seuilTexte(it, l.unite) }).joinToString(" · ")
         else -> jours(s.couverture!!) + " de traitement"
     }
     val boites = stock.boitesEnStock(ligne).sortedBy { it.entreeLe }
@@ -241,9 +242,10 @@ fun detailPrescription(
         stock = quantiteUnite(s.stock, l.unite),
         couverture = couverture,
         mentions = mentions(s, ordonnances, aujourdhui),
+        enJours = s.couverture != null,
         sectionBoites = SectionBoites("Boîtes en stock", "${boites.size}"),
         produits = produits,
-        aucuneBoite = "Aucune boîte. Scanne une boîte de ce médicament pour l'ajouter.".takeIf { produits.isEmpty() },
+        aucuneBoite = "Aucune boîte. Pour en ajouter, scanne-la depuis l'onglet Stock.".takeIf { produits.isEmpty() },
         mouvements = montres.groupBy { jour(it.le.date, aujourdhui) }.map { (jour, ms) ->
             JourMouvements(jour, ms.map { ligneJournal(it, ligne, stock, ordonnances) })
         },
@@ -251,9 +253,10 @@ fun detailPrescription(
         lienJournal = when {
             recents.size <= DERNIERS_MOUVEMENTS -> null
             journalDeplie -> "Moins"
-            else -> "Tout le journal"
+            else -> "Tout l'historique"
         },
         equivalents = equivalents,
+        titreEquivalents = "Ces produits sont équivalents à ${l.libelle}",
         vides = vides.takeIf { it.isNotEmpty() }?.let { vs ->
             BoitesVides("Boîtes vides", "${vs.size}", if (!videsDepliees) emptyList() else vs.map { b ->
                 LigneBoiteVide(
@@ -271,17 +274,11 @@ fun detailPrescription(
 /** « 1 cp = 2 cp de Ramipril 5 mg » : le ratio de ce produit pour la prescription [l], en abrégé. */
 private fun ratioEnClair(stock: Stock, produit: ProduitId, l: LigneOrdonnance): String {
     val ratio = stock.ratio(produit, l.id)
-    return "1 ${abrege(Quantite.unites(1), uniteProduit(stock, produit, l))} = ${decimal(ratio)} ${abrege(ratio, l.unite)} de ${l.libelle}"
+    return "1 ${enLettres(Quantite.unites(1), uniteProduit(stock, produit, l))} = ${decimal(ratio)} ${enLettres(ratio, l.unite)} de ${l.libelle}"
 }
 
-/** « cp », « gél. », « pulv. », « appl. » ; les autres unités en toutes lettres, accordées. */
-private fun abrege(q: Quantite, unite: UniteLigne): String = when (unite) {
-    UniteLigne.COMPRIME -> "cp"
-    UniteLigne.GELULE -> "gél."
-    UniteLigne.PULVERISATION -> "pulv."
-    UniteLigne.APPLICATION -> "appl."
-    else -> quantiteUnite(q, unite).substringAfter(' ')
-}
+/** L'unité en toutes lettres, accordée à [q] : « comprimé », « comprimés », « ml ». Jamais d'abréviation à l'écran. */
+private fun enLettres(q: Quantite, unite: UniteLigne): String = quantiteUnite(q, unite).substringAfter(' ')
 
 private fun panneauRetrait(stock: Stock, produit: Produit, l: LigneOrdonnance): PanneauPasCeMedicament {
     val boites = stock.boitesARegler(produit.id, l.id).sortedBy { it.entreeLe }
@@ -360,13 +357,13 @@ private fun nomPrescription(ligne: LigneId, ordonnances: Ordonnances): String =
         ?: "une autre prescription"
 
 private val LIBELLES_RAISON = mapOf(
-    RaisonAjustement.INVENTAIRE to "inventaire",
+    RaisonAjustement.INVENTAIRE to "recompté",
     RaisonAjustement.PERTE to "perte",
     RaisonAjustement.CASSE to "casse",
     RaisonAjustement.JETE to "jeté",
     RaisonAjustement.AUTRE to "autre",
     RaisonAjustement.RAPPORTEE to "rapportée en pharmacie",
-    RaisonAjustement.SORTIE_DU_SUIVI to "sortie du suivi",
+    RaisonAjustement.SORTIE_DU_SUIVI to "gardée hors suivi",
 )
 
 private fun panneau(a: AjustementOuvert, b: Boite, unite: UniteLigne, stock: Stock): PanneauAjustement {
@@ -393,7 +390,7 @@ private fun panneau(a: AjustementOuvert, b: Boite, unite: UniteLigne, stock: Sto
 /** Le bandeau qui suit un ajustement, avec « Annuler » : « Ramipril Biogaran 5 mg : perte, -2 comprimés ». */
 fun bandeauAjustement(resultat: ResultatStock, avant: Stock, ordonnances: Ordonnances): String {
     val mouvement = resultat.effets.filterIsInstance<Effet.MouvementAjoute>().single().mouvement
-    if (mouvement.variation.estZero) return "Inventaire noté, rien ne change"
+    if (mouvement.variation.estZero) return "Recompté : rien ne change"
     val boite = avant.boites.single { it.id == mouvement.boite }
     val unite = ordonnances.traitement.firstOrNull { it.id == boite.ligne }?.let { uniteProduit(avant, boite.produit, it) }
         ?: UniteLigne.COMPRIME
@@ -413,7 +410,9 @@ private fun Stock.nomProduit(id: ProduitId): String = produit(id)?.nom ?: id.val
 private fun carteBoite(b: Boite, unite: UniteLigne) = CarteBoite(
     id = b.id,
     statut = if (b.statut == StatutBoite.FERMEE) "fermée" else "entamée",
-    quantite = "${b.unitesRestantes.affichage()} / ${quantiteUnite(b.unitesInitiales, unite)}",
+    // une boîte fermée est pleine : son seul nombre suffit
+    quantite = if (b.statut == StatutBoite.FERMEE) quantiteUnite(b.unitesInitiales, unite)
+    else "${b.unitesRestantes.affichage()} sur ${quantiteUnite(b.unitesInitiales, unite)}",
     detail = listOfNotNull("entrée le ${jourCourt(b.entreeLe)}", b.peremption?.let { "périme le ${dateAvecAnnee(it)}" }).joinToString(" · "),
 )
 
@@ -428,8 +427,8 @@ private fun ligneJournal(m: Mouvement, ligne: LigneId, stock: Stock, ordonnances
     return LigneJournal(
         type = when (m.type) {
             TypeMouvement.ENTREE_DE_BOITE -> "entrée"
-            TypeMouvement.AJUSTEMENT -> "ajustement"
-            TypeMouvement.REAFFECTATION -> "rattachement"
+            TypeMouvement.AJUSTEMENT -> "correction"
+            TypeMouvement.REAFFECTATION -> "déplacée"
             TypeMouvement.OUVERTURE -> "ouverture"
             TypeMouvement.PRISE -> "prise"
         },

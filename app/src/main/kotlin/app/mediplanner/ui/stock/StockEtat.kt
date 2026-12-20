@@ -33,12 +33,13 @@ import app.mediplanner.ui.uniteAuPluriel
 import kotlinx.datetime.LocalDate
 
 /**
- * L'onglet Stock, déjà mis en mots : la ligne de contexte (date, [bientotEpuises]), le bandeau [alerte] des prescriptions en
- * stock bas, puis [reste] sous [titreReste]. [vide] : le message qui remplace les cartes quand il n'y a aucune prescription.
+ * L'onglet Stock, déjà mis en mots : la ligne de contexte (la date), la [legende] des cartes sous le titre, le bandeau [alerte]
+ * des prescriptions en stock bas, puis [reste] sous [titreReste]. [vide] : le message qui remplace les cartes quand il n'y a
+ * aucune prescription.
  */
 data class OngletStockEtat(
     val contexte: String,
-    val bientotEpuises: String?,
+    val legende: String?,
     val alerte: BandeauStockBas?,
     val reste: List<CarteStock>,
     val vide: String?,
@@ -75,8 +76,11 @@ enum class MentionStock(val libelle: String) {
     ORDONNANCE_EXPIREE("ordonnance expirée"),
 }
 
-/** La jauge est pleine à 30 jours, le plus haut seuil réglable ; le pointillé du seuil tombe au même endroit pour un « si besoin ». */
-private val JOURS_JAUGE = SeuilCouverture.BORNES.last
+/**
+ * La jauge est pleine à 90 jours, un trimestre, l'horizon le plus long de la liste pharmacie : 56 et 90 jours se distinguent,
+ * et le pointillé du seuil reste lisible. Il tombe au même endroit pour un « si besoin ».
+ */
+private const val JOURS_JAUGE = 90
 
 /**
  * L'onglet Stock [aujourdhui] avec le [seuil] réglé : les prescriptions en stock bas dans le bandeau, puis les autres, chaque
@@ -86,14 +90,17 @@ fun ongletStock(ordonnances: Ordonnances, stock: Stock, aujourdhui: LocalDate, s
     val (basses, autres) = stock.situations(ordonnances, aujourdhui, seuil)
         .sortedBy { it.couverture ?: Int.MAX_VALUE }
         .partition { it.enStockBas }
-    val carte = { s: SituationStock -> carte(s, ordonnances, aujourdhui, seuil) }
+    // le médecin ne lève un doute que s'il y en a plusieurs
+    val plusieursMedecins = (basses + autres).map { it.ordonnance.prescripteur }.distinct().size > 1
+    val carte = { s: SituationStock -> carte(s, ordonnances, aujourdhui, seuil, plusieursMedecins) }
     val n = basses.size
     return OngletStockEtat(
         contexte = dateCourte(aujourdhui),
-        bientotEpuises = "$n bientôt épuisé${if (n > 1) "s" else ""}".takeIf { n > 0 },
-        alerte = BandeauStockBas("Bientôt épuisés", "sous ${seuil.jours} jours", basses.map(carte)).takeIf { n > 0 },
+        legende = "Jours de traitement restants. Le pointillé marque l'alerte à ${seuil.jours} jours."
+            .takeIf { (basses + autres).any { it.couverture != null } },
+        alerte = BandeauStockBas("Bientôt épuisés", "moins de ${seuil.jours} jours", basses.map(carte)).takeIf { n > 0 },
         reste = autres.map(carte),
-        vide = "Aucune ordonnance active : ajoute d'abord tes ordonnances, puis entre tes boîtes.".takeIf { basses.isEmpty() && autres.isEmpty() },
+        vide = "Aucune ordonnance en cours : ajoute d'abord tes ordonnances, puis entre tes boîtes.".takeIf { basses.isEmpty() && autres.isEmpty() },
     )
 }
 
@@ -101,16 +108,16 @@ fun ongletStock(ordonnances: Ordonnances, stock: Stock, aujourdhui: LocalDate, s
 fun prescriptionsEnStockBas(ordonnances: Ordonnances, stock: Stock, aujourdhui: LocalDate, seuil: SeuilCouverture): Int =
     stock.situations(ordonnances, aujourdhui, seuil).count { it.enStockBas }
 
-private fun carte(s: SituationStock, ordonnances: Ordonnances, aujourdhui: LocalDate, seuil: SeuilCouverture): CarteStock {
+private fun carte(s: SituationStock, ordonnances: Ordonnances, aujourdhui: LocalDate, seuil: SeuilCouverture, avecMedecin: Boolean): CarteStock {
     val l = s.ligne
-    val medecin = s.ordonnance.prescripteur
+    val medecin = s.ordonnance.prescripteur.takeIf { avecMedecin }
     val mentions = mentions(s, ordonnances, aujourdhui)
     // « aucune boîte » n'est écrit qu'une fois : dans les mentions quand il y en a
     val aucuneBoite = MentionStock.AUCUNE_BOITE.libelle.takeIf { s.sansBoite && !s.enStockBas }
     val couverture = s.couverture
     if (couverture == null) {
         val unite = quantiteUnite(s.stock, l.unite).substringAfter(' ')
-        val detail = listOfNotNull(medecin, "si besoin", l.seuilMinimum?.let { "seuil " + seuilTexte(it, l.unite) }, aucuneBoite).joinToString(" · ")
+        val detail = listOfNotNull(medecin, "si besoin", l.seuilMinimum?.let { "alerte sous " + seuilTexte(it, l.unite) }, aucuneBoite).joinToString(" · ")
         return CarteStock(l.id, l.libelle, s.stock.affichage(), unite, detail, jaugeSiBesoin(s, seuil), mentions)
     }
     val detail = listOfNotNull(medecin, if (s.sansBoite) null else quantiteUnite(s.stock, l.unite), aucuneBoite).joinToString(" · ")
@@ -155,9 +162,9 @@ data class BandeauCommencer(val ordonnance: OrdonnanceId, val texte: String, val
  */
 enum class ActionRangee(val libelle: String) {
     CHANGER("Changer de prescription"),
-    RATTACHER("Rattacher à une prescription"),
-    ENTAMEE("Une boîte est entamée"),
-    REPARTIR("Répartir"),
+    RATTACHER("Choisir sa prescription"),
+    ENTAMEE("Une boîte est déjà entamée"),
+    REPARTIR("Partager avec une autre prescription"),
     RETIRER_UNE("Retirer une boîte"),
     RETIRER("Retirer toutes ces boîtes"),
 }
@@ -183,7 +190,7 @@ data class PanneauRepartition(val question: String, val valeur: String, val perm
 /** La feuille qui s'ouvre sur « Entrer des boîtes » quand une entrée a été laissée en cours. */
 data class FeuilleRepriseEtat(val titre: String, val reprendre: String, val recommencer: String)
 
-fun feuilleReprise(boites: Int) = FeuilleRepriseEtat("Une entrée est en cours", "Reprendre l'entrée en cours (${boites(boites)})", "Recommencer")
+fun feuilleReprise(boites: Int) = FeuilleRepriseEtat("Une entrée est en cours", "Reprendre l'entrée en cours (${boites(boites)})", "Recommencer à zéro")
 
 /** Le nombre de boîtes tapé dans « Répartir » : il en faut au moins une de chaque côté. */
 fun nombreAPartager(texte: String, rangee: Rangee): Int? = unitesTapees(texte)?.takeIf { it in 1 until rangee.nombre }
@@ -256,7 +263,7 @@ fun recapitulatifEntree(
                 is Affectation.Generique -> "Générique de $pour"
                 is Affectation.Memorisee, is Affectation.Manuelle -> "pour $pour"
                 is Affectation.AChoisir -> "Prescription à choisir"
-                is Affectation.Aucune -> "Aucune prescription de tes ordonnances actives"
+                is Affectation.Aucune -> "Sur aucune de tes ordonnances en cours"
             },
             unites = r.unitesParBoite?.toString().orEmpty(),
             uniteParBoite = "$unite par boîte",
@@ -313,10 +320,18 @@ fun recapitulatifEntree(
     val titre = if (brouillon.nombreDeBoites == 0) "Aucune boîte" else boites(brouillon.nombreDeBoites) + " à entrer"
     val aCommencer = brouillon.aProposer.mapNotNull { id ->
         val o = ordonnances.ordonnance(id) ?: return@mapNotNull null
-        BandeauCommencer(id, "Ces boîtes sont pour l'ordonnance du ${o.prescripteur}, en attente. La commencer ?", "Commencer", "Pas maintenant")
+        BandeauCommencer(id, texteCommencer(o), "Commencer", "Pas maintenant")
     }
     return RecapEntreeEtat(titre, rangees, "Entrer en stock", brouillon.peutValider, aCommencer)
 }
+
+/**
+ * Le bandeau d'une ordonnance en attente : ce qu'elle est, et ce que change « Commencer » ; une ordonnance renouvelée prend la
+ * place de celle qu'elle remplace.
+ */
+private fun texteCommencer(o: Ordonnance): String =
+    "Ces boîtes sont pour la nouvelle ordonnance du ${o.prescripteur}, pas encore commencée. La commencer ? " +
+        if (o.remplace != null) "Elle remplacera l'ancienne dans ton traitement." else "Ses médicaments compteront dans ton traitement."
 
 /** Retirer d'une rangée sans prescription, à côté de « Rattacher » : toutes ses boîtes, ou la seule qu'elle a. */
 private fun retirer(r: Rangee) = if (r.nombre > 1) ActionRangee.RETIRER else ActionRangee.RETIRER_UNE
@@ -376,23 +391,23 @@ fun bandeauScan(lecture: LectureBoite): String = when (lecture) {
     is LectureBoite.Ajoutee -> if (lecture.rangee?.aCompleter == true) "Produit inconnu ajouté : complète-le au récapitulatif" else when (val a = lecture.rangee?.affectation) {
         is Affectation.AChoisir -> "${lecture.produit.nom} ajouté : prescription à choisir"
         is Affectation.Aucune ->
-            if (a.prescriptionProbable) "${lecture.produit.nom} ajouté : à rattacher à une prescription"
+            if (a.prescriptionProbable) "${lecture.produit.nom} ajouté : prescription à choisir"
             else "${lecture.produit.nom} n'est sur aucune de tes ordonnances : saisis d'abord l'ordonnance"
         else -> "${lecture.produit.nom} ajouté"
     }
     is LectureBoite.Videe -> {
         val cause = when (lecture.boite.videePar) {
             RaisonAjustement.RAPPORTEE -> "rapportée en pharmacie"
-            RaisonAjustement.SORTIE_DU_SUIVI -> "sortie du suivi"
+            RaisonAjustement.SORTIE_DU_SUIVI -> "gardée hors suivi"
             else -> "boîte vidée"
         }
         val videe = "${lecture.produit.nom} : $cause" + lecture.boite.videeLe?.let { " le ${jourEtMois(it)}" }.orEmpty()
         // une boîte rapportée n'est plus à la maison : inutile de dire qu'elle ne peut pas revenir
-        if (lecture.peutRevenir || lecture.boite.videePar == RaisonAjustement.RAPPORTEE) videe else "$videe, elle ne peut plus revenir sur sa prescription"
+        if (lecture.peutRevenir || lecture.boite.videePar == RaisonAjustement.RAPPORTEE) videe else "$videe, elle ne peut plus revenir en stock"
     }
     is LectureBoite.DejaEnStock -> "Cette boîte est déjà en stock (entrée le ${jourEtMois(lecture.boite.entreeLe)})"
     LectureBoite.DejaScannee -> "Boîte déjà scannée"
-    LectureBoite.NonReconnue -> "Code non reconnu"
+    LectureBoite.NonReconnue -> "Code non reconnu : vise le petit carré imprimé sur la boîte"
 }
 
 /** La boîte vidée rescannée que le bandeau propose de « Remettre en stock » ; null quand elle ne peut pas revenir. */

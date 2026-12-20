@@ -131,7 +131,7 @@ class OngletPharmacieEtatTest {
         assertEquals(null, couvert.vide)
 
         val vide = onglet(Ordonnances(emptyList()), stock())
-        assertEquals("Aucune ordonnance active : ajoute d'abord tes ordonnances.", vide.vide)
+        assertEquals("Aucune ordonnance en cours : ajoute d'abord tes ordonnances.", vide.vide)
         assertEquals(emptyList(), vide.aDemander + vide.rienADemander + vide.expirees)
     }
 

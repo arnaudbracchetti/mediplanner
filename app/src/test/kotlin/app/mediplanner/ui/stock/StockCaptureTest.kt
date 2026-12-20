@@ -289,7 +289,7 @@ class StockCaptureTest {
     )
 
     @Test
-    fun produitsEquivalents() = defiler("stock-11-produits-equivalents.png", detailZentiva(), "1 cp = 2 cp de Ramipril 5 mg")
+    fun produitsEquivalents() = defiler("stock-11-produits-equivalents.png", detailZentiva(), "1 comprimé = 2 comprimés de Ramipril 5 mg")
 
     @Test
     fun modifierLeRatio() = defiler("stock-12-modifier-le-ratio.png", detailZentiva(ratioEdite = RatioEdite(pZentiva.id, "2")), "Enregistrer")
@@ -325,7 +325,7 @@ class StockCaptureTest {
         defiler(
             "stock-15-rattachement-au-journal.png",
             checkNotNull(detailPrescription(ramipril.id, ordonnances, reaffectee.stock, journal, aujourdhui, SeuilCouverture.PAR_DEFAUT, false)),
-            "rattachement",
+            "déplacée",
         )
     }
 

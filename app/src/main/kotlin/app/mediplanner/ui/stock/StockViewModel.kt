@@ -240,7 +240,7 @@ class StockViewModel(
         oublierBandeau()
     }
 
-    /** « Cette boîte est pour une autre prescription ? » : la feuille s'ouvre sur les autres prescriptions, les probables en tête. */
+    /** « Changer de prescription » : la feuille s'ouvre sur les autres prescriptions, les probables en tête. */
     fun ouvrirReaffectation(boite: BoiteId) = ouvrirFeuille(boite, depuisPasCeMedicament = false)
 
     /** « Changer de prescription » sous « Ce n'est pas ce médicament ». */
@@ -328,7 +328,7 @@ class StockViewModel(
         val stock = _stock.value ?: return
         val d = _detail.value ?: return
         val r = d.ratioEdite?.takeIf { it.permis } ?: return
-        geste(stock.modifierRatio(r.produit, d.ligne, checkNotNull(r.ratioLu)), stock, "Le ratio n'a pas pu être enregistré. Réessaie.")
+        geste(stock.modifierRatio(r.produit, d.ligne, checkNotNull(r.ratioLu)), stock, "L'équivalence n'a pas pu être enregistrée. Réessaie.")
     }
 
     /** « Ce n'est pas ce médicament » sur un produit équivalent : le panneau s'ouvre ; touché à nouveau, il se replie. */

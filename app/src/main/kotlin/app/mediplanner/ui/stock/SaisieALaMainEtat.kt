@@ -46,7 +46,7 @@ data class SaisieEtat(
     val horsBase: FormulaireHorsBase?,
 )
 
-private const val HORS_BASE = "Il n'est pas dans la base"
+private const val HORS_BASE = "Je ne le trouve pas"
 
 /** Recherche, puis conditionnement de la spécialité touchée ; ou formulaire hors base. */
 fun saisieALaMain(s: SaisieOuverte): SaisieEtat {
@@ -54,7 +54,7 @@ fun saisieALaMain(s: SaisieOuverte): SaisieEtat {
     val specialite = s.specialite
     return when {
         horsBase != null -> SaisieEtat(
-            titre = "Hors de la base",
+            titre = "Médicament introuvable",
             consigne = "Écris le nom imprimé sur la boîte et le nombre d'unités qu'elle contient.",
             recherche = null,
             options = emptyList(),
@@ -64,10 +64,10 @@ fun saisieALaMain(s: SaisieOuverte): SaisieEtat {
         )
         specialite != null -> SaisieEtat(
             titre = specialite.libelleCourt,
-            consigne = "Choisis le conditionnement de ta boîte.",
+            consigne = "Choisis la taille de ta boîte.",
             recherche = null,
             options = s.conditionnements.map { p -> OptionSaisie(p.cip13, p.conditionnement, p.unites?.let { "$it par boîte" } ?: "unités à compter") },
-            vide = "Aucun conditionnement connu pour ce médicament.".takeIf { s.conditionnements.isEmpty() },
+            vide = "Aucune taille de boîte connue pour ce médicament.".takeIf { s.conditionnements.isEmpty() },
             horsBaseLien = HORS_BASE.takeIf { s.conditionnements.isEmpty() },
             horsBase = null,
         )
@@ -77,7 +77,7 @@ fun saisieALaMain(s: SaisieOuverte): SaisieEtat {
             recherche = s.texte,
             options = s.resultats.map { OptionSaisie(it.cis, it.libelleCourt, it.forme) },
             // « aucun » seulement quand la recherche du texte affiché est faite, comme l'autocomplétion des ordonnances
-            vide = "Aucun médicament de ce nom dans la base."
+            vide = "Aucun médicament trouvé à ce nom."
                 .takeIf { s.resultats.isEmpty() && s.cherche == s.texte && normaliser(s.texte).length >= 2 },
             voirPlus = "Voir plus".takeIf { s.encore },
             horsBaseLien = HORS_BASE.takeUnless { s.encore },

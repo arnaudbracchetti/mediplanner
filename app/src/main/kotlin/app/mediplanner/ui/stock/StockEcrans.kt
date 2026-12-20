@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +39,9 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -76,11 +81,10 @@ import app.mediplanner.ui.theme.encre
 fun OngletStockEcran(etat: OngletStockEtat, confirmation: String?, onEntrer: () -> Unit, onCarte: (LigneId) -> Unit = {}) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Texte(etat.contexte, Typo.action, Modifier.weight(1f))
-                etat.bientotEpuises?.let { Texte(it, Typo.hand) }
-            }
+            Texte(etat.contexte, Typo.action, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp))
             Texte("Stock", Typo.headline, Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp).semantics { heading() })
+            // la clé des cartes, dite une fois : ce que compte le chiffre, ce que marque le pointillé
+            etat.legende?.let { Texte(it, Typo.handSm, Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp)) }
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                 etat.vide?.let { Texte(it, Typo.hand, Modifier.padding(top = 4.dp)) }
                 etat.alerte?.let { Bandeau(it, onCarte) }
@@ -107,6 +111,7 @@ fun OngletStockEcran(etat: OngletStockEtat, confirmation: String?, onEntrer: () 
 }
 
 /** Le bandeau orange, légèrement penché : icône « boîte ! », « Bientôt épuisés » et la précision manuscrite, puis les cartes. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Bandeau(alerte: BandeauStockBas, onCarte: (LigneId) -> Unit) {
     Column(
@@ -117,13 +122,16 @@ private fun Bandeau(alerte: BandeauStockBas, onCarte: (LigneId) -> Unit) {
             .encre(Couleurs.Orange, Coins.Carte, Ombre.Moyenne, graine = 31)
             .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 2.dp),
     ) {
-        Row(
+        // la précision passe entière à la ligne quand la place manque (grande police), jamais coupée en deux
+        FlowRow(
             Modifier.padding(bottom = 10.dp).semantics(mergeDescendants = true) { heading() },
-            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Image(painterResource(R.drawable.ic_stock_alert), null, Modifier.size(24.dp))
-            Texte(alerte.titre, Typo.action.copy(fontWeight = FontWeight(750)))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Image(painterResource(R.drawable.ic_stock_alert), null, Modifier.size(24.dp))
+                Texte(alerte.titre, Typo.action.copy(fontWeight = FontWeight(750)))
+            }
             Texte(alerte.precision, Typo.hand)
         }
         alerte.cartes.forEachIndexed { i, carte -> Carte(carte, i + 20, Modifier.rotate(.6f)) { onCarte(carte.ligne) } }
@@ -132,21 +140,24 @@ private fun Bandeau(alerte: BandeauStockBas, onCarte: (LigneId) -> Unit) {
 
 @Composable
 private fun Carte(carte: CarteStock, graine: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
+    val appuye by interactions.collectIsPressedAsState()
     Column(
         modifier
             .fillMaxWidth()
             .padding(bottom = 12.dp)
-            .encre(Couleurs.Papier, Coins.Carte, Ombre.Moyenne, graine = graine + 5)
-            .clickable(role = Role.Button, onClickLabel = "Voir le détail", onClick = onClick)
+            // la carte glisse sur son ombre, comme un tampon qu'on presse (DESIGN.md, The Enfoncé Rule)
+            .encre(Couleurs.Papier, Coins.Carte, Ombre.Moyenne, graine = graine + 5, enfoncement = { if (appuye) 1f else 0f })
+            .clickable(interactions, indication = null, role = Role.Button, onClickLabel = "Voir le détail", onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Texte(carte.libelle, Typo.item, Modifier.weight(1f))
             Texte(carte.couverture, Typo.handLg.copy(fontSize = Typo.title.fontSize))
-            Texte(carte.unite, Typo.handXs, Modifier.padding(bottom = 3.dp))
+            Texte(carte.unite, Typo.handSm, Modifier.padding(bottom = 2.dp))
         }
-        Texte(carte.detail, Typo.label, Modifier.padding(top = 4.dp))
+        if (carte.detail.isNotEmpty()) Texte(carte.detail, Typo.label, Modifier.padding(top = 4.dp))
         JaugeCouverture(carte.jauge, graine)
         if (carte.mentions.isNotEmpty()) {
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -202,11 +213,13 @@ internal fun Mention(mention: MentionStock, graine: Int) {
 /** Bouton rond citron de 64 dp, l'action principale de l'onglet : lancer le scan. */
 @Composable
 private fun BoutonScan(onClick: () -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
+    val appuye by interactions.collectIsPressedAsState()
     Box(
         Modifier
             .size(64.dp)
-            .encre(Couleurs.Citron, Coins.Disque, Ombre.Moyenne, graine = 9)
-            .clickable(role = Role.Button, onClick = onClick)
+            .encre(Couleurs.Citron, Coins.Disque, Ombre.Moyenne, graine = 9, enfoncement = { if (appuye) 1f else 0f })
+            .clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "Entrer des boîtes" },
         contentAlignment = Alignment.Center,
     ) {
@@ -247,12 +260,8 @@ fun ColumnScope.BasDuScan(
         Bandeau(bandeau, Modifier.padding(bottom = 12.dp))
     }
     onSaisir?.let { BoutonLien("Saisir à la main", it, Modifier.padding(bottom = 8.dp)) }
-    BoutonPrincipal(
-        if (boites == 0) "Voir le récapitulatif" else "Voir le récapitulatif ($boites)",
-        onRecapitulatif,
-        Modifier.fillMaxWidth(),
-        actif = boites > 0,
-    )
+    // avant la première boîte, rien à récapituler : pas de grand bouton éteint qui prendrait la vedette
+    if (boites > 0) BoutonPrincipal("Voir le récapitulatif ($boites)", onRecapitulatif, Modifier.fillMaxWidth())
 }
 
 /** Les gestes d'une rangée du récapitulatif, par index de rangée ; « Répartir » porte sur la rangée où il est ouvert. */
@@ -298,7 +307,7 @@ fun RecapitulatifEntreeEcran(
             etat.titre,
             onRetour,
             Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp).semantics { heading() },
-            sousTitre = "vérifie les unités de chaque boîte",
+            sousTitre = "vérifie le contenu de chaque boîte",
         )
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
             etat.aCommencer.forEachIndexed { i, b -> BandeauCommencerEcran(b, i, gestes) }
@@ -356,7 +365,7 @@ private fun RangeeRecapitulatif(r: RangeeRecap, index: Int, gestes: GestesRecapi
         r.ratio?.let { phrase ->
             Texte(phrase.avant, Typo.small, Modifier.padding(top = 10.dp))
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChampNombre(phrase.valeur, phrase.aRemplir, index + 7, "ratio, ${phrase.avant} ${phrase.apres}", KeyboardType.Decimal) {
+                ChampNombre(phrase.valeur, phrase.aRemplir, index + 7, "équivalence, ${phrase.avant} ${phrase.apres}", KeyboardType.Decimal) {
                     gestes.onRatio(index, it)
                 }
                 Texte(phrase.apres, Typo.small, Modifier.weight(1f))
@@ -410,7 +419,7 @@ private fun RangeeRecapitulatif(r: RangeeRecap, index: Int, gestes: GestesRecapi
                 Texte(p.question, Typo.small)
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ChampNombre(p.valeur, !p.permis, index + 17, "${p.question}, ${r.produit}", KeyboardType.Number, gestes.onRepartition)
-                    BoutonEncre("Répartir", gestes.onRepartir, actif = p.permis)
+                    BoutonEncre("Partager", gestes.onRepartir, actif = p.permis)
                     BoutonLien("Annuler", gestes.onFermerRepartition)
                 }
             }
@@ -452,7 +461,7 @@ internal fun ChampNombre(valeur: String, aRemplir: Boolean, graine: Int, descrip
         decorationBox = { champ ->
             Box(
                 Modifier
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .encre(if (aRemplir) Couleurs.Orange else Couleurs.Papier, Coins.Etiquette, Ombre.Aucune, graine = graine)
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
@@ -467,13 +476,18 @@ internal fun ChampNombre(valeur: String, aRemplir: Boolean, graine: Int, descrip
  */
 @Composable
 internal fun BoutonPrescription(o: OptionPrescription, onClick: () -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
+    val appuye by interactions.collectIsPressedAsState()
     Column(
         Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
             .heightIn(min = 52.dp)
-            .encre(if (o.choisie) Couleurs.Pervenche else Couleurs.Papier, Coins.Carte, Ombre.Petite, graine = o.libelle.length + o.ordonnance.length)
-            .selectable(o.choisie, role = Role.RadioButton, onClick = onClick)
+            .encre(
+                if (o.choisie) Couleurs.Pervenche else Couleurs.Papier, Coins.Carte, Ombre.Petite,
+                graine = o.libelle.length + o.ordonnance.length, enfoncement = { if (appuye) 1f else 0f },
+            )
+            .selectable(o.choisie, interactions, indication = null, role = Role.RadioButton, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,

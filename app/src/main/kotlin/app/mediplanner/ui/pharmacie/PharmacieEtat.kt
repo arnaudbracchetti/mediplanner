@@ -79,7 +79,7 @@ fun ongletPharmacie(
         aDemander = aDemander,
         rienADemander = rien,
         expirees = expirees.map { groupe(it, parOrdonnance.getValue(it.id), ordonnances, expiree = true) },
-        vide = "Aucune ordonnance active : ajoute d'abord tes ordonnances.".takeIf { besoins.isEmpty() },
+        vide = "Aucune ordonnance en cours : ajoute d'abord tes ordonnances.".takeIf { besoins.isEmpty() },
         aRapporter = boutonARapporter(ordonnances, stock),
     )
 }

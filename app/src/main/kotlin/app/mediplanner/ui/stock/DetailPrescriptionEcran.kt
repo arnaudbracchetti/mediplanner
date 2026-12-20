@@ -37,6 +37,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.Image
@@ -60,7 +64,7 @@ import app.mediplanner.ui.theme.encre
 
 /**
  * Les gestes du détail d'une prescription : « Ajuster » et son panneau, « Boîtes vides », « Remettre en stock » ;
- * « Cette boîte est pour une autre prescription ? » ; sur un produit équivalent, « Modifier le ratio » et « Ce n'est pas ce
+ * « Changer de prescription » ; sur un produit équivalent, « Modifier l'équivalence » et « Ce n'est pas ce
  * médicament », avec ses boîtes à régler.
  */
 data class GestesDetail(
@@ -116,10 +120,10 @@ fun DetailPrescriptionEcran(
                     groupe.boites.forEachIndexed { i, b -> CarteDeBoite(b, p * 10 + i, gestes) }
                 }
                 if (etat.equivalents.isNotEmpty()) {
-                    Section(etat.titreEquivalents)
+                    Section(etat.titreEquivalents, majuscules = false)
                     Equivalents(etat.equivalents, gestes)
                 }
-                Section("Mouvements")
+                Section("Historique des boîtes")
                 Journal(etat, gestes.onJournal)
                 etat.vides?.let { BoitesVidesRepliees(it, gestes) }
                 // de quoi faire défiler la dernière carte au-dessus du bandeau
@@ -144,8 +148,10 @@ private fun Resume(etat: DetailPrescriptionEtat) {
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Texte(etat.stock, Typo.handLg.copy(fontSize = Typo.title.fontSize))
-        Texte(etat.couverture, Typo.label, Modifier.padding(top = 2.dp))
+        // en tête ce qui décide : combien de jours il reste ; le compte d'unités le précise
+        val (gros, petit) = if (etat.enJours) etat.couverture to etat.stock else etat.stock to etat.couverture
+        Texte(gros, Typo.handLg.copy(fontSize = Typo.title.fontSize))
+        Texte(petit, Typo.small, Modifier.padding(top = 2.dp))
         if (etat.mentions.isNotEmpty()) {
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 etat.mentions.forEachIndexed { i, m -> Mention(m, 70 + i) }
@@ -156,6 +162,7 @@ private fun Resume(etat: DetailPrescriptionEtat) {
 
 /** La carte d'une boîte : statut, unités restantes sur initiales, entrée et péremption ; « Ajuster », ou son panneau déplié. */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun CarteDeBoite(b: CarteBoite, graine: Int, gestes: GestesDetail) {
     Column(
         Modifier
@@ -180,9 +187,11 @@ private fun CarteDeBoite(b: CarteBoite, graine: Int, gestes: GestesDetail) {
         }
         val panneau = b.ajustement
         if (panneau == null) {
-            BoutonPetit("Ajuster", { gestes.onAjuster(b.id) }, Modifier.padding(top = 10.dp).semantics { contentDescription = "Ajuster cette boîte, ${b.quantite}" })
-            // l'action rare : un lien (DESIGN.md)
-            BoutonLien(b.autrePrescription, { gestes.onAutrePrescription(b.id) }, Modifier.padding(top = 4.dp))
+            // deux actions rares : des liens côte à côte, pour que la quantité reste ce qu'on voit (DESIGN.md)
+            FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                BoutonLien("Corriger", { gestes.onAjuster(b.id) }, description = "Corriger cette boîte, ${b.quantite}")
+                BoutonLien(b.autrePrescription, { gestes.onAutrePrescription(b.id) })
+            }
         } else {
             Panneau(panneau, gestes, graine)
         }
@@ -215,7 +224,7 @@ private fun Panneau(p: PanneauAjustement, gestes: GestesDetail, graine: Int) {
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BoutonLien("Annuler", gestes.onFermerAjustement, description = "Ne pas ajuster cette boîte")
+            BoutonLien("Annuler", gestes.onFermerAjustement, description = "Ne pas corriger cette boîte")
             if (p.raisonChoisie) {
                 // encre : valider ce qui écrit ; désactivé tant que la quantité n'est pas permise
                 BoutonEncre("Enregistrer", gestes.onEnregistrer, actif = p.peutEnregistrer)
@@ -227,11 +236,16 @@ private fun Panneau(p: PanneauAjustement, gestes: GestesDetail, graine: Int) {
 /** Une raison : pilule blanche, pervenche quand elle est choisie (sélection secondaire, DESIGN.md). */
 @Composable
 private fun Raison(r: ChoixRaison, graine: Int, onClick: () -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
+    val appuye by interactions.collectIsPressedAsState()
     Box(
         Modifier
             .heightIn(min = 48.dp)
-            .encre(if (r.choisie) Couleurs.Pervenche else Couleurs.Blanc, Coins.Pilule, Ombre.Petite, graine = graine + r.libelle.length)
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .encre(
+                if (r.choisie) Couleurs.Pervenche else Couleurs.Blanc, Coins.Pilule, Ombre.Petite,
+                graine = graine + r.libelle.length, enfoncement = { if (appuye) 1f else 0f },
+            )
+            .clickable(interactions, indication = null, role = Role.RadioButton, onClick = onClick)
             .semantics { selected = r.choisie; contentDescription = "Raison : ${r.libelle}" }
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
@@ -263,7 +277,7 @@ private fun ChampQuantite(valeur: String, description: String, graine: Int, onVa
     )
 }
 
-/** Les produits équivalents : nom, ratio en clair, « Modifier le ratio » et « Ce n'est pas ce médicament », dépliés sur place. */
+/** Les produits équivalents : nom, équivalence en clair, « Modifier l'équivalence » et « Ce n'est pas ce médicament », dépliés sur place. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Equivalents(equivalents: List<ProduitEquivalent>, gestes: GestesDetail) {
@@ -279,7 +293,7 @@ private fun Equivalents(equivalents: List<ProduitEquivalent>, gestes: GestesDeta
             Column(Modifier.padding(vertical = 8.dp)) {
                 Column(Modifier.semantics(mergeDescendants = true) {}) {
                     Texte(e.nom, Typo.small.copy(fontWeight = FontWeight(700)))
-                    Texte(e.ratio, Typo.hand)
+                    Texte(e.ratio, Typo.label, Modifier.padding(top = 2.dp))
                 }
                 val ratio = e.ratioOuvert
                 val retrait = e.retrait
@@ -302,7 +316,7 @@ private fun PanneauDuRatio(p: PanneauRatio, gestes: GestesDetail, graine: Int) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         PhraseDuRatio(p.phrase, graine, gestes.onRatio)
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-            BoutonLien("Annuler", gestes.onFermerRatio, description = "Garder le ratio")
+            BoutonLien("Annuler", gestes.onFermerRatio, description = "Garder l'équivalence")
             BoutonEncre("Enregistrer", gestes.onEnregistrerRatio, actif = p.peutEnregistrer)
         }
     }
@@ -313,7 +327,7 @@ private fun PanneauDuRatio(p: PanneauRatio, gestes: GestesDetail, graine: Int) {
 private fun PhraseDuRatio(phrase: PhraseRatio, graine: Int, onValeur: (String) -> Unit) {
     Texte(phrase.avant, Typo.small)
     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ChampNombre(phrase.valeur, phrase.aRemplir, graine, "ratio, ${phrase.avant} ${phrase.apres}", KeyboardType.Decimal, onValeur)
+        ChampNombre(phrase.valeur, phrase.aRemplir, graine, "équivalence, ${phrase.avant} ${phrase.apres}", KeyboardType.Decimal, onValeur)
         Texte(phrase.apres, Typo.small, Modifier.weight(1f))
     }
 }
@@ -363,7 +377,7 @@ fun FeuilleReaffectation(
             return@FeuilleDuBas
         }
         if (etat.probables.isEmpty() && etat.autres.isEmpty()) {
-            Texte("Aucune autre prescription dans tes ordonnances actives.", Typo.hand)
+            Texte("Aucune autre prescription dans tes ordonnances en cours.", Typo.hand)
         }
         if (etat.probables.isNotEmpty()) {
             Texte("Probables", Typo.label, Modifier.padding(bottom = 6.dp))
@@ -420,13 +434,14 @@ private fun BoitesVidesRepliees(v: BoitesVides, gestes: GestesDetail) {
 }
 
 @Composable
-private fun Section(titre: String, nombre: String? = null) {
+private fun Section(titre: String, nombre: String? = null, majuscules: Boolean = true) {
     Row(
         Modifier.padding(top = 8.dp, bottom = 10.dp).semantics(mergeDescendants = true) { heading() },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Texte(titre.uppercase(), Typo.label.copy(fontWeight = FontWeight(750), letterSpacing = 0.8.sp))
+        // un titre qui nomme un médicament garde sa casse : « 10 MG » se lit mal
+        Texte(if (majuscules) titre.uppercase() else titre, Typo.label.copy(fontWeight = FontWeight(750), letterSpacing = if (majuscules) 0.8.sp else 0.sp))
         nombre?.let { Texte(it, Typo.handSm.copy(fontWeight = FontWeight(700))) }
     }
 }

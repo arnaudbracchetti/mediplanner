@@ -37,7 +37,8 @@ Ligne qu'on a retirée d'une ordonnance active en cours de route. Elle reste sur
 Ligne d'une nouvelle ordonnance qui reprend une ligne de l'ordonnance remplacée : même médicament, posologie et rythme éventuellement modifiés. Quand la nouvelle ordonnance démarre, elle hérite des équivalences et des boîtes de la ligne qu'elle reprend.
 
 **Rattachement**:
-Lien facultatif entre une ligne d'ordonnance et une entrée de la base médicaments : une spécialité ou un groupe générique. Il sert à suggérer la ligne quand on scanne une boîte.
+Lien facultatif entre une ligne d'ordonnance et une entrée de la base médicaments : une spécialité, un groupe générique ou une dénomination commune. Il sert à suggérer la ligne quand on scanne une boîte : une boîte de la spécialité rattachée ou de n'importe quelle spécialité de son groupe générique, puisque le pharmacien peut substituer. Une boîte de la même dénomination commune hors groupe rend seulement la ligne probable, sans la choisir d'office.
+_À l'écran_ : jamais « rattacher » ; quand une boîte n'a pas encore de prescription, on dit « Choisir sa prescription ».
 
 **Ligne libre**:
 Ligne d'ordonnance sans rattachement, parce que le médicament n'a pas été trouvé dans la base ou que l'utilisateur a gardé son texte tel quel.
@@ -52,7 +53,7 @@ Dose prise à chaque moment pour une ligne (ex. matin 1, soir 0,5), en unités d
 Jours où une ligne se prend : tous les jours, certains jours de la semaine, ou "si besoin". Une ligne "si besoin" n'a pas de moment ni d'heure : elle a une seule dose par prise, prise à la demande.
 
 **Doublon**:
-Ligne qu'on ajoute alors que le même médicament figure déjà sur une ligne non retirée d'une autre ordonnance active : même rattachement, ou même libellé quand l'une des deux lignes est libre. L'appli avertit avec le prescripteur de l'autre ordonnance et propose par défaut de ne pas l'ajouter ; « L'ajouter quand même » crée une ligne indépendante.
+Ligne qu'on ajoute alors que le même médicament figure déjà sur une ligne non retirée d'une autre ordonnance active : rattachements à la même spécialité, au même groupe générique (une marque et son générique comptent ensemble) ou à la même dénomination commune, ou même libellé quand l'une des deux lignes est libre. L'appli avertit avec le prescripteur de l'autre ordonnance et propose par défaut de ne pas l'ajouter ; « L'ajouter quand même » crée une ligne indépendante.
 
 **Hors traitement**:
 Situation d'une boîte non vide dont la ligne ne fait plus partie du traitement (ordonnance archivée ou ligne retirée), quelles que soient les équivalences de son produit. Ce n'est pas un statut : la boîte reste fermée ou entamée. Elle ne compte plus dans le stock d'aucune ligne : c'est le stock à rapporter en pharmacie.
@@ -65,9 +66,11 @@ _Avoid_: générique, boîte
 
 **Équivalence**:
 Lien mémorisé entre un produit et une ligne d'ordonnance, avec son ratio. Une boîte ne reste affectée à une ligne que tant que son produit a une équivalence avec elle.
+_À l'écran_ : « équivalence » (« Modifier l'équivalence », « Ces produits sont équivalents à Ramipril 5 mg »).
 
 **Ratio**:
 Nombre d'unités de ligne représentées par une unité de produit (1 par défaut, toujours 1 entre spécialités d'un même groupe générique). Ex. ligne Ramipril 5 mg, produit Ramipril 10 mg : ratio 2.
+_À l'écran_ : jamais « ratio » ; une phrase en toutes lettres, sans abréviation : « 1 comprimé = 2 comprimés de Ramipril 5 mg ».
 
 **Spécialité**:
 Médicament autorisé dans la base médicaments, identifié par son code CIS, avec un nom, un dosage et une forme (ex. "Kardégic 75 mg, poudre pour solution buvable en sachet-dose"). Un même produit appartient à une spécialité ; une spécialité a plusieurs conditionnements.
@@ -75,8 +78,13 @@ Médicament autorisé dans la base médicaments, identifié par son code CIS, av
 **Groupe générique**:
 Ensemble de spécialités substituables entre elles (même substance, même dosage), autour d'une spécialité de référence (le princeps).
 
+**Dénomination commune**:
+Médicament défini par ses substances, leurs dosages et son unité de ligne, sans marque ni laboratoire, tel qu'un médecin le prescrit (ex. "Paracétamol 1 g", comprimé ; "Paracétamol 500 mg + codéine 30 mg", comprimé). Elle n'existe que pour une composition qui n'a pas de groupe générique, et réunit toutes les spécialités de cette composition, marques comprises.
+_Avoid_: DCI (c'est le nom de la substance seule), médicament virtuel, composition
+_À l'écran_ : jamais le terme ; seulement son libellé, présenté comme un groupe générique.
+
 **Base médicaments**:
-Référentiel public des médicaments commercialisés en France, et de ceux arrêtés depuis moins de 3 ans pour reconnaître les boîtes encore à la maison, embarqué dans l'appli dès l'installation puis mis à jour par téléchargement. Il permet de retrouver une spécialité ou un groupe générique par nom ou par substance, et donne pour un CIP13 le produit, son conditionnement, ses unités par boîte et son groupe générique. Il ne contient aucune donnée de l'utilisateur.
+Référentiel public des médicaments commercialisés en France, et de ceux arrêtés depuis moins de 3 ans pour reconnaître les boîtes encore à la maison, embarqué dans l'appli dès l'installation puis mis à jour par téléchargement. Il permet de retrouver une spécialité, un groupe générique ou une dénomination commune par nom ou par substance, et donne pour un CIP13 le produit, son conditionnement, ses unités par boîte et son groupe générique. Il ne contient aucune donnée de l'utilisateur.
 _Avoid_: référentiel
 
 ## Stock
@@ -99,10 +107,12 @@ Transfert d'unités d'une ou plusieurs boîtes vers un contenant.
 
 **Mouvement**:
 Toute variation de stock : entrée de boîte, ouverture, remplissage, prise, ajustement, réaffectation (une boîte passe d'une ligne d'ordonnance à une autre, sans changer ses unités).
+_À l'écran_ : l'historique des boîtes ; une réaffectation s'y lit « déplacée ».
 
 **Ajustement**:
 Mouvement de correction manuelle d'une boîte, avec une raison (inventaire, perte, casse, jeté, autre ; et, pour une boîte hors traitement seulement, rapportée en pharmacie ou sortie du suivi). Seuls inventaire et autre peuvent faire monter une boîte, jamais au-delà de ses unités initiales.
 _Avoid_: réaffectation (ce n'est pas une correction de quantité)
+_À l'écran_ : « Corriger » pour le geste, « correction » au journal ; la raison inventaire s'affiche « recompté », sortie du suivi « gardée hors suivi ».
 
 **Couverture**:
 Nombre de jours de traitement que le stock d'une ligne permet encore.

@@ -124,7 +124,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
                 onCode = { vm.codeLu(it) { vibrer(context) } },
                 onRetour = retour,
                 titre = "Entrer des boîtes",
-                sousTitre = "scanne tes boîtes l'une après l'autre",
+                sousTitre = "vise le petit carré de chaque boîte, l'une après l'autre",
             ) {
                 BasDuScan(
                     e.bandeau,

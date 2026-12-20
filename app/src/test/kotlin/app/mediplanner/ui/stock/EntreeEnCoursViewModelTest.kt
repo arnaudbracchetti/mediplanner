@@ -169,7 +169,7 @@ class EntreeEnCoursViewModelTest {
         val toutes = saisieALaMain(checkNotNull(vm.entree.value?.saisie))
         assertEquals("Paracetamol 25 500 mg", toutes.options.last().libelle)
         assertEquals(null, toutes.voirPlus)
-        assertEquals("Il n'est pas dans la base", toutes.horsBaseLien)
+        assertEquals("Je ne le trouve pas", toutes.horsBaseLien)
     }
 
     @Test

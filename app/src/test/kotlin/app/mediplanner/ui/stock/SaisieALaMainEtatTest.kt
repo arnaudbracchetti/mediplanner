@@ -22,7 +22,7 @@ class SaisieALaMainEtatTest {
             etat.options,
         )
         assertEquals(null, etat.vide)
-        assertEquals("Il n'est pas dans la base", etat.horsBaseLien)
+        assertEquals("Je ne le trouve pas", etat.horsBaseLien)
         assertEquals(null, etat.voirPlus)
         assertEquals(null, etat.horsBase)
     }
@@ -38,7 +38,7 @@ class SaisieALaMainEtatTest {
     @Test
     fun `une recherche sans résultat le dit, seulement une fois la recherche faite`() {
         assertEquals(
-            "Aucun médicament de ce nom dans la base.",
+            "Aucun médicament trouvé à ce nom.",
             saisieALaMain(SaisieOuverte(texte = "zzz", cherche = "zzz")).vide,
         )
         assertEquals(null, saisieALaMain(SaisieOuverte(texte = "zzz", cherche = "zz")).vide)
@@ -59,7 +59,7 @@ class SaisieALaMainEtatTest {
         )
 
         assertEquals("Triatec 5 mg", etat.titre)
-        assertEquals("Choisis le conditionnement de ta boîte.", etat.consigne)
+        assertEquals("Choisis la taille de ta boîte.", etat.consigne)
         assertEquals(null, etat.recherche)
         assertEquals(
             listOf(
@@ -75,7 +75,7 @@ class SaisieALaMainEtatTest {
         val vide = saisieALaMain(SaisieOuverte(horsBase = HorsBaseTape()))
         val rempli = saisieALaMain(SaisieOuverte(horsBase = HorsBaseTape("Arnica 9 CH", "80")))
 
-        assertEquals("Hors de la base", vide.titre)
+        assertEquals("Médicament introuvable", vide.titre)
         assertEquals(emptyList(), vide.options)
         assertEquals(null, vide.horsBaseLien)
         assertEquals(FormulaireHorsBase("", "", "Ajouter", permis = false), vide.horsBase)
