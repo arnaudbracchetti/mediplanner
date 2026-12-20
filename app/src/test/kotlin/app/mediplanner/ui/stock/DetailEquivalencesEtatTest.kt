@@ -18,6 +18,7 @@ import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
 import app.mediplanner.core.PrescriptionARattacher
 import app.mediplanner.core.Produit
+import app.mediplanner.core.ProduitId
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.ReglementBoite
 import app.mediplanner.core.SeuilCouverture
@@ -50,11 +51,11 @@ private val BIOGARAN = Produit("3400930000038", "Ramipril Biogaran 5 mg", "30 co
 private val ARROW_10 = Produit("3400930000069", "Ramipril Arrow 10 mg", "plaquette(s) de 30 comprimé(s)", 30)
 
 private fun boite(id: String, produit: Produit, restantes: String, statut: StatutBoite = StatutBoite.ENTAMEE, ligne: LigneId = RAMIPRIL.id) =
-    Boite(BoiteId(id), produit.cip13, ligne, Quantite.unites(30), Quantite.parse(restantes), statut, LocalDate(2026, 12, 1))
+    Boite(BoiteId(id), produit.id, ligne, Quantite.unites(30), Quantite.parse(restantes), statut, LocalDate(2026, 12, 1))
 
 private val STOCK = Stock(
     listOf(BIOGARAN, ARROW_10),
-    listOf(Equivalence(BIOGARAN.cip13, RAMIPRIL.id, Quantite.unites(1)), Equivalence(ARROW_10.cip13, RAMIPRIL.id, Quantite.unites(2))),
+    listOf(Equivalence(BIOGARAN.id, RAMIPRIL.id, Quantite.unites(1)), Equivalence(ARROW_10.id, RAMIPRIL.id, Quantite.unites(2))),
     listOf(boite("b1", BIOGARAN, "10"), boite("b2", ARROW_10, "12"), boite("b3", ARROW_10, "30", StatutBoite.FERMEE)),
 )
 
@@ -64,9 +65,10 @@ private object Ids : Identifiants {
     override fun ligne() = error("inutile")
     override fun boite() = error("inutile")
     override fun mouvement() = MouvementId("m${++m}")
+    override fun produit() = ProduitId("hors-base")
 }
 
-private fun detail(stock: Stock = STOCK, journal: List<Mouvement> = emptyList(), ratioEdite: RatioEdite? = null, pasCeMedicament: String? = null) =
+private fun detail(stock: Stock = STOCK, journal: List<Mouvement> = emptyList(), ratioEdite: RatioEdite? = null, pasCeMedicament: ProduitId? = null) =
     checkNotNull(
         detailPrescription(
             RAMIPRIL.id, ORDONNANCES, stock, journal, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT, false,
@@ -93,7 +95,7 @@ class DetailEquivalencesEtatTest {
 
     @Test
     fun `un produit équivalent sans boîte reste listé, et une boîte d'un autre ratio le rappelle sous son produit`() {
-        val etat = detail(stock = STOCK.copy(boites = STOCK.boites.filter { it.cip13 == ARROW_10.cip13 }))
+        val etat = detail(stock = STOCK.copy(boites = STOCK.boites.filter { it.produit == ARROW_10.id }))
 
         assertEquals(2, etat.equivalents.size)
         assertEquals("1 cp = 2 cp de Ramipril 5 mg", etat.produits.single().ratio)
@@ -102,18 +104,18 @@ class DetailEquivalencesEtatTest {
 
     @Test
     fun `« Modifier le ratio » ouvre la phrase préremplie, et « Enregistrer » exige un ratio positif`() {
-        val ouvert = detail(ratioEdite = RatioEdite(ARROW_10.cip13, "2")).equivalents.single { it.nom == ARROW_10.nom }.ratioOuvert
+        val ouvert = detail(ratioEdite = RatioEdite(ARROW_10.id, "2")).equivalents.single { it.nom == ARROW_10.nom }.ratioOuvert
         checkNotNull(ouvert)
         assertEquals(PhraseRatio("1 comprimé de Ramipril Arrow 10 mg =", "2", "comprimé(s) de Ramipril 5 mg", false), ouvert.phrase)
         assertTrue(ouvert.peutEnregistrer)
-        assertFalse(detail(ratioEdite = RatioEdite(ARROW_10.cip13, "0")).equivalents[1].ratioOuvert!!.peutEnregistrer)
-        assertFalse(detail(ratioEdite = RatioEdite(ARROW_10.cip13, "")).equivalents[1].ratioOuvert!!.peutEnregistrer)
-        assertNull(detail(ratioEdite = RatioEdite(ARROW_10.cip13, "2")).equivalents[0].ratioOuvert)
+        assertFalse(detail(ratioEdite = RatioEdite(ARROW_10.id, "0")).equivalents[1].ratioOuvert!!.peutEnregistrer)
+        assertFalse(detail(ratioEdite = RatioEdite(ARROW_10.id, "")).equivalents[1].ratioOuvert!!.peutEnregistrer)
+        assertNull(detail(ratioEdite = RatioEdite(ARROW_10.id, "2")).equivalents[0].ratioOuvert)
     }
 
     @Test
     fun `« Ce n'est pas ce médicament » demande d'abord ce que deviennent les boîtes non vides de ce produit`() {
-        val panneau = checkNotNull(detail(pasCeMedicament = ARROW_10.cip13).equivalents[1].retrait)
+        val panneau = checkNotNull(detail(pasCeMedicament = ARROW_10.id).equivalents[1].retrait)
 
         assertEquals("Il reste 2 boîtes de Ramipril Arrow 10 mg pour cette prescription. Que deviennent-elles ?", panneau.phrase)
         assertEquals(
@@ -129,9 +131,9 @@ class DetailEquivalencesEtatTest {
 
     @Test
     fun `sans boîte non vide, « Ce n'est pas ce médicament » se confirme d'un geste`() {
-        val sansArrow = STOCK.copy(boites = STOCK.boites.filter { it.cip13 != ARROW_10.cip13 } + boite("b9", ARROW_10, "0", StatutBoite.VIDE))
+        val sansArrow = STOCK.copy(boites = STOCK.boites.filter { it.produit != ARROW_10.id } + boite("b9", ARROW_10, "0", StatutBoite.VIDE))
 
-        val panneau = checkNotNull(detail(stock = sansArrow, pasCeMedicament = ARROW_10.cip13).equivalents[1].retrait)
+        val panneau = checkNotNull(detail(stock = sansArrow, pasCeMedicament = ARROW_10.id).equivalents[1].retrait)
 
         assertEquals("Ramipril Arrow 10 mg ne comptera plus pour Ramipril 5 mg.", panneau.phrase)
         assertEquals(emptyList(), panneau.boites)
@@ -187,7 +189,7 @@ class DetailEquivalencesEtatTest {
 
     @Test
     fun `jamais le mot « ligne » dans les équivalents ni leurs panneaux`() {
-        val etat = detail(ratioEdite = RatioEdite(ARROW_10.cip13, "2"), pasCeMedicament = ARROW_10.cip13)
+        val etat = detail(ratioEdite = RatioEdite(ARROW_10.id, "2"), pasCeMedicament = ARROW_10.id)
         val textes = listOf(etat.titreEquivalents) + etat.equivalents.flatMap { e ->
             listOfNotNull(e.nom, e.ratio, e.modifier, e.pasCeMedicament, e.retrait?.phrase) + e.retrait?.boites.orEmpty().map { it.texte }
         }
@@ -209,17 +211,17 @@ class DetailEquivalencesEtatTest {
 
     @Test
     fun `le bandeau d'un ratio modifié donne le nouveau ratio, celui d'une équivalence supprimée sans boîte le dit aussi`() {
-        val modifie = STOCK.modifierRatio(ARROW_10.cip13, RAMIPRIL.id, Quantite.unites(3))
+        val modifie = STOCK.modifierRatio(ARROW_10.id, RAMIPRIL.id, Quantite.unites(3))
         assertEquals("Ramipril Arrow 10 mg : 1 cp = 3 cp de Ramipril 5 mg", bandeauStock(modifie, STOCK, ORDONNANCES))
 
-        val sansArrow = STOCK.copy(boites = STOCK.boites.filter { it.cip13 != ARROW_10.cip13 })
-        val supprimee = sansArrow.supprimerEquivalence(ARROW_10.cip13, RAMIPRIL.id)
+        val sansArrow = STOCK.copy(boites = STOCK.boites.filter { it.produit != ARROW_10.id })
+        val supprimee = sansArrow.supprimerEquivalence(ARROW_10.id, RAMIPRIL.id)
         assertEquals("Ramipril Arrow 10 mg ne compte plus pour Ramipril 5 mg (Dr Martin)", bandeauStock(supprimee, sansArrow, ORDONNANCES))
     }
 
     @Test
     fun `chaque geste du détail laisse de quoi l'annuler`() {
-        val ratio = STOCK.modifierRatio(ARROW_10.cip13, RAMIPRIL.id, Quantite.unites(3))
+        val ratio = STOCK.modifierRatio(ARROW_10.id, RAMIPRIL.id, Quantite.unites(3))
         val reaffectee = STOCK.reaffecter(BoiteId("b2"), Affectation.Manuelle(RAMIPRIL_ROUX.id, Quantite.unites(2)), ORDONNANCES, MAINTENANT, Ids)
         val sortie = STOCK.reglerPasCeMedicament(BoiteId("b2"), ReglementBoite.SortirDuStock, ORDONNANCES, MAINTENANT, Ids)
 
@@ -229,7 +231,7 @@ class DetailEquivalencesEtatTest {
     @Test
     fun `le médicament prescrit n'est pas listé parmi les produits équivalents, ses boîtes restent`() {
         val etat = checkNotNull(
-            detailPrescription(RAMIPRIL.id, ORDONNANCES, STOCK, emptyList(), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT, false, prescrits = setOf(BIOGARAN.cip13)),
+            detailPrescription(RAMIPRIL.id, ORDONNANCES, STOCK, emptyList(), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT, false, prescrits = setOf(BIOGARAN.id)),
         )
 
         assertEquals(listOf("Ramipril Arrow 10 mg"), etat.equivalents.map { it.nom })

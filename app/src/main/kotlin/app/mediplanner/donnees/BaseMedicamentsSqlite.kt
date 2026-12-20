@@ -40,13 +40,13 @@ class BaseMedicamentsSqlite(
         JOIN specialite_groupe_generique sg ON sg.code_groupe = g.code_groupe
         JOIN specialite s ON s.cis = sg.cis AND s.commercialisee = 1
         JOIN composant c ON c.cis = sg.cis
-        WHERE ' ' || c.recherche LIKE ? ORDER BY g.libelle LIMIT $LIMITE
+        WHERE ' ' || c.recherche LIKE ? ORDER BY g.libelle
         """,
         debutDeMot(texte),
     )
 
     override fun specialitesParNom(texte: String): List<Specialite> = specialites(
-        "SELECT cis, denomination FROM specialite WHERE commercialisee = 1 AND ' ' || recherche LIKE ? ORDER BY denomination LIMIT $LIMITE",
+        "SELECT cis, denomination FROM specialite WHERE commercialisee = 1 AND ' ' || recherche LIKE ? ORDER BY denomination",
         debutDeMot(texte),
     )
 
@@ -55,7 +55,7 @@ class BaseMedicamentsSqlite(
         SELECT DISTINCT s.cis, s.denomination FROM specialite s
         JOIN composant c ON c.cis = s.cis
         WHERE s.commercialisee = 1 AND ' ' || c.recherche LIKE ?
-        AND s.cis NOT IN (SELECT cis FROM specialite_groupe_generique) ORDER BY s.denomination LIMIT $LIMITE
+        AND s.cis NOT IN (SELECT cis FROM specialite_groupe_generique) ORDER BY s.denomination
         """,
         debutDeMot(texte),
     )
@@ -70,6 +70,11 @@ class BaseMedicamentsSqlite(
         lignes("SELECT cip, cis, denomination, unites FROM presentation WHERE cip = ?", cip13) {
             Presentation(it.getString(0), it.getString(1), it.getString(2), if (it.isNull(3)) null else it.getInt(3))
         }.firstOrNull()
+
+    override fun presentations(cis: String): List<Presentation> =
+        lignes("SELECT cip, cis, denomination, unites FROM presentation WHERE cis = ? ORDER BY denomination", cis) {
+            Presentation(it.getString(0), it.getString(1), it.getString(2), if (it.isNull(3)) null else it.getInt(3))
+        }
 
     override fun groupeDeLaSpecialite(cis: String): GroupeGenerique? = groupes(
         """
@@ -141,8 +146,6 @@ class BaseMedicamentsSqlite(
     }
 
     companion object {
-        private const val LIMITE = 50
-
         @Volatile private var partagee: BaseMedicamentsSqlite? = null
 
         /** Une seule base médicaments pour toute l'appli : les écrans lisent la même connexion, tenue ouverte avec le processus. */

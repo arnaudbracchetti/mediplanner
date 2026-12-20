@@ -1,5 +1,7 @@
 package app.mediplanner.ui.stock
 
+import app.mediplanner.core.Presentation
+import app.mediplanner.core.Specialite
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +33,7 @@ import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
 import app.mediplanner.core.Produit
+import app.mediplanner.core.ProduitId
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.OrdonnanceId as IdOrdonnance
@@ -92,27 +95,27 @@ class StockCaptureTest {
     private val pDoliprane = Produit("3400930000021", "Doliprane 1000 mg", "8 comprimé(s)", 8)
 
     private fun boite(id: String, ligne: LineRef, restantes: Int, initiales: Int = 30) = Boite(
-        BoiteId(id), ligne.cip13, ligne.id, Quantite.unites(initiales), Quantite.unites(restantes), StatutBoite.ENTAMEE, LocalDate(2026, 12, 1),
+        BoiteId(id), ligne.produit, ligne.id, Quantite.unites(initiales), Quantite.unites(restantes), StatutBoite.ENTAMEE, LocalDate(2026, 12, 1),
     )
 
-    private data class LineRef(val id: LigneId, val cip13: String)
+    private data class LineRef(val id: LigneId, val produit: ProduitId)
 
     private val stock = Stock(
         listOf(pRamipril, pMetformine, pKardegic, pDoliprane),
         listOf(
-            Equivalence(pRamipril.cip13, ramipril.id, Quantite.unites(1)),
-            Equivalence(pMetformine.cip13, metformine.id, Quantite.unites(1)),
-            Equivalence(pKardegic.cip13, kardegic.id, Quantite.unites(1)),
-            Equivalence(pDoliprane.cip13, doliprane.id, Quantite.unites(1)),
-            Equivalence(pRamipril.cip13, bisoprolol.id, Quantite.unites(1)),
+            Equivalence(pRamipril.id, ramipril.id, Quantite.unites(1)),
+            Equivalence(pMetformine.id, metformine.id, Quantite.unites(1)),
+            Equivalence(pKardegic.id, kardegic.id, Quantite.unites(1)),
+            Equivalence(pDoliprane.id, doliprane.id, Quantite.unites(1)),
+            Equivalence(pRamipril.id, bisoprolol.id, Quantite.unites(1)),
         ),
         listOf(
-            boite("b1", LineRef(ramipril.id, pRamipril.cip13), 9),
-            boite("b2", LineRef(metformine.id, pMetformine.cip13), 22, 60),
-            boite("b3", LineRef(metformine.id, pMetformine.cip13), 60, 60),
-            boite("b4", LineRef(doliprane.id, pDoliprane.cip13), 5, 8),
-            boite("b8", LineRef(doliprane.id, pDoliprane.cip13), 8, 8),
-            boite("b9", LineRef(bisoprolol.id, pRamipril.cip13), 2),
+            boite("b1", LineRef(ramipril.id, pRamipril.id), 9),
+            boite("b2", LineRef(metformine.id, pMetformine.id), 22, 60),
+            boite("b3", LineRef(metformine.id, pMetformine.id), 60, 60),
+            boite("b4", LineRef(doliprane.id, pDoliprane.id), 5, 8),
+            boite("b8", LineRef(doliprane.id, pDoliprane.id), 8, 8),
+            boite("b9", LineRef(bisoprolol.id, pRamipril.id), 2),
         ),
     )
 
@@ -152,8 +155,8 @@ class StockCaptureTest {
     @Test
     fun apresEntree() = capturer("stock-4-boites-entrees.png") {
         val entrees = stock.copy(
-            boites = stock.boites + boite("b5", LineRef(ramipril.id, pRamipril.cip13), 30) + boite("b6", LineRef(ramipril.id, pRamipril.cip13), 30) +
-                boite("b7", LineRef(kardegic.id, pKardegic.cip13), 30),
+            boites = stock.boites + boite("b5", LineRef(ramipril.id, pRamipril.id), 30) + boite("b6", LineRef(ramipril.id, pRamipril.id), 30) +
+                boite("b7", LineRef(kardegic.id, pKardegic.id), 30),
         )
         Box(Modifier.fillMaxSize().background(Couleurs.Pervenche)) {
             OngletStockEcran(ongletStock(ordonnances, entrees, aujourdhui, SeuilCouverture.PAR_DEFAUT), confirmationEntree(3), onEntrer = {})
@@ -195,10 +198,10 @@ class StockCaptureTest {
     /** Ramipril : une boîte Biogaran entamée, une fermée, et une Triatec fermée, avec leur journal. */
     private val detailRamipril = stock.copy(
         produits = stock.produits + pTriatec,
-        equivalences = stock.equivalences + Equivalence(pTriatec.cip13, ramipril.id, Quantite.unites(1)),
+        equivalences = stock.equivalences + Equivalence(pTriatec.id, ramipril.id, Quantite.unites(1)),
         boites = stock.boites +
-            Boite(BoiteId("b10"), pRamipril.cip13, ramipril.id, Quantite.unites(30), Quantite.unites(30), StatutBoite.FERMEE, LocalDate(2026, 12, 12), peremption = LocalDate(2028, 4, 30)) +
-            Boite(BoiteId("b11"), pTriatec.cip13, ramipril.id, Quantite.unites(90), Quantite.unites(90), StatutBoite.FERMEE, LocalDate(2026, 12, 12)),
+            Boite(BoiteId("b10"), pRamipril.id, ramipril.id, Quantite.unites(30), Quantite.unites(30), StatutBoite.FERMEE, LocalDate(2026, 12, 12), peremption = LocalDate(2028, 4, 30)) +
+            Boite(BoiteId("b11"), pTriatec.id, ramipril.id, Quantite.unites(90), Quantite.unites(90), StatutBoite.FERMEE, LocalDate(2026, 12, 12)),
     )
     private val journalRamipril = listOf(
         Mouvement(MouvementId("m1"), BoiteId("b1"), ramipril.id, LocalDateTime(2026, 12, 1, 9, 0), TypeMouvement.ENTREE_DE_BOITE, Quantite.unites(30)),
@@ -235,6 +238,7 @@ class StockCaptureTest {
         override fun ligne() = LigneId("l9")
         override fun boite() = BoiteId("b99")
         override fun mouvement() = MouvementId("m9")
+        override fun produit() = ProduitId("hors-base")
     }
 
     @Test
@@ -254,8 +258,8 @@ class StockCaptureTest {
     fun boitesVides() = capturer("stock-10-boites-vides.png") {
         val vides = stock.copy(
             boites = stock.boites +
-                Boite(BoiteId("b12"), pRamipril.cip13, ramipril.id, Quantite.unites(30), Quantite.ZERO, StatutBoite.VIDE, LocalDate(2026, 10, 2), LocalDate(2026, 11, 14)) +
-                Boite(BoiteId("b13"), pRamipril.cip13, ramipril.id, Quantite.unites(30), Quantite.ZERO, StatutBoite.VIDE, LocalDate(2026, 9, 1), LocalDate(2026, 10, 17)),
+                Boite(BoiteId("b12"), pRamipril.id, ramipril.id, Quantite.unites(30), Quantite.ZERO, StatutBoite.VIDE, LocalDate(2026, 10, 2), LocalDate(2026, 11, 14)) +
+                Boite(BoiteId("b13"), pRamipril.id, ramipril.id, Quantite.unites(30), Quantite.ZERO, StatutBoite.VIDE, LocalDate(2026, 9, 1), LocalDate(2026, 10, 17)),
         )
         val remise = AjustementOuvert.remise(BoiteId("b12")).copy(quantite = "12")
         Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
@@ -269,13 +273,13 @@ class StockCaptureTest {
     /** Ramipril : une boîte Biogaran entamée et une boîte Zentiva 10 mg, comptée double. */
     private val avecZentiva = stock.copy(
         produits = stock.produits + pZentiva,
-        equivalences = stock.equivalences + Equivalence(pZentiva.cip13, ramipril.id, Quantite.unites(2)),
-        boites = stock.boites + Boite(BoiteId("b14"), pZentiva.cip13, ramipril.id, Quantite.unites(30), Quantite.unites(18), StatutBoite.ENTAMEE, LocalDate(2026, 12, 5)),
+        equivalences = stock.equivalences + Equivalence(pZentiva.id, ramipril.id, Quantite.unites(2)),
+        boites = stock.boites + Boite(BoiteId("b14"), pZentiva.id, ramipril.id, Quantite.unites(30), Quantite.unites(18), StatutBoite.ENTAMEE, LocalDate(2026, 12, 5)),
     )
     private val journalZentiva = journalRamipril.take(1) +
         Mouvement(MouvementId("m5"), BoiteId("b14"), ramipril.id, LocalDateTime(2026, 12, 5, 9, 0), TypeMouvement.ENTREE_DE_BOITE, Quantite.unites(30))
 
-    private fun detailZentiva(ratioEdite: RatioEdite? = null, pasCeMedicament: String? = null) = checkNotNull(
+    private fun detailZentiva(ratioEdite: RatioEdite? = null, pasCeMedicament: ProduitId? = null) = checkNotNull(
         detailPrescription(ramipril.id, ordonnances, avecZentiva, journalZentiva, aujourdhui, SeuilCouverture.PAR_DEFAUT, false, ratioEdite = ratioEdite, pasCeMedicament = pasCeMedicament),
     )
 
@@ -283,10 +287,10 @@ class StockCaptureTest {
     fun produitsEquivalents() = defiler("stock-11-produits-equivalents.png", detailZentiva(), "1 cp = 2 cp de Ramipril 5 mg")
 
     @Test
-    fun modifierLeRatio() = defiler("stock-12-modifier-le-ratio.png", detailZentiva(ratioEdite = RatioEdite(pZentiva.cip13, "2")), "Enregistrer")
+    fun modifierLeRatio() = defiler("stock-12-modifier-le-ratio.png", detailZentiva(ratioEdite = RatioEdite(pZentiva.id, "2")), "Enregistrer")
 
     @Test
-    fun pasCeMedicament() = defiler("stock-13-pas-ce-medicament.png", detailZentiva(pasCeMedicament = pZentiva.cip13), "Sortir du stock")
+    fun pasCeMedicament() = defiler("stock-13-pas-ce-medicament.png", detailZentiva(pasCeMedicament = pZentiva.id), "Sortir du stock")
 
     /** Capture le détail après avoir fait défiler jusqu'au dernier texte [jusqua]. */
     private fun defiler(fichier: String, etat: DetailPrescriptionEtat, jusqua: String) {
@@ -366,6 +370,80 @@ class StockCaptureTest {
         Box(Modifier.fillMaxSize().background(Couleurs.Pervenche)) {
             OngletStockEcran(ongletStock(ordonnances, stock, aujourdhui, SeuilCouverture.PAR_DEFAUT), null, onEntrer = {})
             FeuilleReprise(feuilleReprise(5), {}, {}, {})
+        }
+    }
+
+    private val pInconnu = Produit("3400930000090", "", "", null)
+    private val gestesSaisie = GestesSaisie({}, {}, {}, {}, {}, {}, {}, {})
+    private val triatec = Specialite("60001", "TRIATEC 5 mg, comprimé sécable")
+
+    @Test
+    fun scanProduitInconnu() = capturer("stock-21-scan-produit-inconnu.png") {
+        val brouillon = BrouillonEntree().ajouter(pInconnu, Affectation.Aucune(prescriptionProbable = false), aCompleter = true)
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            Column(Modifier.align(Alignment.BottomCenter).padding(20.dp)) {
+                BasDuScan(bandeauScan(LectureBoite.Ajoutee(brouillon, pInconnu)), brouillon.nombreDeBoites, onRecapitulatif = {}, onSaisir = {})
+            }
+        }
+    }
+
+    @Test
+    fun produitInconnuEtHorsBase() = capturer("stock-22-produit-inconnu-et-hors-base.png") {
+        val brouillon = BrouillonEntree()
+            .ajouter(pInconnu, Affectation.Aucune(prescriptionProbable = false), aCompleter = true)
+            .ajouter(Produit(ProduitId("interne-1"), null, "Arnica montana 9 CH", "", 80), Affectation.Aucune(prescriptionProbable = false))
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            RecapitulatifEntreeEcran(recapitulatifEntree(brouillon, ordonnances), null, gestes, {}, {}, {})
+        }
+    }
+
+    @Test
+    fun saisirALaMain() = capturer("stock-23-saisir-a-la-main.png") {
+        val ramiprils = listOf(
+            triatec,
+            Specialite("60006", "RAMIPRIL ARROW 5 mg, comprimé sécable"),
+            Specialite("60003", "RAMIPRIL BIOGARAN 5 mg, comprimé sécable"),
+        )
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            SaisieALaMainEcran(saisieALaMain(SaisieOuverte(texte = "ramipril 5", resultats = ramiprils, cherche = "ramipril 5")), gestesSaisie)
+        }
+    }
+
+    @Test
+    fun saisirALaMainListeIncomplete() = capturer("stock-26-voir-plus.png") {
+        val paracetamols = listOf(
+            Specialite("60101", "DOLIPRANE 500 mg, comprimé"),
+            Specialite("60102", "PARACETAMOL ARROW 500 mg, comprimé"),
+            Specialite("60103", "PARACETAMOL BIOGARAN 500 mg, comprimé"),
+            Specialite("60104", "PARACETAMOL EG 500 mg, comprimé"),
+            Specialite("60105", "PARACETAMOL MYLAN 500 mg, comprimé"),
+            Specialite("60106", "PARACETAMOL SANDOZ 500 mg, comprimé"),
+            Specialite("60107", "PARACETAMOL TEVA 500 mg, comprimé"),
+            Specialite("60108", "PARACETAMOL ZENTIVA 500 mg, comprimé"),
+        )
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            SaisieALaMainEcran(
+                saisieALaMain(SaisieOuverte(texte = "paracetamol", resultats = paracetamols, cherche = "paracetamol", encore = true)),
+                gestesSaisie,
+            )
+        }
+    }
+
+    @Test
+    fun conditionnements() = capturer("stock-24-conditionnements.png") {
+        val conditionnements = listOf(
+            Presentation("3400930000045", "60001", "plaquette(s) PVC aluminium de 30 comprimé(s)", 30),
+            Presentation("3400930000052", "60001", "plaquette(s) PVC aluminium de 90 comprimé(s)", 90),
+        )
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            SaisieALaMainEcran(saisieALaMain(SaisieOuverte(texte = "triatec", specialite = triatec, conditionnements = conditionnements)), gestesSaisie)
+        }
+    }
+
+    @Test
+    fun horsBase() = capturer("stock-25-hors-base.png") {
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            SaisieALaMainEcran(saisieALaMain(SaisieOuverte(texte = "arnica", horsBase = HorsBaseTape("Arnica montana 9 CH", "80"))), gestesSaisie)
         }
     }
 }

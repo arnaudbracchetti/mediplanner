@@ -1,5 +1,6 @@
 package app.mediplanner.ui.ordonnances
 
+import app.mediplanner.core.ProduitId
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.Identifiants
@@ -30,6 +31,7 @@ class ListeOrdonnancesEtatTest {
         override fun ligne() = LigneId("l${++n}")
         override fun boite() = error("Pas de boîte ici")
         override fun mouvement() = error("Pas de mouvement ici")
+        override fun produit() = ProduitId("hors-base")
     }
 
     private fun renouveler(prescripteur: String, date: LocalDate, mois: Int, vararg lignes: String) =

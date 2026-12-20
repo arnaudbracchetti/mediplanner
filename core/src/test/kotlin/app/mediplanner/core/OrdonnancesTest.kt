@@ -17,6 +17,7 @@ private fun identifiants() = object : Identifiants {
     override fun ligne() = LigneId("l${++l}")
     override fun boite() = error("Pas de boîte ici")
     override fun mouvement() = error("Pas de mouvement ici")
+    override fun produit() = ProduitId("hors-base")
 }
 
 private fun unLeMatin(libelle: String) = BrouillonLigne.libre(libelle).plus(Moment.MATIN).plus(Moment.MATIN)
@@ -166,7 +167,7 @@ class ScanPendantLaSaisieTest {
             listOf(
                 Effet.OrdonnanceCreee(o),
                 Effet.ProduitCree(biogaran.produit),
-                Effet.EquivalenceCreee(Equivalence(CIP_RAMIPRIL_BIOGARAN, LigneId("l1"), Quantite.unites(1))),
+                Effet.EquivalenceCreee(Equivalence(ProduitId(CIP_RAMIPRIL_BIOGARAN), LigneId("l1"), Quantite.unites(1))),
                 Effet.PrisesARecalculer,
             ),
             resultat.effets,

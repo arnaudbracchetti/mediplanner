@@ -1,5 +1,6 @@
 package app.mediplanner.ui.stock
 
+import app.mediplanner.core.ProduitId
 import android.os.Looper
 import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.BoiteId
@@ -43,16 +44,19 @@ class EntreeEnCoursViewModelTest {
         override fun ligne() = LigneId("l${++n}")
         override fun boite() = BoiteId("b${++n}")
         override fun mouvement() = MouvementId("m${++n}")
+        override fun produit() = ProduitId("hors-base")
     }
 
-    /** Rien n'est dans la base médicaments : le produit scanné vient du stock. */
+    /** La base médicaments ne connaît que 25 paracétamols : le produit scanné vient du stock. */
     private val medicaments = object : BaseMedicaments {
         override fun groupesParSubstance(texte: String) = emptyList<GroupeGenerique>()
-        override fun specialitesParNom(texte: String) = emptyList<Specialite>()
+        override fun specialitesParNom(texte: String) =
+            if ("paracetamol".startsWith(texte)) (1..25).map { Specialite("p$it", "PARACETAMOL %02d 500 mg, comprimé".format(it)) } else emptyList()
         override fun specialitesHorsGroupeParSubstance(texte: String) = emptyList<Specialite>()
         override fun specialite(cis: String): Specialite? = null
         override fun groupe(code: String): GroupeGenerique? = null
         override fun presentation(cip13: String): Presentation? = null
+        override fun presentations(cis: String) = emptyList<Presentation>()
         override fun groupeDeLaSpecialite(cis: String): GroupeGenerique? = null
         override fun membres(codeGroupe: String) = emptyList<MembreGroupe>()
         override fun substances(cis: String) = emptyList<String>()
@@ -80,7 +84,7 @@ class EntreeEnCoursViewModelTest {
     private fun entreeLaissee(): StockViewModel {
         val vm = ouvrir()
         vm.commencerEntree()
-        repeat(3) { vm.codeLu(ramipril.cip13) {} }
+        repeat(3) { vm.codeLu(checkNotNull(ramipril.cip13)) {} }
         attendre { vm.entree.value?.brouillon?.nombreDeBoites == 3 }
         vm.voirRecapitulatif()
         vm.choisir(0, lignes[0])
@@ -88,6 +92,75 @@ class EntreeEnCoursViewModelTest {
         vm.restantes(1, "12")
         attendre { base.lireEntree() == vm.entree.value?.brouillon }
         return vm
+    }
+
+    @Test
+    fun `un produit inconnu de la base se complète, entre en stock, puis se retrouve par son CIP13 au scan suivant`() {
+        val vm = ouvrir()
+        vm.commencerEntree()
+        vm.codeLu("(01)03400930000090(21)S1") {}
+        attendre { vm.entree.value?.brouillon?.nombreDeBoites == 1 }
+        assertEquals("Produit inconnu ajouté : complète-le au récapitulatif", vm.entree.value?.bandeau)
+        vm.voirRecapitulatif()
+        vm.nom(0, "Tahor 20 mg")
+        vm.unites(0, "28")
+        vm.ouvrirRattachement(0)
+        attendre { vm.entree.value?.feuille != null }
+        vm.rattacher(lignes[0])
+        attendre { vm.entree.value?.brouillon?.rangees?.single()?.ligne == lignes[0] }
+        attendre { base.lireEntree() == vm.entree.value?.brouillon }
+        vm.valider()
+        attendre { vm.entree.value == null }
+
+        assertEquals(Produit("3400930000090", "Tahor 20 mg", "", 28), base.lireStock().produitDuCip13("3400930000090"))
+        val suivant = ouvrir()
+        suivant.commencerEntree()
+        suivant.codeLu("(01)03400930000090(21)S2") {}
+        attendre { suivant.entree.value?.brouillon?.nombreDeBoites == 1 }
+        assertEquals("Tahor 20 mg ajouté", suivant.entree.value?.bandeau)
+    }
+
+    @Test
+    fun `« Saisir à la main » hors base ajoute le produit au récapitulatif, et le retour remonte d'une étape`() {
+        val vm = ouvrir()
+        vm.commencerEntree()
+        vm.ouvrirSaisie()
+        vm.texteSaisie("Arnica")
+        vm.ouvrirHorsBase()
+        assertEquals(HorsBaseTape(nom = "Arnica"), vm.entree.value?.saisie?.horsBase)
+        vm.retourSaisie()
+        assertEquals(null, vm.entree.value?.saisie?.horsBase)
+        vm.ouvrirHorsBase()
+        vm.nomHorsBase("Arnica montana 9 CH")
+        vm.unitesHorsBase("80 granules")
+        vm.ajouterHorsBase()
+        attendre { vm.entree.value?.brouillon?.nombreDeBoites == 1 }
+
+        val rangee = checkNotNull(vm.entree.value).brouillon.rangees.single()
+        assertEquals(Produit(ProduitId("hors-base"), null, "Arnica montana 9 CH", "", 80), rangee.produit)
+        assertNull(vm.entree.value?.saisie)
+        assertEquals(EtapeEntree.SCAN, vm.entree.value?.etape)
+        attendre { base.lireEntree() == vm.entree.value?.brouillon }
+    }
+
+    @Test
+    fun `« Voir plus » montre la suite d'une longue liste, et « Il n'est pas dans la base » n'apparaît qu'à la fin`() {
+        val vm = ouvrir()
+        vm.commencerEntree()
+        vm.ouvrirSaisie()
+        vm.texteSaisie("paracetamol")
+        attendre { vm.entree.value?.saisie?.cherche == "paracetamol" }
+        val premiere = saisieALaMain(checkNotNull(vm.entree.value?.saisie))
+        assertEquals(20, premiere.options.size)
+        assertEquals(null, premiere.horsBaseLien)
+
+        vm.voirPlusSaisie()
+        attendre { vm.entree.value?.saisie?.resultats?.size == 25 }
+
+        val toutes = saisieALaMain(checkNotNull(vm.entree.value?.saisie))
+        assertEquals("Paracetamol 25 500 mg", toutes.options.last().libelle)
+        assertEquals(null, toutes.voirPlus)
+        assertEquals("Il n'est pas dans la base", toutes.horsBaseLien)
     }
 
     @Test

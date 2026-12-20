@@ -13,12 +13,12 @@ value class MouvementId(val valeur: String)
 enum class StatutBoite { FERMEE, ENTAMEE, VIDE }
 
 /**
- * Une boîte physique d'un produit, désigné par son [cip13], affectée à une seule [ligne] d'ordonnance (ADR 0017).
+ * Une boîte physique d'un [produit], affectée à une seule [ligne] d'ordonnance (ADR 0017).
  * Unités en unités de produit (ADR 0009). [serie], [lot] et [peremption] viennent du Data Matrix quand il les donne.
  */
 data class Boite(
     val id: BoiteId,
-    val cip13: String,
+    val produit: ProduitId,
     val ligne: LigneId,
     val unitesInitiales: Quantite,
     val unitesRestantes: Quantite,
@@ -102,10 +102,13 @@ data class Annulation(
  */
 data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence>, val boites: List<Boite>) {
 
-    fun produit(cip13: String): Produit? = produits.firstOrNull { it.cip13 == cip13 }
+    fun produit(id: ProduitId): Produit? = produits.firstOrNull { it.id == id }
 
-    /** Une équivalence est déjà mémorisée entre ce produit et cette [ligne]. */
-    fun estEquivalent(cip13: String, ligne: LigneId?): Boolean = equivalences.any { it.cip13 == cip13 && it.ligne == ligne }
+    /** Le produit qui porte ce CIP13 : copié de la base au scan, ou complété par le patient quand la base ne le connaissait pas. */
+    fun produitDuCip13(cip13: String): Produit? = produits.firstOrNull { it.cip13 == cip13 }
+
+    /** Une équivalence est déjà mémorisée entre ce [produit] et cette [ligne]. */
+    fun estEquivalent(produit: ProduitId, ligne: LigneId?): Boolean = equivalences.any { it.produit == produit && it.ligne == ligne }
 
     /**
      * Comment ce [produit] tiendrait à la [ligne] choisie à la main : une équivalence déjà mémorisée la garde ; une ligne que le
@@ -113,14 +116,14 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
      * [ratioPrerempli].
      */
     fun affectationPour(produit: Produit, ligne: LigneOrdonnance, base: BaseMedicaments): Affectation = when {
-        estEquivalent(produit.cip13, ligne.id) -> Affectation.Memorisee(ligne.id)
-        base.reconnaitre(produit.cip13)?.reconnait(ligne) == true -> Affectation.Generique(ligne.id)
+        estEquivalent(produit.id, ligne.id) -> Affectation.Memorisee(ligne.id)
+        produit.cip13?.let { base.reconnaitre(it) }?.reconnait(ligne) == true -> Affectation.Generique(ligne.id)
         else -> Affectation.Manuelle(ligne.id, ratioPrerempli(produit.nom, ligne.libelle))
     }
 
     /** Les lignes du traitement (non retirées, d'ordonnances actives) qui ont une équivalence avec ce produit. */
-    fun lignesPossibles(cip13: String, ordonnances: Ordonnances): List<LigneOrdonnance> {
-        val equivalentes = equivalences.filter { it.cip13 == cip13 }.map { it.ligne }.toSet()
+    fun lignesPossibles(produit: ProduitId, ordonnances: Ordonnances): List<LigneOrdonnance> {
+        val equivalentes = equivalences.filter { it.produit == produit }.map { it.ligne }.toSet()
         return ordonnances.traitement.filter { it.id in equivalentes }
     }
 
@@ -132,7 +135,7 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
      * l'équivalence de leur produit, en unités de ligne. Les contenants, qui n'existent pas encore, comptent pour 0.
      */
     fun stockLigne(ligne: LigneId): Quantite = boitesEnStock(ligne)
-        .fold(Quantite.ZERO) { somme, b -> somme + b.unitesRestantes.fois(ratio(b.cip13, ligne)) }
+        .fold(Quantite.ZERO) { somme, b -> somme + b.unitesRestantes.fois(ratio(b.produit, ligne)) }
 
     /**
      * Couverture (§8.3) : jours entiers de traitement que le stock de la [ligne] permet encore, `stock_ligne / conso_jour`.
@@ -145,8 +148,8 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
     }
 
     /** Une boîte non vide a toujours une équivalence avec sa ligne ; à défaut, ses unités comptent telles quelles. */
-    fun ratio(cip13: String, ligne: LigneId): Quantite =
-        equivalences.firstOrNull { it.cip13 == cip13 && it.ligne == ligne }?.ratio ?: Quantite.unites(1)
+    fun ratio(produit: ProduitId, ligne: LigneId): Quantite =
+        equivalences.firstOrNull { it.produit == produit && it.ligne == ligne }?.ratio ?: Quantite.unites(1)
 
     /**
      * « Enregistrer » est permis : inventaire et autre prennent un compte réel entre 0 et les unités initiales, non nul pour une
@@ -160,7 +163,7 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
         return when (raison.saisie) {
             SaisieAjustement.COMPTE_REEL ->
                 quantite != null && quantite >= Quantite.ZERO && quantite <= b.unitesInitiales &&
-                    !(vide && (quantite.estZero || !estEquivalent(b.cip13, b.ligne)))
+                    !(vide && (quantite.estZero || !estEquivalent(b.produit, b.ligne)))
             SaisieAjustement.EN_MOINS -> !vide && quantite != null && quantite > Quantite.ZERO
             SaisieAjustement.AUCUNE -> !vide
         }
@@ -210,7 +213,7 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
         annulation.boites.forEach { a -> check(boites.any { it.id == a.id }) { "Boîte inconnue : ${a.id.valeur}" } }
         val effets = mutableListOf<Effet>()
         var eqs = equivalences.filterNot { e -> annulation.equivalencesCreees.any { it.meme(e) } }
-        effets += annulation.equivalencesCreees.map { Effet.EquivalenceSupprimee(it.cip13, it.ligne) }
+        effets += annulation.equivalencesCreees.map { Effet.EquivalenceSupprimee(it.produit, it.ligne) }
         annulation.equivalencesAvant.forEach { avant ->
             if (eqs.any { it.meme(avant) }) {
                 eqs = eqs.map { if (it.meme(avant)) avant else it }
@@ -260,10 +263,10 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
         check(avant.statut != StatutBoite.VIDE) { "Une boîte vide ne change pas de prescription" }
         check(vers != avant.ligne) { "La boîte est déjà sur cette prescription" }
         check(ordonnances.traitement.any { it.id == vers }) { "Prescription hors du traitement" }
-        val equivalence = if (estEquivalent(avant.cip13, vers)) null else {
+        val equivalence = if (estEquivalent(avant.produit, vers)) null else {
             val ratio = checkNotNull(affectation.ratioACreer) { "Il faut un ratio pour cette prescription" }
             check(ratio > Quantite.ZERO) { "Ratio nul" }
-            Equivalence(avant.cip13, vers, ratio)
+            Equivalence(avant.produit, vers, ratio)
         }
         val apres = avant.copy(ligne = vers)
         val mouvement = Mouvement(identifiants.mouvement(), boite, avant.ligne, maintenant, TypeMouvement.REAFFECTATION, Quantite.ZERO, vers = vers)
@@ -277,34 +280,34 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
      * « Modifier le ratio » d'un produit équivalent à la [ligne] : il vaut pour toutes les boîtes de ce produit sur la ligne,
      * et le stock se recalcule tout de suite, sans mouvement.
      */
-    fun modifierRatio(cip13: String, ligne: LigneId, ratio: Quantite): ResultatStock {
+    fun modifierRatio(produit: ProduitId, ligne: LigneId, ratio: Quantite): ResultatStock {
         check(ratio > Quantite.ZERO) { "Ratio nul" }
-        check(estEquivalent(cip13, ligne)) { "Équivalence inconnue" }
-        val modifiee = Equivalence(cip13, ligne, ratio)
+        check(estEquivalent(produit, ligne)) { "Équivalence inconnue" }
+        val modifiee = Equivalence(produit, ligne, ratio)
         return ResultatStock(
-            copy(equivalences = equivalences.map { if (it.cip13 == cip13 && it.ligne == ligne) modifiee else it }),
+            copy(equivalences = equivalences.map { if (it.produit == produit && it.ligne == ligne) modifiee else it }),
             listOf(Effet.EquivalenceModifiee(modifiee)),
         ).annulable(this)
     }
 
     /** Les boîtes non vides de ce produit sur la [ligne] : elles doivent changer de prescription ou sortir du stock avant [supprimerEquivalence]. */
-    fun boitesARegler(cip13: String, ligne: LigneId): List<Boite> = boitesEnStock(ligne).filter { it.cip13 == cip13 }
+    fun boitesARegler(produit: ProduitId, ligne: LigneId): List<Boite> = boitesEnStock(ligne).filter { it.produit == produit }
 
     /** Les unités restantes de ce produit déjà affectées à la [ligne], en unités de produit : pour choisir à l'entrée en connaissance de cause. */
-    fun unitesDuProduit(cip13: String, ligne: LigneId): Quantite =
-        boitesARegler(cip13, ligne).fold(Quantite.ZERO) { somme, b -> somme + b.unitesRestantes }
+    fun unitesDuProduit(produit: ProduitId, ligne: LigneId): Quantite =
+        boitesARegler(produit, ligne).fold(Quantite.ZERO) { somme, b -> somme + b.unitesRestantes }
 
     /**
      * « Ce n'est pas ce médicament » : l'équivalence entre ce produit et la [ligne] disparaît. Refusé tant qu'il reste des
      * [boitesARegler] : une boîte non vide n'est jamais sur une ligne sans équivalence avec son produit. Les boîtes vides et le
      * journal gardent leur ancienne affectation.
      */
-    fun supprimerEquivalence(cip13: String, ligne: LigneId): ResultatStock {
-        check(estEquivalent(cip13, ligne)) { "Équivalence inconnue" }
-        check(boitesARegler(cip13, ligne).isEmpty()) { "Il reste des boîtes de ce produit sur cette prescription" }
+    fun supprimerEquivalence(produit: ProduitId, ligne: LigneId): ResultatStock {
+        check(estEquivalent(produit, ligne)) { "Équivalence inconnue" }
+        check(boitesARegler(produit, ligne).isEmpty()) { "Il reste des boîtes de ce produit sur cette prescription" }
         return ResultatStock(
-            copy(equivalences = equivalences.filterNot { it.cip13 == cip13 && it.ligne == ligne }),
-            listOf(Effet.EquivalenceSupprimee(cip13, ligne)),
+            copy(equivalences = equivalences.filterNot { it.produit == produit && it.ligne == ligne }),
+            listOf(Effet.EquivalenceSupprimee(produit, ligne)),
         ).annulable(this)
     }
 
@@ -321,15 +324,15 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
         identifiants: Identifiants,
     ): ResultatStock {
         val b = boites.single { it.id == boite }
-        val cip13 = b.cip13
+        val produit = b.produit
         val ligne = b.ligne
         check(b.statut != StatutBoite.VIDE) { "Cette boîte n'est pas à régler" }
         val reglee = when (reglement) {
             is ReglementBoite.ChangerDePrescription -> reaffecter(boite, reglement.affectation, ordonnances, maintenant, identifiants)
             ReglementBoite.SortirDuStock -> ajuster(boite, RaisonAjustement.AUTRE, Quantite.ZERO, NOTE_PAS_CE_MEDICAMENT, maintenant, identifiants)
         }
-        if (reglee.stock.boitesARegler(cip13, ligne).isNotEmpty()) return reglee
-        val suppression = reglee.stock.supprimerEquivalence(cip13, ligne)
+        if (reglee.stock.boitesARegler(produit, ligne).isNotEmpty()) return reglee
+        val suppression = reglee.stock.supprimerEquivalence(produit, ligne)
         return ResultatStock(suppression.stock, reglee.effets + suppression.effets).annulable(this)
     }
 
@@ -344,7 +347,7 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
         var resteEnUnitesDeLigne = dose
         while (resteEnUnitesDeLigne > Quantite.ZERO) {
             val avant = stock.boiteSource(ligne) ?: break
-            val ratio = ratio(avant.cip13, ligne)
+            val ratio = ratio(avant.produit, ligne)
             val besoinEnUnitesDeProduit = resteEnUnitesDeLigne.divisePar(ratio)
             if (besoinEnUnitesDeProduit.estZero) break
             val manque = besoinEnUnitesDeProduit - avant.unitesRestantes
@@ -377,7 +380,7 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
     }
 
     /** La même équivalence, quel que soit son ratio : même produit, même ligne. */
-    private fun Equivalence.meme(autre: Equivalence) = cip13 == autre.cip13 && ligne == autre.ligne
+    private fun Equivalence.meme(autre: Equivalence) = produit == autre.produit && ligne == autre.ligne
 
     private fun remplacer(boite: Boite) = copy(boites = boites.map { if (it.id == boite.id) boite else it })
 
@@ -385,7 +388,8 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
      * « Entrer en stock » à la fin du récapitulatif : [Rangee.nombre] boîtes fermées par rangée, avec ses unités par boîte,
      * entrées [maintenant], et un mouvement « entrée de boîte » par boîte. La boîte d'une rangée entamée entre entamée, avec
      * ses unités restantes, que son mouvement ajoute au stock. Une rangée proposée par le groupe ou rattachée à la
-     * main mémorise d'abord son produit, s'il est nouveau, et son équivalence (PRO-5). Une rangée remise fait revenir sa
+     * main mémorise d'abord son produit, s'il est nouveau, et son équivalence (PRO-5) ; un produit inconnu de la base ou hors base
+     * est créé avec le nom et les unités par boîte saisis (PRO-3). Une rangée remise fait revenir sa
      * boîte vide, entamée avec ses unités restantes, par un ajustement « inventaire ». Rien n'entre avant cet appel.
      */
     fun entrer(brouillon: BrouillonEntree, ordonnances: Ordonnances, maintenant: LocalDateTime, identifiants: Identifiants): ResultatStock {
@@ -393,13 +397,16 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
         val traitement = ordonnances.traitement.map { it.id }.toSet()
         check(brouillon.rangees.all { r ->
             val ligne = r.ligne
-            ligne in traitement && (r.affectation !is Affectation.Memorisee || estEquivalent(r.produit.cip13, ligne))
+            ligne in traitement && (r.affectation !is Affectation.Memorisee || estEquivalent(r.produit.id, ligne))
         }) { "Une rangée n'est plus sur une ligne possible" }
-        val nouveauxProduits = brouillon.rangees.map { it.produit }.filter { p -> produit(p.cip13) == null }.distinctBy { it.cip13 }
+        // un produit que la base ne décrit pas (inconnu, ou hors base) est créé avec les unités par boîte confirmées
+        val nouveauxProduits = brouillon.rangees.filter { produit(it.produit.id) == null }.distinctBy { it.produit.id }.map { r ->
+            if (r.aCompleter || r.produit.cip13 == null) r.produit.copy(unitesParBoite = r.unitesParBoite) else r.produit
+        }
         val nouvellesEquivalences = brouillon.rangees
-            .mapNotNull { r -> r.affectation.ratioACreer?.let { Equivalence(r.produit.cip13, checkNotNull(r.ligne), it) } }
-            .filter { !estEquivalent(it.cip13, it.ligne) }
-            .distinctBy { it.cip13 to it.ligne }
+            .mapNotNull { r -> r.affectation.ratioACreer?.let { Equivalence(r.produit.id, checkNotNull(r.ligne), it) } }
+            .filter { !estEquivalent(it.produit, it.ligne) }
+            .distinctBy { it.produit to it.ligne }
         val effets = mutableListOf<Effet>()
         effets += nouveauxProduits.map { Effet.ProduitCree(it) }
         effets += nouvellesEquivalences.map { Effet.EquivalenceCreee(it) }
@@ -422,7 +429,7 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
             val ligne = checkNotNull(r.ligne)
             r.codes.map { code ->
                 val boite = Boite(
-                    identifiants.boite(), r.produit.cip13, ligne, unites, restantes, statut, maintenant.date,
+                    identifiants.boite(), r.produit.id, ligne, unites, restantes, statut, maintenant.date,
                     serie = code?.serie, lot = code?.lot, peremption = code?.peremption,
                 )
                 effets += Effet.BoiteEntree(boite)

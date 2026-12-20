@@ -24,13 +24,13 @@ private val A_RENOUVELER = Nature.ARenouveler(Duree(3, UniteDuree.MOIS))
 
 private fun boite(id: String, ligne: LigneId, restantes: Int, initiales: Int = 30, entreeLe: LocalDate = LocalDate(2026, 12, 1)) =
     Boite(
-        BoiteId(id), RAMIPRIL.cip13, ligne, Quantite.unites(initiales), Quantite.unites(restantes),
+        BoiteId(id), RAMIPRIL.id, ligne, Quantite.unites(initiales), Quantite.unites(restantes),
         if (restantes == 0) StatutBoite.VIDE else StatutBoite.ENTAMEE, entreeLe,
     )
 
 private fun stock(vararg boites: Boite, ratio: Quantite = Quantite.unites(1)) = Stock(
     listOf(RAMIPRIL),
-    boites.map { it.ligne }.distinct().map { Equivalence(RAMIPRIL.cip13, it, ratio) },
+    boites.map { it.ligne }.distinct().map { Equivalence(RAMIPRIL.id, it, ratio) },
     boites.toList(),
 )
 

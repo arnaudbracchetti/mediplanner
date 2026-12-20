@@ -208,6 +208,7 @@ private fun nouveauxIds() = object : Identifiants {
     override fun ligne() = LigneId("n${++n}")
     override fun boite() = error("Pas de boîte ici")
     override fun mouvement() = error("Pas de mouvement ici")
+    override fun produit() = ProduitId("hors-base")
 }
 
 private val LE_20 = LocalDate(2026, 12, 20)
@@ -291,7 +292,7 @@ class ValidationModificationTest {
         val m = BrouillonModification.de(MARTIN).ajouterLigne(BrouillonLigne.depuisProduit(biogaran).plus(Moment.SOIR))
         val effets = ordonnances.modifier(m, LE_20, nouveauxIds()).effets
         assertTrue(Effet.ProduitCree(biogaran.produit) in effets)
-        assertTrue(Effet.EquivalenceCreee(Equivalence(biogaran.produit.cip13, LigneId("n1"), Quantite.unites(1))) in effets)
+        assertTrue(Effet.EquivalenceCreee(Equivalence(biogaran.produit.id, LigneId("n1"), Quantite.unites(1))) in effets)
     }
 
     @Test

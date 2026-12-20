@@ -1,5 +1,6 @@
 package app.mediplanner.ui.ordonnances
 
+import app.mediplanner.core.ProduitId
 import app.mediplanner.core.ProduitReconnu
 import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.Effet
@@ -33,6 +34,7 @@ class SaisieOrdonnanceTest {
         override fun ligne() = LigneId("l${++n}")
         override fun boite() = error("Pas de boîte ici")
         override fun mouvement() = error("Pas de mouvement ici")
+        override fun produit() = ProduitId("hors-base")
     }
 
     private fun enTeteRemplie() = SaisieOrdonnance.nouvelle(aujourdhui)
@@ -242,7 +244,7 @@ class SaisieOrdonnanceTest {
         val effets = saisie.valider(Ordonnances(emptyList()), aujourdhui, ids).effets
         val ligne = effets.filterIsInstance<Effet.OrdonnanceCreee>().single().ordonnance.lignes.single()
         assertEquals(Effet.ProduitCree(biogaranReconnu.produit), effets[1])
-        assertEquals(Effet.EquivalenceCreee(Equivalence("3400930000038", ligne.id, Quantite.unites(1))), effets[2])
+        assertEquals(Effet.EquivalenceCreee(Equivalence(ProduitId("3400930000038"), ligne.id, Quantite.unites(1))), effets[2])
     }
 
     @Test

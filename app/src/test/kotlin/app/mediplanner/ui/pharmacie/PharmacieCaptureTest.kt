@@ -20,6 +20,7 @@ import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
 import app.mediplanner.core.Produit
+import app.mediplanner.core.ProduitId
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Rythme
 import app.mediplanner.core.SeuilCouverture
@@ -83,7 +84,7 @@ class PharmacieCaptureTest {
     private val pLevothyrox = Produit("3400930000076", "Levothyrox 75 microgrammes", "30 comprimé(s)", 30)
 
     private fun boite(id: String, ligne: LigneOrdonnance, produit: Produit, restantes: Int, initiales: Int) = Boite(
-        BoiteId(id), produit.cip13, ligne.id, Quantite.unites(initiales), Quantite.unites(restantes), StatutBoite.ENTAMEE, LocalDate(2026, 12, 1),
+        BoiteId(id), produit.id, ligne.id, Quantite.unites(initiales), Quantite.unites(restantes), StatutBoite.ENTAMEE, LocalDate(2026, 12, 1),
     )
 
     private val boites = listOf(
@@ -98,7 +99,7 @@ class PharmacieCaptureTest {
 
     private val stock = Stock(
         listOf(pRamipril, pMetformine, pAtorvastatine, pDoliprane, pBisoprolol, pLevothyrox),
-        boites.map { Equivalence(it.cip13, it.ligne, Quantite.unites(1)) },
+        boites.map { Equivalence(it.produit, it.ligne, Quantite.unites(1)) },
         boites,
     )
 

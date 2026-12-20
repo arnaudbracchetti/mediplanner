@@ -1,10 +1,22 @@
 package app.mediplanner.core
 
 /**
- * Médicament réellement délivré (GLOSSARY.md, Produit), tel que copié depuis la base médicaments
- * au moment du scan (ADR 0005) : il ne dépend plus de la base ensuite.
+ * Ce qui désigne un produit dans le stock, ses équivalences et ses boîtes : son CIP13 quand il en a un, sinon un identifiant
+ * interne donné par [Identifiants.produit] (produit hors base, saisi à la main).
  */
-data class Produit(val cip13: String, val nom: String, val conditionnement: String, val unitesParBoite: Int?)
+@JvmInline
+value class ProduitId(val valeur: String)
+
+/**
+ * Médicament réellement délivré (GLOSSARY.md, Produit), tel que copié depuis la base médicaments
+ * au moment du scan (ADR 0005) : il ne dépend plus de la base ensuite. Un produit que la base ne connaît pas garde le
+ * nom et les unités saisis par le patient ; un produit hors base n'a pas de [cip13].
+ */
+data class Produit(val id: ProduitId, val cip13: String?, val nom: String, val conditionnement: String, val unitesParBoite: Int?) {
+    /** Un produit qui a un CIP13 est désigné par lui. */
+    constructor(cip13: String, nom: String, conditionnement: String, unitesParBoite: Int?) :
+        this(ProduitId(cip13), cip13, nom, conditionnement, unitesParBoite)
+}
 
 /**
  * Un produit reconnu dans la base médicaments par son CIP13, au scan. [substituables] : la spécialité du produit,

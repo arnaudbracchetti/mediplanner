@@ -17,12 +17,13 @@ private class IdsAjustement : Identifiants {
     override fun ligne() = error("inutile")
     override fun boite() = error("inutile")
     override fun mouvement() = MouvementId("m${++m}")
+    override fun produit() = ProduitId("hors-base")
 }
 
 private fun boite(restantes: String, statut: StatutBoite = StatutBoite.ENTAMEE, videeLe: LocalDate? = null) =
-    Boite(BoiteId("b1"), "3400930000038", L1, Quantite.unites(30), Quantite.parse(restantes), statut, LocalDate(2026, 12, 1), videeLe = videeLe)
+    Boite(BoiteId("b1"), ProduitId("3400930000038"), L1, Quantite.unites(30), Quantite.parse(restantes), statut, LocalDate(2026, 12, 1), videeLe = videeLe)
 
-private fun stock(b: Boite) = Stock(emptyList(), listOf(Equivalence(b.cip13, b.ligne, Quantite.unites(1))), listOf(b))
+private fun stock(b: Boite) = Stock(emptyList(), listOf(Equivalence(b.produit, b.ligne, Quantite.unites(1))), listOf(b))
 
 private fun ajuster(b: Boite, raison: RaisonAjustement, quantite: String?, note: String? = null) =
     stock(b).ajuster(b.id, raison, quantite?.let(Quantite::parse), note, MAINTENANT, IdsAjustement())

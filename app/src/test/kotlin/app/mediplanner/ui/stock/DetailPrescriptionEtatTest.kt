@@ -15,6 +15,7 @@ import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
 import app.mediplanner.core.Produit
+import app.mediplanner.core.ProduitId
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Rythme
@@ -54,21 +55,21 @@ private val BIOGARAN = Produit("3400930000038", "Ramipril Biogaran 5 mg", "30 co
 private val TRIATEC = Produit("3400930000014", "Triatec 5 mg", "plaquette(s) de 30 comprimé(s)", 30)
 
 private fun boite(
-    id: String, cip13: String, restantes: String, statut: StatutBoite, entree: LocalDate, peremption: LocalDate? = null, ligne: LigneId = RAMIPRIL.id,
+    id: String, produit: ProduitId, restantes: String, statut: StatutBoite, entree: LocalDate, peremption: LocalDate? = null, ligne: LigneId = RAMIPRIL.id,
     videeLe: LocalDate? = null,
-) = Boite(BoiteId(id), cip13, ligne, Quantite.unites(30), Quantite.parse(restantes), statut, entree, videeLe, peremption = peremption)
+) = Boite(BoiteId(id), produit, ligne, Quantite.unites(30), Quantite.parse(restantes), statut, entree, videeLe, peremption = peremption)
 
 private val STOCK = Stock(
     listOf(BIOGARAN, TRIATEC),
-    listOf(Equivalence(BIOGARAN.cip13, RAMIPRIL.id, Quantite.unites(1)), Equivalence(TRIATEC.cip13, RAMIPRIL.id, Quantite.unites(1))),
+    listOf(Equivalence(BIOGARAN.id, RAMIPRIL.id, Quantite.unites(1)), Equivalence(TRIATEC.id, RAMIPRIL.id, Quantite.unites(1))),
     listOf(
-        boite("b1", BIOGARAN.cip13, "0", StatutBoite.VIDE, LocalDate(2026, 11, 2), videeLe = LocalDate(2026, 11, 14)),
-        boite("b2", BIOGARAN.cip13, "12,5", StatutBoite.ENTAMEE, LocalDate(2026, 12, 2), peremption = LocalDate(2028, 4, 30)),
-        boite("b3", TRIATEC.cip13, "30", StatutBoite.FERMEE, LocalDate(2026, 12, 12)),
-        boite("b4", BIOGARAN.cip13, "30", StatutBoite.FERMEE, LocalDate(2026, 12, 12)),
-        boite("b6", BIOGARAN.cip13, "30", StatutBoite.FERMEE, LocalDate(2026, 12, 18)),
-        boite("b7", TRIATEC.cip13, "30", StatutBoite.FERMEE, LocalDate(2026, 12, 19)),
-        boite("b5", BIOGARAN.cip13, "20", StatutBoite.ENTAMEE, LocalDate(2026, 12, 2), ligne = KARDEGIC.id),
+        boite("b1", BIOGARAN.id, "0", StatutBoite.VIDE, LocalDate(2026, 11, 2), videeLe = LocalDate(2026, 11, 14)),
+        boite("b2", BIOGARAN.id, "12,5", StatutBoite.ENTAMEE, LocalDate(2026, 12, 2), peremption = LocalDate(2028, 4, 30)),
+        boite("b3", TRIATEC.id, "30", StatutBoite.FERMEE, LocalDate(2026, 12, 12)),
+        boite("b4", BIOGARAN.id, "30", StatutBoite.FERMEE, LocalDate(2026, 12, 12)),
+        boite("b6", BIOGARAN.id, "30", StatutBoite.FERMEE, LocalDate(2026, 12, 18)),
+        boite("b7", TRIATEC.id, "30", StatutBoite.FERMEE, LocalDate(2026, 12, 19)),
+        boite("b5", BIOGARAN.id, "20", StatutBoite.ENTAMEE, LocalDate(2026, 12, 2), ligne = KARDEGIC.id),
     ),
 )
 
@@ -305,4 +306,5 @@ private object IdsTest : app.mediplanner.core.Identifiants {
     override fun ligne() = error("inutile")
     override fun boite() = error("inutile")
     override fun mouvement() = MouvementId("m99")
+    override fun produit() = ProduitId("hors-base")
 }

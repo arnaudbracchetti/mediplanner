@@ -12,7 +12,7 @@ data class PrescriptionARattacher(val ligne: LigneOrdonnance, val ordonnance: Or
  * attente, les probables en tête. Pas de recherche : l'ordre des ordonnances est gardé dans chaque groupe.
  */
 fun Ordonnances.prescriptionsARattacher(produit: Produit, base: BaseMedicaments): List<PrescriptionARattacher> {
-    val substancesDuProduit = base.presentation(produit.cip13)?.let { base.substances(it.cis) }.orEmpty().map(::normaliser).toSet()
+    val substancesDuProduit = produit.cip13?.let { base.presentation(it) }?.let { base.substances(it.cis) }.orEmpty().map(::normaliser).toSet()
     val motsDuProduit = mots(produit.nom)
     return liste.filter { it.statut == StatutOrdonnance.ACTIVE }
         .flatMap { o -> o.lignes.filter { !it.estRetiree }.map { it to o } }
@@ -69,6 +69,6 @@ private val DOSAGE = Regex("""(\d+(?:[.,]\d{1,3})?)\s*(microgrammes?|milligramme
  */
 fun BaseMedicaments.estLeMedicamentPrescrit(produit: Produit, ligne: LigneOrdonnance): Boolean {
     val r = ligne.rattachement
-    if (r is Rattachement.Specialite) return presentation(produit.cip13)?.cis == r.code
+    if (r is Rattachement.Specialite) return produit.cip13?.let { presentation(it) }?.cis == r.code
     return normaliser(produit.nom).replace(" ", "") == normaliser(ligne.libelle).replace(" ", "")
 }

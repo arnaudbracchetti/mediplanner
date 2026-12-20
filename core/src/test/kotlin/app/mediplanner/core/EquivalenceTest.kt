@@ -20,6 +20,7 @@ private class IdsEquivalence : Identifiants {
     override fun ligne() = error("inutile")
     override fun boite() = error("inutile")
     override fun mouvement() = MouvementId("m${++m}")
+    override fun produit() = ProduitId("hors-base")
 }
 
 private fun ligne(id: LigneId) = LigneOrdonnance(id, "Ramipril 5 mg", UniteLigne.COMPRIME, Posologie.de(Moment.SOIR to Quantite.unites(1)))
@@ -28,21 +29,21 @@ private val ORDONNANCES = Ordonnances(
     listOf(Ordonnance(OrdonnanceId("o1"), LocalDate(2026, 11, 2), "Dr Martin", Nature.Ponctuelle(null), StatutOrdonnance.ACTIVE, listOf(ligne(L1), ligne(L2)))),
 )
 
-private fun boite(id: String, restantes: String, cip13: String = CIP_10, ligne: LigneId = L1, statut: StatutBoite = StatutBoite.ENTAMEE) =
-    Boite(BoiteId(id), cip13, ligne, Quantite.unites(30), Quantite.parse(restantes), statut, LocalDate(2026, 12, 1))
+private fun boite(id: String, restantes: String, produit: ProduitId = ProduitId(CIP_10), ligne: LigneId = L1, statut: StatutBoite = StatutBoite.ENTAMEE) =
+    Boite(BoiteId(id), produit, ligne, Quantite.unites(30), Quantite.parse(restantes), statut, LocalDate(2026, 12, 1))
 
-private fun eq(cip13: String, ligne: LigneId, ratio: String) = Equivalence(cip13, ligne, Quantite.parse(ratio))
+private fun eq(cip13: String, ligne: LigneId, ratio: String) = Equivalence(ProduitId(cip13), ligne, Quantite.parse(ratio))
 
 /** Invariant (§ Équivalence) : une boîte non vide n'est jamais affectée à une ligne sans équivalence avec son produit. */
 private fun Stock.respecteInvariant(): Boolean =
-    boites.filter { it.statut != StatutBoite.VIDE }.all { b -> estEquivalent(b.cip13, b.ligne) }
+    boites.filter { it.statut != StatutBoite.VIDE }.all { b -> estEquivalent(b.produit, b.ligne) }
 
 class ModifierRatioTest {
     @Test
     fun `modifier le ratio vaut pour toutes les boîtes de ce produit sur la prescription, sans mouvement`() {
-        val stock = Stock(emptyList(), listOf(eq(CIP_10, L1, "1"), eq(CIP_5, L1, "1")), listOf(boite("b1", "10"), boite("b2", "30"), boite("b3", "5", CIP_5)))
+        val stock = Stock(emptyList(), listOf(eq(CIP_10, L1, "1"), eq(CIP_5, L1, "1")), listOf(boite("b1", "10"), boite("b2", "30"), boite("b3", "5", ProduitId(CIP_5))))
 
-        val resultat = stock.modifierRatio(CIP_10, L1, Quantite.unites(2))
+        val resultat = stock.modifierRatio(ProduitId(CIP_10), L1, Quantite.unites(2))
 
         assertEquals(listOf(Effet.EquivalenceModifiee(eq(CIP_10, L1, "2"))), resultat.effets)
         assertEquals(Quantite.unites(85), resultat.stock.stockLigne(L1))
@@ -52,8 +53,8 @@ class ModifierRatioTest {
     fun `un ratio nul ou une équivalence inconnue sont refusés`() {
         val stock = Stock(emptyList(), listOf(eq(CIP_10, L1, "1")), emptyList())
 
-        assertFailsWith<IllegalStateException> { stock.modifierRatio(CIP_10, L1, Quantite.ZERO) }
-        assertFailsWith<IllegalStateException> { stock.modifierRatio(CIP_10, L2, Quantite.unites(2)) }
+        assertFailsWith<IllegalStateException> { stock.modifierRatio(ProduitId(CIP_10), L1, Quantite.ZERO) }
+        assertFailsWith<IllegalStateException> { stock.modifierRatio(ProduitId(CIP_10), L2, Quantite.unites(2)) }
     }
 }
 
@@ -63,9 +64,9 @@ class PasCeMedicamentTest {
         val vide = boite("b0", "0", statut = StatutBoite.VIDE)
         val stock = Stock(emptyList(), listOf(eq(CIP_10, L1, "2"), eq(CIP_5, L1, "1")), listOf(vide))
 
-        val resultat = stock.supprimerEquivalence(CIP_10, L1)
+        val resultat = stock.supprimerEquivalence(ProduitId(CIP_10), L1)
 
-        assertEquals(listOf(Effet.EquivalenceSupprimee(CIP_10, L1)), resultat.effets)
+        assertEquals(listOf(Effet.EquivalenceSupprimee(ProduitId(CIP_10), L1)), resultat.effets)
         assertEquals(listOf(eq(CIP_5, L1, "1")), resultat.stock.equivalences)
         assertEquals(listOf(vide), resultat.stock.boites)
     }
@@ -74,8 +75,8 @@ class PasCeMedicamentTest {
     fun `la suppression est refusée tant qu'il reste une boîte non vide de ce produit sur la prescription`() {
         val stock = Stock(emptyList(), listOf(eq(CIP_10, L1, "2")), listOf(boite("b1", "4")))
 
-        assertEquals(listOf(boite("b1", "4")), stock.boitesARegler(CIP_10, L1))
-        assertFailsWith<IllegalStateException> { stock.supprimerEquivalence(CIP_10, L1) }
+        assertEquals(listOf(boite("b1", "4")), stock.boitesARegler(ProduitId(CIP_10), L1))
+        assertFailsWith<IllegalStateException> { stock.supprimerEquivalence(ProduitId(CIP_10), L1) }
     }
 
     @Test
@@ -93,25 +94,25 @@ class PasCeMedicamentTest {
             ),
             premiere.effets,
         )
-        assertTrue(premiere.stock.estEquivalent(CIP_10, L1))
+        assertTrue(premiere.stock.estEquivalent(ProduitId(CIP_10), L1))
 
         val derniere = premiere.stock.reglerPasCeMedicament(BoiteId("b2"), ReglementBoite.SortirDuStock, ORDONNANCES, MAINTENANT, ids)
 
-        assertEquals(Effet.EquivalenceSupprimee(CIP_10, L1), derniere.effets.last())
+        assertEquals(Effet.EquivalenceSupprimee(ProduitId(CIP_10), L1), derniere.effets.last())
         assertEquals(emptyList(), derniere.stock.equivalences)
         assertTrue(derniere.stock.respecteInvariant())
     }
 
     @Test
     fun `« Changer de prescription » réaffecte la boîte, et l'invariant tient à chaque étape`() {
-        val stock = Stock(emptyList(), listOf(eq(CIP_10, L1, "2"), eq(CIP_5, L1, "1")), listOf(boite("b1", "4"), boite("b2", "6"), boite("b3", "8", CIP_5)))
+        val stock = Stock(emptyList(), listOf(eq(CIP_10, L1, "2"), eq(CIP_5, L1, "1")), listOf(boite("b1", "4"), boite("b2", "6"), boite("b3", "8", ProduitId(CIP_5))))
         val ids = IdsEquivalence()
 
         val premiere = stock.reglerPasCeMedicament(
             BoiteId("b1"), ReglementBoite.ChangerDePrescription(Affectation.Manuelle(L2, Quantite.unites(2))), ORDONNANCES, MAINTENANT, ids,
         )
         assertTrue(premiere.stock.respecteInvariant())
-        assertTrue(premiere.stock.estEquivalent(CIP_10, L1))
+        assertTrue(premiere.stock.estEquivalent(ProduitId(CIP_10), L1))
 
         val derniere = premiere.stock.reglerPasCeMedicament(
             BoiteId("b2"), ReglementBoite.ChangerDePrescription(Affectation.Memorisee(L2)), ORDONNANCES, MAINTENANT, ids,

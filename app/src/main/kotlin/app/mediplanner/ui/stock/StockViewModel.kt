@@ -14,12 +14,16 @@ import app.mediplanner.core.LectureBoite
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.PrescriptionARattacher
 import app.mediplanner.core.Produit
+import app.mediplanner.core.ProduitId
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.ReglementBoite
 import app.mediplanner.core.ResultatStock
 import app.mediplanner.core.estLeMedicamentPrescrit
 import app.mediplanner.core.prescriptionsARattacher
+import app.mediplanner.core.rechercherSpecialites
+import app.mediplanner.core.MAX_RESULTATS
+import app.mediplanner.core.PageSpecialites
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Stock
 import app.mediplanner.core.SeuilCouverture
@@ -55,6 +59,7 @@ enum class EtapeEntree { SCAN, RECAPITULATIF }
  * Une entrée de boîtes en cours : son récapitulatif, l'étape affichée et le bandeau de la dernière lecture.
  * [ratiosTapes] : le texte des champs de ratio, par produit et prescription ([cleRatio]), tel que tapé. [feuille] : la feuille de rattachement ouverte.
  * [menu] : la rangée dont le menu « Corriger » est déplié ; [repartition] : « Répartir » ouvert sur une rangée.
+ * [saisie] : « Saisir à la main » ouvert par-dessus l'étape en cours.
  */
 data class EntreeEnCours(
     val brouillon: BrouillonEntree,
@@ -65,12 +70,13 @@ data class EntreeEnCours(
     val feuille: FeuilleOuverte? = null,
     val menu: Int? = null,
     val repartition: RepartitionOuverte? = null,
+    val saisie: SaisieOuverte? = null,
 )
 
 /**
  * Le détail ouvert de la prescription [ligne] : son [journal], dans l'ordre où il a été écrit, et [journalDeplie] pour « Tout
  * le journal » ; [ajustement] : « Ajuster » ou « Remettre en stock » ouvert sur une boîte ; [videsDepliees] : « Boîtes vides » ;
- * [prescrits] : les CIP13 des produits qui sont le médicament prescrit, lus dans la base médicaments avec le journal.
+ * [prescrits] : les produits qui sont le médicament prescrit, lus dans la base médicaments avec le journal.
  */
 data class DetailOuvert(
     val ligne: LigneId,
@@ -80,8 +86,8 @@ data class DetailOuvert(
     val videsDepliees: Boolean = false,
     val feuille: FeuilleReaffectationOuverte? = null,
     val ratioEdite: RatioEdite? = null,
-    val pasCeMedicament: String? = null,
-    val prescrits: Set<String> = emptySet(),
+    val pasCeMedicament: ProduitId? = null,
+    val prescrits: Set<ProduitId> = emptySet(),
 )
 
 /**
@@ -136,6 +142,7 @@ class StockViewModel(
     private var minuterieBandeau: Job? = null
     private val filtre = FiltreLectures()
     private var enregistrement: Job? = null
+    private var rechercheSaisie: Job? = null
 
     /** Les lectures et les rattachements passent l'un après l'autre : chacun part du récapitulatif laissé par le précédent. */
     private val lectures = Mutex()
@@ -229,7 +236,7 @@ class StockViewModel(
         val ordonnances = _ordonnances.value ?: return
         val stock = _stock.value ?: return
         val b = stock.boites.firstOrNull { it.id == boite } ?: return
-        val produit = stock.produit(b.cip13) ?: return
+        val produit = stock.produit(b.produit) ?: return
         viewModelScope.launch {
             val prescriptions = withContext(Dispatchers.IO) { ordonnances.prescriptionsARattacher(produit, base) }.filter { it.ligne.id != b.ligne }
             _detail.update { it?.copy(feuille = FeuilleReaffectationOuverte(boite, produit, prescriptions, depuisPasCeMedicament), ajustement = null) }
@@ -288,11 +295,11 @@ class StockViewModel(
     }
 
     /** « Modifier le ratio » d'un produit équivalent : la phrase s'ouvre, préremplie ; touché à nouveau, elle se replie. */
-    fun modifierRatio(cip13: String) {
+    fun modifierRatio(produit: ProduitId) {
         val stock = _stock.value ?: return
         _detail.update { d ->
             d?.copy(
-                ratioEdite = if (d.ratioEdite?.cip13 == cip13) null else RatioEdite(cip13, decimal(stock.ratio(cip13, d.ligne))),
+                ratioEdite = if (d.ratioEdite?.produit == produit) null else RatioEdite(produit, decimal(stock.ratio(produit, d.ligne))),
                 pasCeMedicament = null,
             )
         }
@@ -307,12 +314,12 @@ class StockViewModel(
         val stock = _stock.value ?: return
         val d = _detail.value ?: return
         val r = d.ratioEdite?.takeIf { it.permis } ?: return
-        geste(stock.modifierRatio(r.cip13, d.ligne, checkNotNull(r.ratioLu)), stock, "Le ratio n'a pas pu être enregistré. Réessaie.")
+        geste(stock.modifierRatio(r.produit, d.ligne, checkNotNull(r.ratioLu)), stock, "Le ratio n'a pas pu être enregistré. Réessaie.")
     }
 
     /** « Ce n'est pas ce médicament » sur un produit équivalent : le panneau s'ouvre ; touché à nouveau, il se replie. */
-    fun pasCeMedicament(cip13: String) = _detail.update { d ->
-        d?.copy(pasCeMedicament = if (d.pasCeMedicament == cip13) null else cip13, ratioEdite = null)
+    fun pasCeMedicament(produit: ProduitId) = _detail.update { d ->
+        d?.copy(pasCeMedicament = if (d.pasCeMedicament == produit) null else produit, ratioEdite = null)
     }
 
     fun fermerPasCeMedicament() = _detail.update { it?.copy(pasCeMedicament = null) }
@@ -330,9 +337,9 @@ class StockViewModel(
     fun confirmerPasCeMedicament() {
         val stock = _stock.value ?: return
         val d = _detail.value ?: return
-        val cip13 = d.pasCeMedicament ?: return
-        if (stock.boitesARegler(cip13, d.ligne).isNotEmpty()) return
-        geste(stock.supprimerEquivalence(cip13, d.ligne), stock, "L'équivalence n'a pas pu être supprimée. Réessaie.")
+        val produit = d.pasCeMedicament ?: return
+        if (stock.boitesARegler(produit, d.ligne).isNotEmpty()) return
+        geste(stock.supprimerEquivalence(produit, d.ligne), stock, "L'équivalence n'a pas pu être supprimée. Réessaie.")
     }
 
     /**
@@ -448,8 +455,8 @@ class StockViewModel(
         val stock = _stock.value
         val l = _ordonnances.value?.traitement?.firstOrNull { it.id == ligne }
         val (journal, prescrits) = withContext(Dispatchers.IO) {
-            val produits = stock?.equivalences.orEmpty().filter { it.ligne == ligne }.mapNotNull { stock?.produit(it.cip13) }
-            stockDepot.mouvements(ligne) to produits.filter { p -> l != null && base.estLeMedicamentPrescrit(p, l) }.map { it.cip13 }.toSet()
+            val produits = stock?.equivalences.orEmpty().filter { it.ligne == ligne }.mapNotNull { stock?.produit(it.produit) }
+            stockDepot.mouvements(ligne) to produits.filter { p -> l != null && base.estLeMedicamentPrescrit(p, l) }.map { it.id }.toSet()
         }
         _detail.update { d -> d?.takeIf { it.ligne == ligne }?.copy(journal = journal, prescrits = prescrits) }
     }
@@ -524,6 +531,114 @@ class StockViewModel(
         }
     }
 
+    /** « Saisir à la main », sous le scanner ou dans le récapitulatif : la recherche s'ouvre, vide. */
+    fun ouvrirSaisie() = _entree.update { it?.copy(saisie = SaisieOuverte(), bandeau = null, aRemettre = null) }
+
+    /**
+     * Retour depuis « Saisir à la main » : du formulaire hors base ou des conditionnements vers la recherche, gardée telle
+     * qu'elle était ; depuis la recherche, l'étape d'avant revient.
+     */
+    fun retourSaisie() = _entree.update { e ->
+        val s = e?.saisie ?: return@update e
+        e.copy(
+            saisie = when {
+                s.horsBase != null -> s.copy(horsBase = null)
+                s.specialite != null -> s.copy(specialite = null, conditionnements = emptyList())
+                else -> null
+            },
+        )
+    }
+
+    /** Le texte cherché : la base médicaments est interrogée hors du fil principal ; une base illisible ne trouve rien. */
+    fun texteSaisie(texte: String) {
+        _entree.update { e -> e?.copy(saisie = e.saisie?.copy(texte = texte)) }
+        chercherSaisie(texte, MAX_RESULTATS)
+    }
+
+    /** « Voir plus » : la recherche affichée propose ses spécialités suivantes, à la suite des premières. */
+    fun voirPlusSaisie() {
+        val s = _entree.value?.saisie ?: return
+        chercherSaisie(s.texte, s.resultats.size + MAX_RESULTATS)
+    }
+
+    private fun chercherSaisie(texte: String, nombre: Int) {
+        rechercheSaisie?.cancel()
+        rechercheSaisie = viewModelScope.launch {
+            val page = try {
+                withContext(Dispatchers.IO) { base.rechercherSpecialites(texte, nombre) }
+            } catch (e: SQLException) {
+                PageSpecialites(emptyList(), encore = false)
+            }
+            _entree.update { e ->
+                e?.copy(saisie = e.saisie?.takeIf { it.texte == texte }?.copy(resultats = page.specialites, encore = page.encore, cherche = texte) ?: e.saisie)
+            }
+        }
+    }
+
+    /** Une spécialité touchée : ses conditionnements s'affichent. */
+    fun choisirSpecialite(cis: String) {
+        val specialite = _entree.value?.saisie?.resultats?.firstOrNull { it.cis == cis } ?: return
+        viewModelScope.launch {
+            val conditionnements = try {
+                withContext(Dispatchers.IO) { base.presentations(cis) }
+            } catch (e: SQLException) {
+                emptyList()
+            }
+            _entree.update { e -> e?.copy(saisie = e.saisie?.copy(specialite = specialite, conditionnements = conditionnements)) }
+        }
+    }
+
+    /** Un conditionnement touché : la boîte entre au récapitulatif comme une boîte scannée sans code, et la saisie se ferme. */
+    fun choisirConditionnement(cip13: String) {
+        val stock = _stock.value ?: return
+        val ordonnances = _ordonnances.value ?: return
+        viewModelScope.launch {
+            lectures.withLock {
+                val brouillon = _entree.value?.brouillon ?: return@withLock
+                val lecture = try {
+                    withContext(Dispatchers.IO) { brouillon.saisie(cip13, stock, ordonnances, base) }
+                } catch (e: SQLException) {
+                    return@withLock
+                }
+                modifier { it.copy(brouillon = lecture.brouillon, saisie = null, bandeau = bandeauScan(lecture)) }
+            }
+        }
+    }
+
+    /** « Il n'est pas dans la base » : le formulaire du produit hors base s'ouvre, avec le nom déjà cherché. */
+    fun ouvrirHorsBase() = _entree.update { e -> e?.copy(saisie = e.saisie?.let { it.copy(horsBase = HorsBaseTape(nom = it.texte.trim())) }) }
+
+    /** Le nom tapé dans le formulaire du produit hors base. */
+    fun nomHorsBase(texte: String) = _entree.update { e ->
+        e?.copy(saisie = e.saisie?.let { s -> s.copy(horsBase = s.horsBase?.copy(nom = texte.take(LONGUEUR_NOM))) })
+    }
+
+    /** Les unités par boîte tapées hors base : chiffres seuls. */
+    fun unitesHorsBase(texte: String) = _entree.update { e ->
+        e?.copy(saisie = e.saisie?.let { s -> s.copy(horsBase = s.horsBase?.copy(unites = unitesTapees(texte)?.toString().orEmpty())) })
+    }
+
+    /** « Ajouter » : le produit hors base entre au récapitulatif, à rattacher à une prescription, et la saisie se ferme. */
+    fun ajouterHorsBase() {
+        val stock = _stock.value ?: return
+        val ordonnances = _ordonnances.value ?: return
+        val tape = _entree.value?.saisie?.horsBase ?: return
+        val unites = unitesTapees(tape.unites)?.takeIf { it > 0 } ?: return
+        if (tape.nom.isBlank()) return
+        viewModelScope.launch {
+            lectures.withLock {
+                val brouillon = _entree.value?.brouillon ?: return@withLock
+                val lecture = withContext(Dispatchers.IO) { brouillon.horsBase(tape.nom, unites, stock, ordonnances, base, identifiants) }
+                modifier { it.copy(brouillon = lecture.brouillon, saisie = null, bandeau = bandeauScan(lecture)) }
+            }
+        }
+    }
+
+    /** Le nom tapé pour un produit inconnu de la base, dans sa rangée du récapitulatif. */
+    fun nom(index: Int, texte: String) = modifier { e ->
+        if (e.brouillon.rangees.getOrNull(index)?.aCompleter != true) e else e.copy(brouillon = e.brouillon.avecNom(index, texte.take(LONGUEUR_NOM)))
+    }
+
     /** « Voir le récapitulatif » sous le scanner. */
     fun voirRecapitulatif() = _entree.update { it?.copy(etape = EtapeEntree.RECAPITULATIF, bandeau = null, aRemettre = null) }
 
@@ -565,7 +680,7 @@ class StockViewModel(
             lectures.withLock {
                 val brouillon = _entree.value?.brouillon ?: return@withLock
                 val rattache = withContext(Dispatchers.IO) { brouillon.rattacher(feuille.index, choisie, stock, base) }
-                modifier { it.copy(brouillon = rattache, feuille = null, ratiosTapes = it.ratiosTapes - cleRatio(feuille.produit.cip13, ligne)) }
+                modifier { it.copy(brouillon = rattache, feuille = null, ratiosTapes = it.ratiosTapes - cleRatio(feuille.produit.id, ligne)) }
             }
         }
     }
@@ -575,7 +690,7 @@ class StockViewModel(
         val rangee = e.brouillon.rangees.getOrNull(index) ?: return@modifier e
         val manuelle = rangee.affectation as? Affectation.Manuelle ?: return@modifier e
         val tape = ratioTape(texte)
-        e.copy(brouillon = e.brouillon.avecRatio(index, ratioLu(tape)), ratiosTapes = e.ratiosTapes + (cleRatio(rangee.produit.cip13, manuelle.ligne) to tape))
+        e.copy(brouillon = e.brouillon.avecRatio(index, ratioLu(tape)), ratiosTapes = e.ratiosTapes + (cleRatio(rangee.produit.id, manuelle.ligne) to tape))
     }
 
     /** « Retirer la rangée » : la rangée et ses boîtes quittent le récapitulatif. */
@@ -664,6 +779,9 @@ class StockViewModel(
         }
     }
 }
+
+/** Le nom d'un produit saisi par le patient : assez pour « Ramipril Zentiva 10 mg, comprimé sécable ». */
+private const val LONGUEUR_NOM = 80
 
 /** Le bandeau « Annuler » d'un geste reste 5 secondes (DESIGN.md, Snackbar). */
 private const val DUREE_BANDEAU_MS = 5_000L

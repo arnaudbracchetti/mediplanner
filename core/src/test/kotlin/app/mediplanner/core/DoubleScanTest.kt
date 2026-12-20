@@ -18,6 +18,7 @@ private class IdsDoubleScan : Identifiants {
     override fun ligne() = error("Pas de ligne ici")
     override fun boite() = BoiteId("b${++b}")
     override fun mouvement() = MouvementId("m${++m}")
+    override fun produit() = ProduitId("hors-base")
 }
 
 private val RAMIPRIL = Produit("3400930000038", "Ramipril Biogaran 5 mg", "plaquette(s) de 30 comprimé(s)", 30)
@@ -25,7 +26,7 @@ private val L_RAMIPRIL = LigneOrdonnance(LigneId("l1"), "Ramipril 5 mg", UniteLi
 private val ORDONNANCES = Ordonnances(
     listOf(Ordonnance(OrdonnanceId("o1"), LocalDate(2026, 12, 1), "Dr Martin", Nature.ARenouveler(Duree(3, UniteDuree.MOIS)), StatutOrdonnance.ACTIVE, listOf(L_RAMIPRIL))),
 )
-private val STOCK = Stock(listOf(RAMIPRIL), listOf(Equivalence(RAMIPRIL.cip13, L_RAMIPRIL.id, Quantite.unites(1))), emptyList())
+private val STOCK = Stock(listOf(RAMIPRIL), listOf(Equivalence(RAMIPRIL.id, L_RAMIPRIL.id, Quantite.unites(1))), emptyList())
 
 /** Data Matrix en clair d'une boîte de Ramipril, numéro de série [serie]. */
 private fun datamatrix(serie: String) = "(01)03400930000038(17)280400(10)K2271(21)$serie"
@@ -86,8 +87,8 @@ class DoubleScanTest {
         assertEquals(3, deux.ajoute("(01)03400930000038(10)K2271").nombreDeBoites)
     }
 
-    private fun boite(serie: String?, statut: StatutBoite, cip13: String = RAMIPRIL.cip13) = Boite(
-        BoiteId("b9"), cip13, L_RAMIPRIL.id, Quantite.unites(30),
+    private fun boite(serie: String?, statut: StatutBoite, produit: ProduitId = RAMIPRIL.id) = Boite(
+        BoiteId("b9"), produit, L_RAMIPRIL.id, Quantite.unites(30),
         if (statut == StatutBoite.VIDE) Quantite.ZERO else Quantite.unites(12), statut,
         entreeLe = LocalDate(2026, 11, 3), videeLe = LocalDate(2026, 12, 2).takeIf { statut == StatutBoite.VIDE }, serie = serie,
     )
@@ -105,7 +106,7 @@ class DoubleScanTest {
 
     @Test
     fun `une autre boîte du même produit, ou le même numéro de série sur un autre produit, n'est pas refusée`() {
-        val stock = STOCK.copy(boites = listOf(boite("S1", StatutBoite.FERMEE), boite("S2", StatutBoite.FERMEE, cip13 = "3400930000014")))
+        val stock = STOCK.copy(boites = listOf(boite("S1", StatutBoite.FERMEE), boite("S2", StatutBoite.FERMEE, produit = ProduitId("3400930000014"))))
 
         assertEquals(1, BrouillonEntree().ajoute(datamatrix("S2"), stock).nombreDeBoites)
     }

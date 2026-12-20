@@ -8,6 +8,7 @@ import app.mediplanner.core.cip13DuCode
 import app.mediplanner.core.lire
 import app.mediplanner.core.reconnaitre
 import app.mediplanner.core.rechercher
+import app.mediplanner.core.rechercherSpecialites
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -16,6 +17,7 @@ import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** La base médicaments lue dans un extrait de la vraie base (voir `base-medicaments/README.md` des ressources de test). */
 @RunWith(RobolectricTestRunner::class)
@@ -117,6 +119,16 @@ class ReconnaissanceProduitSqliteTest {
     fun `un CIP13 absent de la base n'est pas reconnu`() {
         assertNull(base.reconnaitre("3400930000090"))
     }
+
+    @Test
+    fun `« Saisir à la main » trouve le Doliprane par son nom, puis ses conditionnements avec leurs unités`() {
+        val doliprane = base.rechercherSpecialites("doliprane").specialites.single()
+        val conditionnements = base.presentations(doliprane.cis)
+
+        assertTrue(conditionnements.isNotEmpty())
+        assertTrue(conditionnements.all { it.cis == doliprane.cis })
+        assertEquals(8, conditionnements.single { it.cip13 == "3400935955838" }.unites)
+    }
 }
 
 /** Copie de l'extrait des ressources de test dans un fichier propre au test, que SQLite peut ouvrir. */
@@ -125,4 +137,5 @@ internal fun extraitDeLaVraieBase(): File {
     val ressource = requireNotNull(BaseMedicamentsSqliteTest::class.java.getResourceAsStream("/base-medicaments/extrait.sqlite"))
     ressource.use { entree -> fichier.outputStream().use { entree.copyTo(it) } }
     return fichier
+
 }

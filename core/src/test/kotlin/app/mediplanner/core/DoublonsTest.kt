@@ -85,6 +85,7 @@ class DoublonsTest {
             override fun ligne() = LigneId("l${++n + 10}")
             override fun boite() = error("Pas de boîte ici")
             override fun mouvement() = error("Pas de mouvement ici")
+            override fun produit() = ProduitId("hors-base")
         }
         val brouillon = BrouillonOrdonnance.nouvelle(LE_13).avecPrescripteur("Dr Martin").avecDuree(12).ajouterLigne(ajoutee("Kardégic 75", KARDEGIC))
         val traitement = ordonnances.creer(brouillon, ids).ordonnances.traitement.filter { it.rattachement == KARDEGIC }

@@ -18,6 +18,7 @@ import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
 import app.mediplanner.core.Produit
+import app.mediplanner.core.ProduitId
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Rythme
 import app.mediplanner.core.SeuilCouverture
@@ -56,13 +57,13 @@ private val ORDONNANCES = Ordonnances(
 private val P_RAMIPRIL = Produit("3400930000038", "Ramipril Biogaran 5 mg", "30 comprimé(s)", 30)
 private val P_KARDEGIC = Produit("3400934998331", "Kardégic 75 mg", "30 sachet(s)", null)
 
-private fun boite(id: String, ligne: LigneId, cip13: String, restantes: Int) =
-    Boite(BoiteId(id), cip13, ligne, Quantite.unites(30), Quantite.unites(restantes), StatutBoite.ENTAMEE, LocalDate(2026, 12, 1))
+private fun boite(id: String, ligne: LigneId, produit: ProduitId, restantes: Int) =
+    Boite(BoiteId(id), produit, ligne, Quantite.unites(30), Quantite.unites(restantes), StatutBoite.ENTAMEE, LocalDate(2026, 12, 1))
 
 private val STOCK = Stock(
     listOf(P_RAMIPRIL, P_KARDEGIC),
-    listOf(Equivalence(P_RAMIPRIL.cip13, RAMIPRIL.id, Quantite.unites(1)), Equivalence(P_KARDEGIC.cip13, KARDEGIC.id, Quantite.unites(1))),
-    listOf(boite("b1", RAMIPRIL.id, P_RAMIPRIL.cip13, 52), boite("b2", KARDEGIC.id, P_KARDEGIC.cip13, 6)),
+    listOf(Equivalence(P_RAMIPRIL.id, RAMIPRIL.id, Quantite.unites(1)), Equivalence(P_KARDEGIC.id, KARDEGIC.id, Quantite.unites(1))),
+    listOf(boite("b1", RAMIPRIL.id, P_RAMIPRIL.id, 52), boite("b2", KARDEGIC.id, P_KARDEGIC.id, 6)),
 )
 
 class OngletStockEtatTest {
@@ -94,7 +95,7 @@ class OngletStockEtatTest {
         val etat = ongletStock(ORDONNANCES, STOCK, AUJOURDHUI, SeuilCouverture(30))
         assertEquals("sous 30 jours", etat.alerte?.precision)
         assertEquals(listOf("Kardégic 75 mg"), etat.alerte?.cartes?.map { it.libelle })
-        val tous = ongletStock(ORDONNANCES, STOCK.copy(boites = listOf(boite("b1", RAMIPRIL.id, P_RAMIPRIL.cip13, 20))), AUJOURDHUI, SeuilCouverture(30))
+        val tous = ongletStock(ORDONNANCES, STOCK.copy(boites = listOf(boite("b1", RAMIPRIL.id, P_RAMIPRIL.id, 20))), AUJOURDHUI, SeuilCouverture(30))
         assertEquals(listOf("Kardégic 75 mg", "Ramipril 5 mg"), tous.alerte?.cartes?.map { it.libelle })
     }
 
@@ -135,7 +136,7 @@ class OngletStockEtatTest {
         val ponctuelle = Ordonnances(
             listOf(ordonnance("o1", "Dr Durand", StatutOrdonnance.ACTIVE, RAMIPRIL).copy(date = LocalDate(2026, 12, 14), nature = Nature.Ponctuelle(Duree(8, UniteDuree.JOURS)))),
         )
-        val stock = STOCK.copy(boites = listOf(boite("b1", RAMIPRIL.id, P_RAMIPRIL.cip13, 6)))
+        val stock = STOCK.copy(boites = listOf(boite("b1", RAMIPRIL.id, P_RAMIPRIL.id, 6)))
         val carte = ongletStock(ponctuelle, stock, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT).reste.single()
         assertEquals(Jauge(6 / 30f, 3 / 30f, bas = false), carte.jauge)
     }
@@ -145,22 +146,22 @@ class OngletStockEtatTest {
         val paracetamol = DOLIPRANE.copy(seuilMinimum = SeuilMinimum(7, UniteSeuil.UNITES))
         val ordonnances = Ordonnances(listOf(ordonnance("o2", "Dr Nguyen", StatutOrdonnance.ACTIVE, paracetamol)))
         val stock = STOCK.copy(
-            equivalences = STOCK.equivalences + Equivalence(P_RAMIPRIL.cip13, DOLIPRANE.id, Quantite.unites(1)),
-            boites = listOf(boite("b1", DOLIPRANE.id, P_RAMIPRIL.cip13, 15)),
+            equivalences = STOCK.equivalences + Equivalence(P_RAMIPRIL.id, DOLIPRANE.id, Quantite.unites(1)),
+            boites = listOf(boite("b1", DOLIPRANE.id, P_RAMIPRIL.id, 15)),
         )
         // plein à 7 × 30/7 = 30 comprimés ; 15 → la moitié
         val carte = ongletStock(ordonnances, stock, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT).reste.single()
         assertEquals(CarteStock(DOLIPRANE.id, "Doliprane 1000 mg", "15", "comprimés", "Dr Nguyen · si besoin · seuil 7 comprimés", Jauge(.5f, 7 / 30f, bas = false)), carte)
 
-        val sous = ongletStock(ordonnances, stock.copy(boites = listOf(boite("b1", DOLIPRANE.id, P_RAMIPRIL.cip13, 3))), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT)
+        val sous = ongletStock(ordonnances, stock.copy(boites = listOf(boite("b1", DOLIPRANE.id, P_RAMIPRIL.id, 3))), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT)
         assertEquals(listOf(MentionStock.STOCK_BAS), sous.alerte!!.cartes.single().mentions)
     }
 
     @Test
     fun `un « si besoin » sans seuil n'a pas de pointillé, sa jauge est pleine à deux boîtes, et une prescription sans boîte le dit`() {
         val stock = STOCK.copy(
-            equivalences = STOCK.equivalences + Equivalence(P_RAMIPRIL.cip13, DOLIPRANE.id, Quantite.unites(1)),
-            boites = listOf(boite("b1", DOLIPRANE.id, P_RAMIPRIL.cip13, 15)),
+            equivalences = STOCK.equivalences + Equivalence(P_RAMIPRIL.id, DOLIPRANE.id, Quantite.unites(1)),
+            boites = listOf(boite("b1", DOLIPRANE.id, P_RAMIPRIL.id, 15)),
         )
         // deux boîtes de 30
         val carte = ongletStock(ORDONNANCES, stock, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT).reste.single { it.ligne == DOLIPRANE.id }
@@ -276,11 +277,11 @@ class GeneriquesEtRattachementEtatTest {
     fun `un ratio vide est à remplir et bloque le bouton final, le texte tapé est gardé tel quel`() {
         val brouillon = BrouillonEntree().ajouter(zentiva, Affectation.Manuelle(RAMIPRIL.id, null))
 
-        val etat = recapitulatifEntree(brouillon, ordonnances, ratiosTapes = mapOf(cleRatio(zentiva.cip13, RAMIPRIL.id) to ""))
+        val etat = recapitulatifEntree(brouillon, ordonnances, ratiosTapes = mapOf(cleRatio(zentiva.id, RAMIPRIL.id) to ""))
         assertEquals(PhraseRatio("1 comprimé de Ramipril Zentiva 10 mg =", "", "comprimé(s) de Ramipril 5 mg", aRemplir = true), etat.rangees.single().ratio)
         assertFalse(etat.boutonActif)
 
-        val enCours = recapitulatifEntree(brouillon.avecRatio(0, Quantite.unites(1)), ordonnances, ratiosTapes = mapOf(cleRatio(zentiva.cip13, RAMIPRIL.id) to "1,"))
+        val enCours = recapitulatifEntree(brouillon.avecRatio(0, Quantite.unites(1)), ordonnances, ratiosTapes = mapOf(cleRatio(zentiva.id, RAMIPRIL.id) to "1,"))
         assertEquals("1,", enCours.rangees.single().ratio?.valeur)
     }
 
@@ -309,6 +310,28 @@ class GeneriquesEtRattachementEtatTest {
         assertEquals("Aucune prescription de tes ordonnances actives", r.prescription)
         assertEquals(listOf(ActionRangee.RATTACHER, ActionRangee.RETIRER_UNE), r.actions)
         assertEquals(null, r.message)
+    }
+
+    @Test
+    fun `un produit inconnu de la base demande son nom et ses unités, puis se rattache, sans dire de saisir l'ordonnance`() {
+        val inconnu = Produit("3400930000090", "", "", null)
+        val brouillon = BrouillonEntree().ajouter(inconnu, Affectation.Aucune(prescriptionProbable = false), aCompleter = true)
+
+        val r = recapitulatifEntree(brouillon, ordonnances).rangees.single()
+        val nomme = recapitulatifEntree(brouillon.avecNom(0, "Tahor 20 mg"), ordonnances).rangees.single()
+
+        assertEquals("Produit inconnu", r.produit)
+        assertEquals(ChampNom("Nom du produit", "", aRemplir = true, aide = "Écris le nom imprimé sur la boîte."), r.nom)
+        assertTrue(r.aRemplir)
+        assertEquals(null, r.message)
+        assertEquals(listOf(ActionRangee.RATTACHER, ActionRangee.RETIRER_UNE), r.actions)
+        assertEquals("Produit inconnu", nomme.produit)
+        assertEquals(ChampNom("Nom du produit", "Tahor 20 mg", aRemplir = false), nomme.nom)
+    }
+
+    @Test
+    fun `un produit connu n'a pas de champ de nom`() {
+        assertEquals(null, rangee(Affectation.Aucune(prescriptionProbable = true)).nom)
     }
 
     @Test
@@ -359,8 +382,8 @@ class CasCourantsRecapitulatifEtatTest {
     private val ordonnances = Ordonnances(ORDONNANCES.liste + ordonnance("o4", "Dr Leroy", StatutOrdonnance.ACTIVE, leroy))
     private val stock = Stock(
         listOf(P_RAMIPRIL),
-        listOf(Equivalence(P_RAMIPRIL.cip13, RAMIPRIL.id, Quantite.unites(1)), Equivalence(P_RAMIPRIL.cip13, leroy.id, Quantite.unites(1))),
-        listOf(boite("b1", RAMIPRIL.id, P_RAMIPRIL.cip13, 12)),
+        listOf(Equivalence(P_RAMIPRIL.id, RAMIPRIL.id, Quantite.unites(1)), Equivalence(P_RAMIPRIL.id, leroy.id, Quantite.unites(1))),
+        listOf(boite("b1", RAMIPRIL.id, P_RAMIPRIL.id, 12)),
     )
     private val trois = (1..3).fold(BrouillonEntree()) { b, _ -> b.ajouter(P_RAMIPRIL, Affectation.AChoisir(listOf(RAMIPRIL.id, leroy.id))) }
 
@@ -477,7 +500,11 @@ class BandeauScanTest {
     fun `chaque lecture donne son bandeau`() {
         assertEquals("Ramipril Biogaran 5 mg ajouté", bandeauScan(LectureBoite.Ajoutee(BrouillonEntree(), P_RAMIPRIL)))
         assertEquals("Code non reconnu", bandeauScan(LectureBoite.NonReconnue))
-        assertEquals("Ce médicament n'est pas dans la base : il ne peut pas encore entrer ici", bandeauScan(LectureBoite.Inconnue))
+        val inconnu = Produit("3400930000090", "", "", null)
+        assertEquals(
+            "Produit inconnu ajouté : complète-le au récapitulatif",
+            bandeauScan(LectureBoite.Ajoutee(BrouillonEntree().ajouter(inconnu, Affectation.Aucune(false), aCompleter = true), inconnu)),
+        )
         fun ajoutee(affectation: Affectation) = LectureBoite.Ajoutee(BrouillonEntree().ajouter(P_RAMIPRIL, affectation), P_RAMIPRIL)
         assertEquals("Ramipril Biogaran 5 mg ajouté", bandeauScan(ajoutee(Affectation.Generique(RAMIPRIL.id))))
         assertEquals("Ramipril Biogaran 5 mg ajouté : prescription à choisir", bandeauScan(ajoutee(Affectation.AChoisir(listOf(RAMIPRIL.id)))))
@@ -489,7 +516,7 @@ class BandeauScanTest {
     }
 
     private fun boite(statut: StatutBoite, ligne: LigneId = RAMIPRIL.id) = Boite(
-        BoiteId("b1"), P_RAMIPRIL.cip13, ligne, Quantite.unites(30), if (statut == StatutBoite.VIDE) Quantite.ZERO else Quantite.unites(30), statut,
+        BoiteId("b1"), P_RAMIPRIL.id, ligne, Quantite.unites(30), if (statut == StatutBoite.VIDE) Quantite.ZERO else Quantite.unites(30), statut,
         entreeLe = LocalDate(2026, 11, 3), videeLe = LocalDate(2026, 12, 2).takeIf { statut == StatutBoite.VIDE }, serie = "S1",
     )
 

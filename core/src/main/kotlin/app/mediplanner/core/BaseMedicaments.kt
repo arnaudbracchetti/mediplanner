@@ -22,6 +22,9 @@ interface BaseMedicaments {
     /** La présentation identifiée par ce CIP13, null si la base ne la connaît pas. */
     fun presentation(cip13: String): Presentation?
 
+    /** Les présentations (conditionnements) de la spécialité, dans l'ordre de leur libellé. */
+    fun presentations(cis: String): List<Presentation>
+
     /** Le groupe générique de la spécialité, null si elle n'est dans aucun groupe. */
     fun groupeDeLaSpecialite(cis: String): GroupeGenerique?
 
@@ -80,8 +83,8 @@ data class GroupeGenerique(val code: String, val libelle: String) : EntreeMedica
             .let(::casPhrase)
 }
 
-/** Nombre maximal de résultats proposés (la base en rend au plus 50 par requête). */
-private const val MAX_RESULTATS = 20
+/** Nombre de résultats proposés d'un coup : l'autocomplétion s'y arrête, « Saisir à la main » propose la suite. */
+const val MAX_RESULTATS = 20
 
 /**
  * Résultats de l'autocomplétion. Le premier mot interroge la base, les suivants (souvent le dosage) affinent :
@@ -89,7 +92,10 @@ private const val MAX_RESULTATS = 20
  * spécialités d'abord quand il correspond seulement à un nom commercial. Pour une substance sans groupe,
  * les spécialités qui la contiennent. Moins de 2 lettres : aucun résultat.
  */
-fun BaseMedicaments.rechercher(texte: String): List<EntreeMedicament> {
+fun BaseMedicaments.rechercher(texte: String): List<EntreeMedicament> = trouver(texte).take(MAX_RESULTATS)
+
+/** Toutes les entrées qui correspondent au texte, dans l'ordre de [rechercher]. */
+private fun BaseMedicaments.trouver(texte: String): List<EntreeMedicament> {
     val mots = normaliser(texte).split(' ').filter { it.isNotEmpty() }
     val premier = mots.firstOrNull()?.takeIf { it.length >= 2 } ?: return emptyList()
     val parSubstance = groupesParSubstance(premier).sortedBy { it.libelleCourt } +
@@ -97,7 +103,25 @@ fun BaseMedicaments.rechercher(texte: String): List<EntreeMedicament> {
     val parNom = specialitesParNom(premier).sortedBy { it.libelleCourt }
     return (parSubstance + parNom).distinct()
         .filter { entree -> " ${normaliser(entree.libelleCourt)}".let { libelle -> mots.drop(1).all { " $it" in libelle } } }
-        .take(MAX_RESULTATS)
+}
+
+/** Une page de « Saisir à la main » : les [specialites] proposées, et s'il en reste [encore] d'autres à montrer. */
+data class PageSpecialites(val specialites: List<Specialite>, val encore: Boolean)
+
+/**
+ * « Saisir à la main » : les [nombre] premières spécialités dont on peut choisir un conditionnement. Même recherche que
+ * [rechercher], mais un groupe générique trouvé par sa substance propose ses spécialités commercialisées, princeps
+ * d'abord : on cherche la boîte qu'on a en main, jamais un groupe. Rien n'est coupé sans le dire : [PageSpecialites.encore]
+ * annonce les suivantes. Un groupe n'est ouvert que si la page en a besoin.
+ */
+fun BaseMedicaments.rechercherSpecialites(texte: String, nombre: Int = MAX_RESULTATS): PageSpecialites {
+    val trouvees = trouver(texte).asSequence().flatMap { entree ->
+        when (entree) {
+            is Specialite -> listOf(entree)
+            is GroupeGenerique -> membres(entree.code).sortedWith(compareBy({ !it.princeps }, { it.specialite.libelleCourt })).map { it.specialite }
+        }
+    }.distinct().take(nombre + 1).toList()
+    return PageSpecialites(trouvees.take(nombre), trouvees.size > nombre)
 }
 
 /** L'entrée rattachée, relue dans la base du moment ; null pour une ligne libre ou une entrée disparue (ADR 0012). */

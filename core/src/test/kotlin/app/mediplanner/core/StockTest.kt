@@ -21,6 +21,7 @@ private class IdsStock : Identifiants {
     override fun ligne() = LigneId("l${++n}")
     override fun boite() = BoiteId("b${++b}")
     override fun mouvement() = MouvementId("m${++m}")
+    override fun produit() = ProduitId("hors-base")
 }
 
 private val RAMIPRIL = Produit("3400930000038", "Ramipril Biogaran 5 mg", "plaquette(s) de 30 comprimé(s)", 30)
@@ -41,8 +42,8 @@ private val ORDONNANCES = Ordonnances(listOf(ordonnance("o1", StatutOrdonnance.A
 private val STOCK = Stock(
     produits = listOf(RAMIPRIL, KARDEGIC),
     equivalences = listOf(
-        Equivalence(RAMIPRIL.cip13, L_RAMIPRIL.id, Quantite.unites(1)),
-        Equivalence(KARDEGIC.cip13, L_KARDEGIC.id, Quantite.unites(1)),
+        Equivalence(RAMIPRIL.id, L_RAMIPRIL.id, Quantite.unites(1)),
+        Equivalence(KARDEGIC.id, L_KARDEGIC.id, Quantite.unites(1)),
     ),
     boites = emptyList(),
 )
@@ -57,7 +58,7 @@ class EntreeDeBoitesTest {
         val attendues = listOf("b1", "b2").map {
             Boite(
                 id = BoiteId(it),
-                cip13 = RAMIPRIL.cip13,
+                produit = RAMIPRIL.id,
                 ligne = L_RAMIPRIL.id,
                 unitesInitiales = Quantite.unites(30),
                 unitesRestantes = Quantite.unites(30),
@@ -97,7 +98,7 @@ class LectureDuScanTest {
         val une = (BrouillonEntree().boiteLue(CODE_RAMIPRIL, STOCK, ORDONNANCES, BASE) as LectureBoite.Ajoutee).brouillon
         val deux = (une.boiteLue("3400930000038", STOCK, ORDONNANCES, BASE) as LectureBoite.Ajoutee).brouillon
 
-        assertEquals(listOf(Rangee(RAMIPRIL, Affectation.Memorisee(L_RAMIPRIL.id), 2, 30, codes = listOf(LU_RAMIPRIL, CodeBoite(RAMIPRIL.cip13)))), deux.rangees)
+        assertEquals(listOf(Rangee(RAMIPRIL, Affectation.Memorisee(L_RAMIPRIL.id), 2, 30, codes = listOf(LU_RAMIPRIL, CodeBoite("3400930000038")))), deux.rangees)
     }
 
     @Test
@@ -115,23 +116,18 @@ class LectureDuScanTest {
                 ordonnance("o3", StatutOrdonnance.ARCHIVEE, L_RAMIPRIL.copy(id = LigneId("l9"))),
             ),
         )
-        val stock = STOCK.copy(equivalences = listOf("l1", "l8", "l9").map { Equivalence(RAMIPRIL.cip13, LigneId(it), Quantite.unites(1)) })
+        val stock = STOCK.copy(equivalences = listOf("l1", "l8", "l9").map { Equivalence(RAMIPRIL.id, LigneId(it), Quantite.unites(1)) })
 
-        assertEquals(emptyList(), stock.lignesPossibles(RAMIPRIL.cip13, ordonnances))
+        assertEquals(emptyList(), stock.lignesPossibles(RAMIPRIL.id, ordonnances))
         val lecture = BrouillonEntree().boiteLue(CODE_RAMIPRIL, stock, ordonnances, BASE) as LectureBoite.Ajoutee
         assertEquals(null, lecture.brouillon.rangees.single().ligne)
-    }
-
-    @Test
-    fun `un médicament jamais vu n'a pas de prescription`() {
-        assertEquals(LectureBoite.Inconnue, BrouillonEntree().boiteLue("3400930000014", STOCK, ORDONNANCES, BASE))
     }
 
     @Test
     fun `un produit équivalent à deux prescriptions actives n'est pas affecté au hasard`() {
         val doublon = L_RAMIPRIL.copy(id = LigneId("l7"))
         val ordonnances = Ordonnances(ORDONNANCES.liste + ordonnance("o2", StatutOrdonnance.ACTIVE, doublon))
-        val stock = STOCK.copy(equivalences = STOCK.equivalences + Equivalence(RAMIPRIL.cip13, doublon.id, Quantite.unites(1)))
+        val stock = STOCK.copy(equivalences = STOCK.equivalences + Equivalence(RAMIPRIL.id, doublon.id, Quantite.unites(1)))
 
         val lecture = BrouillonEntree().boiteLue(CODE_RAMIPRIL, stock, ordonnances, BASE) as LectureBoite.Ajoutee
         assertEquals(Affectation.AChoisir(listOf(L_RAMIPRIL.id, doublon.id)), lecture.brouillon.rangees.single().affectation)
@@ -176,20 +172,20 @@ class RecapitulatifEntreeTest {
 }
 
 class CouvertureTest {
-    private fun boite(id: String, ligne: LigneId, restantes: String, statut: StatutBoite = StatutBoite.ENTAMEE, cip13: String = RAMIPRIL.cip13) =
-        Boite(BoiteId(id), cip13, ligne, Quantite.unites(30), Quantite.parse(restantes), statut, LocalDate(2026, 12, 1))
+    private fun boite(id: String, ligne: LigneId, restantes: String, statut: StatutBoite = StatutBoite.ENTAMEE, produit: ProduitId = RAMIPRIL.id) =
+        Boite(BoiteId(id), produit, ligne, Quantite.unites(30), Quantite.parse(restantes), statut, LocalDate(2026, 12, 1))
 
     @Test
     fun `le stock d'une prescription compte les unités restantes de ses boîtes non vides, converties par le ratio`() {
         val ramipril10 = Produit("3400930000014", "Ramipril Zentiva 10 mg", "30 comprimé(s)", 30)
         val stock = STOCK.copy(
             produits = STOCK.produits + ramipril10,
-            equivalences = STOCK.equivalences + Equivalence(ramipril10.cip13, L_RAMIPRIL.id, Quantite.unites(2)),
+            equivalences = STOCK.equivalences + Equivalence(ramipril10.id, L_RAMIPRIL.id, Quantite.unites(2)),
             boites = listOf(
-                boite("b1", L_RAMIPRIL.id, "9,5", cip13 = ramipril10.cip13),
+                boite("b1", L_RAMIPRIL.id, "9,5", produit = ramipril10.id),
                 boite("b2", L_RAMIPRIL.id, "30", StatutBoite.FERMEE),
                 boite("b3", L_RAMIPRIL.id, "0", StatutBoite.VIDE),
-                boite("b4", L_KARDEGIC.id, "12", cip13 = KARDEGIC.cip13),
+                boite("b4", L_KARDEGIC.id, "12", produit = KARDEGIC.id),
             ),
         )
 

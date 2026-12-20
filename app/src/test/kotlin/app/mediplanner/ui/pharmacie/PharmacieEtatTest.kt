@@ -14,6 +14,7 @@ import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
 import app.mediplanner.core.Produit
+import app.mediplanner.core.ProduitId
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.SeuilCouverture
 import app.mediplanner.core.StatutBoite
@@ -41,11 +42,11 @@ private val P_RAMIPRIL = Produit("3400930000038", "Ramipril Biogaran 5 mg", "30 
 private val P_METFORMINE = Produit("3400930000014", "Metformine Arrow 500 mg", "60 comprimé(s)", 60)
 
 private fun boite(id: String, ligne: LigneId, produit: Produit, restantes: Int, initiales: Int = 30) =
-    Boite(BoiteId(id), produit.cip13, ligne, Quantite.unites(initiales), Quantite.unites(restantes), StatutBoite.ENTAMEE, LocalDate(2026, 12, 1))
+    Boite(BoiteId(id), produit.id, ligne, Quantite.unites(initiales), Quantite.unites(restantes), StatutBoite.ENTAMEE, LocalDate(2026, 12, 1))
 
 private fun stock(vararg boites: Boite) = Stock(
     listOf(P_RAMIPRIL, P_METFORMINE),
-    boites.map { b -> Equivalence(b.cip13, b.ligne, Quantite.unites(1)) }.distinct(),
+    boites.map { b -> Equivalence(b.produit, b.ligne, Quantite.unites(1)) }.distinct(),
     boites.toList(),
 )
 
@@ -138,7 +139,7 @@ class OngletPharmacieEtatTest {
     fun `l'étiquette dit ce que contient la boîte reçue, même convertie par un ratio`() {
         // Ramipril 10 mg en boîtes de 30, compté 2 comprimés de 5 mg : la boîte contient 30 comprimés, pas 60
         val ordonnances = Ordonnances(listOf(ordonnance("o1", "Dr Bernard", LocalDate(2026, 1, 5), RAMIPRIL)))
-        val stock = Stock(listOf(P_RAMIPRIL), listOf(Equivalence(P_RAMIPRIL.cip13, RAMIPRIL.id, Quantite.unites(2))), listOf(boite("b1", RAMIPRIL.id, P_RAMIPRIL, 1)))
+        val stock = Stock(listOf(P_RAMIPRIL), listOf(Equivalence(P_RAMIPRIL.id, RAMIPRIL.id, Quantite.unites(2))), listOf(boite("b1", RAMIPRIL.id, P_RAMIPRIL, 1)))
 
         assertEquals("boîtes de 30 · dernière reçue : Ramipril Biogaran 5 mg", onglet(ordonnances, stock).aDemander.single().rangees.single().detail)
     }

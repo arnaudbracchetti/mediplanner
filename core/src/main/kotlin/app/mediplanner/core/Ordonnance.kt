@@ -46,10 +46,13 @@ interface Identifiants {
     fun ligne(): LigneId
     fun boite(): BoiteId
     fun mouvement(): MouvementId
+
+    /** L'identifiant interne d'un produit hors base, qui n'a pas de CIP13. */
+    fun produit(): ProduitId
 }
 
-/** Lien mémorisé entre un produit, désigné par son CIP13, et une ligne d'ordonnance, avec son ratio. */
-data class Equivalence(val cip13: String, val ligne: LigneId, val ratio: Quantite)
+/** Lien mémorisé entre un [produit] et une ligne d'ordonnance, avec son ratio. */
+data class Equivalence(val produit: ProduitId, val ligne: LigneId, val ratio: Quantite)
 
 /** Ce que la persistance et la planification doivent exécuter après une commande. */
 sealed interface Effet {
@@ -61,7 +64,7 @@ sealed interface Effet {
     /** L'en-tête et les lignes de l'ordonnance sont remplacés en place ; les lignes ajoutées sont créées, aucune n'est supprimée. */
     data class OrdonnanceModifiee(val ordonnance: Ordonnance) : Effet
 
-    /** Produit copié depuis la base médicaments ; sans effet si un produit de même CIP13 existe déjà. */
+    /** Produit copié depuis la base médicaments, ou saisi par le patient ; sans effet si ce produit existe déjà. */
     data class ProduitCree(val produit: Produit) : Effet
     data class EquivalenceCreee(val equivalence: Equivalence) : Effet
 
@@ -69,7 +72,7 @@ sealed interface Effet {
     data class EquivalenceModifiee(val equivalence: Equivalence) : Effet
 
     /** L'équivalence entre ce produit et cette ligne disparaît ; les boîtes vides et le journal gardent leur affectation. */
-    data class EquivalenceSupprimee(val cip13: String, val ligne: LigneId) : Effet
+    data class EquivalenceSupprimee(val produit: ProduitId, val ligne: LigneId) : Effet
 
     /** L'ordonnance en attente disparaît avec ses lignes, et les équivalences de ses lignes. */
     data class OrdonnanceSupprimee(val ordonnance: OrdonnanceId) : Effet
@@ -157,7 +160,7 @@ data class Ordonnances(val liste: List<Ordonnance>) {
         )
         val effets = listOf(Effet.OrdonnanceCreee(ordonnance)) +
             scannees.map { it.first }.distinct().map { Effet.ProduitCree(it) } +
-            scannees.map { (produit, ligne) -> Effet.EquivalenceCreee(Equivalence(produit.cip13, ligne, Quantite.unites(1))) } +
+            scannees.map { (produit, ligne) -> Effet.EquivalenceCreee(Equivalence(produit.id, ligne, Quantite.unites(1))) } +
             Effet.PrisesARecalculer
         return Resultat(Ordonnances(liste + ordonnance), effets)
     }
@@ -201,7 +204,7 @@ data class Ordonnances(val liste: List<Ordonnance>) {
         val finale = if (archivage.isEmpty()) modifiee else modifiee.archivee(aujourdhui)
         val effets = listOf(Effet.OrdonnanceModifiee(modifiee)) +
             scannees.map { it.first }.distinct().map { Effet.ProduitCree(it) } +
-            scannees.map { (produit, ligne) -> Effet.EquivalenceCreee(Equivalence(produit.cip13, ligne, Quantite.unites(1))) } +
+            scannees.map { (produit, ligne) -> Effet.EquivalenceCreee(Equivalence(produit.id, ligne, Quantite.unites(1))) } +
             archivage +
             listOfNotNull(Effet.PrisesARecalculer.takeIf { statut == StatutOrdonnance.ACTIVE })
         return Resultat(Ordonnances(liste.map { if (it.id == id) finale else it }), effets)
@@ -249,7 +252,7 @@ data class Ordonnances(val liste: List<Ordonnance>) {
         val creee = if (demarrage == Demarrage.DES_MAINTENANT) nouvelle.copy(statut = StatutOrdonnance.ACTIVE) else nouvelle
         val creation = listOf(Effet.OrdonnanceCreee(creee)) +
             scannees.map { it.first }.distinct().map { Effet.ProduitCree(it) } +
-            scannees.map { (produit, ligne) -> Effet.EquivalenceCreee(Equivalence(produit.cip13, ligne, Quantite.unites(1))) }
+            scannees.map { (produit, ligne) -> Effet.EquivalenceCreee(Equivalence(produit.id, ligne, Quantite.unites(1))) }
         val avecNouvelle = Ordonnances(liste + creee)
         if (demarrage == Demarrage.PLUS_TARD) return Resultat(avecNouvelle, creation)
         val (ordonnances, effets) = avecNouvelle.demarrage(creee, aujourdhui)

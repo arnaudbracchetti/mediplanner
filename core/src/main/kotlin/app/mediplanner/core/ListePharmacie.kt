@@ -51,7 +51,7 @@ fun Stock.listePharmacie(
 ): List<BesoinPharmacie> = situations(ordonnances, aujourdhui, seuil).map { s ->
     val aDemander = if (s.couverture == null) siBesoin(s) else planifiee(s, aujourdhui, horizon)
     val derniere = derniereBoite(s.ligne.id)
-    BesoinPharmacie(s, aDemander, derniere?.let { produit(it.cip13) }, derniere?.unitesInitiales)
+    BesoinPharmacie(s, aDemander, derniere?.let { produit(it.produit) }, derniere?.unitesInitiales)
 }
 
 /** `besoin = conso_jour × H − stock_ligne`, en boîtes comme la dernière reçue ; sans boîte reçue, environ en unités. */

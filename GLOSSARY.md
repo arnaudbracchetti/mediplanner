@@ -60,7 +60,7 @@ Situation d'une boîte non vide dont la ligne ne fait plus partie du traitement 
 ## Produits
 
 **Produit**:
-Médicament réellement délivré (nom commercial, ex. "Aspirine Biogaran 75 mg"), identifié par son code CIP13 quand il est connu.
+Médicament réellement délivré (nom commercial, ex. "Aspirine Biogaran 75 mg"), identifié par son code CIP13 quand il est connu, sinon par un identifiant interne. Un produit dont le CIP13 est absent de la base médicaments est complété par le patient (nom, unités) et retrouvé ensuite par son CIP13 ; un produit hors base, saisi à la main sans CIP13, reçoit l'identifiant interne.
 _Avoid_: générique, boîte
 
 **Équivalence**:

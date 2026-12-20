@@ -18,6 +18,7 @@ private class IdsEntree : Identifiants {
     override fun ligne() = LigneId("l${++n}")
     override fun boite() = BoiteId("b${++b}")
     override fun mouvement() = MouvementId("m${++m}")
+    override fun produit() = ProduitId("hors-base")
 }
 
 private val RAMIPRIL = Produit("3400930000038", "Ramipril Biogaran 5 mg", "plaquette(s) de 30 comprimé(s)", 30)
@@ -39,12 +40,12 @@ private val ORDONNANCES = Ordonnances(
 
 private val STOCK = Stock(
     produits = listOf(RAMIPRIL),
-    equivalences = listOf(Equivalence(RAMIPRIL.cip13, L_MARTIN.id, Quantite.unites(1)), Equivalence(RAMIPRIL.cip13, L_NGUYEN.id, Quantite.unites(1))),
+    equivalences = listOf(Equivalence(RAMIPRIL.id, L_MARTIN.id, Quantite.unites(1)), Equivalence(RAMIPRIL.id, L_NGUYEN.id, Quantite.unites(1))),
     boites = emptyList(),
 )
 
 private fun lire(brouillon: BrouillonEntree = BrouillonEntree(), stock: Stock = STOCK, ordonnances: Ordonnances = ORDONNANCES) =
-    (brouillon.boiteLue(RAMIPRIL.cip13, stock, ordonnances, BASE) as LectureBoite.Ajoutee).brouillon
+    (brouillon.boiteLue(CIP_RAMIPRIL_BIOGARAN, stock, ordonnances, BASE) as LectureBoite.Ajoutee).brouillon
 
 private fun trois() = lire(lire(lire()))
 
@@ -62,19 +63,19 @@ class PlusieursPrescriptionsTest {
 
     @Test
     fun `chaque prescription possible dit les unités restantes de ce produit qui lui sont déjà affectées`() {
-        fun boite(id: String, ligne: LigneId, restantes: Int, statut: StatutBoite = StatutBoite.ENTAMEE, cip13: String = RAMIPRIL.cip13) =
-            Boite(BoiteId(id), cip13, ligne, Quantite.unites(30), Quantite.unites(restantes), statut, LocalDate(2026, 12, 1))
+        fun boite(id: String, ligne: LigneId, restantes: Int, statut: StatutBoite = StatutBoite.ENTAMEE, produit: ProduitId = RAMIPRIL.id) =
+            Boite(BoiteId(id), produit, ligne, Quantite.unites(30), Quantite.unites(restantes), statut, LocalDate(2026, 12, 1))
         val stock = STOCK.copy(
             boites = listOf(
                 boite("b1", L_MARTIN.id, 12),
                 boite("b2", L_MARTIN.id, 30, StatutBoite.FERMEE),
                 boite("b3", L_MARTIN.id, 0, StatutBoite.VIDE),
-                boite("b4", L_MARTIN.id, 30, cip13 = "3400930000014"),
+                boite("b4", L_MARTIN.id, 30, produit = ProduitId("3400930000014")),
             ),
         )
 
-        assertEquals(Quantite.unites(42), stock.unitesDuProduit(RAMIPRIL.cip13, L_MARTIN.id))
-        assertEquals(Quantite.ZERO, stock.unitesDuProduit(RAMIPRIL.cip13, L_NGUYEN.id))
+        assertEquals(Quantite.unites(42), stock.unitesDuProduit(RAMIPRIL.id, L_MARTIN.id))
+        assertEquals(Quantite.ZERO, stock.unitesDuProduit(RAMIPRIL.id, L_NGUYEN.id))
     }
 
     @Test

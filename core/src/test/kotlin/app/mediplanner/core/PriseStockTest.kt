@@ -17,6 +17,7 @@ private class IdsPrise : Identifiants {
     override fun ligne() = error("inutile")
     override fun boite() = error("inutile")
     override fun mouvement() = MouvementId("m${++m}")
+    override fun produit() = ProduitId("hors-base")
 }
 
 private fun boite(
@@ -24,12 +25,12 @@ private fun boite(
     restantes: String,
     statut: StatutBoite = StatutBoite.ENTAMEE,
     entreeLe: LocalDate = LocalDate(2026, 12, 1),
-    cip13: String = CIP_A,
-) = Boite(BoiteId(id), cip13, L1, Quantite.unites(30), Quantite.parse(restantes), statut, entreeLe)
+    produit: ProduitId = ProduitId(CIP_A),
+) = Boite(BoiteId(id), produit, L1, Quantite.unites(30), Quantite.parse(restantes), statut, entreeLe)
 
 private fun stock(vararg boites: Boite, ratio: String = "1", ratioB: String = "1") = Stock(
     emptyList(),
-    listOf(Equivalence(CIP_A, L1, Quantite.parse(ratio)), Equivalence(CIP_B, L1, Quantite.parse(ratioB))),
+    listOf(Equivalence(ProduitId(CIP_A), L1, Quantite.parse(ratio)), Equivalence(ProduitId(CIP_B), L1, Quantite.parse(ratioB))),
     boites.toList(),
 )
 
@@ -85,12 +86,12 @@ class PriseStockTest {
     fun `une boîte qui ne suffit pas passe en vide et le reste se prend dans la suivante, convertie avec son propre ratio`() {
         // b1 : 1 comprimé de 10 mg (ratio 1) ; b2, fermée, de 5 mg (ratio ½) : il manque 1 unité de ligne, soit 2 comprimés
         val entamee = boite("b1", "1")
-        val fermee = boite("b2", "30", StatutBoite.FERMEE, cip13 = CIP_B)
+        val fermee = boite("b2", "30", StatutBoite.FERMEE, produit = ProduitId(CIP_B))
 
         val resultat = stock(entamee, fermee, ratioB = "0,5").prise("2")
 
         val vide = entamee.copy(unitesRestantes = Quantite.ZERO, statut = StatutBoite.VIDE, videeLe = AUJOURD_HUI)
-        val ouverte = boite("b2", "28", cip13 = CIP_B)
+        val ouverte = boite("b2", "28", produit = ProduitId(CIP_B))
         assertEquals(listOf(vide, ouverte), resultat.stock.boites)
         assertEquals(
             listOf(

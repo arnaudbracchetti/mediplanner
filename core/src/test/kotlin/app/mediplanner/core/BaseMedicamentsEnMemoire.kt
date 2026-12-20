@@ -42,6 +42,9 @@ class BaseMedicamentsEnMemoire(
     override fun presentation(cip13: String): Presentation? =
         presentations.firstOrNull { it.cip13 == cip13 }?.let { Presentation(it.cip13, it.cis, it.conditionnement, it.unites) }
 
+    override fun presentations(cis: String): List<Presentation> =
+        presentations.filter { it.cis == cis }.map { Presentation(it.cip13, it.cis, it.conditionnement, it.unites) }.sortedBy { it.conditionnement }
+
     override fun groupeDeLaSpecialite(cis: String): GroupeGenerique? =
         groupes.firstOrNull { cis in it.membres }?.let { GroupeGenerique(it.code, it.libelle) }
 

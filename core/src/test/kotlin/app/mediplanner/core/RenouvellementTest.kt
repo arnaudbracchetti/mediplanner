@@ -101,6 +101,7 @@ private class Compteur : Identifiants {
     override fun ligne() = LigneId("n${++n}")
     override fun boite() = error("Pas de boîte ici")
     override fun mouvement() = error("Pas de mouvement ici")
+    override fun produit() = ProduitId("hors-base")
 }
 
 class DemarrageImmediatTest {
@@ -206,7 +207,7 @@ class RenouvellementAvecScanTest {
         )
         val martin = creee.ordonnances.liste.single()
         val ancienne = martin.lignes.single().id
-        assertTrue(Effet.EquivalenceCreee(Equivalence(CIP_RAMIPRIL_BIOGARAN, ancienne, Quantite.unites(1))) in creee.effets)
+        assertTrue(Effet.EquivalenceCreee(Equivalence(ProduitId(CIP_RAMIPRIL_BIOGARAN), ancienne, Quantite.unites(1))) in creee.effets)
 
         assertEquals(listOf(martin), creee.ordonnances.remplacables("Dr Martin"))
         val r = creee.ordonnances.renouveler(BrouillonRenouvellement.de(nouvelle(), martin), Demarrage.DES_MAINTENANT, aujourdhui, ids)
@@ -225,7 +226,7 @@ class RenouvellementAvecScanTest {
         val ramipril = r.ordonnances.liste.last().lignes[1]
         assertEquals(RAMIPRIL.id, ramipril.reprend)
         assertEquals(
-            listOf(Effet.ProduitCree(biogaran.produit), Effet.EquivalenceCreee(Equivalence(CIP_RAMIPRIL_BIOGARAN, ramipril.id, Quantite.unites(1)))),
+            listOf(Effet.ProduitCree(biogaran.produit), Effet.EquivalenceCreee(Equivalence(ProduitId(CIP_RAMIPRIL_BIOGARAN), ramipril.id, Quantite.unites(1)))),
             r.effets.filter { it is Effet.ProduitCree || it is Effet.EquivalenceCreee },
         )
     }

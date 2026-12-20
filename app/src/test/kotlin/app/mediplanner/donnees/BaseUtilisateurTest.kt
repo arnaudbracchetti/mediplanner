@@ -16,6 +16,7 @@ import app.mediplanner.core.BrouillonRenouvellement
 import app.mediplanner.core.Demarrage
 import app.mediplanner.core.Equivalence
 import app.mediplanner.core.Produit
+import app.mediplanner.core.ProduitId
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.ReglementBoite
 import app.mediplanner.core.HeuresDesMoments
@@ -56,6 +57,7 @@ class BaseUtilisateurTest {
         override fun ligne() = LigneId("l${++n}")
         override fun boite() = BoiteId("b${++n}")
         override fun mouvement() = MouvementId("m${++n}")
+        override fun produit() = ProduitId("hors-base")
     }
 
     @Test
@@ -163,7 +165,7 @@ class BaseUtilisateurTest {
 
         assertEquals(listOf(produit), base.produits())
         val lignes = seconde.ordonnances.liste.flatMap { it.lignes }.map { it.id }
-        assertEquals(lignes.map { Equivalence(produit.cip13, it, Quantite.unites(1)) }, base.equivalences())
+        assertEquals(lignes.map { Equivalence(produit.id, it, Quantite.unites(1)) }, base.equivalences())
     }
 
     @Test
@@ -294,8 +296,8 @@ class BaseUtilisateurTest {
         val reprise = renouvelee.ordonnances.liste.last().lignes[1]
         assertEquals(
             listOf(
-                Equivalence(produit.cip13, martin.lignes[1].id, Quantite.unites(1)),
-                Equivalence(produit.cip13, reprise.id, Quantite.unites(1)),
+                Equivalence(produit.id, martin.lignes[1].id, Quantite.unites(1)),
+                Equivalence(produit.id, reprise.id, Quantite.unites(1)),
             ),
             base.equivalences(),
         )
@@ -333,8 +335,8 @@ class BaseUtilisateurTest {
         assertEquals(demarree.ordonnances, base.lire())
         assertEquals(
             listOf(
-                Equivalence(produit.cip13, martin.lignes[0].id, Quantite.unites(1)),
-                Equivalence(produit.cip13, nouvelle.lignes[0].id, Quantite.unites(1)),
+                Equivalence(produit.id, martin.lignes[0].id, Quantite.unites(1)),
+                Equivalence(produit.id, nouvelle.lignes[0].id, Quantite.unites(1)),
             ),
             base.equivalences(),
         )
@@ -504,7 +506,7 @@ class BaseUtilisateurTest {
         }
         val base = BaseUtilisateur(context, nom)
         assertEquals(ordonnances, base.lire())
-        assertEquals(Stock(listOf(produit), listOf(Equivalence(produit.cip13, ordonnances.traitement.single().id, Quantite.unites(1))), emptyList()), base.lireStock())
+        assertEquals(Stock(listOf(produit), listOf(Equivalence(produit.id, ordonnances.traitement.single().id, Quantite.unites(1))), emptyList()), base.lireStock())
 
         val ligne = ordonnances.traitement.single().id
         val entree = base.lireStock().entrer(BrouillonEntree().ajouter(produit, ligne), ordonnances, LocalDateTime(2026, 12, 19, 10, 30), ids)
@@ -662,7 +664,7 @@ class BaseUtilisateurTest {
         val entree = base.lireStock().entrer(BrouillonEntree().ajouter(produit, ligne), ordonnances, LocalDateTime(2026, 12, 19, 10, 30), ids)
         base.executer(entree.effets)
 
-        val ratio = entree.stock.modifierRatio(produit.cip13, ligne, Quantite.parse("0,5"))
+        val ratio = entree.stock.modifierRatio(produit.id, ligne, Quantite.parse("0,5"))
         base.executer(ratio.effets)
         assertEquals(ratio.stock, base.lireStock())
 
@@ -701,7 +703,7 @@ class BaseUtilisateurTest {
         val entree = base.lireStock().entrer(BrouillonEntree().ajouter(produit, l1), creee.ordonnances, LocalDateTime(2026, 12, 19, 10, 30), ids)
         base.executer(entree.effets)
         val sansL2 = entree.stock.copy(equivalences = entree.stock.equivalences.filter { it.ligne == l1 })
-        base.executer(entree.stock.equivalences.filter { it.ligne == l2 }.map { Effet.EquivalenceSupprimee(it.cip13, it.ligne) })
+        base.executer(entree.stock.equivalences.filter { it.ligne == l2 }.map { Effet.EquivalenceSupprimee(it.produit, it.ligne) })
         val journal = base.mouvements()
 
         val reglee = sansL2.reglerPasCeMedicament(
@@ -783,11 +785,11 @@ class BaseUtilisateurTest {
         val base = BaseUtilisateur(context, nom = null)
         val ordonnances = ordonnanceAvecRamipril(base)
         val ligne = ordonnances.traitement.single().id
-        val s1 = CodeBoite(produit.cip13, serie = "S1", lot = "K2271", peremption = LocalDate(2028, 4, 30))
+        val s1 = CodeBoite(checkNotNull(produit.cip13), serie = "S1", lot = "K2271", peremption = LocalDate(2028, 4, 30))
         val brouillon = BrouillonEntree()
             .ajouter(produit, Affectation.Memorisee(ligne), s1)
             .ajouter(produit, Affectation.Memorisee(ligne))
-            .ajouter(produit, Affectation.Memorisee(ligne), CodeBoite(produit.cip13, serie = "S2"))
+            .ajouter(produit, Affectation.Memorisee(ligne), CodeBoite(checkNotNull(produit.cip13), serie = "S2"))
             .entamer(0)
             .avecUnitesRestantes(1, 12)
 
@@ -817,7 +819,7 @@ class BaseUtilisateurTest {
             o
         }
         val base = BaseUtilisateur(context, nom)
-        val brouillon = BrouillonEntree().ajouter(produit, Affectation.Memorisee(ordonnances.traitement.single().id), CodeBoite(produit.cip13, serie = "S1"))
+        val brouillon = BrouillonEntree().ajouter(produit, Affectation.Memorisee(ordonnances.traitement.single().id), CodeBoite(checkNotNull(produit.cip13), serie = "S1"))
 
         base.enregistrer(brouillon)
         assertEquals(brouillon, base.lireEntree())
@@ -846,5 +848,62 @@ class BaseUtilisateurTest {
         assertEquals(brouillon, base.lireEntree())
         base.terminerEntree(base.lireStock().entrer(brouillon, ordonnances, LocalDateTime(2026, 12, 20, 9, 0), ids).effets)
         assertEquals(listOf(vide.id to Quantite.unites(40)), base.lireStock().boites.map { it.id to it.unitesRestantes })
+    }
+
+    @Test
+    fun `une base de la version 13 désigne ses produits par leur CIP13 sans perdre stock, équivalences ni entrée en cours`() {
+        val nom = "utilisateur-v13.db"
+        context.deleteDatabase(nom)
+        val (ordonnances, stock, brouillon) = BaseUtilisateur(context, nom).use { v13 ->
+            val o = ordonnanceAvecRamipril(v13)
+            val ligne = o.traitement.single().id
+            v13.executer(v13.lireStock().entrer(BrouillonEntree().ajouter(produit, ligne), o, LocalDateTime(2026, 12, 19, 10, 30), ids).effets)
+            val enCours = BrouillonEntree().ajouter(produit, Affectation.Memorisee(ligne), CodeBoite(checkNotNull(produit.cip13), serie = "S1"))
+            v13.enregistrer(enCours)
+            // la version 13 tirait au hasard l'identifiant d'un produit, et ses rangées en cours ne gardaient que le CIP13
+            val db = v13.writableDatabase
+            db.beginTransaction()
+            db.execSQL("PRAGMA defer_foreign_keys = ON")
+            listOf("produit SET id", "equivalence SET produit_id", "boite SET produit_id").forEach { db.execSQL("UPDATE $it = 'aleatoire-1'") }
+            db.setTransactionSuccessful()
+            db.endTransaction()
+            db.execSQL("ALTER TABLE rangee_entree DROP COLUMN produit_id")
+            db.execSQL("ALTER TABLE rangee_entree DROP COLUMN a_completer")
+            db.version = 13
+            Triple(o, v13.lireStock().copy(produits = listOf(produit)).let { it.copy(equivalences = it.equivalences.map { e -> e.copy(produit = produit.id) }, boites = it.boites.map { b -> b.copy(produit = produit.id) }) }, enCours)
+        }
+        val base = BaseUtilisateur(context, nom)
+
+        assertEquals(stock, base.lireStock())
+        assertEquals(brouillon, base.lireEntree())
+        base.terminerEntree(base.lireStock().entrer(brouillon, ordonnances, LocalDateTime(2026, 12, 20, 9, 0), ids).effets)
+        assertEquals(listOf(produit.id, produit.id), base.lireStock().boites.map { it.produit })
+    }
+
+    @Test
+    fun `un produit inconnu et un produit hors base se relisent dans l'entrée en cours, puis en stock avec leur identifiant`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val ordonnances = ordonnanceAvecRamipril(base)
+        val ligne = ordonnances.traitement.single()
+        val inconnu = Produit("3400930000090", "", "", null)
+        val arnica = Produit(ProduitId("interne-1"), null, "Arnica montana 9 CH", "", 80)
+        val brouillon = BrouillonEntree()
+            .ajouter(inconnu, Affectation.Aucune(prescriptionProbable = false), CodeBoite("3400930000090", serie = "S1"), aCompleter = true)
+            .ajouter(arnica, Affectation.Aucune(prescriptionProbable = false))
+            .avecNom(0, "Ramipril Zentiva 10 mg")
+            .avecUnitesParBoite(0, 28)
+            .let { b -> b.copy(rangees = b.rangees.map { it.copy(affectation = Affectation.Manuelle(ligne.id, Quantite.unites(2))) }) }
+
+        base.enregistrer(brouillon)
+        assertEquals(brouillon, base.lireEntree())
+        val entree = base.lireStock().entrer(checkNotNull(base.lireEntree()), ordonnances, LocalDateTime(2026, 12, 20, 9, 0), ids)
+        base.terminerEntree(entree.effets)
+
+        assertEquals(entree.stock, base.lireStock())
+        assertEquals(
+            listOf(produit, Produit("3400930000090", "Ramipril Zentiva 10 mg", "", 28), arnica),
+            base.lireStock().produits,
+        )
+        assertEquals(listOf(inconnu.id, arnica.id), base.lireStock().boites.map { it.produit })
     }
 }

@@ -1,5 +1,6 @@
 package app.mediplanner.ui.ordonnances
 
+import app.mediplanner.core.ProduitId
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -173,6 +174,7 @@ class OrdonnancesCaptureTest {
         override fun ligne() = LigneId("l${++n}")
         override fun boite() = error("Pas de boîte ici")
         override fun mouvement() = error("Pas de mouvement ici")
+        override fun produit() = ProduitId("hors-base")
     }
 
     private val ponctuelle = BrouillonOrdonnance.nouvelle(aujourdhui)
@@ -237,6 +239,7 @@ class OrdonnancesCaptureTest {
             override fun ligne() = LigneId("al${++n}")
             override fun boite() = error("Pas de boîte ici")
             override fun mouvement() = error("Pas de mouvement ici")
+            override fun produit() = ProduitId("hors-base")
         }
         val trois = troisOrdonnances()
         val martin = trois.ordonnance(OrdonnanceId("o1"))!!
@@ -337,6 +340,7 @@ class OrdonnancesCaptureTest {
             override fun ligne() = LigneId("n${++n}")
             override fun boite() = error("Pas de boîte ici")
             override fun mouvement() = error("Pas de mouvement ici")
+            override fun produit() = ProduitId("hors-base")
         }
         return s.valider(s.existantes, LocalDate(2026, 12, 14), nouveaux, Demarrage.PLUS_TARD).ordonnances
     }

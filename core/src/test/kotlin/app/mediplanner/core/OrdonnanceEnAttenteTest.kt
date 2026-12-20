@@ -32,6 +32,7 @@ private class IdsEnAttente : Identifiants {
     override fun ligne() = LigneId("n${++n}")
     override fun boite() = error("Pas de boîte ici")
     override fun mouvement() = error("Pas de mouvement ici")
+    override fun produit() = ProduitId("hors-base")
 }
 
 private val LE_13_DECEMBRE = LocalDate(2026, 12, 13)

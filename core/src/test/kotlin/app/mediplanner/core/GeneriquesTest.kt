@@ -18,6 +18,7 @@ private class Ids : Identifiants {
     override fun ligne() = LigneId("l${++n}")
     override fun boite() = BoiteId("b${++b}")
     override fun mouvement() = MouvementId("m${++m}")
+    override fun produit() = ProduitId("hors-base")
 }
 
 private fun ligne(id: String, libelle: String, rattachement: Rattachement? = null) =
@@ -58,7 +59,7 @@ class PropositionParGroupeTest {
 
         val resultat = VIDE.entrer(brouillon, ordonnances, MAINTENANT, Ids())
 
-        val equivalence = Equivalence(CIP_RAMIPRIL_BIOGARAN, L_GROUPE.id, Quantite.unites(1))
+        val equivalence = Equivalence(ProduitId(CIP_RAMIPRIL_BIOGARAN), L_GROUPE.id, Quantite.unites(1))
         assertEquals(listOf(Effet.ProduitCree(biogaran), Effet.EquivalenceCreee(equivalence)), resultat.effets.take(2))
         assertEquals(listOf(biogaran), resultat.stock.produits)
         assertEquals(listOf(equivalence), resultat.stock.equivalences)
@@ -121,7 +122,7 @@ class PlusieursParGroupeTest {
     fun `deux prescriptions qui ont déjà une équivalence avec le produit se choisissent de même, sans rien recréer`() {
         val stock = VIDE.copy(
             produits = listOf(BASE.reconnaitre(CIP_RAMIPRIL_BIOGARAN)!!.produit),
-            equivalences = listOf(martin, leroy).map { Equivalence(CIP_RAMIPRIL_BIOGARAN, it.id, Quantite.unites(1)) },
+            equivalences = listOf(martin, leroy).map { Equivalence(ProduitId(CIP_RAMIPRIL_BIOGARAN), it.id, Quantite.unites(1)) },
         )
         val aChoisir = lire(CIP_RAMIPRIL_BIOGARAN, ordonnances, stock).brouillon
 
@@ -241,14 +242,14 @@ class RattachementManuelTest {
 
         val resultat = VIDE.entrer(brouillon, ordonnances, MAINTENANT, Ids())
 
-        assertEquals(listOf(Equivalence(cipZentiva10, L_GROUPE.id, Quantite.parse("1,5"))), resultat.stock.equivalences)
+        assertEquals(listOf(Equivalence(ProduitId(cipZentiva10), L_GROUPE.id, Quantite.parse("1,5"))), resultat.stock.equivalences)
         assertEquals(Quantite.unites(45), resultat.stock.stockLigne(L_GROUPE.id))
     }
 
     @Test
     fun `rattacher à une prescription que le groupe reconnaît, ou déjà équivalente, ne pose pas de ratio`() {
         val groupe10 = ligne("l6", "Ramipril 10 mg", Rattachement.GroupeGenerique("110"))
-        val stock = VIDE.copy(produits = listOf(zentiva10), equivalences = listOf(Equivalence(cipZentiva10, doliprane.id, Quantite.unites(1))))
+        val stock = VIDE.copy(produits = listOf(zentiva10), equivalences = listOf(Equivalence(ProduitId(cipZentiva10), doliprane.id, Quantite.unites(1))))
 
         assertEquals(Affectation.Generique(groupe10.id), aucune.rattacher(0, groupe10, VIDE, base).rangees.single().affectation)
         assertEquals(Affectation.Memorisee(doliprane.id), aucune.rattacher(0, doliprane, stock, base).rangees.single().affectation)

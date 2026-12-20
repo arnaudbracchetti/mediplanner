@@ -14,6 +14,7 @@ private class IdsReaffectation : Identifiants {
     override fun ligne() = error("inutile")
     override fun boite() = error("inutile")
     override fun mouvement() = MouvementId("m${++m}")
+    override fun produit() = ProduitId("hors-base")
 }
 
 private fun ligne(id: String, libelle: String, rattachement: Rattachement? = null) =
@@ -35,10 +36,10 @@ private val ORDONNANCES = Ordonnances(
 private const val CIP_10 = "3400930000069"
 private val RAMIPRIL_10 = Produit(CIP_10, "Ramipril Arrow 10 mg", "30 comprimé(s)", 30)
 
-private fun boite(id: String, ligne: LigneId, restantes: String = "30", statut: StatutBoite = StatutBoite.FERMEE, cip13: String = CIP_10) =
-    Boite(BoiteId(id), cip13, ligne, Quantite.unites(30), Quantite.parse(restantes), statut, LocalDate(2026, 12, 1))
+private fun boite(id: String, ligne: LigneId, restantes: String = "30", statut: StatutBoite = StatutBoite.FERMEE, produit: ProduitId = ProduitId(CIP_10)) =
+    Boite(BoiteId(id), produit, ligne, Quantite.unites(30), Quantite.parse(restantes), statut, LocalDate(2026, 12, 1))
 
-private fun equivalence(ligne: LigneOrdonnance, ratio: String, cip13: String = CIP_10) = Equivalence(cip13, ligne.id, Quantite.parse(ratio))
+private fun equivalence(ligne: LigneOrdonnance, ratio: String, produit: ProduitId = ProduitId(CIP_10)) = Equivalence(produit, ligne.id, Quantite.parse(ratio))
 
 private fun reaffectation(boite: String, de: LigneId, vers: LigneId) =
     Mouvement(MouvementId("m1"), BoiteId(boite), de, MAINTENANT, TypeMouvement.REAFFECTATION, Quantite.ZERO, vers = vers)

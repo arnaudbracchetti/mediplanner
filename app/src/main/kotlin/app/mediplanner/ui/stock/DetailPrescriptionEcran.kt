@@ -16,6 +16,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import app.mediplanner.core.BoiteId
 import app.mediplanner.core.LigneId
+import app.mediplanner.core.ProduitId
 import app.mediplanner.ui.composants.FeuilleDuBas
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.ui.composants.BoutonEncre
@@ -73,11 +74,11 @@ data class GestesDetail(
     val onVides: () -> Unit,
     val onRemettre: (BoiteId) -> Unit,
     val onAutrePrescription: (BoiteId) -> Unit = {},
-    val onModifierRatio: (String) -> Unit = {},
+    val onModifierRatio: (ProduitId) -> Unit = {},
     val onRatio: (String) -> Unit = {},
     val onEnregistrerRatio: () -> Unit = {},
     val onFermerRatio: () -> Unit = {},
-    val onPasCeMedicament: (String) -> Unit = {},
+    val onPasCeMedicament: (ProduitId) -> Unit = {},
     val onFermerPasCeMedicament: () -> Unit = {},
     val onChangerDePrescription: (BoiteId) -> Unit = {},
     val onSortirDuStock: (BoiteId) -> Unit = {},
@@ -286,8 +287,8 @@ private fun Equivalents(equivalents: List<ProduitEquivalent>, gestes: GestesDeta
                     ratio != null -> PanneauDuRatio(ratio, gestes, 43 + i)
                     retrait != null -> PanneauRetrait(e.nom, retrait, gestes)
                     else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        BoutonLien(e.modifier, { gestes.onModifierRatio(e.cip13) }, description = "${e.modifier}, ${e.nom}")
-                        BoutonLien(e.pasCeMedicament, { gestes.onPasCeMedicament(e.cip13) }, description = "${e.pasCeMedicament} : ${e.nom}")
+                        BoutonLien(e.modifier, { gestes.onModifierRatio(e.produit) }, description = "${e.modifier}, ${e.nom}")
+                        BoutonLien(e.pasCeMedicament, { gestes.onPasCeMedicament(e.produit) }, description = "${e.pasCeMedicament} : ${e.nom}")
                     }
                 }
             }

@@ -18,6 +18,7 @@ private class IdsAnnuler : Identifiants {
     override fun ligne() = error("inutile")
     override fun boite() = error("inutile")
     override fun mouvement() = MouvementId("m${++m}")
+    override fun produit() = ProduitId("hors-base")
 }
 
 private fun ligne(id: LigneId) = LigneOrdonnance(id, "Ramipril 5 mg", UniteLigne.COMPRIME, Posologie.de(Moment.SOIR to Quantite.unites(1)))
@@ -26,12 +27,12 @@ private val ORDONNANCES = Ordonnances(
     listOf(Ordonnance(OrdonnanceId("o1"), LocalDate(2026, 11, 2), "Dr Martin", Nature.Ponctuelle(null), StatutOrdonnance.ACTIVE, listOf(ligne(L1), ligne(L2)))),
 )
 
-private fun boite(id: String, restantes: String, cip13: String = CIP_10) =
-    Boite(BoiteId(id), cip13, L1, Quantite.unites(30), Quantite.parse(restantes), StatutBoite.ENTAMEE, LocalDate(2026, 12, 1))
+private fun boite(id: String, restantes: String, produit: ProduitId = ProduitId(CIP_10)) =
+    Boite(BoiteId(id), produit, L1, Quantite.unites(30), Quantite.parse(restantes), StatutBoite.ENTAMEE, LocalDate(2026, 12, 1))
 
-private fun eq(cip13: String, ligne: LigneId, ratio: String) = Equivalence(cip13, ligne, Quantite.parse(ratio))
+private fun eq(cip13: String, ligne: LigneId, ratio: String) = Equivalence(ProduitId(cip13), ligne, Quantite.parse(ratio))
 
-private val STOCK = Stock(emptyList(), listOf(eq(CIP_5, L1, "1"), eq(CIP_10, L1, "2")), listOf(boite("b1", "4"), boite("b2", "12"), boite("b3", "8", CIP_5)))
+private val STOCK = Stock(emptyList(), listOf(eq(CIP_5, L1, "1"), eq(CIP_10, L1, "2")), listOf(boite("b1", "4"), boite("b2", "12"), boite("b3", "8", ProduitId(CIP_5))))
 
 /** Le même stock, à l'ordre des équivalences près : une équivalence rétablie revient en dernier, comme dans la base. */
 private fun assertMemeStock(attendu: Stock, obtenu: Stock) {
@@ -53,12 +54,12 @@ class AnnulerUnGesteTest {
         val reaffectee = STOCK.reaffecter(BoiteId("b2"), Affectation.Manuelle(L2, Quantite.unites(2)), ORDONNANCES, MAINTENANT, IdsAnnuler())
 
         annulerEtVerifier(reaffectee)
-        assertTrue(Effet.EquivalenceSupprimee(CIP_10, L2) in reaffectee.stock.annuler(reaffectee.annulation!!).effets)
+        assertTrue(Effet.EquivalenceSupprimee(ProduitId(CIP_10), L2) in reaffectee.stock.annuler(reaffectee.annulation!!).effets)
     }
 
     @Test
     fun `annuler un ratio modifié rend l'ancien ratio, sans mouvement`() {
-        val modifie = STOCK.modifierRatio(CIP_10, L1, Quantite.unites(3))
+        val modifie = STOCK.modifierRatio(ProduitId(CIP_10), L1, Quantite.unites(3))
 
         val annule = modifie.stock.annuler(checkNotNull(modifie.annulation))
 
@@ -82,14 +83,14 @@ class AnnulerUnGesteTest {
         val annule = derniere.stock.annuler(checkNotNull(derniere.annulation))
 
         assertMemeStock(premiere.stock, annule.stock)
-        assertTrue(annule.stock.estEquivalent(CIP_10, L1))
-        assertEquals(Quantite.unites(2), annule.stock.ratio(CIP_10, L1))
+        assertTrue(annule.stock.estEquivalent(ProduitId(CIP_10), L1))
+        assertEquals(Quantite.unites(2), annule.stock.ratio(ProduitId(CIP_10), L1))
     }
 
     @Test
     fun `annuler « Ce n'est pas ce médicament » sans boîte rétablit l'équivalence`() {
-        val sansBoite = STOCK.copy(boites = STOCK.boites.filter { it.cip13 != CIP_10 })
-        val supprimee = sansBoite.supprimerEquivalence(CIP_10, L1)
+        val sansBoite = STOCK.copy(boites = STOCK.boites.filter { it.produit != ProduitId(CIP_10) })
+        val supprimee = sansBoite.supprimerEquivalence(ProduitId(CIP_10), L1)
 
         val annule = supprimee.stock.annuler(checkNotNull(supprimee.annulation))
 

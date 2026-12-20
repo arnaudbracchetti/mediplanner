@@ -25,6 +25,7 @@ import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
 import app.mediplanner.core.Produit
+import app.mediplanner.core.ProduitId
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.Rangee
@@ -110,12 +111,14 @@ object IdentifiantsAleatoires : Identifiants {
     override fun ligne() = LigneId(UUID.randomUUID().toString())
     override fun boite() = BoiteId(UUID.randomUUID().toString())
     override fun mouvement() = MouvementId(UUID.randomUUID().toString())
+    override fun produit() = ProduitId(UUID.randomUUID().toString())
 }
 
 /**
  * Base utilisateur (ADR 0005) : ordonnances et lignes, produits et équivalences, boîtes et journal des mouvements.
  * Une ordonnance garde l'ordonnance qu'elle remplace, une ligne reprise la ligne qu'elle reprend.
- * Un produit copie les données de la base médicaments au scan et ne change plus ; un seul produit par CIP13. Aucune clé vers la base médicaments,
+ * Un produit copie les données de la base médicaments au scan, ou celles saisies par le patient, et ne change plus ; un seul produit par CIP13.
+ * Son identifiant est celui du domaine : son CIP13, ou l'identifiant interne d'un produit hors base. Aucune clé vers la base médicaments,
  * le rattachement n'en garde que l'identifiant (ADR 0012). Doses en millièmes (ADR 0009).
  * Une heure forcée par moment, null pour l'heure du moment. Les réglages de l'utilisateur, une valeur par clé.
  * [nom] null : base en mémoire, pour les tests.
@@ -181,6 +184,61 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         creerEntreeEnCours(db)
         ajouterCodesEntree(db)
         ajouterRemisesEntree(db)
+        refaireRangeesEntree(db)
+    }
+
+    /**
+     * Version 14 : le produit est désigné par l'identifiant du domaine, son CIP13 quand il en a un, au lieu d'un identifiant
+     * tiré au hasard. Équivalences et boîtes suivent dans la même transaction ; les clés étrangères ne sont vérifiées qu'à la fin.
+     */
+    private fun designerProduitsParIdentifiant(db: SQLiteDatabase) {
+        val tables = db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+        if ("produit" !in tables) return
+        db.execSQL("PRAGMA defer_foreign_keys = ON")
+        listOf("equivalence", "boite").filter { it in tables }.forEach { table ->
+            db.execSQL(
+                "UPDATE $table SET produit_id = (SELECT p.cip13 FROM produit p WHERE p.id = $table.produit_id) " +
+                    "WHERE produit_id IN (SELECT id FROM produit WHERE cip13 IS NOT NULL)",
+            )
+        }
+        db.execSQL("UPDATE produit SET id = cip13 WHERE cip13 IS NOT NULL")
+    }
+
+    /**
+     * Les rangées de l'entrée en cours désignent leur produit par son identifiant ; un produit hors base n'a pas de CIP13, et
+     * [Rangee.aCompleter] marque un produit inconnu de la base dont le patient saisit le nom. SQLite ne relâche pas un NOT NULL :
+     * la table est refaite, avec ses rangées.
+     */
+    private fun refaireRangeesEntree(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE rangee_entree_v14 (
+                position INTEGER PRIMARY KEY,
+                produit_id TEXT NOT NULL,
+                cip13 TEXT,
+                nom TEXT NOT NULL,
+                conditionnement TEXT NOT NULL,
+                unites_produit INTEGER,
+                a_completer INTEGER NOT NULL DEFAULT 0,
+                affectation TEXT NOT NULL,
+                ligne_id TEXT,
+                ratio INTEGER,
+                prescription_probable INTEGER NOT NULL DEFAULT 0,
+                a_choisir TEXT NOT NULL DEFAULT '',
+                candidates TEXT NOT NULL DEFAULT '',
+                nombre INTEGER NOT NULL,
+                unites_par_boite INTEGER,
+                entamee INTEGER NOT NULL DEFAULT 0,
+                unites_restantes INTEGER,
+                remise_boite_id TEXT
+            )
+            """.trimIndent(),
+        )
+        val colonnes = "nom, conditionnement, unites_produit, affectation, ligne_id, ratio, prescription_probable, a_choisir, " +
+            "candidates, nombre, unites_par_boite, entamee, unites_restantes, remise_boite_id"
+        db.execSQL("INSERT INTO rangee_entree_v14 (position, produit_id, cip13, $colonnes) SELECT position, cip13, cip13, $colonnes FROM rangee_entree")
+        db.execSQL("DROP TABLE rangee_entree")
+        db.execSQL("ALTER TABLE rangee_entree_v14 RENAME TO rangee_entree")
     }
 
     /** La boîte vide qu'une rangée de l'entrée en cours remet en stock ; null pour les autres rangées. */
@@ -353,6 +411,11 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 12) ajouterCodesEntree(db)
         // version 13 : boîte vidée remise en stock depuis le scan (ticket #59)
         if (ancienne < 13) ajouterRemisesEntree(db)
+        // version 14 : produit inconnu et produit hors base, désignés par leur identifiant (ticket #61)
+        if (ancienne < 14) {
+            designerProduitsParIdentifiant(db)
+            refaireRangeesEntree(db)
+        }
     }
 
     override fun lireSeuilCouverture(): SeuilCouverture =
@@ -428,26 +491,25 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
     }
 
     fun produits(): List<Produit> =
-        readableDatabase.rawQuery("SELECT cip13, nom, conditionnement, unites_par_boite FROM produit ORDER BY rowid", null).use { c ->
-            buildList { while (c.moveToNext()) add(Produit(c.getString(0), c.getString(1), c.getString(2), if (c.isNull(3)) null else c.getInt(3))) }
+        readableDatabase.rawQuery("SELECT id, cip13, nom, conditionnement, unites_par_boite FROM produit ORDER BY rowid", null).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    add(Produit(ProduitId(c.getString(0)), c.getString(1), c.getString(2), c.getString(3), if (c.isNull(4)) null else c.getInt(4)))
+                }
+            }
         }
 
-    fun equivalences(): List<Equivalence> = readableDatabase.rawQuery(
-        "SELECT p.cip13, e.ligne_id, e.ratio FROM equivalence e JOIN produit p ON p.id = e.produit_id ORDER BY e.rowid",
-        null,
-    ).use { c -> buildList { while (c.moveToNext()) add(Equivalence(c.getString(0), LigneId(c.getString(1)), Quantite.milliemes(c.getLong(2)))) } }
+    fun equivalences(): List<Equivalence> = readableDatabase.rawQuery("SELECT produit_id, ligne_id, ratio FROM equivalence ORDER BY rowid", null)
+        .use { c -> buildList { while (c.moveToNext()) add(Equivalence(ProduitId(c.getString(0)), LigneId(c.getString(1)), Quantite.milliemes(c.getLong(2)))) } }
 
     override fun lireStock(): Stock {
-        val boites = readableDatabase.rawQuery(
-            "SELECT b.*, p.cip13 FROM boite b JOIN produit p ON p.id = b.produit_id ORDER BY b.rowid",
-            null,
-        ).use { c ->
+        val boites = readableDatabase.rawQuery("SELECT * FROM boite ORDER BY rowid", null).use { c ->
             buildList {
                 while (c.moveToNext()) {
                     add(
                         Boite(
                             id = BoiteId(c.texte("id")),
-                            cip13 = c.texte("cip13"),
+                            produit = ProduitId(c.texte("produit_id")),
                             ligne = LigneId(c.texte("ligne_id")),
                             unitesInitiales = Quantite.milliemes(c.getLong(c.getColumnIndexOrThrow("unites_initiales"))),
                             unitesRestantes = Quantite.milliemes(c.getLong(c.getColumnIndexOrThrow("unites_restantes"))),
@@ -565,7 +627,9 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
     private fun valeurs(position: Int, r: Rangee) = ContentValues().apply {
         val a = r.affectation
         put("position", position)
+        put("produit_id", r.produit.id.valeur)
         put("cip13", r.produit.cip13)
+        put("a_completer", if (r.aCompleter) 1 else 0)
         put("nom", r.produit.nom)
         put("conditionnement", r.produit.conditionnement)
         put("unites_produit", r.produit.unitesParBoite)
@@ -600,7 +664,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             else -> Affectation.AChoisir(lignes("a_choisir"))
         }
         return Rangee(
-            produit = Produit(c.texte("cip13"), c.texte("nom"), c.texte("conditionnement"), entier("unites_produit")),
+            produit = Produit(ProduitId(c.texte("produit_id")), c.texteOuNull("cip13"), c.texte("nom"), c.texte("conditionnement"), entier("unites_produit")),
+            aCompleter = entier("a_completer") == 1,
             affectation = affectation,
             nombre = entier("nombre") ?: 0,
             unitesParBoite = entier("unites_par_boite"),
@@ -748,10 +813,10 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         )
     }
 
-    /** Un produit déjà connu par son CIP13 garde sa première copie (ADR 0005). */
+    /** Un produit déjà connu, par son identifiant ou son CIP13, garde sa première copie (ADR 0005). */
     private fun inserer(db: SQLiteDatabase, p: Produit) {
         val valeurs = ContentValues().apply {
-            put("id", UUID.randomUUID().toString())
+            put("id", p.id.valeur)
             put("cip13", p.cip13)
             put("nom", p.nom)
             put("conditionnement", p.conditionnement)
@@ -763,7 +828,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
     /** Une équivalence déjà mémorisée entre ce produit et cette ligne n'est pas recréée. */
     private fun inserer(db: SQLiteDatabase, e: Equivalence) {
         val valeurs = ContentValues().apply {
-            put("produit_id", produitId(db, e.cip13))
+            put("produit_id", e.produit.valeur)
             put("ligne_id", e.ligne.valeur)
             put("ratio", e.ratio.milliemes)
         }
@@ -772,27 +837,21 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
 
     private fun modifier(db: SQLiteDatabase, e: Equivalence) {
         val valeurs = ContentValues().apply { put("ratio", e.ratio.milliemes) }
-        check(db.update("equivalence", valeurs, "produit_id = ? AND ligne_id = ?", arrayOf(produitId(db, e.cip13), e.ligne.valeur)) == 1) {
-            "Équivalence inconnue : ${e.cip13} / ${e.ligne.valeur}"
+        check(db.update("equivalence", valeurs, "produit_id = ? AND ligne_id = ?", arrayOf(e.produit.valeur, e.ligne.valeur)) == 1) {
+            "Équivalence inconnue : ${e.produit.valeur} / ${e.ligne.valeur}"
         }
     }
 
     private fun supprimerEquivalence(db: SQLiteDatabase, e: Effet.EquivalenceSupprimee) {
-        check(db.delete("equivalence", "produit_id = ? AND ligne_id = ?", arrayOf(produitId(db, e.cip13), e.ligne.valeur)) == 1) {
-            "Équivalence inconnue : ${e.cip13} / ${e.ligne.valeur}"
+        check(db.delete("equivalence", "produit_id = ? AND ligne_id = ?", arrayOf(e.produit.valeur, e.ligne.valeur)) == 1) {
+            "Équivalence inconnue : ${e.produit.valeur} / ${e.ligne.valeur}"
         }
     }
-
-    private fun produitId(db: SQLiteDatabase, cip13: String): String =
-        db.rawQuery("SELECT id FROM produit WHERE cip13 = ?", arrayOf(cip13)).use { c ->
-            check(c.moveToFirst()) { "Produit inconnu : $cip13" }
-            c.getString(0)
-        }
 
     private fun inserer(db: SQLiteDatabase, b: Boite) {
         val valeurs = ContentValues().apply {
             put("id", b.id.valeur)
-            put("produit_id", produitId(db, b.cip13))
+            put("produit_id", b.produit.valeur)
             put("ligne_id", b.ligne.valeur)
             put("unites_initiales", b.unitesInitiales.milliemes)
             put("unites_restantes", b.unitesRestantes.milliemes)
@@ -893,7 +952,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 13
+        private const val VERSION = 14
         private const val AFFECTATION_MEMORISEE = "MEMORISEE"
         private const val AFFECTATION_GENERIQUE = "GENERIQUE"
         private const val AFFECTATION_MANUELLE = "MANUELLE"

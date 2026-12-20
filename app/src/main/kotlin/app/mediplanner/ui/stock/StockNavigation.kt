@@ -52,6 +52,25 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
     LaunchedEffect(d?.ligne, etatDetail == null, ordonnances != null) {
         if (d != null && etatDetail == null && ordonnances != null) vm.fermerDetail()
     }
+    val saisie = e?.saisie
+    if (saisie != null) {
+        BackHandler(onBack = vm::retourSaisie)
+        SaisieALaMainEcran(
+            saisieALaMain(saisie),
+            GestesSaisie(
+                onTexte = vm::texteSaisie,
+                // une option est une spécialité dans la recherche, un conditionnement une fois la spécialité choisie
+                onOption = { cle -> if (saisie.specialite == null) vm.choisirSpecialite(cle) else vm.choisirConditionnement(cle) },
+                onVoirPlus = vm::voirPlusSaisie,
+                onHorsBase = vm::ouvrirHorsBase,
+                onNom = vm::nomHorsBase,
+                onUnites = vm::unitesHorsBase,
+                onAjouter = vm::ajouterHorsBase,
+                onRetour = vm::retourSaisie,
+            ),
+        )
+        return
+    }
     when (e?.etape) {
         null -> if (d != null && etatDetail != null) {
             BackHandler(onBack = vm::fermerDetail)
@@ -105,7 +124,13 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
                 titre = "Entrer des boîtes",
                 sousTitre = "scanne tes boîtes l'une après l'autre",
             ) {
-                BasDuScan(e.bandeau, e.brouillon.nombreDeBoites, vm::voirRecapitulatif, onRemettre = e.aRemettre?.let { vm::remettreDepuisScan })
+                BasDuScan(
+                    e.bandeau,
+                    e.brouillon.nombreDeBoites,
+                    vm::voirRecapitulatif,
+                    onRemettre = e.aRemettre?.let { vm::remettreDepuisScan },
+                    onSaisir = vm::ouvrirSaisie,
+                )
             }
         }
         EtapeEntree.RECAPITULATIF -> {
@@ -131,6 +156,8 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
                     onRepartition = vm::repartitionTapee,
                     onRepartir = vm::repartir,
                     onFermerRepartition = vm::fermerRepartition,
+                    onNom = vm::nom,
+                    onSaisir = vm::ouvrirSaisie,
                 ),
                 onScanner = vm::reprendreScan,
                 onValider = vm::valider,

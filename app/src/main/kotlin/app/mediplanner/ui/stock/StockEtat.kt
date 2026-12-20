@@ -8,6 +8,7 @@ import app.mediplanner.core.LigneOrdonnance
 import app.mediplanner.core.Ordonnance
 import app.mediplanner.core.PrescriptionARattacher
 import app.mediplanner.core.Produit
+import app.mediplanner.core.ProduitId
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Rangee
 import app.mediplanner.core.UniteLigne
@@ -153,6 +154,12 @@ enum class ActionRangee(val libelle: String) {
  */
 data class ChampRestantes(val avant: String, val valeur: String, val apres: String, val aRemplir: Boolean, val aide: String? = null)
 
+/**
+ * Le champ du nom d'un produit que la base ne connaît pas : son [libelle], la [valeur] tapée ; [aRemplir] : vide, il bloque
+ * « Entrer en stock », et [aide] dit quoi faire.
+ */
+data class ChampNom(val libelle: String, val valeur: String, val aRemplir: Boolean, val aide: String? = null)
+
 /** « Répartir » ouvert sur la rangée [index], avec le nombre de boîtes tapé tel quel. */
 data class RepartitionOuverte(val index: Int, val texte: String)
 
@@ -185,7 +192,8 @@ data class OptionPrescription(val ligne: LigneId, val libelle: String, val ordon
  * [ratio] : la phrase d'un rattachement à la main. [choix] : les prescriptions d'une rangée « à choisir ». [message] : ce qu'il
  * faut faire d'une boîte qui n'est sur aucune ordonnance. [menu] : les gestes de « Corriger », déplié quand [menuOuvert].
  * [entamee] et [restantes] : la boîte entrée entamée. [repartition] : « Répartir » ouvert sur cette rangée. [remise] : une
- * boîte vidée remise en stock, sur sa prescription d'avant, dont seules les unités restantes se saisissent.
+ * boîte vidée remise en stock, sur sa prescription d'avant, dont seules les unités restantes se saisissent. [nom] : le champ
+ * du nom d'un produit inconnu de la base, que le patient complète.
  */
 data class RangeeRecap(
     val produit: String,
@@ -204,6 +212,7 @@ data class RangeeRecap(
     val restantes: ChampRestantes? = null,
     val repartition: PanneauRepartition? = null,
     val remise: Boolean = false,
+    val nom: ChampNom? = null,
 )
 
 /**
@@ -227,7 +236,7 @@ fun recapitulatifEntree(
         val possibles = (a as? Affectation.AChoisir)?.candidates ?: r.candidates
         val unite = choisie?.let { uniteAuPluriel(it.first.unite) } ?: "unités"
         RangeeRecap(
-            produit = r.produit.nom,
+            produit = if (r.aCompleter) "Produit inconnu" else r.produit.nom,
             fois = "×${r.nombre}",
             prescription = when (a) {
                 is Affectation.Generique -> "Générique de $pour"
@@ -239,7 +248,7 @@ fun recapitulatifEntree(
             uniteParBoite = "$unite par boîte",
             aRemplir = r.unitesARemplir,
             ratio = (a as? Affectation.Manuelle)?.let { m ->
-                lignes[m.ligne]?.let { phraseRatio(r.produit, it.first, ratiosTapes[cleRatio(r.produit.cip13, m.ligne)] ?: m.ratio?.let(::decimal).orEmpty(), r.ratioARemplir) }
+                lignes[m.ligne]?.let { phraseRatio(r.produit, it.first, ratiosTapes[cleRatio(r.produit.id, m.ligne)] ?: m.ratio?.let(::decimal).orEmpty(), r.ratioARemplir) }
             },
             choix = possibles.mapNotNull { id ->
                 val (ligne, o) = lignes[id] ?: return@mapNotNull null
@@ -252,8 +261,15 @@ fun recapitulatifEntree(
             } else {
                 listOf(ActionRangee.CHANGER)
             },
+            // un produit inconnu n'a pas encore de nom à chercher dans les ordonnances : il se rattache
             message = "${r.produit.nom} n'est sur aucune de tes ordonnances : saisis d'abord l'ordonnance."
-                .takeIf { a is Affectation.Aucune && !a.prescriptionProbable },
+                .takeIf { a is Affectation.Aucune && !a.prescriptionProbable && !r.aCompleter },
+            nom = if (!r.aCompleter) null else ChampNom(
+                "Nom du produit",
+                r.produit.nom,
+                aRemplir = r.nomARemplir,
+                aide = "Écris le nom imprimé sur la boîte.".takeIf { r.nomARemplir },
+            ),
             menu = listOfNotNull(
                 ActionRangee.ENTAMEE.takeIf { r.peutEntamer },
                 ActionRangee.REPARTIR.takeIf { r.peutRepartir },
@@ -288,11 +304,11 @@ fun recapitulatifEntree(
 private fun retirer(r: Rangee) = if (r.nombre > 1) ActionRangee.RETIRER else ActionRangee.RETIRER_UNE
 
 /** Le texte tapé d'un ratio se garde par produit et par prescription : deux rangées du même produit peuvent en avoir deux. */
-fun cleRatio(cip13: String, ligne: LigneId) = "$cip13 ${ligne.valeur}"
+fun cleRatio(produit: ProduitId, ligne: LigneId) = "${produit.valeur} ${ligne.valeur}"
 
 /** « déjà 12 comprimés de ce produit » : les unités restantes de ce [produit] déjà affectées à la [ligne]. */
 private fun deja(stock: Stock, produit: Produit, ligne: LigneOrdonnance): String {
-    val unites = stock.unitesDuProduit(produit.cip13, ligne.id)
+    val unites = stock.unitesDuProduit(produit.id, ligne.id)
     if (unites.estZero) return "aucune boîte de ce produit"
     return "déjà ${quantiteUnite(unites, uniteDepuisForme(produit.conditionnement) ?: ligne.unite)} de ce produit"
 }
@@ -339,7 +355,7 @@ fun confirmationEntree(nombre: Int): String = boites(nombre, "entrée")
  * qu'on rescanne n'entre pas, et le bandeau dit si elle peut revenir (« Remettre en stock », voir [aRemettre]).
  */
 fun bandeauScan(lecture: LectureBoite): String = when (lecture) {
-    is LectureBoite.Ajoutee -> when (val a = lecture.rangee?.affectation) {
+    is LectureBoite.Ajoutee -> if (lecture.rangee?.aCompleter == true) "Produit inconnu ajouté : complète-le au récapitulatif" else when (val a = lecture.rangee?.affectation) {
         is Affectation.AChoisir -> "${lecture.produit.nom} ajouté : prescription à choisir"
         is Affectation.Aucune ->
             if (a.prescriptionProbable) "${lecture.produit.nom} ajouté : à rattacher à une prescription"
@@ -354,7 +370,6 @@ fun bandeauScan(lecture: LectureBoite): String = when (lecture) {
     is LectureBoite.DejaEnStock -> "Cette boîte est déjà en stock (entrée le ${jourEtMois(lecture.boite.entreeLe)})"
     LectureBoite.DejaScannee -> "Boîte déjà scannée"
     LectureBoite.NonReconnue -> "Code non reconnu"
-    LectureBoite.Inconnue -> "Ce médicament n'est pas dans la base : il ne peut pas encore entrer ici"
 }
 
 /** La boîte vidée rescannée que le bandeau propose de « Remettre en stock » ; null quand elle ne peut pas revenir. */

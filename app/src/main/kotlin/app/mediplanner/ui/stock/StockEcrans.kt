@@ -56,6 +56,7 @@ import app.mediplanner.ui.composants.BoutonEncre
 import app.mediplanner.ui.composants.BoutonLien
 import app.mediplanner.ui.composants.BoutonPetit
 import app.mediplanner.ui.composants.BoutonPrincipal
+import app.mediplanner.ui.composants.ChampTexte
 import app.mediplanner.ui.composants.Confirmation
 import app.mediplanner.ui.composants.FeuilleDuBas
 import app.mediplanner.ui.composants.Texte
@@ -228,15 +229,23 @@ private fun Bandeau(texte: String, modifier: Modifier = Modifier) {
 
 /**
  * Sous l'aperçu du scan en rafale : le bandeau de la dernière lecture, avec « Remettre en stock » quand [onRemettre] est donné
- * (une boîte vidée rescannée), puis « Voir le récapitulatif » dès la première boîte.
+ * (une boîte vidée rescannée), « Saisir à la main » pour une boîte qui ne se scanne pas, puis « Voir le récapitulatif » dès
+ * la première boîte.
  */
 @Composable
-fun ColumnScope.BasDuScan(bandeau: String?, boites: Int, onRecapitulatif: () -> Unit, onRemettre: (() -> Unit)? = null) {
+fun ColumnScope.BasDuScan(
+    bandeau: String?,
+    boites: Int,
+    onRecapitulatif: () -> Unit,
+    onRemettre: (() -> Unit)? = null,
+    onSaisir: (() -> Unit)? = null,
+) {
     if (bandeau != null && onRemettre != null) {
         Confirmation(bandeau, onRemettre, Modifier.padding(bottom = 12.dp), action = "Remettre en stock")
     } else if (bandeau != null) {
         Bandeau(bandeau, Modifier.padding(bottom = 12.dp))
     }
+    onSaisir?.let { BoutonLien("Saisir à la main", it, Modifier.padding(bottom = 8.dp)) }
     BoutonPrincipal(
         if (boites == 0) "Voir le récapitulatif" else "Voir le récapitulatif ($boites)",
         onRecapitulatif,
@@ -256,6 +265,8 @@ class GestesRecapitulatif(
     val onRepartition: (String) -> Unit = {},
     val onRepartir: () -> Unit = {},
     val onFermerRepartition: () -> Unit = {},
+    val onNom: (Int, String) -> Unit = { _, _ -> },
+    val onSaisir: () -> Unit = {},
 )
 
 /**
@@ -288,6 +299,7 @@ fun RecapitulatifEntreeEcran(
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
             etat.rangees.forEachIndexed { i, r -> RangeeRecapitulatif(r, i, gestes) }
             BoutonLien("Scanner d'autres boîtes", onScanner)
+            BoutonLien("Saisir à la main", gestes.onSaisir)
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
             if (erreur != null) Texte(erreur, Typo.handSm, Modifier.padding(bottom = 8.dp))
@@ -311,6 +323,10 @@ private fun RangeeRecapitulatif(r: RangeeRecap, index: Int, gestes: GestesRecapi
             Texte(r.fois, Typo.handLg)
         }
         Texte(r.prescription, Typo.label, Modifier.padding(top = 2.dp))
+        r.nom?.let { champ ->
+            ChampTexte(champ.libelle, champ.valeur, { gestes.onNom(index, it) }, Modifier.padding(top = 10.dp), indication = "ex. Tahor 20 mg")
+            champ.aide?.let { Texte(it, Typo.handSm, Modifier.padding(top = 6.dp)) }
+        }
         r.message?.let { Texte(it, Typo.handSm, Modifier.padding(top = 6.dp)) }
         if (r.choix.isNotEmpty()) {
             Column(Modifier.padding(top = 10.dp)) {
@@ -344,13 +360,15 @@ private fun RangeeRecapitulatif(r: RangeeRecap, index: Int, gestes: GestesRecapi
             }
             c.aide?.let { Texte(it, Typo.handSm, Modifier.padding(top = 6.dp)) }
         }
-        if (r.actions.isNotEmpty() || r.menu.isNotEmpty()) {
+        // le bouton « Rattacher » prend sa ligne : à côté des liens, il écraserait « Corriger »
+        if (ActionRangee.RATTACHER in r.actions) {
+            BoutonPetit(ActionRangee.RATTACHER.libelle, { gestes.onAction(index, ActionRangee.RATTACHER) }, Modifier.padding(top = 10.dp))
+        }
+        val liens = r.actions - ActionRangee.RATTACHER
+        if (liens.isNotEmpty() || r.menu.isNotEmpty()) {
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                r.actions.forEach { action ->
-                    when (action) {
-                        ActionRangee.RATTACHER -> BoutonPetit(action.libelle, { gestes.onAction(index, action) })
-                        else -> BoutonLien(action.libelle, { gestes.onAction(index, action) }, description = "${action.libelle}, ${r.produit}")
-                    }
+                liens.forEach { action ->
+                    BoutonLien(action.libelle, { gestes.onAction(index, action) }, description = "${action.libelle}, ${r.produit}")
                 }
                 if (r.menu.isNotEmpty()) {
                     Spacer(Modifier.weight(1f))
