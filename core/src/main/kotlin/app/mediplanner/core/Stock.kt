@@ -32,9 +32,10 @@ data class Boite(
 
 /**
  * Types de mouvement. Une réaffectation fait passer une boîte d'une ligne à une autre sans changer ses unités ; à l'écran,
- * elle s'appelle « rattachement ». Les autres (ouverture, prise) viendront avec leurs gestes.
+ * elle s'appelle « rattachement ». Une ouverture fait passer une boîte fermée en entamée, sans changer ses unités ; une prise
+ * décompte une dose. Le remplissage viendra avec les contenants.
  */
-enum class TypeMouvement { ENTREE_DE_BOITE, AJUSTEMENT, REAFFECTATION }
+enum class TypeMouvement { ENTREE_DE_BOITE, AJUSTEMENT, REAFFECTATION, OUVERTURE, PRISE }
 
 /**
  * Raisons d'un ajustement offertes sur une boîte du traitement. Rapportée en pharmacie et sortie du suivi, réservées aux
@@ -330,6 +331,49 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
         if (reglee.stock.boitesARegler(cip13, ligne).isNotEmpty()) return reglee
         val suppression = reglee.stock.supprimerEquivalence(cip13, ligne)
         return ResultatStock(suppression.stock, reglee.effets + suppression.effets).annulable(this)
+    }
+
+    /**
+     * Une prise : la [dose], en unités de ligne, se décompte en unités de produit (dose ÷ ratio) dans les boîtes de la [ligne],
+     * dans l'ordre de [boiteSource]. Une boîte fermée s'ouvre d'office, avec un mouvement « ouverture » ; une boîte qui ne
+     * suffit pas passe en vide et le reste se prend dans la suivante, avec un mouvement « prise » par boîte touchée.
+     */
+    fun prendre(ligne: LigneId, dose: Quantite, maintenant: LocalDateTime, identifiants: Identifiants): ResultatStock {
+        var stock = this
+        val effets = mutableListOf<Effet>()
+        var resteEnUnitesDeLigne = dose
+        while (resteEnUnitesDeLigne > Quantite.ZERO) {
+            val avant = stock.boiteSource(ligne) ?: break
+            val ratio = ratio(avant.cip13, ligne)
+            val besoinEnUnitesDeProduit = resteEnUnitesDeLigne.divisePar(ratio)
+            if (besoinEnUnitesDeProduit.estZero) break
+            val manque = besoinEnUnitesDeProduit - avant.unitesRestantes
+            // un manque dans l'imprécision d'un ratio arrondi au millième (ADR 0009) ne va pas entamer une autre boîte
+            resteEnUnitesDeLigne = if (manque > imprecision(besoinEnUnitesDeProduit)) manque.fois(ratio) else Quantite.ZERO
+            val restantes = maxOf(Quantite.ZERO, -manque)
+            val apres = if (restantes.estZero) {
+                avant.copy(unitesRestantes = restantes, statut = StatutBoite.VIDE, videeLe = maintenant.date)
+            } else {
+                avant.copy(unitesRestantes = restantes, statut = StatutBoite.ENTAMEE)
+            }
+            fun mouvement(type: TypeMouvement, variation: Quantite) =
+                Effet.MouvementAjoute(Mouvement(identifiants.mouvement(), avant.id, ligne, maintenant, type, variation))
+            effets += Effet.BoiteModifiee(apres)
+            if (avant.statut == StatutBoite.FERMEE) effets += mouvement(TypeMouvement.OUVERTURE, Quantite.ZERO)
+            effets += mouvement(TypeMouvement.PRISE, restantes - avant.unitesRestantes)
+            stock = stock.remplacer(apres)
+        }
+        return ResultatStock(stock, effets)
+    }
+
+    /** Ce qu'un ratio arrondi au millième peut fausser sur ce [besoin] : un millième du besoin, plus l'arrondi de la division. */
+    private fun imprecision(besoin: Quantite) = Quantite.milliemes(besoin.milliemes / 1000 + 1)
+
+    /** La boîte où se fait la prise (§8.5) : l'entamée qui contient le moins d'unités ; sinon la fermée entrée en premier. */
+    private fun boiteSource(ligne: LigneId): Boite? {
+        val enStock = boitesEnStock(ligne)
+        return enStock.filter { it.statut == StatutBoite.ENTAMEE }.minByOrNull { it.unitesRestantes }
+            ?: enStock.filter { it.statut == StatutBoite.FERMEE }.minByOrNull { it.entreeLe }
     }
 
     /** La même équivalence, quel que soit son ratio : même produit, même ligne. */

@@ -424,10 +424,12 @@ private fun ligneJournal(m: Mouvement, ligne: LigneId, stock: Stock, ordonnances
             TypeMouvement.ENTREE_DE_BOITE -> "entrée"
             TypeMouvement.AJUSTEMENT -> "ajustement"
             TypeMouvement.REAFFECTATION -> "rattachement"
+            TypeMouvement.OUVERTURE -> "ouverture"
+            TypeMouvement.PRISE -> "prise"
         },
         texte = listOfNotNull(produit, precision).joinToString(" · "),
-        // une boîte qui change de prescription garde ses unités
-        variation = if (m.type == TypeMouvement.REAFFECTATION) "" else variation(m.variation),
+        // une boîte qui change de prescription ou qu'on ouvre garde ses unités
+        variation = if (m.type == TypeMouvement.REAFFECTATION || m.type == TypeMouvement.OUVERTURE) "" else variation(m.variation),
     )
 }
 

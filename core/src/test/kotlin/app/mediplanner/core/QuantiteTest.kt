@@ -2,6 +2,7 @@ package app.mediplanner.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class QuantiteTest {
@@ -9,6 +10,13 @@ class QuantiteTest {
     fun `trois tiers de comprimé additionnés font un comprimé à un millième près`() {
         val tiers = Quantite.parse("0,333")
         assertEquals(Quantite.parse("0,999"), tiers + tiers + tiers)
+    }
+
+    @Test
+    fun `diviser par un ratio arrondit au millième inférieur, et jamais par zéro`() {
+        assertEquals(Quantite.parse("2"), Quantite.parse("1").divisePar(Quantite.parse("0,5")))
+        assertEquals(Quantite.parse("3,003"), Quantite.parse("1").divisePar(Quantite.parse("0,333")))
+        assertFailsWith<IllegalArgumentException> { Quantite.parse("1").divisePar(Quantite.ZERO) }
     }
 
     @Test
