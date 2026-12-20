@@ -107,7 +107,7 @@ class BaseMedicamentsEnMemoire(
                 DenominationCommuneFaux("paracetamol 1000 mg / sachet", "Paracétamol 1 g", UniteLigne.SACHET, listOf("70006")),
                 DenominationCommuneFaux("paracetamol 500 mg / comprime", "Paracétamol 500 mg", UniteLigne.COMPRIME, listOf("70007", "70008")),
                 DenominationCommuneFaux(
-                    "codeine de phosphate 30 mg + paracetamol 500 mg / comprime",
+                    "codeine 30 mg + paracetamol 500 mg / comprime",
                     "Codéine 30 mg + paracétamol 500 mg",
                     UniteLigne.COMPRIME,
                     listOf("70009"),

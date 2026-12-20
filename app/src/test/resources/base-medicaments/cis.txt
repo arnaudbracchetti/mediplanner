@@ -23,4 +23,5 @@
 61681702 # DOLIPRANE 1000 mg, sachet-dose, dénomination commune « Paracétamol 1 g » sachet
 63368332 # DOLIPRANE 500 mg, comprimé, dénomination commune « Paracétamol 500 mg » comprimé
 67770378 # PARACETAMOL ACCORD 500 mg, comprimé sécable, même dénomination commune
-61109911 # DAFALGAN CODEINE, comprimé effervescent, association sans groupe
+61109911 # DAFALGAN CODEINE, comprimé effervescent, hors groupe mais sa composition a un groupe : sans dénomination commune
+64406362 # CODOLIPRANE ADULTES 400 mg/20 mg, comprimé, association sans groupe, « Codéine 20 mg + paracétamol 400 mg »

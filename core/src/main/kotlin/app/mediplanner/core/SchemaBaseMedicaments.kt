@@ -61,8 +61,8 @@ object SchemaBaseMedicaments {
             unites INTEGER
         )
         """,
-        // Dénomination commune d'une composition sans groupe générique (ADR 0018). [cle] est la composition normalisée,
-        // stable d'une base à l'autre : « codeine de hemihydrate phosphate 30 mg + paracetamol 500 mg / comprime ».
+        // Dénomination commune d'une composition sans groupe générique (ADR 0018). [cle] est la forme normalisée du
+        // libellé et de l'unité, stable d'une base à l'autre : « codeine 30 mg + paracetamol 500 mg / comprime ».
         // [unite] est le nom d'une UniteLigne ; [recherche] les noms de ses substances, sans sel, normalisés.
         """
         CREATE TABLE denomination_commune (

@@ -32,6 +32,13 @@ object JeuDeTest {
         chemin.writeText(texte.replace(avant, apres))
     }
 
+    /** Ajoute une ligne à la fin d'un fichier du jeu copié. */
+    fun ajouter(jeu: Path, fichier: String, ligne: String) {
+        val chemin = jeu.resolve(fichier)
+        val texte = chemin.readText()
+        chemin.writeText(texte.trimEnd('\n') + "\n" + ligne + "\n")
+    }
+
     /** Médicaments témoins du mini-jeu : un par cas (dénomination commune, princeps, générique non commercialisé). */
     val TEMOINS = listOf(
         Temoin(

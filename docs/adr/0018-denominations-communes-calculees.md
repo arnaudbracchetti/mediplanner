@@ -6,6 +6,12 @@ On a écarté le remplacement des groupes génériques par des dénominations co
 
 ## Conséquences
 
-- Le dosage d'une substance est pris dans sa fraction thérapeutique quand la base en donne une, sinon dans la substance active : deux sels d'une même molécule au même dosage actif tombent dans la même dénomination commune.
+- Le dosage d'une substance est celui que la boîte écrit (voir l'amendement du 2026-12-20 ci-dessous).
 - La substitution hors groupe n'a pas de cadre légal. Une boîte de la même dénomination commune rend seulement une ligne probable au scan, sans la choisir d'office, alors qu'une boîte du même groupe générique la suggère.
 - Si un groupe générique apparaît plus tard pour une composition, la dénomination commune disparaît de la base. Les lignes qui y étaient rattachées deviennent des lignes libres sans rien perdre (ADR 0012).
+
+## Amendement du 2026-12-20 : le dosage de la boîte, une dénomination par libellé
+
+Le dosage retenu n'est plus toujours celui de la fraction thérapeutique : c'est celui que la boîte et l'ordonnance écrivent. Avec la fraction, Lévothyrox 88 µg donnait « Lévothyroxine 85,58 µg » alors que le médecin écrit « Lévothyroxine 88 µg ». La base ANSM n'est pas constante sur ce point : selon le médicament, la boîte écrit le dosage de la substance active (lévothyroxine sodique 88 µg, sulfate de morphine 10 mg) ou celui de la fraction (Kardégic 75 mg d'acide acétylsalicylique, et non 135 mg d'acétylsalicylate de DL-lysine). On retient donc celui des deux qu'on lit dans la dénomination de la spécialité, la fraction d'abord ; si la dénomination n'écrit ni l'un ni l'autre, la fraction s'il y en a une.
+
+L'identifiant se dérive désormais du libellé : noms sans sel ni hydratation, dosages et unité de ligne, normalisés. Deux compositions qui ne diffèrent que par le sel ou l'hydratation et donnent le même libellé (« Lévothyroxine 63 µg » en lévothyroxine sodique ou sodique anhydre) forment une seule dénomination commune : la recherche ne les affiche plus en double. Un garde-fou de la construction refuse deux dénominations communes de même libellé et de même unité. Les identifiants calculés avant cet amendement changent (par exemple « levothyroxine 0,088 mg / comprime » au lieu de « levothyroxine 0,08558 mg / comprime »).

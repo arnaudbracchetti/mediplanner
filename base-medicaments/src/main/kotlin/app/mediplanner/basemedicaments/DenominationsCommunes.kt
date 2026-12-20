@@ -16,8 +16,8 @@ internal class ComposantLu(
 )
 
 /**
- * Une dénomination commune calculée (ADR 0018) : [cle], la composition normalisée qui l'identifie d'une base à l'autre ;
- * [libelle], en substances et dosages sans sel ni forme ; [recherche], les noms de ses substances normalisés ;
+ * Une dénomination commune calculée (ADR 0018) : [cle], la forme normalisée de son libellé et de son unité, qui
+ * l'identifie d'une base à l'autre ; [libelle], en substances et dosages sans sel ni forme ; [recherche], les noms de ses substances normalisés ;
  * [cis], ses spécialités membres.
  */
 internal class DenominationCommune(
@@ -30,7 +30,8 @@ internal class DenominationCommune(
 
 /**
  * Réunit sous une dénomination commune les [specialites] (CIS et dénomination) de même composition et de même unité
- * de ligne. Seules comptent celles que l'appelant a déjà retenues : commercialisées et hors de tout groupe générique.
+ * de ligne. Deux compositions qui ne diffèrent que par le sel ou l'hydratation d'une substance, au même dosage, ont le
+ * même libellé et forment une seule dénomination commune. Seules comptent celles que l'appelant a déjà retenues : commercialisées et hors de tout groupe générique.
  * Une spécialité sans unité de ligne, à plusieurs éléments, ou dont un dosage ne s'interprète pas n'entre dans aucune.
  * Une composition qui a un groupe générique, celle d'une des [specialitesGroupees], n'a pas de dénomination commune :
  * une importation parallèle hors groupe reste sans elle.
@@ -45,7 +46,7 @@ internal fun denominationsCommunes(
     val parCis = composants.groupBy { it.cis }
     fun compositions(liste: List<Pair<String, String>>) = liste.mapNotNull { (cis, denomination) ->
         val unite = uniteDepuisForme(denomination.substringAfterLast(", ", "")) ?: return@mapNotNull null
-        val substances = substances(parCis[cis].orEmpty(), references) ?: return@mapNotNull null
+        val substances = substances(parCis[cis].orEmpty(), references, dosagesEcrits(denomination)) ?: return@mapNotNull null
         Composition(cis, unite, substances)
     }
     val avecGroupe = compositions(specialitesGroupees).mapTo(mutableSetOf()) { it.cle }
@@ -64,42 +65,71 @@ internal fun denominationsCommunes(
         .sortedBy { it.cle }
 }
 
+/**
+ * La clé se dérive du libellé : les mêmes noms sans sel, normalisés et leurs mots triés, les mêmes dosages ramenés en mg
+ * ou en UI, les substances triées, puis l'unité. Deux compositions de même libellé et de même unité ont donc la même clé.
+ */
 private class Composition(val cis: String, val unite: UniteLigne, val substances: List<SubstanceDosee>) {
-    val cle: String = substances.map { "${it.nomCle} ${it.dosage.valeur.texte()} ${it.dosage.unite}" }.sorted()
+    val cle: String = substances.map { "${nomCle(it.nom)} ${it.dosage.valeur.texte()} ${it.dosage.unite}" }.sorted()
         .joinToString(" + ") + " / " + unite.name.lowercase()
 }
 
-/**
- * Une substance de la composition : [nomCle] pour la clé (voir [nomCle]), [nom] sans sel, pour l'affichage.
- */
-private class SubstanceDosee(val nomCle: String, val nom: String, val dosage: Dosage, val ordre: Int)
+/** Une substance de la composition : [nom] sans sel ni hydratation, son [dosage] tel que la boîte l'écrit. */
+private class SubstanceDosee(val nom: String, val dosage: Dosage, val ordre: Int)
 
 /** Un dosage unitaire ramené à une forme unique : une masse en mg, ou des UI. */
-private data class Dosage(val valeur: BigDecimal, val unite: String)
+private class Dosage(valeur: BigDecimal, val unite: String) {
+    val valeur: BigDecimal = valeur.stripTrailingZeros()
+    override fun equals(other: Any?) = other is Dosage && other.unite == unite && other.valeur.compareTo(valeur) == 0
+    override fun hashCode() = 31 * valeur.hashCode() + unite.hashCode()
+}
 
 /**
  * Les substances dosées d'une spécialité, null si on ne peut pas les interpréter sûrement. Les composants d'un même
- * [ComposantLu.ordre] décrivent une substance : sa substance active, et sa fraction active s'il y en a une, dont le
- * dosage est alors retenu (deux sels d'une même molécule au même dosage actif se réunissent).
+ * [ComposantLu.ordre] décrivent une substance : sa substance active, et sa fraction active s'il y en a une.
+ * Le composant retenu, son nom sans sel et son dosage, est celui dont la boîte et l'ordonnance écrivent le dosage, lu
+ * dans les [dosagesEcrits] de la dénomination : la substance active (Lévothyrox 88 µg, lévothyroxine sodique), ou la
+ * fraction active (Kardégic 75 mg, acide acétylsalicylique, et non DL-lysine (acétylsalicylate de) 135 mg). Si elle
+ * écrit les deux, ou aucun, la fraction active s'il y en a une : elle porte le nom de la molécule.
  */
-private fun substances(composants: List<ComposantLu>, references: Map<Pair<String, String>, String?>): List<SubstanceDosee>? {
+private fun substances(
+    composants: List<ComposantLu>,
+    references: Map<Pair<String, String>, String?>,
+    dosagesEcrits: Set<Dosage>,
+): List<SubstanceDosee>? {
     if (composants.isEmpty() || composants.map { it.element }.distinct().size != 1) return null
     return composants.groupBy { it.ordre }.map { (ordre, liees) ->
         val active = liees.filter { it.nature == Tables.NATURE_SUBSTANCE_ACTIVE }.singleOrNull() ?: return null
         val fractions = liees.filter { it.nature == Tables.NATURE_FRACTION_ACTIVE }
         if (fractions.size > 1) return null
-        val retenu = fractions.singleOrNull() ?: active
-        val nom = retenu.substance ?: return null
-        val dosage = dosageUnitaire(retenu.dosage, references[retenu.cis to retenu.element]) ?: return null
-        SubstanceDosee(nomCle(nom), nomSansSel(nom), dosage, ordre?.toIntOrNull() ?: return null)
+        val fraction = fractions.singleOrNull()
+        fun dosageDe(c: ComposantLu?) = c?.let { dosageUnitaire(it.dosage, references[it.cis to it.element]) }
+        val dosageActive = dosageDe(active)
+        val dosageFraction = dosageDe(fraction)
+        val retenu = when {
+            dosageFraction != null && dosageFraction in dosagesEcrits -> fraction
+            dosageActive != null && dosageActive in dosagesEcrits -> active
+            dosageFraction != null -> fraction
+            else -> active
+        }
+        val nom = retenu?.substance ?: return null
+        val dosage = (if (retenu === active) dosageActive else dosageFraction) ?: return null
+        SubstanceDosee(nomSansSel(nom), dosage, ordre?.toIntOrNull() ?: return null)
     }
 }
 
 /**
- * Le nom d'une substance dans la clé : tel qu'écrit dans la base, normalisé, ses mots triés. « acide acétylsalicylique »
- * et « acétylsalicylique (acide) » se réunissent ; deux sels ou deux hydratations restent distincts.
+ * Le nom d'une substance dans la clé : normalisé, ses mots triés. « acide acétylsalicylique » et
+ * « acétylsalicylique (acide) » se réunissent.
  */
 private fun nomCle(nom: String): String = normaliser(nom).split(' ').sorted().joinToString(" ")
+
+/** Un dosage écrit dans une dénomination : « 88 microgrammes », « 500 mg/30 mg », « 1 g », « 400 UI ». */
+private val DOSAGE_ECRIT = Regex("""(?<![\d,.\p{L}])(\d+(?:[ \u00A0]\d{3})*(?:,\d+)?)\s*(mg|g|microgrammes?|µg|μg|UI)(?!\p{L})""")
+
+/** Les dosages qu'écrit la dénomination d'une spécialité, ramenés en mg ou en UI. */
+private fun dosagesEcrits(denomination: String): Set<Dosage> =
+    DOSAGE_ECRIT.findAll(denomination).mapNotNull { m -> dosage(m.groupValues[1], m.groupValues[2]) }.toSet()
 
 private val DOSAGE = Regex("""^(\d+(?:[ \u00A0]\d{3})*(?:[,.]\d+)?)\s*(\S+)(?:\s+(pour\s.+))?$""")
 
@@ -113,6 +143,7 @@ private val UNITES_DOSAGE = mapOf(
     "microgrammes" to Dosage(BigDecimal("0.001"), "mg"),
     "microgramme" to Dosage(BigDecimal("0.001"), "mg"),
     "µg" to Dosage(BigDecimal("0.001"), "mg"),
+    "μg" to Dosage(BigDecimal("0.001"), "mg"),
     "UI" to Dosage(BigDecimal.ONE, "UI"),
 )
 
@@ -124,6 +155,11 @@ private fun dosageUnitaire(texte: String?, reference: String?): Dosage? {
     val trouve = DOSAGE.matchEntire(texte?.trim() ?: return null) ?: return null
     val (nombre, unite, pour) = trouve.destructured
     if (!REFERENCE_UNITAIRE.containsMatchIn(pour.ifEmpty { reference.orEmpty() }.trim())) return null
+    return dosage(nombre, unite)
+}
+
+/** Un nombre écrit à la française et son unité, ramenés en mg ou en UI ; null pour une unité inconnue. */
+private fun dosage(nombre: String, unite: String): Dosage? {
     val facteur = UNITES_DOSAGE[unite] ?: return null
     val valeur = BigDecimal(nombre.replace(Regex("[ \u00A0]"), "").replace(',', '.'))
     return Dosage(valeur.multiply(facteur.valeur), facteur.unite)
@@ -140,7 +176,7 @@ private fun affichage(dosage: Dosage): String = when {
 }
 
 private const val SELS = "chlorhydrate|dichlorhydrate|bromhydrate|sulfate|hydrogénosulfate|phosphate|maléate|fumarate|" +
-    "tartrate|mésilate|bésilate|citrate|succinate|tosilate"
+    "tartrate|mésilate|dimésilate|mésylate|bésilate|citrate|succinate|tosilate|embonate"
 
 private val SEL_ENTRE_PARENTHESES = Regex("""^([^()]+?) \((?:$SELS) (?:de|d')\).*$""")
 private val SEL_EN_TETE = Regex("""^(?:$SELS) (?:de |d')(.+)$""")
