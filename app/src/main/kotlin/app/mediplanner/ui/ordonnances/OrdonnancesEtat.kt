@@ -548,7 +548,7 @@ private fun natureTexte(n: Nature) = when (n) {
     is Nature.Ponctuelle -> "ponctuelle, " + (n.duree?.let { "pendant ${duree(it)}" } ?: "sans durée")
 }
 
-/** Un résultat de l'autocomplétion : nom et dosage, forme en petit. */
+/** Un résultat de l'autocomplétion : nom et dosage, forme en petit, précédée de « générique de <princeps> » pour un groupe. */
 data class ResultatRecherche(val entree: EntreeMedicament, val affichage: String, val detail: String)
 
 /** Résultats de la base, puis « tel quel » en dernier. [message] : « Boîte non reconnue » après un scan. */
@@ -556,11 +556,11 @@ data class RechercheEtat(val resultats: List<ResultatRecherche>, val telQuel: St
 
 fun rechercheEtat(texte: String, resultats: List<EntreeMedicament>, message: String? = null) = RechercheEtat(
     resultats = if (texte.isBlank()) emptyList() else resultats.map {
-        val affichage = when (it) {
-            is GroupeGenerique -> "${it.libelleCourt} (${generiqueDe(it)})"
-            is Specialite -> it.libelleCourt
+        val detail = when (it) {
+            is GroupeGenerique -> listOf(generiqueDe(it), it.forme).filter(String::isNotEmpty).joinToString(" · ")
+            is Specialite -> it.forme
         }
-        ResultatRecherche(it, affichage, it.forme)
+        ResultatRecherche(it, it.libelleCourt, detail)
     },
     telQuel = optionTelQuel(texte),
     message = message,

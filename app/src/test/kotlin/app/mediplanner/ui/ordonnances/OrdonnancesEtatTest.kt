@@ -152,11 +152,19 @@ class RechercheEtatTest {
     private val triatec = Specialite("69000001", "TRIATEC 5 mg, comprimé sécable")
 
     @Test
-    fun `un groupe s'affiche avec sa spécialité de référence, une spécialité par nom et dosage, et tel quel vient en dernier`() {
+    fun `un groupe s'affiche par son libellé court, « générique de » sa spécialité de référence en petit, et tel quel vient en dernier`() {
         val e = rechercheEtat("rami ", listOf(ramipril, triatec))
-        assertEquals(listOf("Ramipril 5 mg (générique de Triatec)", "Triatec 5 mg"), e.resultats.map { it.affichage })
-        assertEquals(listOf("comprimé sécable", "comprimé sécable"), e.resultats.map { it.detail })
+        assertEquals(listOf("Ramipril 5 mg", "Triatec 5 mg"), e.resultats.map { it.affichage })
+        assertEquals(listOf("générique de Triatec · comprimé sécable", "comprimé sécable"), e.resultats.map { it.detail })
         assertEquals("Utiliser \"rami\" tel quel", e.telQuel)
+    }
+
+    @Test
+    fun `un groupe au libellé ANSM chargé s'affiche sans sel ni « équivalant à »`() {
+        val tahor = GroupeGenerique("1", "ATORVASTATINE CALCIQUE TRIHYDRATEE équivalant à 10 mg ATORVASTATINE - TAHOR 10 mg, comprimé pelliculé")
+        val r = rechercheEtat("ator", listOf(tahor)).resultats.single()
+        assertEquals("Atorvastatine 10 mg", r.affichage)
+        assertEquals("générique de Tahor · comprimé pelliculé", r.detail)
     }
 
     @Test

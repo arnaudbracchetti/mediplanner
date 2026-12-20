@@ -25,12 +25,11 @@ class BaseMedicamentsSqliteTest {
     private val base = BaseMedicamentsSqlite { extraitDeLaVraieBase() }
 
     @Test
-    fun `ramipril propose ses groupes en premier, avec leur princeps, puis les spécialités`() {
+    fun `ramipril propose ses groupes en premier, avec leur princeps, sans les génériques de laboratoire`() {
         val r = base.rechercher("ramip")
-        assertEquals(
-            listOf("Ramipril 1,25 mg", "Ramipril 5 mg", "Triatec 5 mg", "Ramipril biogaran 1,25 mg", "Ramipril biogaran 5 mg"),
-            r.map { it.libelleCourt },
-        )
+        // deux spécialités Triatec 5 mg : le princeps du groupe et une autre hors groupe, trouvée par sa substance
+        assertEquals(listOf("Ramipril 1,25 mg", "Ramipril 5 mg", "Triatec 5 mg", "Triatec 5 mg"), r.map { it.libelleCourt })
+        assertEquals(listOf("Ramipril biogaran 5 mg"), base.rechercher("ramipril biogaran 5").map { it.libelleCourt })
         val premier = assertIs<GroupeGenerique>(r.first())
         assertEquals("Triatec", premier.princeps)
     }
@@ -45,9 +44,9 @@ class BaseMedicamentsSqliteTest {
     }
 
     @Test
-    fun `une substance propose ses groupes, puis les spécialités sans groupe qui la contiennent`() {
+    fun `une substance propose ses groupes sans sel, leur princeps, puis les spécialités sans groupe qui la contiennent`() {
         assertEquals(
-            listOf("Levothyroxine sodique 75 microgrammes", "Levothyrox 88 microgrammes"),
+            listOf("Levothyroxine 75 microgrammes", "Levothyrox 75 microgrammes", "Levothyrox 88 microgrammes"),
             base.rechercher("lévothyroxine").map { it.libelleCourt },
         )
     }
