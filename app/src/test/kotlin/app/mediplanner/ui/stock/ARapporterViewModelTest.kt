@@ -65,6 +65,9 @@ class ARapporterViewModelTest {
         override fun denominationCommune(cle: String): DenominationCommune? = null
         override fun specialitesDeLaDenominationCommune(cle: String) = emptyList<Specialite>()
         override fun denominationCommuneDeLaSpecialite(cis: String): DenominationCommune? = null
+        override fun synonymes(cis: String): List<String> = emptyList()
+        override fun groupesParSynonyme(texte: String): List<GroupeGenerique> = emptyList()
+        override fun denominationsCommunesParSynonyme(texte: String): List<DenominationCommune> = emptyList()
     }
 
     private fun ordonnance(ordonnances: Ordonnances, medecin: String): Ordonnances {

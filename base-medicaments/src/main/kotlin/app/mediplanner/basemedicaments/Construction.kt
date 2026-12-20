@@ -127,7 +127,7 @@ private class Contenu(
     val presentations: List<Presentation>,
     val composants: List<Composant>,
     /** Les vrais autres noms des substances de chaque spécialité, par CIS. */
-    val synonymes: Map<String, List<String>>,
+    val synonymes: Map<String, List<Synonyme>>,
     val groupes: List<GroupeGenerique>,
     val membres: List<Membre>,
     val denominationsCommunes: List<DenominationCommune>,
@@ -260,10 +260,10 @@ private fun ecrire(c: Connection, contenu: Contenu, publication: Publication) {
     }
     c.prepareStatement("INSERT INTO synonyme (cis, nom, recherche) VALUES (?, ?, ?)").use { s ->
         for ((cis, noms) in contenu.synonymes) {
-            for (nom in noms) {
+            for (synonyme in noms) {
                 s.setString(1, cis)
-                s.setString(2, nom)
-                s.setString(3, normaliser(nom))
+                s.setString(2, synonyme.nom)
+                s.setString(3, synonyme.recherche)
                 s.addBatch()
             }
         }

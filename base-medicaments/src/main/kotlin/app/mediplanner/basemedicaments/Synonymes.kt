@@ -6,28 +6,38 @@ import app.mediplanner.core.normaliser
 /** Un nom d'une substance du jeu ANSM : [canonique] pour son nom de référence, sinon un synonyme. */
 internal class NomLu(val codeSubstance: String, val nom: String, val canonique: Boolean)
 
+/** Un synonyme gardé : [nom] tel qu'écrit par l'ANSM, [recherche] ses mots qui font un nom, normalisés. */
+internal data class Synonyme(val nom: String, val recherche: String)
+
 /**
  * Les synonymes de chaque spécialité (par CIS) : les synonymes ANSM de ses substances qui sont de vrais autres noms
- * (« aspirine » pour l'acide acétylsalicylique), triés. Un synonyme qui ne fait que réécrire les noms de ses composants ou
- * leurs noms de référence n'est pas gardé : « acide acétylsalicylique » face à « acétylsalicylique (acide) », « chlorhydrate
- * de lopéramide » face à « lopéramide (chlorhydrate de) ». Il l'est s'il a au moins un mot qui ne commence aucun de leurs
- * mots, sans compter les mots de liaison (de, sel), de sel ni d'hydratation (« lévothyroxine sodique hydraté » n'apporte rien).
+ * (« aspirine » pour l'acide acétylsalicylique), triés. Un synonyme ne se cherche que par les mots qui font un nom : ni
+ * liaison (de, sel), ni sel ou contre-ion (sodique, sodium, calcium), ni hydratation. Il n'est pas gardé quand ces mots
+ * ne font que réécrire les noms de ses composants ou leurs noms de référence (chacun commence un de leurs mots) :
+ * « acide acétylsalicylique » face à « acétylsalicylique (acide) », « lévothyroxine sodique hydraté », « ramipril sodium
+ * hydrate ». Ni quand ils sont plus de quatre : c'est un nom chimique, que personne ne tape.
  */
-internal fun synonymes(composants: List<ComposantLu>, noms: List<NomLu>): Map<String, List<String>> {
+internal fun synonymes(composants: List<ComposantLu>, noms: List<NomLu>): Map<String, List<Synonyme>> {
     val parSubstance = noms.groupBy { it.codeSubstance }
     return composants.filter { it.codeSubstance != null }.groupBy { it.cis }.mapValues { (_, liste) ->
         val codes = liste.mapNotNull { it.codeSubstance }.toSet()
         val officiels = (liste.mapNotNull { it.substance } + codes.flatMap { c -> parSubstance[c].orEmpty().filter { it.canonique }.map { it.nom } })
-            .flatMap { mots(it) }.toSet()
-        codes.flatMap { c -> parSubstance[c].orEmpty().filter { !it.canonique }.map { it.nom } }
-            .filter { synonyme -> motsSignificatifs(synonyme).any { mot -> officiels.none { it.startsWith(mot) } } }
+            .flatMap { normaliser(it).split(' ') }.toSet()
+        codes.flatMap { c -> parSubstance[c].orEmpty().filter { !it.canonique } }
+            .map { Synonyme(it.nom, motsDuNom(it.nom).joinToString(" ")) }
+            .filter { s ->
+                val mots = s.recherche.split(' ').filter { it.isNotEmpty() }
+                mots.size in 1..4 && mots.any { mot -> officiels.none { it.startsWith(mot) } }
+            }
             .distinct()
-            .sorted()
+            .sortedBy { it.nom }
     }.filterValues { it.isNotEmpty() }
 }
 
-private fun mots(nom: String) = normaliser(nom).split(' ').filter { it.isNotEmpty() }
+private fun motsDuNom(nom: String) = normaliser(nom).split(' ').filter { it.isNotEmpty() && it !in SANS_NOM && !estUnMotDeSel(it) }
 
-private fun motsSignificatifs(nom: String) = mots(nom).filter { it !in MOTS_DE_LIAISON && !estUnMotDeSel(it) }
-
-private val MOTS_DE_LIAISON = setOf("de", "d", "du", "des", "l", "la", "le", "sel")
+/** Mots qui ne font pas un nom de substance : liaisons, qualificatifs, contre-ions. */
+private val SANS_NOM = setOf(
+    "de", "d", "du", "des", "l", "la", "le", "sel", "salt", "base", "pur", "officinal",
+    "sodium", "potassium", "calcium", "magnesium",
+)

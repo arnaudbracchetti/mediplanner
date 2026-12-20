@@ -74,6 +74,23 @@ class ConstructionTest {
     }
 
     @Test
+    fun `un synonyme se cherche sans ses mots de sel, et un nom chimique de plus de quatre mots n'en est pas un`() {
+        val jeu = JeuDeTest.copier(dossier)
+        listOf(
+            "11532,90001,ramipril sodium hydrate,SYNONYME",
+            "11532,90002,HOE 498 sodium,SYNONYME",
+            "11532,90003,\"acide (2S,3aS,6aS)-1-[(S)-N-[(S)-1-carboxy-3-phénylpropyl]alanyl]octahydrocyclopenta[b]pyrrole-2-carboxylique\",SYNONYME",
+        ).forEach { JeuDeTest.ajouter(jeu, "substance_nom/data.csv", it) }
+
+        val base = assertIs<Construction.Reussie>(JeuDeTest.construire(dossier, jeu)).fichier
+
+        assertEquals(
+            listOf(listOf("HOE 498 sodium", "hoe 498")),
+            lire(base, "SELECT nom, recherche FROM synonyme WHERE cis = '60000002'"),
+        )
+    }
+
+    @Test
     fun `le caractère de contrôle mis par la source à la place d'une apostrophe ou d'un tiret est corrigé`() {
         val jeu = JeuDeTest.copier(dossier)
         JeuDeTest.remplacer(jeu, "specialite/data.csv", "poudre pour solution", "poudre d\u001Aaspirine pour solution")
