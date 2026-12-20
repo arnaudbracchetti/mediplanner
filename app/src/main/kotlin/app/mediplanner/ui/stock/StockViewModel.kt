@@ -32,6 +32,8 @@ import app.mediplanner.donnees.DepotOrdonnances
 import app.mediplanner.donnees.DepotReglages
 import app.mediplanner.donnees.DepotStock
 import app.mediplanner.donnees.lireAJour
+import app.mediplanner.ui.pharmacie.bandeauSortie
+import app.mediplanner.ui.pharmacie.cocheesValides
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -136,6 +138,7 @@ class StockViewModel(
     private val _bandeau = MutableStateFlow<BandeauGeste?>(null)
     private val _enAttente = MutableStateFlow<BrouillonEntree?>(null)
     private val _reprise = MutableStateFlow(false)
+    private val _boitesCochees = MutableStateFlow<Set<BoiteId>?>(null)
 
     /** L'entrée en cours s'écrit dans la base une fois à la fois, et jamais après « Entrer en stock » ou l'abandon. */
     private val sauvegarde = Mutex()
@@ -172,6 +175,9 @@ class StockViewModel(
 
     /** Le bandeau « Annuler » du dernier geste du détail, pendant 5 secondes, même si l'onglet est quitté entre-temps. */
     val bandeau: StateFlow<BandeauGeste?> = _bandeau.asStateFlow()
+
+    /** Les boîtes cochées de l'écran « À rapporter en pharmacie », ouvert depuis l'onglet Pharmacie ; null quand il est fermé. */
+    val boitesCochees: StateFlow<Set<BoiteId>?> = _boitesCochees.asStateFlow()
 
     /** La feuille « Reprendre l'entrée en cours » est ouverte sur cette entrée laissée en cours ; null sinon. */
     val reprise: StateFlow<BrouillonEntree?> = combine(_enAttente, _reprise) { b, ouverte -> b.takeIf { ouverte } }
@@ -346,7 +352,7 @@ class StockViewModel(
      * Un geste du détail : tout s'écrit en une transaction, puis seulement le nouveau stock s'affiche ; les panneaux et la
      * feuille se replient, et le bandeau dit ce qui s'est passé, avec « Annuler ».
      */
-    private fun geste(resultat: ResultatStock, avant: Stock, echec: String) {
+    private fun geste(resultat: ResultatStock, avant: Stock, echec: String, texte: String? = null) {
         val ordonnances = _ordonnances.value ?: return
         val annulation = checkNotNull(resultat.annulation) { "Un geste du détail s'annule toujours" }
         ecrire(resultat, echec) {
@@ -359,7 +365,9 @@ class StockViewModel(
                 )
             }
             relireJournal()
-            montrerBandeau(BandeauGeste(bandeauStock(resultat, avant, ordonnances), annulation))
+            // une boîte qui n'est plus hors traitement ne reste pas cochée
+            _boitesCochees.update { c -> c?.let { cocheesValides(ordonnances, resultat.stock, it) } }
+            montrerBandeau(BandeauGeste(texte ?: bandeauStock(resultat, avant, ordonnances), annulation))
         }
     }
 
@@ -380,6 +388,59 @@ class StockViewModel(
             _stock.value = resultat.stock
             ensuite()
         }
+    }
+
+    /** « À rapporter en pharmacie (N) » en bas de l'onglet Pharmacie : l'écran s'ouvre, rien n'est coché. */
+    fun ouvrirARapporter() {
+        _erreur.value = null
+        _boitesCochees.value = emptySet()
+    }
+
+    fun fermerARapporter() {
+        _boitesCochees.value = null
+        oublierBandeau()
+    }
+
+    /** Coche ou décoche une boîte. */
+    fun cocher(boite: BoiteId) = _boitesCochees.update { c -> c?.let { if (boite in it) it - boite else it + boite } }
+
+    /** « Tout cocher », ou « Tout décocher » quand toutes les boîtes hors traitement le sont déjà. */
+    fun toutCocher() {
+        val ordonnances = _ordonnances.value ?: return
+        val toutes = _stock.value?.horsTraitement(ordonnances)?.map { it.id }?.toSet() ?: return
+        _boitesCochees.update { c -> c?.let { if (it.containsAll(toutes)) emptySet() else toutes } }
+    }
+
+    /** « Rapportées en pharmacie » : chaque boîte cochée passe à 0, par un ajustement « rapportée », avec « Annuler ». */
+    fun rapporter() = sortirHorsTraitement(RaisonAjustement.RAPPORTEE)
+
+    /** « Garder hors suivi » : chaque boîte cochée passe à 0, par un ajustement « sortie du suivi », avec « Annuler ». */
+    fun garderHorsSuivi() = sortirHorsTraitement(RaisonAjustement.SORTIE_DU_SUIVI)
+
+    private fun sortirHorsTraitement(raison: RaisonAjustement) {
+        val stock = _stock.value ?: return
+        val ordonnances = _ordonnances.value ?: return
+        val cochees = cocheesValides(ordonnances, stock, _boitesCochees.value ?: return)
+        if (cochees.isEmpty()) return
+        val boites = stock.boites.map { it.id }.filter { it in cochees }
+        val resultat = stock.sortirHorsTraitement(boites, raison, ordonnances, maintenant(), identifiants)
+        geste(resultat, stock, "Ces boîtes n'ont pas pu sortir du stock. Réessaie.", bandeauSortie(raison, boites.size))
+    }
+
+    /**
+     * « Aussi prescrite par le Dr X : la remettre dans le traitement » : la boîte passe sur cette prescription, qui a déjà une
+     * équivalence avec son produit. Jamais d'office : seulement au toucher.
+     */
+    fun remettreDansLeTraitement(boite: BoiteId, ligne: LigneId) {
+        val stock = _stock.value ?: return
+        val ordonnances = _ordonnances.value ?: return
+        val resultat = try {
+            stock.reaffecter(boite, Affectation.Memorisee(ligne), ordonnances, maintenant(), identifiants)
+        } catch (e: IllegalStateException) {
+            _erreur.value = "Cette prescription n'est plus en cours."
+            return
+        }
+        geste(resultat, stock, "La boîte n'a pas pu revenir dans le traitement. Réessaie.")
     }
 
     /** « Ajuster » sur une boîte : le panneau se déplie dans sa carte ; touché à nouveau, il se replie. */

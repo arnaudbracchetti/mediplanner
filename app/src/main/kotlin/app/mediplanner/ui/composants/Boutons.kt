@@ -53,10 +53,10 @@ fun BoutonPrincipal(texte: String, onClick: () -> Unit, modifier: Modifier = Mod
 fun BoutonEncre(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, actif: Boolean = true) =
     Bouton(texte, Couleurs.Encre, Typo.button.copy(color = Couleurs.JaunePastille), 56, Ombre.Aucune, null, actif, onClick, modifier)
 
-/** Petit bouton : papier, 48 dp, icône à gauche possible. */
+/** Petit bouton : papier, 48 dp, icône à gauche possible. Désactivé = encre à 40 %. */
 @Composable
-fun BoutonPetit(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, icone: Int? = null) =
-    Bouton(texte, Couleurs.Papier, Typo.action, 48, Ombre.Moyenne, icone, true, onClick, modifier)
+fun BoutonPetit(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, icone: Int? = null, actif: Boolean = true) =
+    Bouton(texte, Couleurs.Papier, Typo.action, 48, Ombre.Moyenne, icone, actif, onClick, modifier)
 
 @Composable
 private fun Bouton(

@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.mediplanner.ui.composants.BoutonPrincipal
 import app.mediplanner.ui.composants.Texte
 import app.mediplanner.ui.theme.Coins
 import app.mediplanner.ui.theme.Couleurs
@@ -42,11 +43,12 @@ import app.mediplanner.ui.theme.Typo
 import app.mediplanner.ui.theme.encre
 
 /**
- * L'onglet Pharmacie, sur fond rose : la liste pharmacie, à consulter à la maison avant le passage. Sans état ni geste : ni
- * cases à cocher ni bouton de scan, la liste se recalcule à chaque lecture du stock.
+ * L'onglet Pharmacie, sur fond rose : la liste pharmacie, à consulter à la maison avant le passage. Ni cases à cocher ni bouton
+ * de scan, la liste se recalcule à chaque lecture du stock. En bas, « À rapporter en pharmacie (N) » ouvre les boîtes hors
+ * traitement ([onARapporter]).
  */
 @Composable
-fun OngletPharmacieEcran(etat: OngletPharmacieEtat) {
+fun OngletPharmacieEcran(etat: OngletPharmacieEtat, onARapporter: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Texte(etat.contexte, Typo.action, Modifier.weight(1f))
@@ -75,6 +77,7 @@ fun OngletPharmacieEcran(etat: OngletPharmacieEtat) {
             }
             etat.expirees.forEachIndexed { i, g -> if (g.rien) Pointilles(Modifier.fillMaxWidth().padding(top = 16.dp)) { GroupeSansDemande(g) } else Groupe(g, i + 10) }
         }
+        etat.aRapporter?.let { BoutonPrincipal(it, onARapporter, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) }
         Spacer(Modifier.height(24.dp))
     }
 }

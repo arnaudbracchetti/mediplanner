@@ -185,6 +185,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         ajouterCodesEntree(db)
         ajouterRemisesEntree(db)
         refaireRangeesEntree(db)
+        ajouterCauseVide(db)
     }
 
     /**
@@ -416,6 +417,13 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             designerProduitsParIdentifiant(db)
             refaireRangeesEntree(db)
         }
+        // version 15 : boîte rapportée en pharmacie ou sortie du suivi (ticket #64)
+        if (ancienne < 15) ajouterCauseVide(db)
+    }
+
+    /** Rapportée en pharmacie ou sortie du suivi, quand c'est ce qui a vidé la boîte ; null sinon. */
+    private fun ajouterCauseVide(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE boite ADD COLUMN videe_par TEXT")
     }
 
     override fun lireSeuilCouverture(): SeuilCouverture =
@@ -519,6 +527,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                             serie = c.texteOuNull("serie"),
                             lot = c.texteOuNull("lot"),
                             peremption = c.texteOuNull("peremption")?.let(LocalDate::parse),
+                            videePar = c.texteOuNull("videe_par")?.let(RaisonAjustement::valueOf),
                         ),
                     )
                 }
@@ -861,17 +870,19 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             put("serie", b.serie)
             put("lot", b.lot)
             put("peremption", b.peremption?.toString())
+            put("videe_par", b.videePar?.name)
         }
         db.insertOrThrow("boite", null, valeurs)
     }
 
-    /** Seuls la ligne, les unités restantes, le statut et la date où elle s'est vidée changent ; le reste d'une boîte ne bouge plus. */
+    /** Seuls la ligne, les unités restantes, le statut, la date où elle s'est vidée et sa cause changent ; le reste d'une boîte ne bouge plus. */
     private fun modifier(db: SQLiteDatabase, b: Boite) {
         val valeurs = ContentValues().apply {
             put("ligne_id", b.ligne.valeur)
             put("unites_restantes", b.unitesRestantes.milliemes)
             put("statut", b.statut.name)
             put("videe_le", b.videeLe?.toString())
+            put("videe_par", b.videePar?.name)
         }
         check(db.update("boite", valeurs, "id = ?", arrayOf(b.id.valeur)) == 1) { "Boîte inconnue : ${b.id.valeur}" }
     }
@@ -952,7 +963,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 14
+        private const val VERSION = 15
         private const val AFFECTATION_MEMORISEE = "MEMORISEE"
         private const val AFFECTATION_GENERIQUE = "GENERIQUE"
         private const val AFFECTATION_MANUELLE = "MANUELLE"

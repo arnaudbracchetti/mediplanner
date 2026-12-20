@@ -10,6 +10,7 @@ import app.mediplanner.core.PrescriptionARattacher
 import app.mediplanner.core.Produit
 import app.mediplanner.core.ProduitId
 import app.mediplanner.core.Quantite
+import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.Rangee
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.uniteDepuisForme
@@ -362,10 +363,15 @@ fun bandeauScan(lecture: LectureBoite): String = when (lecture) {
             else "${lecture.produit.nom} n'est sur aucune de tes ordonnances : saisis d'abord l'ordonnance"
         else -> "${lecture.produit.nom} ajouté"
     }
-    // « rapportée en pharmacie le … » viendra avec cette raison, réservée aux boîtes hors traitement
     is LectureBoite.Videe -> {
-        val videe = lecture.boite.videeLe?.let { "${lecture.produit.nom} : boîte vidée le ${jourEtMois(it)}" } ?: "${lecture.produit.nom} : boîte vidée"
-        if (lecture.peutRevenir) videe else "$videe, elle ne peut plus revenir sur sa prescription"
+        val cause = when (lecture.boite.videePar) {
+            RaisonAjustement.RAPPORTEE -> "rapportée en pharmacie"
+            RaisonAjustement.SORTIE_DU_SUIVI -> "sortie du suivi"
+            else -> "boîte vidée"
+        }
+        val videe = "${lecture.produit.nom} : $cause" + lecture.boite.videeLe?.let { " le ${jourEtMois(it)}" }.orEmpty()
+        // une boîte rapportée n'est plus à la maison : inutile de dire qu'elle ne peut pas revenir
+        if (lecture.peutRevenir || lecture.boite.videePar == RaisonAjustement.RAPPORTEE) videe else "$videe, elle ne peut plus revenir sur sa prescription"
     }
     is LectureBoite.DejaEnStock -> "Cette boîte est déjà en stock (entrée le ${jourEtMois(lecture.boite.entreeLe)})"
     LectureBoite.DejaScannee -> "Boîte déjà scannée"

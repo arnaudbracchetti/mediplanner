@@ -20,6 +20,7 @@ import app.mediplanner.core.Posologie
 import app.mediplanner.core.Produit
 import app.mediplanner.core.ProduitId
 import app.mediplanner.core.Quantite
+import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.Rythme
 import app.mediplanner.core.SeuilCouverture
 import app.mediplanner.core.SeuilMinimum
@@ -530,6 +531,18 @@ class BandeauScanTest {
             bandeauScan(LectureBoite.Videe(boite(StatutBoite.VIDE), P_RAMIPRIL, peutRevenir = false)),
         )
         assertEquals("Ramipril Biogaran 5 mg : à remettre en stock, dis au récapitulatif ce qu'il en reste", bandeauRemise(P_RAMIPRIL))
+    }
+
+    @Test
+    fun `une boîte rapportée en pharmacie ou sortie du suivi, rescannée, dit sa cause`() {
+        val rapportee = boite(StatutBoite.VIDE).copy(videePar = RaisonAjustement.RAPPORTEE)
+        val sortie = boite(StatutBoite.VIDE).copy(videePar = RaisonAjustement.SORTIE_DU_SUIVI)
+
+        assertEquals("Ramipril Biogaran 5 mg : rapportée en pharmacie le 2 déc.", bandeauScan(LectureBoite.Videe(rapportee, P_RAMIPRIL, peutRevenir = false)))
+        assertEquals(
+            "Ramipril Biogaran 5 mg : sortie du suivi le 2 déc., elle ne peut plus revenir sur sa prescription",
+            bandeauScan(LectureBoite.Videe(sortie, P_RAMIPRIL, peutRevenir = false)),
+        )
     }
 
     @Test

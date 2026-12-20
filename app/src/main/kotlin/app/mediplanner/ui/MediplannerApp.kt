@@ -33,7 +33,10 @@ import app.mediplanner.ui.accueil.Demo
 import app.mediplanner.ui.composants.BarreNavigation
 import app.mediplanner.ui.composants.Onglet
 import app.mediplanner.ui.composants.Texte
+import app.mediplanner.ui.pharmacie.ARapporterEcran
+import app.mediplanner.ui.pharmacie.GestesARapporter
 import app.mediplanner.ui.pharmacie.OngletPharmacieEcran
+import app.mediplanner.ui.pharmacie.aRapporter
 import app.mediplanner.ui.pharmacie.ongletPharmacie
 import app.mediplanner.ui.reglages.ReglagesEcran
 import app.mediplanner.ui.stock.StockNavigation
@@ -75,6 +78,7 @@ fun MediplannerApp(ongletDemande: Onglet? = null, onOngletOuvert: () -> Unit = {
     val entree by stock.entree.collectAsStateWithLifecycle()
     val detail by stock.detail.collectAsStateWithLifecycle()
     val enStockBas by stock.enStockBas.collectAsStateWithLifecycle()
+    val cochees by stock.boitesCochees.collectAsStateWithLifecycle()
     // le compteur de la barre du bas se tient à jour hors de l'onglet Stock : à l'ouverture, et au retour des ordonnances ou des réglages
     LifecycleStartEffect(stock) {
         stock.relire()
@@ -87,8 +91,8 @@ fun MediplannerApp(ongletDemande: Onglet? = null, onOngletOuvert: () -> Unit = {
         Onglet.PHARMACIE -> Couleurs.Rose
         else -> Couleurs.Papier
     }
-    // l'entrée de boîtes et le détail d'une prescription occupent tout l'écran, sans la barre du bas
-    val pleinEcran = onglet == Onglet.STOCK && (entree != null || detail != null)
+    // l'entrée de boîtes, le détail d'une prescription et « À rapporter en pharmacie » occupent tout l'écran, sans la barre du bas
+    val pleinEcran = (onglet == Onglet.STOCK && (entree != null || detail != null)) || (onglet == Onglet.PHARMACIE && cochees != null)
     Column(Modifier.fillMaxSize().background(if (pleinEcran) Couleurs.Papier else fond)) {
         Box(Modifier.weight(1f)) {
             when (onglet) {
@@ -122,9 +126,31 @@ private fun Pharmacie(stock: StockViewModel) {
         stock.relire()
         onStopOrDispose { }
     }
+    val cochees by stock.boitesCochees.collectAsStateWithLifecycle()
+    val bandeau by stock.bandeau.collectAsStateWithLifecycle()
+    val erreur by stock.erreur.collectAsStateWithLifecycle()
     val o = ordonnances ?: return
     val s = boites ?: return
-    OngletPharmacieEcran(ongletPharmacie(o, s, heureDuTelephone().date, seuil, horizon))
+    val c = cochees
+    if (c != null) {
+        BackHandler(onBack = stock::fermerARapporter)
+        ARapporterEcran(
+            aRapporter(o, s, c),
+            GestesARapporter(
+                onCocher = stock::cocher,
+                onToutCocher = stock::toutCocher,
+                onRapporter = stock::rapporter,
+                onGarder = stock::garderHorsSuivi,
+                onRemettre = stock::remettreDansLeTraitement,
+            ),
+            stock::fermerARapporter,
+            bandeau = bandeau?.texte,
+            onAnnuler = stock::annuler,
+            erreur = erreur,
+        )
+        return
+    }
+    OngletPharmacieEcran(ongletPharmacie(o, s, heureDuTelephone().date, seuil, horizon), onARapporter = stock::ouvrirARapporter)
 }
 
 @Composable

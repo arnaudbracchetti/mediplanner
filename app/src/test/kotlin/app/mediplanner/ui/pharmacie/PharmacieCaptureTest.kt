@@ -114,4 +114,68 @@ class PharmacieCaptureTest {
         compose.mainClock.advanceTimeBy(5_000)
         compose.onRoot().captureRoboImage("src/test/captures/pharmacie-1-liste.png")
     }
+
+    /** Le Dr Martin archivé : deux boîtes hors traitement, dont une de Ramipril que le Dr Bernard prescrit aussi ; une Amoxicilline retirée. */
+    private val martin = aRenouveler("o6", LocalDate(2026, 10, 1), "Dr Martin", 3, ramipril.copy(id = LigneId("l10")), kardegic.copy(id = LigneId("l11")), statut = StatutOrdonnance.ARCHIVEE)
+        .copy(archiveeLe = LocalDate(2026, 12, 18))
+    private val amoxicilline = LigneOrdonnance(LigneId("l12"), "Amoxicilline 1 g", UniteLigne.COMPRIME, Posologie.de(Moment.MATIN to Quantite.unites(1)), retireeLe = LocalDate(2026, 12, 15))
+    private val pKardegic = Produit("3400930000090", "Kardégic 75 mg", "30 sachet(s)", 30)
+    private val pAmoxicilline = Produit("3400930000106", "Amoxicilline Biogaran 1 g", "6 comprimé(s)", 6)
+    private val avecHorsTraitement = Ordonnances(
+        listOf(aRenouveler("o1", LocalDate(2026, 1, 5), "Dr Bernard", 12, ramipril, amoxicilline), martin),
+    )
+    private val horsTraitement = listOf(
+        Boite(BoiteId("h1"), pRamipril.id, LigneId("l10"), Quantite.unites(30), Quantite.unites(30), StatutBoite.FERMEE, LocalDate(2026, 11, 2), peremption = LocalDate(2028, 4, 30)),
+        Boite(BoiteId("h2"), pKardegic.id, LigneId("l11"), Quantite.unites(30), Quantite.unites(12), StatutBoite.ENTAMEE, LocalDate(2026, 11, 2)),
+        Boite(BoiteId("h3"), pAmoxicilline.id, amoxicilline.id, Quantite.unites(6), Quantite.unites(2), StatutBoite.ENTAMEE, LocalDate(2026, 12, 8)),
+        boite("b1", ramipril, pRamipril, 26, 30),
+    )
+    private val stockHorsTraitement = Stock(
+        listOf(pRamipril, pKardegic, pAmoxicilline),
+        horsTraitement.map { Equivalence(it.produit, it.ligne, Quantite.unites(1)) },
+        horsTraitement,
+    )
+
+    private val sansGeste = GestesARapporter({}, {}, {}, {}, { _, _ -> })
+
+    @Test
+    fun boutonARapporter() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            Box(Modifier.fillMaxSize().background(Couleurs.Rose)) {
+                OngletPharmacieEcran(ongletPharmacie(avecHorsTraitement, stockHorsTraitement, LocalDate(2026, 12, 19), SeuilCouverture.PAR_DEFAUT, HorizonPharmacie.PAR_DEFAUT))
+            }
+        }
+        compose.mainClock.advanceTimeBy(5_000)
+        compose.onRoot().captureRoboImage("src/test/captures/pharmacie-2-bouton-a-rapporter.png")
+    }
+
+    @Test
+    fun aRapporterCoche() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+                ARapporterEcran(aRapporter(avecHorsTraitement, stockHorsTraitement, setOf(BoiteId("h2"))), sansGeste, onRetour = {})
+            }
+        }
+        compose.mainClock.advanceTimeBy(5_000)
+        compose.onRoot().captureRoboImage("src/test/captures/pharmacie-3-a-rapporter.png")
+    }
+
+    @Test
+    fun aRapporterBandeau() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+                ARapporterEcran(
+                    aRapporter(avecHorsTraitement, stockHorsTraitement.copy(boites = horsTraitement.drop(2)), emptySet()),
+                    sansGeste,
+                    onRetour = {},
+                    bandeau = "2 boîtes rapportées en pharmacie",
+                )
+            }
+        }
+        compose.mainClock.advanceTimeBy(5_000)
+        compose.onRoot().captureRoboImage("src/test/captures/pharmacie-4-a-rapporter-annuler.png")
+    }
 }

@@ -365,12 +365,17 @@ private val LIBELLES_RAISON = mapOf(
     RaisonAjustement.CASSE to "casse",
     RaisonAjustement.JETE to "jeté",
     RaisonAjustement.AUTRE to "autre",
+    RaisonAjustement.RAPPORTEE to "rapportée en pharmacie",
+    RaisonAjustement.SORTIE_DU_SUIVI to "sortie du suivi",
 )
 
 private fun panneau(a: AjustementOuvert, b: Boite, unite: UniteLigne, stock: Stock): PanneauAjustement {
     val r = a.raison
     return PanneauAjustement(
-        raisons = if (a.remise) emptyList() else LIBELLES_RAISON.map { (raison, libelle) -> ChoixRaison(raison, libelle, raison == r) },
+        raisons = if (a.remise) emptyList() else LIBELLES_RAISON
+            // rapportée et sortie du suivi ne s'offrent qu'aux boîtes hors traitement, sur l'écran « À rapporter en pharmacie »
+            .filterKeys { !it.horsTraitementSeulement }
+            .map { (raison, libelle) -> ChoixRaison(raison, libelle, raison == r) },
         question = when (r?.saisie) {
             SaisieAjustement.COMPTE_REEL -> "Il en reste"
             SaisieAjustement.EN_MOINS -> "Combien en moins ?"

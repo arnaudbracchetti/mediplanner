@@ -15,6 +15,8 @@ enum class StatutBoite { FERMEE, ENTAMEE, VIDE }
 /**
  * Une boîte physique d'un [produit], affectée à une seule [ligne] d'ordonnance (ADR 0017).
  * Unités en unités de produit (ADR 0009). [serie], [lot] et [peremption] viennent du Data Matrix quand il les donne.
+ * [videePar] : rapportée en pharmacie ou sortie du suivi, quand c'est ce qui l'a vidée, pour le dire au rescan
+ * (« rapportée en pharmacie le … ») ; null sinon.
  */
 data class Boite(
     val id: BoiteId,
@@ -28,6 +30,7 @@ data class Boite(
     val serie: String? = null,
     val lot: String? = null,
     val peremption: LocalDate? = null,
+    val videePar: RaisonAjustement? = null,
 )
 
 /**
@@ -38,15 +41,17 @@ data class Boite(
 enum class TypeMouvement { ENTREE_DE_BOITE, AJUSTEMENT, REAFFECTATION, OUVERTURE, PRISE }
 
 /**
- * Raisons d'un ajustement offertes sur une boîte du traitement. Rapportée en pharmacie et sortie du suivi, réservées aux
- * boîtes hors traitement, viendront avec elles.
+ * Raisons d'un ajustement. Rapportée en pharmacie et sortie du suivi mettent la boîte à 0 et sont réservées aux boîtes hors
+ * traitement ([horsTraitementSeulement]), par [Stock.sortirHorsTraitement] ; les autres s'offrent sous « Ajuster ».
  */
-enum class RaisonAjustement(val saisie: SaisieAjustement) {
+enum class RaisonAjustement(val saisie: SaisieAjustement, val horsTraitementSeulement: Boolean = false) {
     INVENTAIRE(SaisieAjustement.COMPTE_REEL),
     PERTE(SaisieAjustement.EN_MOINS),
     CASSE(SaisieAjustement.EN_MOINS),
     JETE(SaisieAjustement.AUCUNE),
     AUTRE(SaisieAjustement.COMPTE_REEL),
+    RAPPORTEE(SaisieAjustement.AUCUNE, horsTraitementSeulement = true),
+    SORTIE_DU_SUIVI(SaisieAjustement.AUCUNE, horsTraitementSeulement = true),
 }
 
 /** Ce qu'une raison demande : le compte réel (seul à pouvoir faire monter une boîte), la quantité en moins, ou rien (toute la boîte). */
@@ -164,9 +169,11 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
      * « Enregistrer » est permis : inventaire et autre prennent un compte réel entre 0 et les unités initiales, non nul pour une
      * boîte vide ; perte et casse, une quantité en moins positive ; perte, casse et jeté, une boîte qui n'est pas vide.
      * Une boîte vide ne revient pas en stock sur une ligne qui n'a plus d'équivalence avec son produit (« Ce n'est pas ce
-     * médicament ») : elle serait comptée sans conversion possible.
+     * médicament ») : elle serait comptée sans conversion possible. Rapportée et sortie du suivi ne passent que par
+     * [sortirHorsTraitement].
      */
     fun peutAjuster(boite: BoiteId, raison: RaisonAjustement, quantite: Quantite?): Boolean {
+        if (raison.horsTraitementSeulement) return false
         val b = boites.firstOrNull { it.id == boite } ?: return false
         val vide = b.statut == StatutBoite.VIDE
         return when (raison.saisie) {
@@ -193,6 +200,42 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
         identifiants: Identifiants,
     ): ResultatStock {
         check(peutAjuster(boite, raison, quantite)) { "Ajustement hors bornes" }
+        return ajustement(boite, raison, quantite, note, maintenant, identifiants).annulable(this)
+    }
+
+    /**
+     * « Rapportées en pharmacie » ou « Garder hors suivi » sur les [boites] cochées, toutes hors traitement : chacune passe à 0,
+     * donc en vide, par un ajustement de cette [raison] daté de [maintenant]. Le tout s'annule d'un geste.
+     */
+    fun sortirHorsTraitement(
+        boites: List<BoiteId>,
+        raison: RaisonAjustement,
+        ordonnances: Ordonnances,
+        maintenant: LocalDateTime,
+        identifiants: Identifiants,
+    ): ResultatStock {
+        check(raison.horsTraitementSeulement) { "Seules « rapportée » et « sortie du suivi » sortent une boîte hors traitement" }
+        check(boites.isNotEmpty()) { "Aucune boîte cochée" }
+        val horsTraitement = horsTraitement(ordonnances).map { it.id }.toSet()
+        check(boites.all { it in horsTraitement }) { "Une boîte n'est plus hors traitement" }
+        var stock = this
+        val effets = mutableListOf<Effet>()
+        boites.distinct().forEach { b ->
+            val r = stock.ajustement(b, raison, null, null, maintenant, identifiants)
+            stock = r.stock
+            effets += r.effets
+        }
+        return ResultatStock(stock, effets).annulable(this)
+    }
+
+    private fun ajustement(
+        boite: BoiteId,
+        raison: RaisonAjustement,
+        quantite: Quantite?,
+        note: String?,
+        maintenant: LocalDateTime,
+        identifiants: Identifiants,
+    ): ResultatStock {
         val avant = boites.single { it.id == boite }
         val restantes = when (raison.saisie) {
             SaisieAjustement.COMPTE_REEL -> checkNotNull(quantite)
@@ -201,16 +244,16 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
             SaisieAjustement.AUCUNE -> Quantite.ZERO
         }
         val apres = when {
-            restantes.estZero -> avant.copy(unitesRestantes = restantes, statut = StatutBoite.VIDE, videeLe = maintenant.date)
+            restantes.estZero -> avant.copy(unitesRestantes = restantes, statut = StatutBoite.VIDE, videeLe = maintenant.date, videePar = raison.takeIf { it.horsTraitementSeulement })
             avant.statut == StatutBoite.VIDE || restantes < avant.unitesRestantes ->
-                avant.copy(unitesRestantes = restantes, statut = StatutBoite.ENTAMEE, videeLe = null)
+                avant.copy(unitesRestantes = restantes, statut = StatutBoite.ENTAMEE, videeLe = null, videePar = null)
             else -> avant.copy(unitesRestantes = restantes)
         }
         val mouvement = Mouvement(identifiants.mouvement(), boite, avant.ligne, maintenant, TypeMouvement.AJUSTEMENT, restantes - avant.unitesRestantes, raison, note)
         return ResultatStock(
             remplacer(apres),
             listOf(Effet.BoiteModifiee(apres), Effet.MouvementAjoute(mouvement)),
-        ).annulable(this)
+        )
     }
 
     /**
@@ -424,7 +467,7 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
             val avant = boites.single { it.id == r.remise }
             check(avant.statut == StatutBoite.VIDE && avant.ligne == r.ligne) { "Cette boîte ne se remet plus en stock" }
             val restantes = Quantite.unites(checkNotNull(r.unitesRestantes))
-            val apres = avant.copy(unitesRestantes = restantes, statut = StatutBoite.ENTAMEE, videeLe = null)
+            val apres = avant.copy(unitesRestantes = restantes, statut = StatutBoite.ENTAMEE, videeLe = null, videePar = null)
             effets += Effet.BoiteModifiee(apres)
             effets += Effet.MouvementAjoute(
                 Mouvement(identifiants.mouvement(), avant.id, avant.ligne, maintenant, TypeMouvement.AJUSTEMENT, restantes - avant.unitesRestantes, RaisonAjustement.INVENTAIRE),

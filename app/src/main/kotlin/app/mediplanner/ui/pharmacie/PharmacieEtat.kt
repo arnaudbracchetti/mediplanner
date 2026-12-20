@@ -18,7 +18,8 @@ import kotlinx.datetime.LocalDate
 /**
  * L'onglet Pharmacie, déjà mis en mots : la ligne de [contexte] (date, [horizon]), l'[entete] (« À demander : 2 boîtes, 3 médicaments »), puis les ordonnances qui ont
  * quelque chose à demander ([aDemander]), celles qui n'ont [rienADemander], et les [expirees] en fin de liste.
- * [vide] : le message qui remplace la liste quand il n'y a aucune prescription.
+ * [vide] : le message qui remplace la liste quand il n'y a aucune prescription. [aRapporter] : le bouton principal
+ * « À rapporter en pharmacie (N) », en bas, quand des boîtes sont hors traitement ; sans alerte ni notification.
  */
 data class OngletPharmacieEtat(
     val contexte: String,
@@ -28,6 +29,7 @@ data class OngletPharmacieEtat(
     val rienADemander: List<GroupePharmacie>,
     val expirees: List<GroupePharmacie>,
     val vide: String?,
+    val aRapporter: String? = null,
     val titreRien: String = "Rien à demander",
 )
 
@@ -78,6 +80,7 @@ fun ongletPharmacie(
         rienADemander = rien,
         expirees = expirees.map { groupe(it, parOrdonnance.getValue(it.id), ordonnances, expiree = true) },
         vide = "Aucune ordonnance active : ajoute d'abord tes ordonnances.".takeIf { besoins.isEmpty() },
+        aRapporter = boutonARapporter(ordonnances, stock),
     )
 }
 

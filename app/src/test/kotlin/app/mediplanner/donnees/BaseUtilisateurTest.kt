@@ -580,6 +580,7 @@ class BaseUtilisateurTest {
             v7.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN note")
             v7.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN vers_ligne_id")
             v7.writableDatabase.execSQL("DROP TABLE rangee_entree")
+            v7.writableDatabase.execSQL("ALTER TABLE boite DROP COLUMN videe_par")
             v7.writableDatabase.version = 7
             o to v7.lireStock()
         }
@@ -617,6 +618,53 @@ class BaseUtilisateurTest {
     }
 
     @Test
+    fun `des boîtes hors traitement rapportées en pharmacie se relisent vides, avec leur cause, puis « Annuler » les rend`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val ordonnances = ordonnanceAvecRamipril(base)
+        val ligne = ordonnances.traitement.single().id
+        val entree = base.lireStock().entrer(BrouillonEntree().ajouter(produit, ligne).ajouter(produit, ligne), ordonnances, LocalDateTime(2026, 12, 19, 10, 30), ids)
+        base.executer(entree.effets)
+        val archivage = ordonnances.archiver(ordonnances.liste.single().id, LocalDate(2026, 12, 20))
+        base.executer(archivage.effets)
+
+        val rapportees = entree.stock.sortirHorsTraitement(
+            entree.stock.boites.map { it.id }, RaisonAjustement.RAPPORTEE, archivage.ordonnances, LocalDateTime(2026, 12, 20, 9, 0), ids,
+        )
+        base.executer(rapportees.effets)
+
+        assertEquals(rapportees.stock, base.lireStock())
+        assertEquals(listOf(RaisonAjustement.RAPPORTEE, RaisonAjustement.RAPPORTEE), base.lireStock().boites.map { it.videePar })
+        assertEquals(listOf(RaisonAjustement.RAPPORTEE, RaisonAjustement.RAPPORTEE), base.mouvements(ligne).mapNotNull { it.raison })
+
+        base.executer(rapportees.stock.annuler(checkNotNull(rapportees.annulation)).effets)
+
+        assertEquals(entree.stock, base.lireStock())
+        assertEquals(entree.stock.boites, base.lireStock().horsTraitement(base.lire()))
+    }
+
+    @Test
+    fun `une base de la version 14 reçoit la cause d'une boîte vidée sans perdre ses boîtes`() {
+        val nom = "utilisateur-v14.db"
+        context.deleteDatabase(nom)
+        val stock = BaseUtilisateur(context, nom).use { v14 ->
+            val o = ordonnanceAvecRamipril(v14)
+            val entree = v14.lireStock().entrer(BrouillonEntree().ajouter(produit, o.traitement.single().id), o, LocalDateTime(2026, 12, 19, 10, 30), ids)
+            v14.executer(entree.effets)
+            v14.writableDatabase.execSQL("ALTER TABLE boite DROP COLUMN videe_par")
+            v14.writableDatabase.version = 14
+            entree.stock
+        }
+        val base = BaseUtilisateur(context, nom)
+
+        assertEquals(stock, base.lireStock())
+        val archivee = base.lire().archiver(base.lire().liste.single().id, LocalDate(2026, 12, 20))
+        base.executer(archivee.effets)
+        val sortie = stock.sortirHorsTraitement(stock.boites.map { it.id }, RaisonAjustement.SORTIE_DU_SUIVI, archivee.ordonnances, LocalDateTime(2026, 12, 20, 9, 0), ids)
+        base.executer(sortie.effets)
+        assertEquals(sortie.stock, base.lireStock())
+    }
+
+    @Test
     fun `une base de la version 8 reçoit la raison et la note des mouvements sans perdre son journal`() {
         val nom = "utilisateur-v8.db"
         context.deleteDatabase(nom)
@@ -628,6 +676,7 @@ class BaseUtilisateurTest {
             v8.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN note")
             v8.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN vers_ligne_id")
             v8.writableDatabase.execSQL("DROP TABLE rangee_entree")
+            v8.writableDatabase.execSQL("ALTER TABLE boite DROP COLUMN videe_par")
             v8.writableDatabase.version = 8
             journal
         }
@@ -717,6 +766,7 @@ class BaseUtilisateurTest {
             val journal = v9.mouvements()
             v9.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN vers_ligne_id")
             v9.writableDatabase.execSQL("DROP TABLE rangee_entree")
+            v9.writableDatabase.execSQL("ALTER TABLE boite DROP COLUMN videe_par")
             v9.writableDatabase.version = 9
             journal
         }
@@ -799,6 +849,7 @@ class BaseUtilisateurTest {
             val o = ordonnanceAvecRamipril(v10)
             v10.executer(v10.lireStock().entrer(BrouillonEntree().ajouter(produit, o.traitement.single().id), o, LocalDateTime(2026, 12, 19, 10, 30), ids).effets)
             v10.writableDatabase.execSQL("DROP TABLE rangee_entree")
+            v10.writableDatabase.execSQL("ALTER TABLE boite DROP COLUMN videe_par")
             v10.writableDatabase.version = 10
             o to v10.lireStock()
         }
@@ -846,6 +897,7 @@ class BaseUtilisateurTest {
             v11.writableDatabase.execSQL("ALTER TABLE boite DROP COLUMN serie")
             v11.writableDatabase.execSQL("ALTER TABLE boite DROP COLUMN lot")
             v11.writableDatabase.execSQL("ALTER TABLE boite DROP COLUMN peremption")
+            v11.writableDatabase.execSQL("ALTER TABLE boite DROP COLUMN videe_par")
             v11.writableDatabase.version = 11
             o
         }
@@ -869,6 +921,7 @@ class BaseUtilisateurTest {
             val jetee = entree.stock.ajuster(entree.stock.boites.single().id, RaisonAjustement.JETE, null, null, LocalDateTime(2026, 12, 19, 11, 0), ids)
             v12.executer(jetee.effets)
             v12.writableDatabase.execSQL("ALTER TABLE rangee_entree DROP COLUMN remise_boite_id")
+            v12.writableDatabase.execSQL("ALTER TABLE boite DROP COLUMN videe_par")
             v12.writableDatabase.version = 12
             o to jetee.stock.boites.single()
         }
@@ -900,6 +953,7 @@ class BaseUtilisateurTest {
             db.endTransaction()
             db.execSQL("ALTER TABLE rangee_entree DROP COLUMN produit_id")
             db.execSQL("ALTER TABLE rangee_entree DROP COLUMN a_completer")
+            db.execSQL("ALTER TABLE boite DROP COLUMN videe_par")
             db.version = 13
             Triple(o, v13.lireStock().copy(produits = listOf(produit)).let { it.copy(equivalences = it.equivalences.map { e -> e.copy(produit = produit.id) }, boites = it.boites.map { b -> b.copy(produit = produit.id) }) }, enCours)
         }
