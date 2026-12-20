@@ -23,7 +23,8 @@ data class Produit(val id: ProduitId, val cip13: String?, val nom: String, val c
  * puis le princeps, puis les autres membres de son groupe générique ; la seule spécialité du produit
  * quand elle n'a pas de groupe. [princeps] : les spécialités de référence du groupe (parfois plusieurs, ex. Eupantol et Inipomp).
  * [denomination] : sa dénomination commune, pour une composition sans groupe générique ; [specialitesDeLaDenomination] :
- * les spécialités commercialisées de celle-ci, marques et génériques de laboratoire, triées par libellé court.
+ * les spécialités commercialisées de celle-ci, marques et génériques de laboratoire, triées par libellé court ;
+ * [synonymes] : par CIS, les synonymes des substances de ces spécialités, qui distinguent aussi un générique de laboratoire.
  * Les substituables servent à reconnaître une ligne à l'entrée d'une boîte ; la saisie d'une ligne propose [choix].
  */
 data class ProduitReconnu(
@@ -34,13 +35,16 @@ data class ProduitReconnu(
     val princeps: List<Specialite>,
     val denomination: DenominationCommune? = null,
     val specialitesDeLaDenomination: List<Specialite> = emptyList(),
+    val synonymes: Map<String, List<String>> = emptyMap(),
 ) {
     val produit: Produit
         get() = Produit(presentation.cip13, specialite.libelleCourt, presentation.conditionnement, presentation.unites)
 
-    /** Les marques de la dénomination commune (Doliprane), sans les génériques de laboratoire (Paracetamol Arrow). */
+    /** Les marques de la dénomination commune (Doliprane, Aspro), sans les génériques de laboratoire (Paracetamol Arrow, Aspirine Upsa). */
     val marques: List<Specialite>
-        get() = denomination?.let { d -> specialitesDeLaDenomination.filterNot(d::estGeneriqueDeLaboratoire) }.orEmpty()
+        get() = denomination?.let { d ->
+            specialitesDeLaDenomination.filterNot { d.estGeneriqueDeLaboratoire(it, synonymes[it.cis].orEmpty()) }
+        }.orEmpty()
 
     /** Les substituables dont le libellé contient un mot commençant par chaque mot de [filtre], sans casse ni accents. */
     fun substituables(filtre: String): List<Specialite> = substituables.filter { correspond(it, filtre) }
@@ -84,5 +88,6 @@ fun BaseMedicaments.reconnaitre(cip13: String): ProduitReconnu? {
     val substituables = (listOf(specialite) + princeps + autres).distinct()
     val denomination = if (groupe == null) denominationCommuneDeLaSpecialite(specialite.cis) else null
     val specialitesDeLaDenomination = denomination?.let { specialitesDeLaDenominationCommune(it.cle) }.orEmpty().sortedBy { it.libelleCourt }
-    return ProduitReconnu(presentation, specialite, groupe, substituables, princeps, denomination, specialitesDeLaDenomination)
+    val synonymes = specialitesDeLaDenomination.associate { it.cis to synonymes(it.cis) }
+    return ProduitReconnu(presentation, specialite, groupe, substituables, princeps, denomination, specialitesDeLaDenomination, synonymes)
 }

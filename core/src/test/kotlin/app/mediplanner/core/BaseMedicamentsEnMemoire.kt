@@ -170,6 +170,10 @@ class BaseMedicamentsEnMemoire(
                     "acetylsalicylique acide 100 mg / comprime", "Acide acétylsalicylique 100 mg", UniteLigne.COMPRIME, listOf("80004"),
                 ),
             ),
+            presentations = listOf(
+                PresentationFaux(CIP_ASPIRINE_UPSA, "80001", "tube(s) de 20 comprimé(s)", 20),
+                PresentationFaux(CIP_ASPRO, "80003", "plaquette(s) de 20 comprimé(s)", 20),
+            ),
             synonymes = mapOf(
                 "acide acétylsalicylique" to listOf("aspirine"),
                 "acétylsalicylique (acide)" to listOf("aspirine"),
@@ -221,3 +225,5 @@ const val CIP_RAMIPRIL_BIOGARAN = "3400930000038"
 const val CIP_KARDEGIC = "3400930000045"
 const val CIP_SPECIALITE_DISPARUE = "3400930000052"
 const val CIP_INCONNU = "3400930000090"
+const val CIP_ASPIRINE_UPSA = "3400930000106"
+const val CIP_ASPRO = "3400930000113"

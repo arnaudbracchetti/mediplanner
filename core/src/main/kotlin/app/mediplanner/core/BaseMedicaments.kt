@@ -170,20 +170,17 @@ fun BaseMedicaments.rechercher(texte: String): List<EntreeMedicament> {
         .take(MAX_RESULTATS)
 }
 
-/**
- * Les CIS des spécialités de la dénomination commune dont le nom commence par le nom d'une de ses substances, ou par un
- * synonyme d'une de ses substances (« Aspirine Upsa » pour l'acide acétylsalicylique).
- */
+/** Les CIS des génériques de laboratoire de la dénomination commune (voir [estGeneriqueDeLaboratoire]). */
 private fun BaseMedicaments.generiquesDeLaboratoire(d: DenominationCommune): List<String> =
-    specialitesDeLaDenominationCommune(d.cle)
-        .filter { s -> d.estGeneriqueDeLaboratoire(s) || synonymes(s.cis).any { nomCommencePar(s, normaliser(it)) } }
-        .map { it.cis }
+    specialitesDeLaDenominationCommune(d.cle).filter { d.estGeneriqueDeLaboratoire(it, synonymes(it.cis)) }.map { it.cis }
 
 /**
  * Une spécialité de cette dénomination commune est un générique de laboratoire quand son nom commence par le nom d'une de
- * ses substances (« Paracetamol Arrow 1 g ») ; sinon c'est une marque (Doliprane).
+ * ses substances (« Paracetamol Arrow 1 g ») ou par un de leurs [synonymes] (« Aspirine Upsa 500 mg », l'aspirine étant
+ * l'acide acétylsalicylique) ; sinon c'est une marque (Doliprane, Aspro). Même règle dans la recherche et après un scan.
  */
-internal fun DenominationCommune.estGeneriqueDeLaboratoire(s: Specialite): Boolean = substances.any { nomCommencePar(s, it) }
+internal fun DenominationCommune.estGeneriqueDeLaboratoire(s: Specialite, synonymes: List<String>): Boolean =
+    (substances + synonymes.map(::normaliser)).any { nomCommencePar(s, it) }
 
 /** Le nom de la spécialité commence par ces mots [debut], déjà normalisés. */
 private fun nomCommencePar(s: Specialite, debut: String): Boolean =

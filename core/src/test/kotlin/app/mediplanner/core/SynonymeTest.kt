@@ -38,4 +38,18 @@ class SynonymeTest {
     fun `une marque de la dénomination commune reste proposée par son nom`() {
         assertEquals(listOf("Aspro 500 mg"), base.rechercher("aspro").map { it.libelleCourt })
     }
+
+    @Test
+    fun `une boîte d'Aspirine Upsa scannée propose la dénomination commune, présélectionnée, puis la marque, sans les autres Aspirine`() {
+        val reconnu = base.reconnaitre(CIP_ASPIRINE_UPSA)!!
+        assertEquals(listOf("Acide acétylsalicylique 500 mg", "Aspro 500 mg"), reconnu.choix("").map { it.libelleCourt })
+        assertEquals("Acide acétylsalicylique 500 mg", reconnu.preselection.libelleCourt)
+        assertEquals(listOf("Aspirine arrow 500 mg"), reconnu.choix("aspirine arr").map { it.libelleCourt })
+        assertEquals(listOf("Aspirine upsa 500 mg"), reconnu.choix("upsa").map { it.libelleCourt })
+    }
+
+    @Test
+    fun `une boîte de la marque scannée reste présélectionnée`() {
+        assertEquals("Aspro 500 mg", base.reconnaitre(CIP_ASPRO)!!.preselection.libelleCourt)
+    }
 }
