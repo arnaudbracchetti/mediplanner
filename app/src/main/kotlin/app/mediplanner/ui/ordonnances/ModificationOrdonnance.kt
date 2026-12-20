@@ -1,5 +1,6 @@
 package app.mediplanner.ui.ordonnances
 
+import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.BrouillonModification
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.HeuresDesMoments
@@ -14,13 +15,15 @@ import kotlinx.datetime.LocalDate
 /**
  * Le parcours de modification d'une ordonnance active ou en attente : la revue de ses lignes sous son en-tête ([Etape.EnTete]),
  * l'écran de posologie d'une ligne, puis le récapitulatif. Rien n'est enregistré avant [valider] ;
- * quitter la revue, c'est oublier cette valeur. [existantes] : les ordonnances enregistrées, pour avertir d'un doublon.
+ * quitter la revue, c'est oublier cette valeur. [existantes] : les ordonnances enregistrées, pour avertir d'un doublon ;
+ * [base] : la base médicaments, pour reconnaître un doublon à travers le groupe générique.
  */
 data class ModificationOrdonnance(
     val brouillon: BrouillonModification,
     override val etape: Etape = Etape.EnTete,
     override val heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT,
     val existantes: Ordonnances = Ordonnances(emptyList()),
+    val base: BaseMedicaments,
 ) : ParcoursLigne<ModificationOrdonnance> {
 
     override fun avecEtape(etape: Etape) = copy(etape = etape)
@@ -65,7 +68,7 @@ data class ModificationOrdonnance(
     fun ajouterNouvelleLigne(): ModificationOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
         val sauf = setOfNotNull(brouillon.ordonnance.id, brouillon.ordonnance.remplace.takeIf { brouillon.ordonnance.statut == StatutOrdonnance.EN_ATTENTE })
-        val doublon = existantes.doublon(e.ligne, sauf) ?: return ajouterQuandMeme()
+        val doublon = existantes.doublon(base, e.ligne, sauf) ?: return ajouterQuandMeme()
         return copy(etape = e.copy(proposition = null, doublon = doublon))
     }
 
@@ -92,7 +95,7 @@ data class ModificationOrdonnance(
         copy(brouillon = brouillon.avecEnTete(f))
 
     companion object {
-        fun de(o: Ordonnance, existantes: Ordonnances = Ordonnances(emptyList())) =
-            ModificationOrdonnance(BrouillonModification.de(o, existantes), existantes = existantes)
+        fun de(o: Ordonnance, base: BaseMedicaments, existantes: Ordonnances = Ordonnances(emptyList())) =
+            ModificationOrdonnance(BrouillonModification.de(o, existantes), existantes = existantes, base = base)
     }
 }

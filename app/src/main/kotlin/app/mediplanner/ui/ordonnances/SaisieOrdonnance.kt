@@ -1,5 +1,6 @@
 package app.mediplanner.ui.ordonnances
 
+import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.BrouillonRenouvellement
 import app.mediplanner.core.Demarrage
@@ -25,6 +26,7 @@ sealed interface Remplacement {
  * Le parcours de saisie : brouillon d'ordonnance et étape affichée.
  * Rien n'est enregistré avant [valider] ; quitter la saisie, c'est oublier cette valeur.
  * [existantes] : les ordonnances déjà enregistrées, pour la question du remplacement et pour avertir d'un doublon.
+ * [base] : la base médicaments, pour reconnaître un doublon à travers le groupe générique.
  * [remplacement] : la réponse à « Elle remplace laquelle ? », null tant qu'elle n'est pas donnée.
  * Pendant un renouvellement, l'en-tête reste dans [brouillon] et les lignes passent par la revue.
  */
@@ -33,6 +35,7 @@ data class SaisieOrdonnance(
     override val etape: Etape = Etape.EnTete,
     override val heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT,
     val existantes: Ordonnances = Ordonnances(emptyList()),
+    val base: BaseMedicaments,
     val remplacement: Remplacement? = null,
 ) : ParcoursLigne<SaisieOrdonnance> {
 
@@ -109,7 +112,7 @@ data class SaisieOrdonnance(
     /** La ligne saisie s'ajoute comme nouvelle, sauf doublon d'une autre ordonnance active que celle qu'on remplace. */
     fun ajouterNouvelleLigne(): SaisieOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
-        val doublon = existantes.doublon(e.ligne, sauf = setOfNotNull(renouvellement?.remplacee?.id)) ?: return ajouterQuandMeme()
+        val doublon = existantes.doublon(base, e.ligne, sauf = setOfNotNull(renouvellement?.remplacee?.id)) ?: return ajouterQuandMeme()
         return copy(etape = e.copy(proposition = null, doublon = doublon))
     }
 
@@ -149,8 +152,8 @@ data class SaisieOrdonnance(
         renouvellement?.let { copy(remplacement = Remplacement.Renouvellement(f(it))) } ?: this
 
     companion object {
-        fun nouvelle(aujourdhui: LocalDate, existantes: Ordonnances = Ordonnances(emptyList())) =
-            SaisieOrdonnance(BrouillonOrdonnance.nouvelle(aujourdhui), existantes = existantes)
+        fun nouvelle(aujourdhui: LocalDate, base: BaseMedicaments, existantes: Ordonnances = Ordonnances(emptyList())) =
+            SaisieOrdonnance(BrouillonOrdonnance.nouvelle(aujourdhui), existantes = existantes, base = base)
     }
 }
 

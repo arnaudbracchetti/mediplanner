@@ -37,7 +37,7 @@ class SaisieOrdonnanceTest {
         override fun produit() = ProduitId("hors-base")
     }
 
-    private fun enTeteRemplie() = SaisieOrdonnance.nouvelle(aujourdhui)
+    private fun enTeteRemplie() = SaisieOrdonnance.nouvelle(aujourdhui, SANS_GROUPE)
         .avecPrescripteur("Dr Martin")
         .avecDuree("12")
 
@@ -58,12 +58,12 @@ class SaisieOrdonnanceTest {
     }
 
     private val durand = Ordonnances(emptyList()).creer(
-        SaisieOrdonnance.nouvelle(aujourdhui).avecPrescripteur("Dr Durand").avecDuree("12")
+        SaisieOrdonnance.nouvelle(aujourdhui, SANS_GROUPE).avecPrescripteur("Dr Durand").avecDuree("12")
             .ouvrirRecherche().taper("Kardégic 75 mg").utiliserTelQuel().plus(Moment.MIDI).ajouterLigne().brouillon,
         ids,
     ).ordonnances
 
-    private fun kardegicChezMartin() = SaisieOrdonnance.nouvelle(aujourdhui, durand).avecPrescripteur("Dr Martin").avecDuree("12")
+    private fun kardegicChezMartin() = SaisieOrdonnance.nouvelle(aujourdhui, SANS_GROUPE, durand).avecPrescripteur("Dr Martin").avecDuree("12")
         .ouvrirRecherche().taper("kardégic 75 mg").utiliserTelQuel().plus(Moment.MIDI).ajouterLigne()
 
     @Test
@@ -87,6 +87,23 @@ class SaisieOrdonnanceTest {
         val traitement = s.valider(durand, aujourdhui, ids).ordonnances.traitement
         assertEquals(listOf("Kardégic 75 mg", "kardégic 75 mg"), traitement.map { it.libelle })
         assertEquals(2, traitement.map { it.id }.distinct().size)
+    }
+
+    @Test
+    fun `une marque et son générique comptent ensemble, Ramipril 5 mg avertit de Triatec 5 mg chez un autre prescripteur`() {
+        val triatec = Specialite("60001", "TRIATEC 5 mg, comprimé sécable")
+        val ramipril = GroupeGenerique("9001", "RAMIPRIL 5 mg - TRIATEC 5 mg, comprimé sécable")
+        val base = BaseMedicamentsDeTest(groupes = mapOf("60001" to "9001"))
+        val roux = Ordonnances(emptyList()).creer(
+            SaisieOrdonnance.nouvelle(aujourdhui, base).avecPrescripteur("Dr Roux").avecDuree("12")
+                .ouvrirRecherche().taper("triatec").avecResultats("triatec", listOf(triatec)).choisir(triatec).plus(Moment.SOIR).ajouterLigne().brouillon,
+            ids,
+        ).ordonnances
+        val s = SaisieOrdonnance.nouvelle(aujourdhui, base, roux).avecPrescripteur("Dr Martin").avecDuree("12")
+            .ouvrirRecherche().taper("rami").avecResultats("rami", listOf(ramipril)).choisir(ramipril).plus(Moment.SOIR).ajouterLigne()
+        val doublon = assertIs<Etape.Posologie>(s.etape).doublon
+        assertEquals("Dr Roux", doublon?.prescripteur)
+        assertEquals("Triatec 5 mg", doublon?.ligne?.libelle)
     }
 
     @Test
@@ -249,7 +266,7 @@ class SaisieOrdonnanceTest {
 
     @Test
     fun `la durée se tape en chiffres, vide pour une ordonnance ponctuelle sans durée`() {
-        val s = SaisieOrdonnance.nouvelle(aujourdhui).ponctuelle()
+        val s = SaisieOrdonnance.nouvelle(aujourdhui, SANS_GROUPE).ponctuelle()
         assertEquals(7, s.avecDuree("7").brouillon.dureeNombre)
         assertEquals(10, s.avecDuree("1 0 j").brouillon.dureeNombre)
         assertNull(s.avecDuree("").brouillon.dureeNombre)
