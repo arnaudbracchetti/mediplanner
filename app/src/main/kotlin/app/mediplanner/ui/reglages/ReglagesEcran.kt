@@ -37,7 +37,8 @@ import app.mediplanner.ui.theme.encre
 /**
  * Écran Réglages, ouvert depuis l'en-tête d'Aujourd'hui. Une section par réglage : « Stock », puis « Base médicaments ».
  * Sans état : tout vient de [etat] (null tant que les réglages ne sont pas lus) ; [onMettreAJour] lance une vérification
- * de la base, [onMoinsSeuil] et [onPlusSeuil] changent le seuil de couverture.
+ * de la base, [onMoinsSeuil] et [onPlusSeuil] changent le seuil de couverture, [onMoinsHorizon] et [onPlusHorizon] l'horizon de
+ * la liste pharmacie.
  */
 @Composable
 fun ReglagesEcran(
@@ -46,6 +47,8 @@ fun ReglagesEcran(
     onMettreAJour: () -> Unit,
     onMoinsSeuil: () -> Unit,
     onPlusSeuil: () -> Unit,
+    onMoinsHorizon: () -> Unit,
+    onPlusHorizon: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -58,7 +61,7 @@ fun ReglagesEcran(
         BarreRetour("Réglages", onRetour, Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp).semantics { heading() })
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
             if (etat != null) {
-                SectionStock(etat.stock, onMoinsSeuil, onPlusSeuil)
+                SectionStock(etat.stock, onMoinsSeuil, onPlusSeuil, onMoinsHorizon, onPlusHorizon)
                 SectionBase(etat.baseMedicaments, onMettreAJour)
             }
         }
@@ -66,24 +69,45 @@ fun ReglagesEcran(
 }
 
 @Composable
-private fun SectionStock(section: SectionStock, onMoins: () -> Unit, onPlus: () -> Unit) {
+private fun SectionStock(section: SectionStock, onMoins: () -> Unit, onPlus: () -> Unit, onMoinsHorizon: () -> Unit, onPlusHorizon: () -> Unit) {
     Texte("Stock", Typo.title, Modifier.padding(bottom = 10.dp).semantics { heading() })
+    Reglage("Seuil de stock bas", "Seuil", "un jour", section.seuil, section.explication, section.moinsActif, section.plusActif, onMoins, onPlus, graine = 7)
+    Reglage(
+        "Horizon de la liste pharmacie", "Horizon", "5 jours", section.horizon, section.explicationHorizon,
+        section.moinsHorizonActif, section.plusHorizonActif, onMoinsHorizon, onPlusHorizon, graine = 11,
+    )
+}
+
+/** Une carte de réglage en jours, avec ses boutons − et + qui la changent de [pas] (« un jour », « 5 jours »). */
+@Composable
+private fun Reglage(
+    titre: String,
+    nom: String,
+    pas: String,
+    valeur: String,
+    explication: String,
+    moinsActif: Boolean,
+    plusActif: Boolean,
+    onMoins: () -> Unit,
+    onPlus: () -> Unit,
+    graine: Int,
+) {
     Column(
         Modifier
             .fillMaxWidth()
             .padding(bottom = 24.dp)
-            .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = 7)
+            .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = graine)
             .padding(horizontal = 14.dp, vertical = 14.dp),
     ) {
-        Texte("Seuil de stock bas", Typo.item)
+        Texte(titre, Typo.item)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BoutonRond(R.drawable.ic_minus, "Un jour de moins", section.moinsActif, onMoins)
-            Box(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = "Seuil : ${section.seuil}" }, contentAlignment = Alignment.Center) {
-                Texte(section.seuil, Typo.handLg)
+            BoutonRond(R.drawable.ic_minus, "$nom : $pas de moins", moinsActif, onMoins)
+            Box(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = "$nom : $valeur" }, contentAlignment = Alignment.Center) {
+                Texte(valeur, Typo.handLg)
             }
-            BoutonRond(R.drawable.ic_plus, "Un jour de plus", section.plusActif, onPlus)
+            BoutonRond(R.drawable.ic_plus, "$nom : $pas de plus", plusActif, onPlus)
         }
-        Texte(section.explication, Typo.small, Modifier.padding(top = 8.dp))
+        Texte(explication, Typo.small, Modifier.padding(top = 8.dp))
     }
 }
 

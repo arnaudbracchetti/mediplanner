@@ -69,9 +69,12 @@ private fun Stock.situation(l: LigneOrdonnance, o: Ordonnance, aujourdhui: Local
 }
 
 /** La dernière boîte reçue pour la ligne, vides comprises : la plus récemment entrée, la dernière lue à date égale. */
-private fun Stock.unitesParBoite(ligne: LigneId): Quantite? = boites.filter { it.ligne == ligne }
+internal fun Stock.derniereBoite(ligne: LigneId): Boite? = boites.filter { it.ligne == ligne }
     .lastOrNull { b -> boites.none { it.ligne == ligne && it.entreeLe > b.entreeLe } }
-    ?.let { it.unitesInitiales.fois(ratio(it.cip13, ligne)) }
+
+/** Les unités initiales de la dernière boîte reçue pour la ligne, fois son ratio, en unités de ligne. */
+private fun Stock.unitesParBoite(ligne: LigneId): Quantite? =
+    derniereBoite(ligne)?.let { it.unitesInitiales.fois(ratio(it.cip13, ligne)) }
 
 /** Jours de traitement restants d'une ponctuelle avec durée, aujourd'hui compris : 3 le 19 pour une fin le 21. Null sans durée. */
-private fun Ordonnance.joursRestants(aujourdhui: LocalDate): Int? = finDeTraitement?.let { aujourdhui.daysUntil(it) + 1 }
+internal fun Ordonnance.joursRestants(aujourdhui: LocalDate): Int? = finDeTraitement?.let { aujourdhui.daysUntil(it) + 1 }

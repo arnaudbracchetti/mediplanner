@@ -2,6 +2,7 @@ package app.mediplanner.ui.reglages
 
 import android.os.Looper
 import app.mediplanner.core.SeuilCouverture
+import app.mediplanner.core.HorizonPharmacie
 import app.mediplanner.donnees.DepotReglages
 import app.mediplanner.donnees.EtatBaseMedicaments
 import app.mediplanner.donnees.PublicationBase
@@ -25,9 +26,14 @@ class ReglagesViewModelTest {
 
     private val seuils = object : DepotReglages {
         var seuil = SeuilCouverture(7)
+        var horizon = HorizonPharmacie(30)
         override fun lireSeuilCouverture() = seuil
         override fun enregistrer(seuil: SeuilCouverture) {
             this.seuil = seuil
+        }
+        override fun lireHorizonPharmacie() = horizon
+        override fun enregistrer(horizon: HorizonPharmacie) {
+            this.horizon = horizon
         }
     }
 
@@ -92,7 +98,22 @@ class ReglagesViewModelTest {
         vm.moinsSeuil()
         attendre { vm.etat.value!!.stock.seuil == "9 jours" }
 
-        assertEquals(SeuilCouverture(9), seuils.seuil)
+        attendre { seuils.seuil == SeuilCouverture(9) }
+    }
+
+    @Test
+    fun `l'horizon de la liste pharmacie réglé est lu à l'ouverture, puis chaque toucher sur − ou + le change de 5 jours et l'enregistre`() {
+        seuils.horizon = HorizonPharmacie(60)
+        val vm = ReglagesViewModel(seuils, ::etatBase) { ResultatMiseAJour.AJour }
+        attendre { vm.etat.value != null }
+        assertEquals("60 jours", vm.etat.value!!.stock.horizon)
+
+        vm.plusHorizon()
+        vm.plusHorizon()
+        vm.moinsHorizon()
+        attendre { vm.etat.value!!.stock.horizon == "65 jours" }
+
+        attendre { seuils.horizon == HorizonPharmacie(65) }
     }
 
     /** Fait tourner le fil principal jusqu'à ce que [condition] soit vraie, les lectures se faisant sur un autre fil. */

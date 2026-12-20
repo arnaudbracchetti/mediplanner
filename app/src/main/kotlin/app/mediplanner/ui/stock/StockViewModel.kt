@@ -23,6 +23,7 @@ import app.mediplanner.core.prescriptionsARattacher
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Stock
 import app.mediplanner.core.SeuilCouverture
+import app.mediplanner.core.HorizonPharmacie
 import app.mediplanner.donnees.DepotOrdonnances
 import app.mediplanner.donnees.DepotReglages
 import app.mediplanner.donnees.DepotStock
@@ -103,7 +104,7 @@ data class BandeauGeste(val texte: String, val annulation: Annulation)
 data class FeuilleOuverte(val index: Int, val produit: Produit, val prescriptions: List<PrescriptionARattacher>)
 
 /**
- * Tient les ordonnances, le stock et le seuil de couverture lus dans la base utilisateur, et l'entrée de boîtes en cours.
+ * Tient les ordonnances, le stock, le seuil de couverture et l'horizon de la liste pharmacie lus dans la base utilisateur, et l'entrée de boîtes en cours.
  * Rien n'entre en stock avant [valider] ; l'entrée en cours est gardée dans la base à chaque changement, jusqu'à validation
  * ou abandon, pour la reprendre après une interruption.
  */
@@ -120,6 +121,7 @@ class StockViewModel(
     private val _ordonnances = MutableStateFlow<Ordonnances?>(null)
     private val _stock = MutableStateFlow<Stock?>(null)
     private val _seuil = MutableStateFlow(SeuilCouverture.PAR_DEFAUT)
+    private val _horizon = MutableStateFlow(HorizonPharmacie.PAR_DEFAUT)
     private val _entree = MutableStateFlow<EntreeEnCours?>(null)
     private val _detail = MutableStateFlow<DetailOuvert?>(null)
     private val _confirmation = MutableStateFlow<String?>(null)
@@ -141,6 +143,9 @@ class StockViewModel(
     val ordonnances: StateFlow<Ordonnances?> = _ordonnances.asStateFlow()
     val stock: StateFlow<Stock?> = _stock.asStateFlow()
     val seuil: StateFlow<SeuilCouverture> = _seuil.asStateFlow()
+
+    /** L'horizon de la liste pharmacie, pour l'onglet Pharmacie, qui lit les mêmes ordonnances et le même stock. */
+    val horizon: StateFlow<HorizonPharmacie> = _horizon.asStateFlow()
 
     /** Le nombre de prescriptions en stock bas, pour la barre du bas ; 0 tant que la base n'est pas lue. */
     val enStockBas: StateFlow<Int> = combine(_ordonnances, _stock, _seuil) { o, s, seuil ->
@@ -181,17 +186,19 @@ class StockViewModel(
         }
     }
 
-    /** Relit ordonnances, stock et seuil chaque fois que l'appli ou l'onglet revient au premier plan : ils ont pu changer ailleurs. */
+    /** Relit ordonnances, stock, seuil et horizon chaque fois que l'appli ou l'onglet revient au premier plan : ils ont pu changer ailleurs. */
     fun relire() {
         if (enregistrement?.isActive == true) return
         viewModelScope.launch {
-            val (ordonnances, stock, seuil) = withContext(Dispatchers.IO) {
-                Triple(ordonnancesDepot.lireAJour(maintenant().date), stockDepot.lireStock(), reglages.lireSeuilCouverture())
+            val (ordonnances, stock, reglagesLus) = withContext(Dispatchers.IO) {
+                Triple(ordonnancesDepot.lireAJour(maintenant().date), stockDepot.lireStock(), reglages.lireSeuilCouverture() to reglages.lireHorizonPharmacie())
             }
+            val (seuil, horizon) = reglagesLus
             val enAttente = if (_entree.value == null) withContext(Dispatchers.IO) { stockDepot.lireEntree() } else null
             _ordonnances.value = ordonnances
             _stock.value = stock
             _seuil.value = seuil
+            _horizon.value = horizon
             // une prescription a pu sortir du traitement pendant l'entrée
             _entree.update { e -> e?.copy(brouillon = e.brouillon.aJour(ordonnances)) }
             if (_entree.value == null) _enAttente.value = enAttente

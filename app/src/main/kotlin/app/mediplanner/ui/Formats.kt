@@ -16,6 +16,9 @@ internal fun dateCourte(d: LocalDate) = "${JOURS[d.dayOfWeek.ordinal]} ${jour(d)
 /** "12 déc. 2026" */
 internal fun dateAvecAnnee(d: LocalDate) = "${jour(d)} ${MOIS[d.month.ordinal]} ${d.year}"
 
+/** "05/01" */
+internal fun dateNumerique(d: LocalDate) = d.day.toString().padStart(2, '0') + "/" + (d.month.ordinal + 1).toString().padStart(2, '0')
+
 private val MOIS_LONGS = listOf(
     "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre",
 )

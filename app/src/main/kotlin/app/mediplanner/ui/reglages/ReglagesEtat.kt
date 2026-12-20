@@ -2,6 +2,7 @@ package app.mediplanner.ui.reglages
 
 import app.mediplanner.core.SchemaBaseMedicaments
 import app.mediplanner.core.SeuilCouverture
+import app.mediplanner.core.HorizonPharmacie
 import app.mediplanner.donnees.EtatBaseMedicaments
 import app.mediplanner.donnees.ResultatMiseAJour
 import app.mediplanner.ui.dateLongue
@@ -13,8 +14,20 @@ data class ReglagesEtat(
     val baseMedicaments: SectionBaseMedicaments,
 )
 
-/** La section « Stock » : le [seuil] de couverture (« 7 jours »), ce qu'il déclenche, et les boutons − et + permis. */
-data class SectionStock(val seuil: String, val explication: String, val moinsActif: Boolean, val plusActif: Boolean)
+/**
+ * La section « Stock » : le [seuil] de couverture (« 7 jours »), ce qu'il déclenche, et les boutons − et + permis ; puis
+ * l'[horizon] de la liste pharmacie (« 30 jours »), de même.
+ */
+data class SectionStock(
+    val seuil: String,
+    val explication: String,
+    val moinsActif: Boolean,
+    val plusActif: Boolean,
+    val horizon: String,
+    val explicationHorizon: String,
+    val moinsHorizonActif: Boolean,
+    val plusHorizonActif: Boolean,
+)
 
 /**
  * La section « Base médicaments » : date des données de la base installée, d'où elles viennent et sous quelle licence,
@@ -37,7 +50,7 @@ data class SectionBaseMedicaments(
 private const val LICENCE = "Licence : Open Database License (ODbL)"
 
 /**
- * L'état de l'écran Réglages, depuis le [seuil] de couverture réglé et l'état [base] de la base installée et de sa mise à
+ * L'état de l'écran Réglages, depuis le [seuil] de couverture et l'[horizon] de la liste pharmacie réglés et l'état [base] de la base installée et de sa mise à
  * jour, conservés entre deux lancements. [enCours] : une vérification lancée par le bouton tourne. [resultat] : ce qu'a donné le dernier appui
  * sur le bouton depuis l'ouverture de l'écran.
  */
@@ -46,6 +59,7 @@ fun reglagesEtat(
     enCours: Boolean = false,
     resultat: ResultatMiseAJour? = null,
     seuil: SeuilCouverture = SeuilCouverture.PAR_DEFAUT,
+    horizon: HorizonPharmacie = HorizonPharmacie.PAR_DEFAUT,
 ): ReglagesEtat {
     val publication = base.publication
     val (donnees, credit) = if (publication == null) {
@@ -61,6 +75,10 @@ fun reglagesEtat(
             explication = "Une prescription passe en stock bas quand il lui reste moins de $jours de traitement.",
             moinsActif = seuil.jours > SeuilCouverture.BORNES.first,
             plusActif = seuil.jours < SeuilCouverture.BORNES.last,
+            horizon = jours(horizon.jours),
+            explicationHorizon = "La liste pharmacie demande de quoi tenir ${jours(horizon.jours)}.",
+            moinsHorizonActif = horizon.jours > HorizonPharmacie.BORNES.first,
+            plusHorizonActif = horizon.jours < HorizonPharmacie.BORNES.last,
         ),
         SectionBaseMedicaments(
             donnees = donnees,

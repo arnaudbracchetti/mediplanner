@@ -32,6 +32,8 @@ import app.mediplanner.ui.accueil.Demo
 import app.mediplanner.ui.composants.BarreNavigation
 import app.mediplanner.ui.composants.Onglet
 import app.mediplanner.ui.composants.Texte
+import app.mediplanner.ui.pharmacie.OngletPharmacieEcran
+import app.mediplanner.ui.pharmacie.ongletPharmacie
 import app.mediplanner.ui.reglages.ReglagesEcran
 import app.mediplanner.ui.stock.StockNavigation
 import app.mediplanner.ui.stock.StockViewModel
@@ -68,10 +70,11 @@ fun MediplannerApp() {
         stock.relire()
         onStopOrDispose { }
     }
-    // Chaque onglet a son fond plein. Aujourd'hui est défini dans DESIGN.md ; Stock (pervenche) reste à y valider.
+    // Chaque onglet a son fond plein. Aujourd'hui est défini dans DESIGN.md ; Stock (pervenche) et Pharmacie (rose) restent à y valider.
     val fond = when (onglet) {
         Onglet.AUJOURDHUI -> Couleurs.JaunePastille
         Onglet.STOCK -> Couleurs.Pervenche
+        Onglet.PHARMACIE -> Couleurs.Rose
         else -> Couleurs.Papier
     }
     // l'entrée de boîtes et le détail d'une prescription occupent tout l'écran, sans la barre du bas
@@ -81,6 +84,7 @@ fun MediplannerApp() {
             when (onglet) {
                 Onglet.AUJOURDHUI -> Accueil(onOrdonnances = { ordonnancesOuvertes = true }, onReglages = { reglagesOuverts = true })
                 Onglet.STOCK -> StockNavigation(stock, heureDuTelephone().date)
+                Onglet.PHARMACIE -> Pharmacie(stock)
                 else -> EcranProvisoire(onglet.libelle)
             }
         }
@@ -95,6 +99,22 @@ private fun stockViewModel(): StockViewModel {
         val base = BaseUtilisateur.de(context)
         StockViewModel(base, base, base, BaseMedicamentsSqlite.de(context), IdentifiantsAleatoires, ::heureDuTelephone)
     }
+}
+
+/** L'onglet Pharmacie lit les ordonnances, le stock et les réglages du même ViewModel que l'onglet Stock : il se recalcule avec eux. */
+@Composable
+private fun Pharmacie(stock: StockViewModel) {
+    val ordonnances by stock.ordonnances.collectAsStateWithLifecycle()
+    val boites by stock.stock.collectAsStateWithLifecycle()
+    val seuil by stock.seuil.collectAsStateWithLifecycle()
+    val horizon by stock.horizon.collectAsStateWithLifecycle()
+    LifecycleStartEffect(stock) {
+        stock.relire()
+        onStopOrDispose { }
+    }
+    val o = ordonnances ?: return
+    val s = boites ?: return
+    OngletPharmacieEcran(ongletPharmacie(o, s, heureDuTelephone().date, seuil, horizon))
 }
 
 @Composable
@@ -125,7 +145,10 @@ private fun Reglages(onFermer: () -> Unit) {
     BackHandler(onBack = onFermer)
     val vm = viewModel { ReglagesViewModel(BaseUtilisateur.de(context), MiseAJourBaseMedicaments.de(context)) }
     val etat by vm.etat.collectAsStateWithLifecycle()
-    ReglagesEcran(etat, onFermer, vm::mettreAJour, onMoinsSeuil = vm::moinsSeuil, onPlusSeuil = vm::plusSeuil)
+    ReglagesEcran(
+        etat, onFermer, vm::mettreAJour,
+        onMoinsSeuil = vm::moinsSeuil, onPlusSeuil = vm::plusSeuil, onMoinsHorizon = vm::moinsHorizon, onPlusHorizon = vm::plusHorizon,
+    )
 }
 
 @Composable

@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.mediplanner.core.SeuilCouverture
+import app.mediplanner.core.HorizonPharmacie
 import app.mediplanner.donnees.DepotReglages
 import app.mediplanner.donnees.EtatBaseMedicaments
 import app.mediplanner.donnees.MiseAJourBaseMedicaments
@@ -16,11 +17,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Tient le seuil de couverture, l'état de la base médicaments et la vérification lancée par « Mettre à jour maintenant ».
- * Le seuil est enregistré à chaque toucher sur − ou +.
+ * Tient le seuil de couverture, l'horizon de la liste pharmacie, l'état de la base médicaments et la vérification lancée par
+ * « Mettre à jour maintenant ». Le seuil et l'horizon sont enregistrés à chaque toucher sur − ou +.
  * L'état est relu par [lireEtat] à l'ouverture et après chaque vérification : une base mise à jour montre aussitôt
  * sa nouvelle date. Les deux opérations tournent hors du fil principal.
  */
@@ -37,15 +40,19 @@ class ReglagesViewModel(
     private val enCours = MutableStateFlow(false)
     private val resultat = MutableStateFlow<ResultatMiseAJour?>(null)
     private val seuil = MutableStateFlow<SeuilCouverture?>(null)
+    private val horizon = MutableStateFlow<HorizonPharmacie?>(null)
+    private val ecritures = Mutex()
 
-    /** null tant que la base et le seuil ne sont pas lus. */
-    val etat: StateFlow<ReglagesEtat?> = combine(base, enCours, resultat, seuil) { base, enCours, resultat, seuil ->
-        if (base == null || seuil == null) null else reglagesEtat(base, enCours, resultat, seuil)
+    /** null tant que la base, le seuil et l'horizon ne sont pas lus. */
+    val etat: StateFlow<ReglagesEtat?> = combine(base, enCours, resultat, seuil, horizon) { base, enCours, resultat, seuil, horizon ->
+        if (base == null || seuil == null || horizon == null) null else reglagesEtat(base, enCours, resultat, seuil, horizon)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
         viewModelScope.launch {
-            seuil.value = withContext(Dispatchers.IO) { reglages.lireSeuilCouverture() }
+            val (s, h) = withContext(Dispatchers.IO) { reglages.lireSeuilCouverture() to reglages.lireHorizonPharmacie() }
+            seuil.value = s
+            horizon.value = h
             relire()
         }
     }
@@ -58,14 +65,35 @@ class ReglagesViewModel(
     private fun changerSeuil(pas: Int) {
         val jours = (seuil.value ?: return).jours + pas
         if (jours !in SeuilCouverture.BORNES) return
-        val nouveau = SeuilCouverture(jours)
-        seuil.value = nouveau
+        seuil.value = SeuilCouverture(jours)
+        enregistrer("du seuil de couverture") { seuil.value?.let(reglages::enregistrer) }
+    }
+
+    fun plusHorizon() = changerHorizon(+HorizonPharmacie.PAS)
+
+    fun moinsHorizon() = changerHorizon(-HorizonPharmacie.PAS)
+
+    /** Hors des bornes, rien ne change. */
+    private fun changerHorizon(pas: Int) {
+        val jours = (horizon.value ?: return).jours + pas
+        if (jours !in HorizonPharmacie.BORNES) return
+        horizon.value = HorizonPharmacie(jours)
+        enregistrer("de l'horizon de la liste pharmacie") { horizon.value?.let(reglages::enregistrer) }
+    }
+
+    /**
+     * Les écritures passent l'une après l'autre, et chacune écrit la valeur affichée au moment où elle passe : la dernière
+     * valeur touchée est celle qui reste, même après plusieurs touchers rapides.
+     */
+    private fun enregistrer(quoi: String, ecrire: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            try {
-                reglages.enregistrer(nouveau)
-            } catch (e: SQLException) {
-                // le seuil affiché reste celui de la session ; il sera relu au prochain lancement
-                Log.e(TAG, "Enregistrement du seuil de couverture impossible", e)
+            ecritures.withLock {
+                try {
+                    ecrire()
+                } catch (e: SQLException) {
+                    // la valeur affichée reste celle de la session ; elle sera relue au prochain lancement
+                    Log.e(TAG, "Enregistrement $quoi impossible", e)
+                }
             }
         }
     }

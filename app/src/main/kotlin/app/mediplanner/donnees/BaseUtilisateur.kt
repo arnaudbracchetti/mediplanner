@@ -30,6 +30,7 @@ import app.mediplanner.core.Rangee
 import app.mediplanner.core.Rattachement
 import app.mediplanner.core.Rythme
 import app.mediplanner.core.SeuilCouverture
+import app.mediplanner.core.HorizonPharmacie
 import app.mediplanner.core.SeuilMinimum
 import app.mediplanner.core.UniteSeuil
 import app.mediplanner.core.StatutBoite
@@ -84,6 +85,10 @@ interface DepotReglages {
     /** Le seuil de couverture réglé, 7 jours tant qu'il ne l'a jamais été. */
     fun lireSeuilCouverture(): SeuilCouverture
     fun enregistrer(seuil: SeuilCouverture)
+
+    /** L'horizon de la liste pharmacie réglé, 30 jours tant qu'il ne l'a jamais été. */
+    fun lireHorizonPharmacie(): HorizonPharmacie
+    fun enregistrer(horizon: HorizonPharmacie)
 }
 
 /** Identifiants uniques, pour que l'export et l'import ne mélangent jamais deux lignes. */
@@ -297,14 +302,24 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
     }
 
     override fun lireSeuilCouverture(): SeuilCouverture =
-        readableDatabase.rawQuery("SELECT valeur FROM reglage WHERE cle = ?", arrayOf(REGLAGE_SEUIL_COUVERTURE)).use { c ->
-            if (c.moveToFirst()) SeuilCouverture(c.getString(0).toInt()) else SeuilCouverture.PAR_DEFAUT
+        lireReglage(REGLAGE_SEUIL_COUVERTURE)?.let { SeuilCouverture(it.toInt()) } ?: SeuilCouverture.PAR_DEFAUT
+
+    override fun enregistrer(seuil: SeuilCouverture) = enregistrerReglage(REGLAGE_SEUIL_COUVERTURE, seuil.jours.toString())
+
+    override fun lireHorizonPharmacie(): HorizonPharmacie =
+        lireReglage(REGLAGE_HORIZON_PHARMACIE)?.let { HorizonPharmacie(it.toInt()) } ?: HorizonPharmacie.PAR_DEFAUT
+
+    override fun enregistrer(horizon: HorizonPharmacie) = enregistrerReglage(REGLAGE_HORIZON_PHARMACIE, horizon.jours.toString())
+
+    private fun lireReglage(cle: String): String? =
+        readableDatabase.rawQuery("SELECT valeur FROM reglage WHERE cle = ?", arrayOf(cle)).use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
         }
 
-    override fun enregistrer(seuil: SeuilCouverture) {
+    private fun enregistrerReglage(cle: String, valeur: String) {
         val valeurs = ContentValues().apply {
-            put("cle", REGLAGE_SEUIL_COUVERTURE)
-            put("valeur", seuil.jours.toString())
+            put("cle", cle)
+            put("valeur", valeur)
         }
         writableDatabase.insertWithOnConflict("reglage", null, valeurs, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -761,6 +776,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         private const val AFFECTATION_AUCUNE = "AUCUNE"
         private const val AFFECTATION_A_CHOISIR = "A_CHOISIR"
         private const val REGLAGE_SEUIL_COUVERTURE = "seuil_couverture"
+        private const val REGLAGE_HORIZON_PHARMACIE = "horizon_pharmacie"
         private const val NATURE_A_RENOUVELER = "A_RENOUVELER"
         private const val NATURE_PONCTUELLE = "PONCTUELLE"
         private const val RYTHME_TOUS_LES_JOURS = "TOUS_LES_JOURS"

@@ -1,6 +1,7 @@
 package app.mediplanner.ui.reglages
 
 import app.mediplanner.core.SeuilCouverture
+import app.mediplanner.core.HorizonPharmacie
 import app.mediplanner.donnees.EtatBaseMedicaments
 import app.mediplanner.donnees.PublicationBase
 import app.mediplanner.donnees.ResultatMiseAJour
@@ -150,5 +151,15 @@ class SectionStockEtatTest {
         assertEquals("1 jour", un.seuil)
         assertFalse(un.moinsActif)
         assertFalse(reglagesEtat(base, seuil = SeuilCouverture(30)).stock.plusActif)
+    }
+
+    @Test
+    fun `la section dit l'horizon de la liste pharmacie, de 10 à 90 jours`() {
+        val s = reglagesEtat(base, horizon = HorizonPharmacie(30)).stock
+        assertEquals("30 jours", s.horizon)
+        assertEquals("La liste pharmacie demande de quoi tenir 30 jours.", s.explicationHorizon)
+        assertTrue(s.moinsHorizonActif && s.plusHorizonActif)
+        assertFalse(reglagesEtat(base, horizon = HorizonPharmacie(10)).stock.moinsHorizonActif)
+        assertFalse(reglagesEtat(base, horizon = HorizonPharmacie(90)).stock.plusHorizonActif)
     }
 }

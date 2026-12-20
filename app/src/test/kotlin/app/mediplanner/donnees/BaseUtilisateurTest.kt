@@ -31,6 +31,7 @@ import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.UniteSeuil
 import app.mediplanner.core.SeuilCouverture
+import app.mediplanner.core.HorizonPharmacie
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -517,6 +518,18 @@ class BaseUtilisateurTest {
         base.enregistrer(SeuilCouverture(12))
 
         assertEquals(SeuilCouverture(12), base.lireSeuilCouverture())
+    }
+
+    @Test
+    fun `l'horizon de la liste pharmacie vaut 30 jours tant qu'il n'est pas réglé, puis se relit tel qu'enregistré, à côté du seuil`() {
+        val base = BaseUtilisateur(context, nom = null)
+        assertEquals(HorizonPharmacie.PAR_DEFAUT, base.lireHorizonPharmacie())
+
+        base.enregistrer(SeuilCouverture(10))
+        base.enregistrer(HorizonPharmacie(60))
+
+        assertEquals(HorizonPharmacie(60), base.lireHorizonPharmacie())
+        assertEquals(SeuilCouverture(10), base.lireSeuilCouverture())
     }
 
     @Test

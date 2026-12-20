@@ -34,7 +34,7 @@ class ReglagesCaptureTest {
 
     private fun capturer(etat: ReglagesEtat, fichier: String) {
         compose.mainClock.autoAdvance = false
-        compose.setContent { ReglagesEcran(etat, onRetour = {}, onMettreAJour = {}, onMoinsSeuil = {}, onPlusSeuil = {}) }
+        compose.setContent { ReglagesEcran(etat, onRetour = {}, onMettreAJour = {}, onMoinsSeuil = {}, onPlusSeuil = {}, onMoinsHorizon = {}, onPlusHorizon = {}) }
         compose.mainClock.advanceTimeBy(5_000)
         compose.onRoot().captureRoboImage("src/test/captures/$fichier")
     }
