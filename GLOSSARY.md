@@ -79,7 +79,7 @@ Médicament autorisé dans la base médicaments, identifié par son code CIS, av
 Ensemble de spécialités substituables entre elles (même substance, même dosage), autour d'une spécialité de référence (le princeps).
 
 **Dénomination commune**:
-Médicament défini par ses substances, leurs dosages et son unité de ligne, sans marque ni laboratoire, tel qu'un médecin le prescrit (ex. "Paracétamol 1 g", comprimé ; "Paracétamol 500 mg + codéine 30 mg", comprimé). Elle n'existe que pour une composition qui n'a pas de groupe générique, et réunit toutes les spécialités de cette composition, marques comprises.
+Médicament défini par ses substances, leurs dosages et son unité de ligne, sans marque ni laboratoire, tel qu'un médecin le prescrit (ex. "Paracétamol 1 g", comprimé ; "Ibuprofène 400 mg + caféine 100 mg", comprimé). Elle n'existe que pour une composition qui n'a pas de groupe générique, et réunit toutes les spécialités de cette composition, marques comprises. Quand la boîte donne le dosage d'un sel, le libellé garde le sel, puisque ce n'est pas la même quantité de molécule (ex. "Morphine (sulfate) 10 mg" et "Morphine 10 mg").
 _Avoid_: DCI (c'est le nom de la substance seule), médicament virtuel, composition
 _À l'écran_ : jamais le terme ; seulement son libellé, présenté comme un groupe générique.
 
