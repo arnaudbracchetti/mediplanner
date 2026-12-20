@@ -83,6 +83,14 @@ class BaseMedicamentsSqliteTest {
     }
 
     @Test
+    fun `une vraie boîte d'Aspirine Upsa scannée propose « Acide acétylsalicylique 500 mg », sans Aspirine du Rhône`() {
+        val reconnu = base.reconnaitre("3400933515102")!!
+        assertEquals(listOf("Acide acétylsalicylique 500 mg", "Aspro 500 effervescent"), reconnu.choix("").map { it.libelleCourt })
+        assertIs<DenominationCommune>(reconnu.preselection)
+        assertEquals(listOf("Aspirine du rhone 500 mg"), reconnu.choix("aspirine du").map { it.libelleCourt })
+    }
+
+    @Test
     fun `une substance trouvée par son nom officiel ne dit pas de synonyme`() {
         val r = base.rechercher("acide acétyl")
         assertEquals(List(r.size) { null }, r.map { it.synonyme })
