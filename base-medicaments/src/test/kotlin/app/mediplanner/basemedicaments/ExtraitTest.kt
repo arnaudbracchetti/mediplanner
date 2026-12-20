@@ -35,6 +35,31 @@ class ExtraitTest {
     }
 
     @Test
+    fun `l'extrait garde les dénominations communes des spécialités demandées, réduites à elles`() {
+        val base = JeuDeTest.base(dossier)
+        val extrait = dossier.resolve("extrait.sqlite")
+
+        extraireBaseMedicaments(base, listOf("60000002", "60000021", "60000022", "60000026"), extrait)
+
+        assertEquals(
+            listOf(
+                listOf("codeine phosphate de hemihydrate 30 mg + paracetamol 500 mg / comprime", "Paracétamol 500 mg + codéine 30 mg", "COMPRIME", "paracetamol codeine"),
+                listOf("paracetamol 1000 mg / comprime", "Paracétamol 1 g", "COMPRIME", "paracetamol"),
+            ),
+            lire(extrait, "SELECT cle, libelle, unite, recherche FROM denomination_commune ORDER BY cle"),
+        )
+        assertEquals(
+            listOf(
+                listOf("60000021", "paracetamol 1000 mg / comprime"),
+                listOf("60000022", "paracetamol 1000 mg / comprime"),
+                listOf("60000026", "codeine phosphate de hemihydrate 30 mg + paracetamol 500 mg / comprime"),
+            ),
+            lire(extrait, "SELECT cis, cle FROM specialite_denomination_commune ORDER BY cis"),
+        )
+        controlerIntegrite(extrait)
+    }
+
+    @Test
     fun `un CIS absent de la base médicaments fait échouer l'extrait en le nommant`() {
         val base = JeuDeTest.base(dossier)
 
