@@ -70,6 +70,16 @@ class DescriptionTest {
     }
 
     @Test
+    fun `l'empreinte du contenu change quand seules les dénominations communes changent`() {
+        val jeu = JeuDeTest.copier(dossier)
+        val avant = JeuDeTest.construire(dossier.resolve("1"), jeu)
+        JeuDeTest.remplacer(jeu, "composant/data.csv", "1000 mg pour un comprimé", "500 mg pour un comprimé")
+        val apres = JeuDeTest.construire(dossier.resolve("2"), jeu)
+
+        assertNotEquals(empreinte(avant), empreinte(apres))
+    }
+
+    @Test
     fun `un contenu identique à la dernière publication n'est pas à publier`() {
         val jeu = JeuDeTest.copier(dossier)
         val empreinte = empreinte(JeuDeTest.construire(dossier.resolve("1"), jeu))

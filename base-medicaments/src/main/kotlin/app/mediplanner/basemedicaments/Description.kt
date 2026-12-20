@@ -101,6 +101,8 @@ private val TABLES_DE_DONNEES = listOf(
     "groupe_generique" to "code_groupe",
     "specialite_groupe_generique" to "code_groupe, cis",
     "presentation" to "cip",
+    "denomination_commune" to "cle",
+    "specialite_denomination_commune" to "cis",
 )
 
 private const val FIN_DE_LIGNE: Byte = 0x1E

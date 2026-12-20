@@ -70,6 +70,24 @@ class FormatTest {
     }
 
     @Test
+    fun `une nature de composant nouvelle fait échouer la construction`() {
+        val motif = echecApres("composant/schema.json", "\"Fraction active\"", "\"Fraction active\",\n          \"Fraction thérapeutique\"")
+
+        assertContains(motif, "composant.nature")
+        assertContains(motif, "Fraction thérapeutique")
+    }
+
+    @Test
+    fun `le dosage d'un composant absent du schéma fait échouer la construction`() {
+        assertContains(echecApres("composant/schema.json", "\"dosage\"", "\"dosage_v2\""), "composant.dosage")
+    }
+
+    @Test
+    fun `la référence de dosage d'un élément absente du schéma fait échouer la construction`() {
+        assertContains(echecApres("element/schema.json", "\"reference_dosage\"", "\"reference\""), "element.reference_dosage")
+    }
+
+    @Test
     fun `une valeur hors de l'énumération dans les données fait échouer la construction`() {
         val motif = echecApres("specialite_groupe_generique/data.csv", "374,60000003,GENERIQUE,2", "374,60000003,BIOSIMILAIRE,2")
 
