@@ -100,7 +100,7 @@ data class GroupeGenerique(val code: String, val libelle: String) : EntreeMedica
  * Dénomination commune (GLOSSARY.md, ADR 0018) : substances, dosages et unité de ligne d'une composition sans groupe
  * générique, sans marque ni laboratoire. [cle] : la composition normalisée, opaque pour l'appli et stable d'une base à
  * l'autre. [libelle] : substances et dosages comme sur la boîte, « Paracétamol 1 g » ou « Ibuprofène 400 mg + caféine
- * 100 mg » ; une substance dosée en sel garde son sel, « Morphine (sulfate) 10 mg ».
+ * 100 mg » ; le sel n'y figure que pour distinguer deux dénominations communes, « Morphine (sulfate) 10 mg ».
  * Elle s'affiche comme un groupe générique ; sa forme est le nom de son unité.
  */
 data class DenominationCommune(val cle: String, val libelle: String, override val unite: UniteLigne) : EntreeMedicament {

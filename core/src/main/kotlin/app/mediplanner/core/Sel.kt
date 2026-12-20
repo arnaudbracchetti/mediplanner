@@ -16,7 +16,7 @@ data class NomDeSubstance(val nom: String, val sel: String?) {
  * dosage. « acétylsalicylique (acide) » devient « acide acétylsalicylique ». Seuls les sels connus se séparent : un ester
  * (propionate de fluticasone) ou un autre composé (bromure de céthexonium) est un autre médicament, et s'il est écrit
  * entre parenthèses il passe en tête (« fluticasone (propionate de) » devient « propionate de fluticasone »). Seule fonction de retrait des sels : le libellé court
- * des groupes ne garde que [NomDeSubstance.nom], le libellé d'une dénomination commune dosée en sel garde le sel.
+ * des groupes ne garde que [NomDeSubstance.nom], la clé d'une dénomination commune dosée en sel garde le sel, son libellé s'il la distingue.
  */
 fun separerSel(substance: String): NomDeSubstance {
     var n = substance.trim()
