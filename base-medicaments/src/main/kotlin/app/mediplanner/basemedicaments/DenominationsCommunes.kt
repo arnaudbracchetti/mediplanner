@@ -87,10 +87,10 @@ private class Dosage(valeur: BigDecimal, val unite: String) {
 /**
  * Les substances dosées d'une spécialité, null si on ne peut pas les interpréter sûrement. Les composants d'un même
  * [ComposantLu.ordre] décrivent une substance : sa substance active, et sa fraction active s'il y en a une.
- * Le dosage retenu est celui que la boîte et l'ordonnance écrivent, lu dans les [dosagesEcrits] de la dénomination :
- * celui de la substance active (Lévothyrox 88 µg, lévothyroxine sodique), ou celui de la fraction active quand la
- * boîte l'écrit (Kardégic 75 mg, acide acétylsalicylique). Si la dénomination n'en écrit aucun des deux, celui de la
- * substance active. Le nom est celui de la fraction active s'il y en a une, sinon celui de la substance active, sans sel.
+ * Le composant retenu, son nom sans sel et son dosage, est celui dont la boîte et l'ordonnance écrivent le dosage, lu
+ * dans les [dosagesEcrits] de la dénomination : la substance active (Lévothyrox 88 µg, lévothyroxine sodique), ou la
+ * fraction active (Kardégic 75 mg, acide acétylsalicylique, et non DL-lysine (acétylsalicylate de) 135 mg). Si elle
+ * écrit les deux, ou aucun, la fraction active s'il y en a une : elle porte le nom de la molécule.
  */
 private fun substances(
     composants: List<ComposantLu>,
@@ -107,12 +107,14 @@ private fun substances(
         val dosageActive = dosageDe(active)
         val dosageFraction = dosageDe(fraction)
         val retenu = when {
-            dosageActive != null && dosageActive in dosagesEcrits -> dosageActive
-            dosageFraction != null && dosageFraction in dosagesEcrits -> dosageFraction
-            else -> dosageActive ?: dosageFraction
-        } ?: return null
-        val nom = (fraction ?: active).substance ?: return null
-        SubstanceDosee(nomSansSel(nom), retenu, ordre?.toIntOrNull() ?: return null)
+            dosageFraction != null && dosageFraction in dosagesEcrits -> fraction
+            dosageActive != null && dosageActive in dosagesEcrits -> active
+            dosageFraction != null -> fraction
+            else -> active
+        }
+        val nom = retenu?.substance ?: return null
+        val dosage = (if (retenu === active) dosageActive else dosageFraction) ?: return null
+        SubstanceDosee(nomSansSel(nom), dosage, ordre?.toIntOrNull() ?: return null)
     }
 }
 
@@ -123,7 +125,7 @@ private fun substances(
 private fun nomCle(nom: String): String = normaliser(nom).split(' ').sorted().joinToString(" ")
 
 /** Un dosage écrit dans une dénomination : « 88 microgrammes », « 500 mg/30 mg », « 1 g », « 400 UI ». */
-private val DOSAGE_ECRIT = Regex("""(?<![\d,.])(\d+(?:[ \u00A0]\d{3})*(?:,\d+)?)\s*(mg|g|microgrammes?|µg|μg|UI)(?!\p{L})""")
+private val DOSAGE_ECRIT = Regex("""(?<![\d,.\p{L}])(\d+(?:[ \u00A0]\d{3})*(?:,\d+)?)\s*(mg|g|microgrammes?|µg|μg|UI)(?!\p{L})""")
 
 /** Les dosages qu'écrit la dénomination d'une spécialité, ramenés en mg ou en UI. */
 private fun dosagesEcrits(denomination: String): Set<Dosage> =
@@ -174,7 +176,7 @@ private fun affichage(dosage: Dosage): String = when {
 }
 
 private const val SELS = "chlorhydrate|dichlorhydrate|bromhydrate|sulfate|hydrogénosulfate|phosphate|maléate|fumarate|" +
-    "tartrate|mésilate|bésilate|citrate|succinate|tosilate"
+    "tartrate|mésilate|dimésilate|mésylate|bésilate|citrate|succinate|tosilate|embonate"
 
 private val SEL_ENTRE_PARENTHESES = Regex("""^([^()]+?) \((?:$SELS) (?:de|d')\).*$""")
 private val SEL_EN_TETE = Regex("""^(?:$SELS) (?:de |d')(.+)$""")

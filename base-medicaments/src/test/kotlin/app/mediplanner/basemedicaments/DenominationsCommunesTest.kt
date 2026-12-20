@@ -93,6 +93,29 @@ class DenominationsCommunesTest {
     }
 
     @Test
+    fun `un chiffre collé à une lettre de la dénomination ne fait pas partie du dosage`() {
+        val jeu = JeuDeTest.copier(dossier)
+        levothyroxCommercialise(jeu)
+        // « D3 100 microgrammes » ne se lit pas « 3 100 microgrammes ».
+        JeuDeTest.remplacer(jeu, "specialite/data.csv", "LÉVOTHYROX 100 microgrammes", "LÉVOTHYROX D3 100 microgrammes")
+
+        val base = assertIs<Construction.Reussie>(JeuDeTest.construire(dossier, jeu)).fichier
+
+        assertEquals(listOf("Lévothyroxine 100 µg"), colonne(base, "SELECT libelle FROM denomination_commune WHERE recherche = 'levothyroxine'"))
+    }
+
+    @Test
+    fun `sans dosage lisible sur la boîte, c'est la fraction active qui compte`() {
+        val jeu = JeuDeTest.copier(dossier)
+        levothyroxCommercialise(jeu)
+        JeuDeTest.remplacer(jeu, "specialite/data.csv", "LÉVOTHYROX 100 microgrammes", "LÉVOTHYROX")
+
+        val base = assertIs<Construction.Reussie>(JeuDeTest.construire(dossier, jeu)).fichier
+
+        assertEquals(listOf("Lévothyroxine 97,25 µg"), colonne(base, "SELECT libelle FROM denomination_commune WHERE recherche = 'levothyroxine'"))
+    }
+
+    @Test
     fun `deux sels ou deux hydratations au même libellé forment une seule dénomination commune`() {
         val jeu = JeuDeTest.copier(dossier)
         levothyroxCommercialise(jeu)
