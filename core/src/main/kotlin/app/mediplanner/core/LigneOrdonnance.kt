@@ -41,6 +41,9 @@ sealed interface Rattachement {
 
     data class Specialite(override val code: String) : Rattachement
     data class GroupeGenerique(override val code: String) : Rattachement
+
+    /** Rattachement à une dénomination commune, identifiée par sa clé de composition (ADR 0018). */
+    data class DenominationCommune(override val code: String) : Rattachement
 }
 
 /** Jours où une ligne se prend (v1). Type fermé : les rythmes v2 (tous les X jours, paliers) viendront s'y ajouter. */

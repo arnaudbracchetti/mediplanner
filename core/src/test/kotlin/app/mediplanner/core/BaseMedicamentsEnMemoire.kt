@@ -9,6 +9,12 @@ data class GroupeFaux(val code: String, val libelle: String, val membres: List<S
 data class PresentationFaux(val cip13: String, val cis: String, val conditionnement: String, val unites: Int?)
 
 /**
+ * Une dénomination commune du faux : sa [cle] (opaque), son [libelle] (« Paracétamol 1 g »), son [unite] et les CIS de ses
+ * [membres]. Elle se trouve par les substances de son libellé, comme la colonne de recherche de la base SQLite.
+ */
+data class DenominationCommuneFaux(val cle: String, val libelle: String, val unite: UniteLigne, val membres: List<String>)
+
+/**
  * Faux en mémoire de la base médicaments, pour les tests du module métier.
  * Même règle de correspondance que la base SQLite : début d'un mot, sans casse ni accents.
  * Même filtre aussi : l'autocomplétion et les membres d'un groupe ne comptent que les spécialités commercialisées.
@@ -17,6 +23,7 @@ class BaseMedicamentsEnMemoire(
     private val specialites: List<SpecialiteFaux>,
     private val groupes: List<GroupeFaux>,
     private val presentations: List<PresentationFaux> = emptyList(),
+    private val denominations: List<DenominationCommuneFaux> = emptyList(),
 ) : BaseMedicaments {
 
     override fun groupesParSubstance(texte: String): List<GroupeGenerique> {
@@ -55,11 +62,59 @@ class BaseMedicamentsEnMemoire(
 
     override fun substances(cis: String): List<String> = specialites.firstOrNull { it.cis == cis }?.substances.orEmpty()
 
+    override fun denominationsCommunesParSubstance(texte: String): List<DenominationCommune> =
+        denominations.map(::entree).filter { d -> d.substances.any { correspond(it, texte) } }
+
+    override fun denominationCommune(cle: String): DenominationCommune? = denominations.firstOrNull { it.cle == cle }?.let(::entree)
+
+    override fun specialitesDeLaDenominationCommune(cle: String): List<Specialite> {
+        val membres = denominations.firstOrNull { it.cle == cle }?.membres.orEmpty()
+        return commercialisees.filter { it.cis in membres }.map { Specialite(it.cis, it.denomination) }
+    }
+
+    override fun denominationCommuneDeLaSpecialite(cis: String): DenominationCommune? =
+        denominations.firstOrNull { cis in it.membres }?.let(::entree)
+
+    private fun entree(d: DenominationCommuneFaux) = DenominationCommune(d.cle, d.libelle, d.unite)
+
     private val commercialisees get() = specialites.filter { it.commercialisee }
 
     private fun correspond(texte: String, recherche: String) = " ${normaliser(texte)}".contains(" ${normaliser(recherche)}")
 
     companion object {
+        /**
+         * Le paracétamol, sans groupe générique : « Paracétamol 1 g » en comprimé, gélule et sachet, « Paracétamol 500 mg »
+         * et l'association avec la codéine. Doliprane et Dafalgan sont des marques ; Paracetamol Arrow, Biogaran et Accord
+         * sont des génériques de laboratoire. Paracetamol Teva est arrêté.
+         */
+        fun paracetamol() = BaseMedicamentsEnMemoire(
+            specialites = listOf(
+                SpecialiteFaux("70001", "DOLIPRANE 1000 mg, comprimé", listOf("paracétamol")),
+                SpecialiteFaux("70002", "PARACETAMOL ARROW 1 g, comprimé", listOf("paracétamol")),
+                SpecialiteFaux("70003", "PARACETAMOL BIOGARAN 1 g, comprimé", listOf("paracétamol")),
+                SpecialiteFaux("70004", "DOLIPRANE 1000 mg, gélule", listOf("paracétamol")),
+                SpecialiteFaux("70005", "DAFALGAN 1000 mg, gélule", listOf("paracétamol")),
+                SpecialiteFaux("70006", "DOLIPRANE 1000 mg, poudre pour solution buvable en sachet-dose", listOf("paracétamol")),
+                SpecialiteFaux("70007", "DOLIPRANE 500 mg, comprimé", listOf("paracétamol")),
+                SpecialiteFaux("70008", "PARACETAMOL ACCORD 500 mg, comprimé sécable", listOf("paracétamol")),
+                SpecialiteFaux("70009", "DAFALGAN CODEINE, comprimé effervescent sécable", listOf("paracétamol", "phosphate de codéine hémihydraté")),
+                SpecialiteFaux("70010", "PARACETAMOL TEVA 500 mg, gélule", listOf("paracétamol"), commercialisee = false),
+            ),
+            groupes = emptyList(),
+            denominations = listOf(
+                DenominationCommuneFaux("paracetamol 1000 mg / comprime", "Paracétamol 1 g", UniteLigne.COMPRIME, listOf("70001", "70002", "70003")),
+                DenominationCommuneFaux("paracetamol 1000 mg / gelule", "Paracétamol 1 g", UniteLigne.GELULE, listOf("70004", "70005")),
+                DenominationCommuneFaux("paracetamol 1000 mg / sachet", "Paracétamol 1 g", UniteLigne.SACHET, listOf("70006")),
+                DenominationCommuneFaux("paracetamol 500 mg / comprime", "Paracétamol 500 mg", UniteLigne.COMPRIME, listOf("70007", "70008")),
+                DenominationCommuneFaux(
+                    "codeine de phosphate 30 mg + paracetamol 500 mg / comprime",
+                    "Codéine 30 mg + paracétamol 500 mg",
+                    UniteLigne.COMPRIME,
+                    listOf("70009"),
+                ),
+            ),
+        )
+
         /**
          * Le jeu de démonstration : Triatec et ramipril, Kardégic, Levothyrox sans groupe,
          * des présentations à scanner, un CIP13 inconnu et une présentation dont la spécialité a disparu.
