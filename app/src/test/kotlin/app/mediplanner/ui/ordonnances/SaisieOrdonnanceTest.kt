@@ -17,6 +17,7 @@ import app.mediplanner.core.Moment
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Quantite
+import app.mediplanner.core.DenominationCommune
 import app.mediplanner.core.UniteLigne
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -263,6 +264,35 @@ class SaisieOrdonnanceTest {
         val etape = assertIs<Etape.Posologie>(scan().produitLu(levothyroxReconnu).etape)
         assertEquals("Levothyrox 75 microgrammes", etape.ligne.libelle)
         assertEquals(levothyroxReconnu.produit, etape.ligne.produitScanne)
+    }
+
+    private val paracetamol1g = DenominationCommune("paracetamol 1000 mg / comprime", "Paracétamol 1 g", UniteLigne.COMPRIME)
+    private val doliprane = Specialite("70001", "DOLIPRANE 1000 mg, comprimé")
+    private val paracetamolBiogaran = Specialite("70003", "PARACETAMOL BIOGARAN 1 g, comprimé")
+    private val paracetamolBiogaranReconnu = ProduitReconnu(
+        Presentation("3400930000113", paracetamolBiogaran.cis, "plaquette(s) de 8 comprimé(s)", 8),
+        paracetamolBiogaran,
+        null,
+        listOf(paracetamolBiogaran),
+        emptyList(),
+        paracetamol1g,
+        listOf(doliprane, paracetamolBiogaran),
+    )
+
+    @Test
+    fun `un produit sans groupe mais avec une dénomination commune ouvre les substituables, elle présélectionnée`() {
+        val etape = assertIs<Etape.Substituables>(scan().produitLu(paracetamolBiogaranReconnu).etape)
+        assertEquals<EntreeMedicament>(paracetamol1g, etape.choisie)
+    }
+
+    @Test
+    fun `choisir la dénomination commune ouvre la posologie de la ligne, rattachée à elle, avec son libellé court et son unité`() {
+        val etape = assertIs<Etape.Posologie>(scan().produitLu(paracetamolBiogaranReconnu).choisirSubstituable().etape)
+        assertEquals("Paracétamol 1 g", etape.ligne.libelle)
+        assertEquals(UniteLigne.COMPRIME, etape.ligne.unite)
+        assertEquals(Rattachement.DenominationCommune("paracetamol 1000 mg / comprime"), etape.ligne.rattachement)
+        assertEquals<EntreeMedicament?>(paracetamol1g, etape.entree)
+        assertEquals(paracetamolBiogaranReconnu.produit, etape.ligne.produitScanne)
     }
 
     @Test

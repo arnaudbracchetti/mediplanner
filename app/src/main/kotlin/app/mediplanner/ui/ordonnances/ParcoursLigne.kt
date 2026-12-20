@@ -105,13 +105,14 @@ interface ParcoursLigne<P : ParcoursLigne<P>> {
 
     /**
      * Le produit reconnu par le scan, null si son CIP13 est absent de la base : retour à la recherche avec « Boîte non reconnue ».
-     * Un produit d'un groupe générique ouvre les substituables ; sans groupe, il préremplit directement la ligne.
+     * Un produit d'un groupe générique ou d'une dénomination commune ouvre les substituables ; sans l'un ni l'autre, il
+     * préremplit directement la ligne.
      */
     fun produitLu(reconnu: ProduitReconnu?): P = (etape as? Etape.Scan)?.let {
         avecEtape(
             when {
                 reconnu == null -> Etape.Recherche(it.texteRecherche, message = BOITE_NON_RECONNUE)
-                reconnu.groupe == null -> Etape.Posologie(BrouillonLigne.depuisProduit(reconnu), reconnu.specialite)
+                reconnu.groupe == null && reconnu.denomination == null -> Etape.Posologie(BrouillonLigne.depuisProduit(reconnu), reconnu.specialite)
                 else -> Etape.Substituables(reconnu, it.texteRecherche)
             },
         )

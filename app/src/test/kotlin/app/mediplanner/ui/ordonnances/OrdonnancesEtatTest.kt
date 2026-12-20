@@ -306,6 +306,44 @@ class SubstituablesEtatTest {
         assertEquals("Aucun médicament ne correspond à « kardegic ».", vide.siVide)
     }
 
+    private val paracetamol1g = DenominationCommune("paracetamol 1000 mg / comprime", "Paracétamol 1 g", UniteLigne.COMPRIME)
+    private val doliprane = Specialite("70001", "DOLIPRANE 1000 mg, comprimé")
+    private val paracetamolBiogaran = Specialite("70003", "PARACETAMOL BIOGARAN 1 g, comprimé")
+
+    private fun reconnuSansGroupe(scannee: Specialite) = ProduitReconnu(
+        Presentation("3400930000113", scannee.cis, "plaquette(s) de 8 comprimé(s)", 8),
+        scannee,
+        null,
+        listOf(scannee),
+        emptyList(),
+        paracetamol1g,
+        listOf(doliprane, paracetamolBiogaran),
+    )
+
+    @Test
+    fun `après le scan d'un générique sans groupe, la dénomination commune vient en tête, présélectionnée, puis les marques`() {
+        val e = substituablesEtat(Etape.Substituables(reconnuSansGroupe(paracetamolBiogaran), ""))
+        assertEquals(listOf("Paracétamol 1 g", "Doliprane 1000 mg"), e.options.map { it.libelle })
+        assertEquals(listOf("comprimé", "marque"), e.options.map { it.detail })
+        assertEquals(listOf(true, false), e.options.map { it.choisie })
+        assertEquals("Choisir Paracétamol 1 g", e.bouton)
+    }
+
+    @Test
+    fun `après le scan d'une marque sans groupe, la marque scannée est présélectionnée`() {
+        val e = substituablesEtat(Etape.Substituables(reconnuSansGroupe(doliprane), ""))
+        assertEquals(listOf("Paracétamol 1 g", "Doliprane 1000 mg"), e.options.map { it.libelle })
+        assertEquals("le produit scanné · marque", e.options[1].detail)
+        assertEquals(listOf(false, true), e.options.map { it.choisie })
+    }
+
+    @Test
+    fun `le générique de laboratoire scanné sans groupe n'apparaît qu'en tapant le laboratoire`() {
+        val e = substituablesEtat(Etape.Substituables(reconnuSansGroupe(paracetamolBiogaran), "", filtre = "biog"))
+        assertEquals(listOf("Paracetamol biogaran 1 g"), e.options.map { it.libelle })
+        assertEquals(listOf("le produit scanné"), e.options.map { it.detail })
+    }
+
     @Test
     fun `après un scan non reconnu, la recherche affiche le message`() {
         assertEquals("Boîte non reconnue", rechercheEtat("rami", emptyList(), "Boîte non reconnue").message)

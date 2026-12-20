@@ -596,10 +596,11 @@ fun substituablesEtat(e: Etape.Substituables): SubstituablesEtat {
         options = e.visibles.map {
             val detail = when (it) {
                 is GroupeGenerique -> generiqueDe(it)
-                is DenominationCommune -> it.forme // #75 : à préciser avec l'ordre des choix après un scan
+                is DenominationCommune -> it.forme
                 is Specialite -> listOfNotNull(
                     "le produit scanné".takeIf { _ -> it == e.reconnu.specialite },
                     "princeps".takeIf { _ -> it in e.reconnu.princeps },
+                    "marque".takeIf { _ -> it in e.reconnu.marques },
                 ).ifEmpty { listOf("générique") }.joinToString(" · ")
             }
             OptionSubstituable(it, it.libelleCourt, detail, it == selection)
