@@ -4,6 +4,7 @@ import app.mediplanner.core.ProduitId
 import app.mediplanner.core.ProduitReconnu
 import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.Effet
+import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.Rythme
 import app.mediplanner.core.Equivalence
 import app.mediplanner.core.Presentation
@@ -203,11 +204,20 @@ class SaisieOrdonnanceTest {
     }
 
     @Test
-    fun `un produit d'un groupe générique ouvre les substituables, le produit scanné présélectionné`() {
+    fun `un produit d'un groupe générique ouvre les substituables, le groupe présélectionné pour une boîte de générique`() {
         val etape = assertIs<Etape.Substituables>(scan().produitLu(biogaranReconnu).etape)
         assertEquals(biogaranReconnu, etape.reconnu)
-        assertEquals(biogaran, etape.choisie)
+        assertEquals<EntreeMedicament>(ramipril, etape.choisie)
         assertEquals("", etape.filtre)
+    }
+
+    @Test
+    fun `choisir le groupe ouvre la posologie de la ligne, rattachée au groupe, avec le produit scanné`() {
+        val etape = assertIs<Etape.Posologie>(scan().produitLu(biogaranReconnu).choisirSubstituable().etape)
+        assertEquals("Ramipril 5 mg", etape.ligne.libelle)
+        assertEquals(Rattachement.GroupeGenerique(ramipril.code), etape.ligne.rattachement)
+        assertEquals<EntreeMedicament?>(ramipril, etape.entree)
+        assertEquals(biogaranReconnu.produit, etape.ligne.produitScanne)
     }
 
     @Test
@@ -216,18 +226,19 @@ class SaisieOrdonnanceTest {
         val etape = assertIs<Etape.Posologie>(s.etape)
         assertEquals("Triatec 5 mg", etape.ligne.libelle)
         assertEquals(Rattachement.Specialite("69000001"), etape.ligne.rattachement)
-        assertEquals(triatec, etape.entree)
+        assertEquals<EntreeMedicament?>(triatec, etape.entree)
         assertEquals(biogaranReconnu.produit, etape.ligne.produitScanne)
     }
 
     @Test
     fun `le filtre garde la sélection tant qu'elle reste visible, sinon sélectionne le premier visible`() {
         val s = scan().produitLu(biogaranReconnu).filtrerSubstituables("tri")
-        assertEquals(triatec, (s.etape as Etape.Substituables).selection)
+        assertEquals<EntreeMedicament?>(triatec, (s.etape as Etape.Substituables).selection)
         val aucun = s.filtrerSubstituables("kardegic")
         assertNull((aucun.etape as Etape.Substituables).selection)
         assertIs<Etape.Substituables>(aucun.choisirSubstituable().etape)
-        assertEquals(biogaran, (s.filtrerSubstituables("").etape as Etape.Substituables).selection)
+        assertEquals<EntreeMedicament?>(ramipril, (s.filtrerSubstituables("").etape as Etape.Substituables).selection)
+        assertEquals<EntreeMedicament?>(biogaran, (s.filtrerSubstituables("biogaran").etape as Etape.Substituables).selection)
     }
 
     @Test
