@@ -16,3 +16,11 @@
 65220275 # INIPOMP 20 mg, princeps du groupe 711
 67232155 # EUPANTOL 20 mg, princeps du groupe 711
 61168571 # QUINAPRIL BIOGARAN 20 mg, seul membre du groupe 100, arrêtée (commercialisee = 0)
+69767594 # PARACETAMOL ARROW 1 g, comprimé, dénomination commune « Paracétamol 1 g » comprimé
+68787715 # PARACETAMOL BIOGARAN 1 g, comprimé, même dénomination commune
+69309629 # DOLIPRANE 1000 mg, gélule, dénomination commune « Paracétamol 1 g » gélule
+67154532 # DAFALGAN 1000 mg, gélule, même dénomination commune
+61681702 # DOLIPRANE 1000 mg, sachet-dose, dénomination commune « Paracétamol 1 g » sachet
+63368332 # DOLIPRANE 500 mg, comprimé, dénomination commune « Paracétamol 500 mg » comprimé
+67770378 # PARACETAMOL ACCORD 500 mg, comprimé sécable, même dénomination commune
+61109911 # DAFALGAN CODEINE, comprimé effervescent, association sans groupe

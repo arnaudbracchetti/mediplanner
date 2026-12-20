@@ -64,6 +64,18 @@ class MiseAJourBaseMedicamentsTest {
     }
 
     @Test
+    fun `une base de l'ancien schéma, sans dénominations communes, est rejetée`() {
+        http.publier(base(NOUVELLE, "NOUVELLE", version = SchemaBaseMedicaments.VERSION - 1), NOUVELLE)
+        assertBaseConservee(ResultatMiseAJour.FichierRejete)
+    }
+
+    @Test
+    fun `une base à laquelle manque la table des dénominations communes est rejetée`() {
+        http.publier(base(NOUVELLE, "NOUVELLE", sansTable = "denomination_commune"), NOUVELLE)
+        assertBaseConservee(ResultatMiseAJour.FichierRejete)
+    }
+
+    @Test
     fun `une base à laquelle manque une table est rejetée`() {
         http.publier(base(NOUVELLE, "NOUVELLE", sansTable = "presentation"), NOUVELLE)
         assertBaseConservee(ResultatMiseAJour.FichierRejete)
@@ -231,10 +243,10 @@ class MiseAJourBaseMedicamentsTest {
 
     private companion object {
         const val CIS = "60000001"
-        const val EMBARQUEE = "base-v1-20261217-1945"
-        const val NOUVELLE = "base-v1-20261221-0300"
-        const val URL_DESCRIPTION = "https://github.com/arnaudbracchetti/mediplanner/releases/latest/download/medicaments-v1.json"
-        const val URL_BASE = "https://github.com/arnaudbracchetti/mediplanner/releases/latest/download/medicaments-v1.sqlite.gz"
+        const val EMBARQUEE = "base-v2-20261217-1945"
+        const val NOUVELLE = "base-v2-20261221-0300"
+        const val URL_DESCRIPTION = "https://github.com/arnaudbracchetti/mediplanner/releases/latest/download/medicaments-v2.json"
+        const val URL_BASE = "https://github.com/arnaudbracchetti/mediplanner/releases/latest/download/medicaments-v2.sqlite.gz"
     }
 }
 

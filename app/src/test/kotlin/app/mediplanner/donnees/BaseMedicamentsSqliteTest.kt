@@ -15,6 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -54,7 +55,9 @@ class BaseMedicamentsSqliteTest {
 
     @Test
     fun `l'autocomplétion ignore les spécialités qui ne sont plus commercialisées`() {
-        assertEquals(listOf("Doliprane 1000 mg"), base.rechercher("paracetamol").map { it.libelleCourt })
+        val paracetamol = base.rechercher("paracetamol").map { it.rattachement }
+        assertTrue(Rattachement.Specialite("60234100") in paracetamol) // Doliprane 1000 mg, commercialisé
+        assertFalse(Rattachement.Specialite("60091086") in paracetamol) // Paracetamol Teva 500 mg gélule, arrêté
         assertEquals(emptyList(), base.rechercher("quinapril"))
     }
 
@@ -122,7 +125,7 @@ class ReconnaissanceProduitSqliteTest {
 
     @Test
     fun `« Saisir à la main » trouve le Doliprane par son nom, puis ses conditionnements avec leurs unités`() {
-        val doliprane = base.rechercherSpecialites("doliprane").specialites.single()
+        val doliprane = base.rechercherSpecialites("doliprane").specialites.single { it.cis == "60234100" } // en comprimés
         val conditionnements = base.presentations(doliprane.cis)
 
         assertTrue(conditionnements.isNotEmpty())
