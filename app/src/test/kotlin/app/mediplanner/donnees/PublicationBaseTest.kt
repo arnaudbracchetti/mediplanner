@@ -14,7 +14,7 @@ class PublicationBaseTest {
     @Test
     fun `la publication se lit dans la base installée`() {
         assertEquals(
-            PublicationBase("base-v2-20261220-1544", LocalDate(2026, 12, 14), "ANSM Open Data (data.gouv.fr), extrait transformé"),
+            PublicationBase("base-v2-20261220-1551", LocalDate(2026, 12, 14), "ANSM Open Data (data.gouv.fr), extrait transformé"),
             lirePublication(extraitDeLaVraieBase()),
         )
     }
