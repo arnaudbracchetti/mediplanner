@@ -130,7 +130,7 @@ class OrdonnancesViewModel(
     fun commencerSaisie() {
         _erreur.value = null
         _information.value = null
-        _saisie.value = SaisieOrdonnance.nouvelle(aujourdhui(), _ordonnances.value ?: Ordonnances(emptyList()))
+        _saisie.value = SaisieOrdonnance.nouvelle(aujourdhui(), base, _ordonnances.value ?: Ordonnances(emptyList()))
     }
 
     /** Applique un geste de l'utilisateur au brouillon. */
@@ -144,7 +144,7 @@ class OrdonnancesViewModel(
         val ordonnances = _ordonnances.value ?: return
         val o = ordonnances.ordonnance(id)?.takeIf { it.statut != StatutOrdonnance.ARCHIVEE } ?: return
         _erreur.value = null
-        _modification.value = ModificationOrdonnance.de(o, ordonnances)
+        _modification.value = ModificationOrdonnance.de(o, base, ordonnances)
     }
 
     /** Applique un geste de l'utilisateur à la modification. */

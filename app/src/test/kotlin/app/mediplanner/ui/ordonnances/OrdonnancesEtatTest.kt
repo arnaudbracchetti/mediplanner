@@ -152,11 +152,19 @@ class RechercheEtatTest {
     private val triatec = Specialite("69000001", "TRIATEC 5 mg, comprimé sécable")
 
     @Test
-    fun `un groupe s'affiche avec sa spécialité de référence, une spécialité par nom et dosage, et tel quel vient en dernier`() {
+    fun `un groupe s'affiche par son libellé court, « générique de » sa spécialité de référence en petit, et tel quel vient en dernier`() {
         val e = rechercheEtat("rami ", listOf(ramipril, triatec))
-        assertEquals(listOf("Ramipril 5 mg (générique de Triatec)", "Triatec 5 mg"), e.resultats.map { it.affichage })
-        assertEquals(listOf("comprimé sécable", "comprimé sécable"), e.resultats.map { it.detail })
+        assertEquals(listOf("Ramipril 5 mg", "Triatec 5 mg"), e.resultats.map { it.affichage })
+        assertEquals(listOf("générique de Triatec · comprimé sécable", "comprimé sécable"), e.resultats.map { it.detail })
         assertEquals("Utiliser \"rami\" tel quel", e.telQuel)
+    }
+
+    @Test
+    fun `un groupe au libellé ANSM chargé s'affiche sans sel ni « équivalant à »`() {
+        val tahor = GroupeGenerique("1", "ATORVASTATINE CALCIQUE TRIHYDRATEE équivalant à 10 mg ATORVASTATINE - TAHOR 10 mg, comprimé pelliculé")
+        val r = rechercheEtat("ator", listOf(tahor)).resultats.single()
+        assertEquals("Atorvastatine 10 mg", r.affichage)
+        assertEquals("générique de Tahor · comprimé pelliculé", r.detail)
     }
 
     @Test
@@ -251,20 +259,35 @@ class SubstituablesEtatTest {
     )
 
     @Test
-    fun `le produit scanné vient en premier, présélectionné, puis le princeps et les autres génériques`() {
+    fun `après le scan d'un générique, le nom sans laboratoire vient en tête, présélectionné, puis le princeps`() {
         val e = substituablesEtat(Etape.Substituables(reconnu(biogaran), ""))
-        assertEquals(listOf("Ramipril biogaran 5 mg", "Triatec 5 mg", "Ramipril arrow 5 mg"), e.options.map { it.libelle })
-        assertEquals(listOf("le produit scanné", "princeps", "générique"), e.options.map { it.detail })
-        assertEquals(listOf(true, false, false), e.options.map { it.choisie })
-        assertEquals("Choisir Ramipril biogaran 5 mg", e.bouton)
+        assertEquals(listOf("Ramipril 5 mg", "Triatec 5 mg"), e.options.map { it.libelle })
+        assertEquals(listOf("générique de Triatec", "princeps"), e.options.map { it.detail })
+        assertEquals(listOf(true, false), e.options.map { it.choisie })
+        assertEquals("Choisir Ramipril 5 mg", e.bouton)
         assertTrue(e.peutChoisir)
         assertNull(e.siVide)
     }
 
     @Test
-    fun `un princeps scanné le dit, et un filtre sans résultat désactive le choix`() {
+    fun `après le scan d'une marque, le nom sans laboratoire vient en tête mais la marque scannée est présélectionnée`() {
         val e = substituablesEtat(Etape.Substituables(reconnu(triatec), ""))
-        assertEquals("le produit scanné · princeps", e.options.first().detail)
+        assertEquals(listOf("Ramipril 5 mg", "Triatec 5 mg"), e.options.map { it.libelle })
+        assertEquals("le produit scanné · princeps", e.options[1].detail)
+        assertEquals(listOf(false, true), e.options.map { it.choisie })
+        assertEquals("Choisir Triatec 5 mg", e.bouton)
+    }
+
+    @Test
+    fun `les génériques de laboratoire, y compris la boîte scannée, n'apparaissent qu'en tapant le laboratoire`() {
+        val e = substituablesEtat(Etape.Substituables(reconnu(biogaran), "", filtre = "biog"))
+        assertEquals(listOf("Ramipril biogaran 5 mg"), e.options.map { it.libelle })
+        assertEquals(listOf("le produit scanné"), e.options.map { it.detail })
+        assertEquals(listOf(true), e.options.map { it.choisie })
+    }
+
+    @Test
+    fun `un filtre sans résultat désactive le choix`() {
         val vide = substituablesEtat(Etape.Substituables(reconnu(triatec), "", filtre = "kardegic"))
         assertTrue(vide.options.isEmpty())
         assertFalse(vide.peutChoisir)

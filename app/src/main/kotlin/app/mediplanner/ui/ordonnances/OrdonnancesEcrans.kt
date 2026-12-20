@@ -47,7 +47,6 @@ import app.mediplanner.R
 import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.Demarrage
 import app.mediplanner.core.EntreeMedicament
-import app.mediplanner.core.Specialite
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
@@ -786,15 +785,15 @@ fun RechercheEcran(
 }
 
 /**
- * Après le scan d'un produit d'un groupe générique : choisir le nom écrit sur l'ordonnance parmi les substituables.
- * Le produit scanné est présélectionné ; toucher un médicament le sélectionne, le bouton principal valide.
+ * Après le scan d'un produit d'un groupe générique : choisir le nom écrit sur l'ordonnance, le nom sans laboratoire en tête.
+ * Toucher un médicament le sélectionne, le bouton principal valide.
  */
 @Composable
 fun SubstituablesEcran(
     etat: SubstituablesEtat,
     filtre: String,
     onFiltrer: (String) -> Unit,
-    onSelectionner: (Specialite) -> Unit,
+    onSelectionner: (EntreeMedicament) -> Unit,
     onChoisir: () -> Unit,
     onRetour: () -> Unit,
 ) = Page(
@@ -803,7 +802,7 @@ fun SubstituablesEcran(
     sousTitre = etat.sousTitre,
     action = { BoutonPrincipal(etat.bouton, onChoisir, Modifier.fillMaxWidth(), actif = etat.peutChoisir) },
 ) {
-    ChampTexte("Filtrer", filtre, onFiltrer, indication = "Nom ou dosage")
+    ChampTexte("Filtrer", filtre, onFiltrer, indication = "Nom, dosage ou laboratoire")
     Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         etat.options.forEachIndexed { i, o ->
             Column(
@@ -811,7 +810,7 @@ fun SubstituablesEcran(
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
                     .encre(if (o.choisie) Couleurs.Citron else Couleurs.Blanc, Coins.Carte, Ombre.Petite, graine = i + 11)
-                    .clickable(role = Role.RadioButton, onClick = { onSelectionner(o.specialite) })
+                    .clickable(role = Role.RadioButton, onClick = { onSelectionner(o.entree) })
                     .semantics { selected = o.choisie }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.Center,

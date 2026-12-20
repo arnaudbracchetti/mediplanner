@@ -548,7 +548,7 @@ private fun natureTexte(n: Nature) = when (n) {
     is Nature.Ponctuelle -> "ponctuelle, " + (n.duree?.let { "pendant ${duree(it)}" } ?: "sans durée")
 }
 
-/** Un résultat de l'autocomplétion : nom et dosage, forme en petit. */
+/** Un résultat de l'autocomplétion : nom et dosage, forme en petit, précédée de « générique de <princeps> » pour un groupe. */
 data class ResultatRecherche(val entree: EntreeMedicament, val affichage: String, val detail: String)
 
 /** Résultats de la base, puis « tel quel » en dernier. [message] : « Boîte non reconnue » après un scan. */
@@ -556,18 +556,21 @@ data class RechercheEtat(val resultats: List<ResultatRecherche>, val telQuel: St
 
 fun rechercheEtat(texte: String, resultats: List<EntreeMedicament>, message: String? = null) = RechercheEtat(
     resultats = if (texte.isBlank()) emptyList() else resultats.map {
-        val affichage = when (it) {
-            is GroupeGenerique -> "${it.libelleCourt} (${generiqueDe(it)})"
-            is Specialite -> it.libelleCourt
+        val detail = when (it) {
+            is GroupeGenerique -> listOf(generiqueDe(it), it.forme).filter(String::isNotEmpty).joinToString(" · ")
+            is Specialite -> it.forme
         }
-        ResultatRecherche(it, affichage, it.forme)
+        ResultatRecherche(it, it.libelleCourt, detail)
     },
     telQuel = optionTelQuel(texte),
     message = message,
 )
 
-/** Un médicament substituable au produit scanné : nom et dosage, et ce qu'il est par rapport à ce produit. */
-data class OptionSubstituable(val specialite: Specialite, val libelle: String, val detail: String, val choisie: Boolean)
+/**
+ * Un nom qu'on peut choisir après un scan : le nom sans laboratoire, ou un médicament substituable au produit scanné.
+ * [libelle] : nom et dosage ; [detail] : ce qu'il est par rapport à ce produit.
+ */
+data class OptionSubstituable(val entree: EntreeMedicament, val libelle: String, val detail: String, val choisie: Boolean)
 
 /**
  * Liste des substituables après un scan. [siVide] : le message quand le filtre ne laisse rien ;
@@ -586,10 +589,13 @@ fun substituablesEtat(e: Etape.Substituables): SubstituablesEtat {
     return SubstituablesEtat(
         sousTitre = "même substance, même dosage",
         options = e.visibles.map {
-            val detail = listOfNotNull(
-                "le produit scanné".takeIf { _ -> it == e.reconnu.specialite },
-                "princeps".takeIf { _ -> it in e.reconnu.princeps },
-            ).ifEmpty { listOf("générique") }.joinToString(" · ")
+            val detail = when (it) {
+                is GroupeGenerique -> generiqueDe(it)
+                is Specialite -> listOfNotNull(
+                    "le produit scanné".takeIf { _ -> it == e.reconnu.specialite },
+                    "princeps".takeIf { _ -> it in e.reconnu.princeps },
+                ).ifEmpty { listOf("générique") }.joinToString(" · ")
+            }
             OptionSubstituable(it, it.libelleCourt, detail, it == selection)
         },
         siVide = if (selection == null) "Aucun médicament ne correspond à « ${e.filtre.trim()} »." else null,

@@ -119,7 +119,8 @@ class OrdonnancesCaptureTest {
         val resultats = listOf(
             GroupeGenerique("9002", "RAMIPRIL 2,5 mg - TRIATEC 2,5 mg, comprimé sécable"),
             GroupeGenerique("9001", "RAMIPRIL 5 mg - TRIATEC 5 mg, comprimé sécable"),
-            Specialite("69000003", "RAMIPRIL BIOGARAN 5 mg, comprimé sécable"),
+            Specialite("69000002", "TRIATEC 2,5 mg, comprimé sécable"),
+            Specialite("69000001", "TRIATEC 5 mg, comprimé sécable"),
         )
         RechercheEcran("rami", rechercheEtat("rami", resultats), {}, {}, {}, {}, {})
     }
@@ -307,7 +308,7 @@ class OrdonnancesCaptureTest {
                 .ajouterLigne(BrouillonLigne.libre("Ramipril 5 mg").plus(Moment.SOIR).plus(Moment.SOIR))
                 .ajouterLigne(BrouillonLigne.libre("Bisoprolol 2,5 mg").plus(Moment.MATIN)),
         ).fold(Ordonnances(emptyList())) { o, b -> o.creer(b, ids).ordonnances }
-        return SaisieOrdonnance.nouvelle(aujourdhui, existantes).avecPrescripteur("Dr Martin").avecDuree("3")
+        return SaisieOrdonnance.nouvelle(aujourdhui, SANS_GROUPE, existantes).avecPrescripteur("Dr Martin").avecDuree("3")
     }
 
     @Test

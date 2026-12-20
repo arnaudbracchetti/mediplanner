@@ -239,11 +239,11 @@ class DoublonPendantLeRenouvellementTest {
 
     @Test
     fun `la vérification de doublon ne porte jamais sur l'ordonnance qu'on remplace`() {
-        assertNull(ordonnances.doublon(BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN), sauf = setOf(MARTIN.id)))
+        assertNull(ordonnances.doublon(BaseMedicamentsEnMemoire.demo(), BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN), sauf = setOf(MARTIN.id)))
     }
 
     @Test
     fun `elle porte sur les autres ordonnances actives`() {
-        assertEquals(Doublon(durand, kardegic), ordonnances.doublon(BrouillonLigne.libre("kardégic 75 mg").plus(Moment.MIDI), sauf = setOf(MARTIN.id)))
+        assertEquals(Doublon(durand, kardegic), ordonnances.doublon(BaseMedicamentsEnMemoire.demo(), BrouillonLigne.libre("kardégic 75 mg").plus(Moment.MIDI), sauf = setOf(MARTIN.id)))
     }
 }
