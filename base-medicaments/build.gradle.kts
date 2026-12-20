@@ -24,7 +24,7 @@ tasks.test {
 // ./gradlew :base-medicaments:construireBase [-Pjeu=<dossier décompressé>] [-Pderniere=<description.json>] [-Psortie=<dossier>]
 // Sans -Pjeu, télécharge le jeu par son lien stable data.gouv.fr. -Pderniere : description de la dernière
 // publication (absente ou vide : première publication). Chemins relatifs à la racine du dépôt.
-// Dans le dossier de sortie (build/base par défaut) : medicaments-v1.sqlite, .sqlite.gz et .json quand la base
+// Dans le dossier de sortie (build/base par défaut) : medicaments-v<schéma>.sqlite, .sqlite.gz et .json quand la base
 // est à publier, et toujours le fichier `resultat` (clé=valeur, pour $GITHUB_OUTPUT) :
 // resultat=a-publier | deja-publiee | inchangee (code 0) ; resultat=echec, garde-fou, motif (code 1).
 tasks.register<JavaExec>("construireBase") {
@@ -43,7 +43,15 @@ tasks.register<JavaExec>("construireBase") {
     })
 }
 
-// ./gradlew :base-medicaments:extraireBase -Pbase=<base> -Pcis=<fichier, un CIS par ligne> [-Psortie=<fichier>]
+// Le numéro de schéma n'est écrit qu'à un endroit : SchemaBaseMedicaments.VERSION, dans :core (comme pour :app et le workflow).
+val schemaBase = providers.fileContents(rootProject.layout.projectDirectory.file("core/src/main/kotlin/app/mediplanner/core/SchemaBaseMedicaments.kt"))
+    .asText.map { texte ->
+        Regex("""(?m)^\s*const val VERSION = (\d+)\s*$""").find(texte)?.groupValues?.get(1)
+            ?: throw GradleException("SchemaBaseMedicaments.VERSION introuvable.")
+    }
+
+// ./gradlew :base-medicaments:extraireBase [-Pbase=<base>] -Pcis=<fichier, un CIS par ligne> [-Psortie=<fichier>]
+// Sans -Pbase : la base construite par construireBase dans build/base.
 tasks.register<JavaExec>("extraireBase") {
     group = "base médicaments"
     description = "Produit un extrait de la base médicaments pour une liste de CIS."
@@ -51,7 +59,7 @@ tasks.register<JavaExec>("extraireBase") {
     mainClass.set("app.mediplanner.basemedicaments.CommandeKt")
     workingDir = rootDir
     val base = providers.gradleProperty("base")
-        .orElse(layout.buildDirectory.file("base/medicaments-v1.sqlite").map { it.asFile.path })
+        .orElse(schemaBase.flatMap { v -> layout.buildDirectory.file("base/medicaments-v$v.sqlite") }.map { it.asFile.path })
     val cis = providers.gradleProperty("cis")
     val sortie = providers.gradleProperty("sortie")
         .orElse(layout.buildDirectory.file("base/extrait.sqlite").map { it.asFile.path })
