@@ -4,6 +4,8 @@ import android.database.SQLException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.mediplanner.core.Affectation
+import app.mediplanner.core.Annulation
+import app.mediplanner.core.BoiteId
 import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.BrouillonEntree
 import app.mediplanner.core.Mouvement
@@ -13,6 +15,7 @@ import app.mediplanner.core.LigneId
 import app.mediplanner.core.PrescriptionARattacher
 import app.mediplanner.core.Produit
 import app.mediplanner.core.Quantite
+import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.prescriptionsARattacher
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Stock
@@ -23,6 +26,7 @@ import app.mediplanner.donnees.DepotStock
 import app.mediplanner.donnees.lireAJour
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -51,8 +55,20 @@ data class EntreeEnCours(
     val feuille: FeuilleOuverte? = null,
 )
 
-/** Le détail ouvert de la prescription [ligne] : son [journal], dans l'ordre où il a été écrit, et [journalDeplie] pour « Tout le journal ». */
-data class DetailOuvert(val ligne: LigneId, val journal: List<Mouvement> = emptyList(), val journalDeplie: Boolean = false)
+/**
+ * Le détail ouvert de la prescription [ligne] : son [journal], dans l'ordre où il a été écrit, et [journalDeplie] pour « Tout
+ * le journal » ; [ajustement] : « Ajuster » ou « Remettre en stock » ouvert sur une boîte ; [videsDepliees] : « Boîtes vides ».
+ */
+data class DetailOuvert(
+    val ligne: LigneId,
+    val journal: List<Mouvement> = emptyList(),
+    val journalDeplie: Boolean = false,
+    val ajustement: AjustementOuvert? = null,
+    val videsDepliees: Boolean = false,
+)
+
+/** Le bandeau « Annuler » qui suit un ajustement, pendant 5 secondes : son [texte] et de quoi défaire l'ajustement. */
+data class BandeauAjustement(val texte: String, val annulation: Annulation)
 
 /** La feuille « Pour quelle prescription est cette boîte ? », ouverte sur la rangée [index]. */
 data class FeuilleOuverte(val index: Int, val produit: Produit, val prescriptions: List<PrescriptionARattacher>)
@@ -78,6 +94,8 @@ class StockViewModel(
     private val _detail = MutableStateFlow<DetailOuvert?>(null)
     private val _confirmation = MutableStateFlow<String?>(null)
     private val _erreur = MutableStateFlow<String?>(null)
+    private val _bandeau = MutableStateFlow<BandeauAjustement?>(null)
+    private var minuterieBandeau: Job? = null
     private val filtre = FiltreLectures()
     private var enregistrement: Job? = null
 
@@ -104,6 +122,9 @@ class StockViewModel(
     /** Message affiché si l'enregistrement a échoué ; le récapitulatif est gardé pour réessayer. */
     val erreur: StateFlow<String?> = _erreur.asStateFlow()
 
+    /** Le bandeau « Annuler » du dernier ajustement, pendant 5 secondes, même si l'onglet est quitté entre-temps. */
+    val bandeau: StateFlow<BandeauAjustement?> = _bandeau.asStateFlow()
+
     /** Relit ordonnances, stock et seuil chaque fois que l'appli ou l'onglet revient au premier plan : ils ont pu changer ailleurs. */
     fun relire() {
         if (enregistrement?.isActive == true) return
@@ -120,12 +141,103 @@ class StockViewModel(
 
     /** Une carte de l'onglet Stock touchée : le détail de sa prescription s'ouvre, avec son journal. */
     fun ouvrirDetail(ligne: LigneId) {
+        _erreur.value = null
         _detail.value = DetailOuvert(ligne)
         viewModelScope.launch { relireJournal() }
     }
 
     fun fermerDetail() {
         _detail.value = null
+        oublierAjustement()
+    }
+
+    /** « Ajuster » sur une boîte : le panneau se déplie dans sa carte ; touché à nouveau, il se replie. */
+    fun ajuster(boite: BoiteId) = _detail.update { d ->
+        d?.copy(ajustement = if (d.ajustement?.boite == boite && !d.ajustement.remise) null else AjustementOuvert(boite))
+    }
+
+    /** « Remettre en stock » sur une boîte vide : le compte réel est demandé, en inventaire. */
+    fun remettreEnStock(boite: BoiteId) = _detail.update { it?.copy(ajustement = AjustementOuvert.remise(boite)) }
+
+    /** « Annuler » sous le panneau : rien n'est enregistré. */
+    fun fermerAjustement() = _detail.update { it?.copy(ajustement = null) }
+
+    fun choisirRaison(raison: RaisonAjustement) {
+        val stock = _stock.value ?: return
+        _detail.update { d ->
+            val a = d?.ajustement ?: return@update d
+            val boite = stock.boites.firstOrNull { it.id == a.boite } ?: return@update d
+            d.copy(ajustement = a.avecRaison(raison, boite))
+        }
+    }
+
+    /** La quantité tapée : chiffres et une seule virgule, au plus trois décimales. */
+    fun quantiteAjustement(texte: String) = _detail.update { d -> d?.copy(ajustement = d.ajustement?.copy(quantite = ratioTape(texte))) }
+
+    fun noteAjustement(texte: String) = _detail.update { d -> d?.copy(ajustement = d.ajustement?.copy(note = texte.take(200))) }
+
+    /** « Boîtes vides (N) » : déplie ou replie la liste. */
+    fun basculerVides() = _detail.update { it?.copy(videsDepliees = !it.videsDepliees) }
+
+    /**
+     * « Enregistrer » : la boîte et son mouvement s'écrivent ensemble, puis seulement le nouveau stock s'affiche, le panneau se
+     * replie et le bandeau « Annuler » apparaît.
+     */
+    fun enregistrerAjustement() {
+        if (enregistrement?.isActive == true) return
+        val stock = _stock.value ?: return
+        val ordonnances = _ordonnances.value ?: return
+        val a = _detail.value?.ajustement ?: return
+        val raison = a.raison ?: return
+        if (!stock.peutAjuster(a.boite, raison, a.quantiteLue)) return
+        val resultat = stock.ajuster(a.boite, raison, a.quantiteLue, a.noteLue, maintenant(), identifiants)
+        enregistrement = viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { stockDepot.executer(resultat.effets) }
+            } catch (e: SQLException) {
+                _erreur.value = "L'ajustement n'a pas pu être enregistré. Réessaie."
+                return@launch
+            }
+            _erreur.value = null
+            _stock.value = resultat.stock
+            _detail.update { it?.copy(ajustement = null) }
+            relireJournal()
+            montrerBandeau(BandeauAjustement(bandeauAjustement(resultat, stock, ordonnances), checkNotNull(resultat.annulation)))
+        }
+    }
+
+    private fun montrerBandeau(bandeau: BandeauAjustement) {
+        _bandeau.value = bandeau
+        minuterieBandeau?.cancel()
+        minuterieBandeau = viewModelScope.launch {
+            delay(DUREE_BANDEAU_MS)
+            _bandeau.value = null
+        }
+    }
+
+    /** « Annuler » dans le bandeau : le mouvement s'efface et la boîte reprend ses unités et son statut, en une transaction. */
+    fun annulerAjustement() {
+        if (enregistrement?.isActive == true) return
+        val stock = _stock.value ?: return
+        val bandeau = _bandeau.value ?: return
+        oublierAjustement()
+        val resultat = stock.annuler(bandeau.annulation)
+        enregistrement = viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { stockDepot.executer(resultat.effets) }
+            } catch (e: SQLException) {
+                _erreur.value = "L'ajustement n'a pas pu être annulé."
+                return@launch
+            }
+            _stock.value = resultat.stock
+            relireJournal()
+        }
+    }
+
+    /** Le dernier ajustement ne s'annule plus. */
+    private fun oublierAjustement() {
+        minuterieBandeau?.cancel()
+        _bandeau.value = null
     }
 
     /** « Tout le journal », puis « Moins ». */
@@ -257,6 +369,9 @@ class StockViewModel(
         }
     }
 }
+
+/** Le bandeau « Annuler » d'un ajustement reste 5 secondes (DESIGN.md, Snackbar). */
+private const val DUREE_BANDEAU_MS = 5_000L
 
 /** Un ratio tapé au clavier : chiffres et une seule virgule, au plus trois décimales. */
 internal fun ratioTape(texte: String): String {

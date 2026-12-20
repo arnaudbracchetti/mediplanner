@@ -81,8 +81,14 @@ sealed interface Effet {
     /** Une boîte entre en stock, affectée à sa ligne (ADR 0017). Toujours accompagnée de son mouvement d'entrée. */
     data class BoiteEntree(val boite: Boite) : Effet
 
+    /** Les unités restantes, le statut et la date où elle s'est vidée d'une boîte déjà en stock sont remplacés. */
+    data class BoiteModifiee(val boite: Boite) : Effet
+
     /** Un mouvement s'ajoute au journal, dans la même transaction que l'état qu'il accompagne (ADR 0001). */
     data class MouvementAjoute(val mouvement: Mouvement) : Effet
+
+    /** Le mouvement quitte le journal : seulement par « Annuler » dans les 5 secondes qui suivent un ajustement. */
+    data class MouvementEfface(val mouvement: MouvementId) : Effet
 }
 
 /** Ce qui fait d'une ligne qu'on ajoute un doublon : la [ligne] d'une autre ordonnance active qui porte déjà ce médicament, et son [ordonnance]. */

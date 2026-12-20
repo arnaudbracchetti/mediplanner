@@ -15,6 +15,7 @@ import app.mediplanner.core.BrouillonRenouvellement
 import app.mediplanner.core.Demarrage
 import app.mediplanner.core.Equivalence
 import app.mediplanner.core.Produit
+import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LigneId
@@ -525,6 +526,8 @@ class BaseUtilisateurTest {
             v7.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN seuil_min_valeur")
             v7.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN seuil_min_unite")
             v7.writableDatabase.execSQL("DROP TABLE reglage")
+            v7.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN raison")
+            v7.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN note")
             v7.writableDatabase.version = 7
             o to v7.lireStock()
         }
@@ -536,5 +539,50 @@ class BaseUtilisateurTest {
         val nouvelle = ordonnances.creer(brouillonRythmes(), ids)
         base.executer(nouvelle.effets)
         assertEquals(nouvelle.ordonnances, base.lire())
+    }
+
+    @Test
+    fun `un ajustement se relit avec sa raison et sa note, puis « Annuler » rend la boîte d'avant et efface son mouvement`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val ordonnances = ordonnanceAvecRamipril(base)
+        val ligne = ordonnances.traitement.single().id
+        val entree = base.lireStock().entrer(BrouillonEntree().ajouter(produit, ligne), ordonnances, LocalDateTime(2026, 12, 19, 10, 30), ids)
+        base.executer(entree.effets)
+        val boite = entree.stock.boites.single().id
+
+        val jetee = entree.stock.ajuster(boite, RaisonAjustement.AUTRE, Quantite.ZERO, "tombée dans l'évier", LocalDateTime(2026, 12, 20, 8, 0), ids)
+        base.executer(jetee.effets)
+
+        assertEquals(jetee.stock, base.lireStock())
+        val journal = (entree.effets + jetee.effets).filterIsInstance<Effet.MouvementAjoute>().map { it.mouvement }
+        assertEquals(journal, base.mouvements(ligne))
+
+        val annule = jetee.stock.annuler(checkNotNull(jetee.annulation))
+        base.executer(annule.effets)
+
+        assertEquals(entree.stock, base.lireStock())
+        assertEquals(journal.take(1), base.mouvements(ligne))
+    }
+
+    @Test
+    fun `une base de la version 8 reçoit la raison et la note des mouvements sans perdre son journal`() {
+        val nom = "utilisateur-v8.db"
+        context.deleteDatabase(nom)
+        val journal = BaseUtilisateur(context, nom).use { v8 ->
+            val o = ordonnanceAvecRamipril(v8)
+            v8.executer(v8.lireStock().entrer(BrouillonEntree().ajouter(produit, o.traitement.single().id), o, LocalDateTime(2026, 12, 19, 10, 30), ids).effets)
+            val journal = v8.mouvements()
+            v8.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN raison")
+            v8.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN note")
+            v8.writableDatabase.version = 8
+            journal
+        }
+        val base = BaseUtilisateur(context, nom)
+
+        assertEquals(journal, base.mouvements())
+        val stock = base.lireStock()
+        val ajuste = stock.ajuster(stock.boites.single().id, RaisonAjustement.PERTE, Quantite.unites(2), null, LocalDateTime(2026, 12, 20, 8, 0), ids)
+        base.executer(ajuste.effets)
+        assertEquals(ajuste.stock, base.lireStock())
     }
 }

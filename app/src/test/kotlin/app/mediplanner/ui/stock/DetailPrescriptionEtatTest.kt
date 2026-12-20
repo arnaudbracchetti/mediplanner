@@ -15,6 +15,7 @@ import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
 import app.mediplanner.core.Produit
+import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Rythme
 import app.mediplanner.core.SeuilCouverture
@@ -52,14 +53,16 @@ private val ORDONNANCES = Ordonnances(
 private val BIOGARAN = Produit("3400930000038", "Ramipril Biogaran 5 mg", "30 comprimé(s)", 30)
 private val TRIATEC = Produit("3400930000014", "Triatec 5 mg", "plaquette(s) de 30 comprimé(s)", 30)
 
-private fun boite(id: String, cip13: String, restantes: String, statut: StatutBoite, entree: LocalDate, peremption: LocalDate? = null, ligne: LigneId = RAMIPRIL.id) =
-    Boite(BoiteId(id), cip13, ligne, Quantite.unites(30), Quantite.parse(restantes), statut, entree, peremption = peremption)
+private fun boite(
+    id: String, cip13: String, restantes: String, statut: StatutBoite, entree: LocalDate, peremption: LocalDate? = null, ligne: LigneId = RAMIPRIL.id,
+    videeLe: LocalDate? = null,
+) = Boite(BoiteId(id), cip13, ligne, Quantite.unites(30), Quantite.parse(restantes), statut, entree, videeLe, peremption = peremption)
 
 private val STOCK = Stock(
     listOf(BIOGARAN, TRIATEC),
     listOf(Equivalence(BIOGARAN.cip13, RAMIPRIL.id, Quantite.unites(1)), Equivalence(TRIATEC.cip13, RAMIPRIL.id, Quantite.unites(1))),
     listOf(
-        boite("b1", BIOGARAN.cip13, "0", StatutBoite.VIDE, LocalDate(2026, 11, 2)),
+        boite("b1", BIOGARAN.cip13, "0", StatutBoite.VIDE, LocalDate(2026, 11, 2), videeLe = LocalDate(2026, 11, 14)),
         boite("b2", BIOGARAN.cip13, "12,5", StatutBoite.ENTAMEE, LocalDate(2026, 12, 2), peremption = LocalDate(2028, 4, 30)),
         boite("b3", TRIATEC.cip13, "30", StatutBoite.FERMEE, LocalDate(2026, 12, 12)),
         boite("b4", BIOGARAN.cip13, "30", StatutBoite.FERMEE, LocalDate(2026, 12, 12)),
@@ -81,8 +84,10 @@ private val JOURNAL = listOf(
     entree(6, "b7", LocalDateTime(2026, 12, 19, 8, 0)),
 )
 
-private fun detail(ligne: LigneOrdonnance = RAMIPRIL, stock: Stock = STOCK, journal: List<Mouvement> = JOURNAL, deplie: Boolean = false) =
-    checkNotNull(detailPrescription(ligne.id, ORDONNANCES, stock, journal, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT, deplie))
+private fun detail(
+    ligne: LigneOrdonnance = RAMIPRIL, stock: Stock = STOCK, journal: List<Mouvement> = JOURNAL, deplie: Boolean = false,
+    ajustement: AjustementOuvert? = null, videsDepliees: Boolean = false,
+) = checkNotNull(detailPrescription(ligne.id, ORDONNANCES, stock, journal, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT, deplie, ajustement, videsDepliees))
 
 class DetailPrescriptionEtatTest {
     @Test
@@ -181,5 +186,123 @@ class DetailPrescriptionEtatTest {
         assertFalse(textes.any { "ligne" in it.lowercase() })
         assertTrue(textes.isNotEmpty())
     }
+
+    private val b2 = STOCK.boites.first { it.id.valeur == "b2" }
+
+    /** Le panneau « Ajuster » de la boîte entamée b2 (12½ comprimés sur 30), ouvert sur [raison] avec [quantite] tapée. */
+    private fun panneau(raison: RaisonAjustement?, quantite: String? = null, note: String = ""): PanneauAjustement {
+        val ouvert = AjustementOuvert(b2.id).let { a -> raison?.let { a.avecRaison(it, b2) } ?: a }
+        val tape = quantite?.let { ouvert.copy(quantite = it) } ?: ouvert
+        return checkNotNull(detail(ajustement = tape.copy(note = note)).produits.first().boites.first().ajustement)
+    }
+
+    @Test
+    fun `« Ajuster » se déplie dans la carte de la boîte, la raison d'abord, sans bouton tant qu'elle n'est pas choisie`() {
+        assertNull(detail().produits.first().boites.first().ajustement)
+
+        val p = panneau(null)
+
+        assertEquals(listOf("inventaire", "perte", "casse", "jeté", "autre"), p.raisons.map { it.libelle })
+        assertEquals(emptyList(), p.raisons.filter { it.choisie })
+        assertNull(p.question)
+        assertFalse(p.peutEnregistrer)
+        assertNull(detail(ajustement = AjustementOuvert(b2.id)).produits.first().boites[1].ajustement)
+    }
+
+    @Test
+    fun `inventaire demande ce qu'il en reste, prérempli avec la valeur de l'appli, jamais au-delà des unités initiales`() {
+        val p = panneau(RaisonAjustement.INVENTAIRE)
+
+        assertEquals("Il en reste", p.question)
+        assertEquals("12,5", p.quantite)
+        assertEquals("comprimés", p.unite)
+        assertTrue(p.peutEnregistrer)
+        assertNull(p.note)
+        assertTrue(panneau(RaisonAjustement.INVENTAIRE, "30").peutEnregistrer)
+        assertFalse(panneau(RaisonAjustement.INVENTAIRE, "31").peutEnregistrer)
+        assertFalse(panneau(RaisonAjustement.INVENTAIRE, "").peutEnregistrer)
+    }
+
+    @Test
+    fun `perte et casse demandent combien en moins, décimales permises`() {
+        val p = panneau(RaisonAjustement.PERTE)
+
+        assertEquals("Combien en moins ?", p.question)
+        assertEquals("", p.quantite)
+        assertFalse(p.peutEnregistrer)
+        assertTrue(panneau(RaisonAjustement.CASSE, "0,5").peutEnregistrer)
+        assertFalse(panneau(RaisonAjustement.CASSE, "0").peutEnregistrer)
+    }
+
+    @Test
+    fun `jeté sort toute la boîte sans saisie`() {
+        val p = panneau(RaisonAjustement.JETE)
+
+        assertNull(p.question)
+        assertEquals("Toute la boîte sort du stock (12½ comprimés).", p.phrase)
+        assertTrue(p.peutEnregistrer)
+    }
+
+    @Test
+    fun `autre demande le compte réel et offre une note libre facultative`() {
+        val p = panneau(RaisonAjustement.AUTRE, note = "retrouvée")
+
+        assertEquals("Il en reste", p.question)
+        assertEquals("12,5", p.quantite)
+        assertEquals("retrouvée", p.note)
+        assertEquals(listOf("autre"), p.raisons.filter { it.choisie }.map { it.libelle })
+    }
+
+    @Test
+    fun `en bas du détail, « Boîtes vides » replié, puis chaque boîte vide avec sa date et « Remettre en stock »`() {
+        assertEquals(BoitesVides("Boîtes vides", "1", emptyList()), detail().vides)
+
+        val deplie = checkNotNull(detail(videsDepliees = true).vides)
+
+        assertEquals(listOf(LigneBoiteVide(BoiteId("b1"), "Ramipril Biogaran 5 mg", "vidée le 14 nov.", "Remettre en stock")), deplie.boites)
+        assertNull(detail(stock = STOCK.copy(boites = STOCK.boites.filter { it.statut != StatutBoite.VIDE })).vides)
+    }
+
+    @Test
+    fun `« Remettre en stock » demande le compte réel, sans choix de raison, et exige qu'il en reste`() {
+        val b1 = STOCK.boites.first { it.id.valeur == "b1" }
+        val remise = AjustementOuvert.remise(b1.id)
+
+        val p = checkNotNull(detail(ajustement = remise, videsDepliees = true).vides).boites.single().remise
+        checkNotNull(p)
+        assertEquals(emptyList(), p.raisons)
+        assertEquals("Il en reste", p.question)
+        assertEquals("", p.quantite)
+        assertFalse(p.peutEnregistrer)
+        assertTrue(checkNotNull(detail(ajustement = remise.copy(quantite = "8"), videsDepliees = true).vides).boites.single().remise!!.peutEnregistrer)
+    }
+
+    @Test
+    fun `un ajustement se lit dans le journal avec sa raison et sa note`() {
+        val perte = Mouvement(MouvementId("m9"), BoiteId("b2"), RAMIPRIL.id, LocalDateTime(2026, 12, 19, 9, 0), TypeMouvement.AJUSTEMENT, Quantite.parse("-2"), RaisonAjustement.PERTE)
+        val autre = perte.copy(id = MouvementId("m10"), raison = RaisonAjustement.AUTRE, variation = Quantite.parse("1,5"), note = "retrouvée")
+
+        val aujourdhui = detail(journal = listOf(perte, autre)).mouvements.single()
+
+        assertEquals(
+            listOf(LigneJournal("ajustement", "Ramipril Biogaran 5 mg · autre, retrouvée", "+1½"), LigneJournal("ajustement", "Ramipril Biogaran 5 mg · perte", "-2")),
+            aujourdhui.mouvements,
+        )
+    }
+
+    @Test
+    fun `le bandeau qui suit un ajustement dit le produit, la raison et l'écart, ou que rien ne change`() {
+        val perte = STOCK.ajuster(b2.id, RaisonAjustement.PERTE, Quantite.unites(2), null, LocalDateTime(2026, 12, 19, 9, 0), IdsTest)
+        assertEquals("Ramipril Biogaran 5 mg : perte, -2 comprimés", bandeauAjustement(perte, STOCK, ORDONNANCES))
+
+        val rien = STOCK.ajuster(b2.id, RaisonAjustement.INVENTAIRE, Quantite.parse("12,5"), null, LocalDateTime(2026, 12, 19, 9, 0), IdsTest)
+        assertEquals("Inventaire noté, rien ne change", bandeauAjustement(rien, STOCK, ORDONNANCES))
+    }
 }
 
+private object IdsTest : app.mediplanner.core.Identifiants {
+    override fun ordonnance() = error("inutile")
+    override fun ligne() = error("inutile")
+    override fun boite() = error("inutile")
+    override fun mouvement() = MouvementId("m99")
+}

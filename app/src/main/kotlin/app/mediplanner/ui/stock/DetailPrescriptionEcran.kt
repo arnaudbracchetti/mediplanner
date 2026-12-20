@@ -1,6 +1,26 @@
 package app.mediplanner.ui.stock
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import app.mediplanner.core.BoiteId
+import app.mediplanner.core.RaisonAjustement
+import app.mediplanner.ui.composants.BoutonEncre
+import app.mediplanner.ui.composants.BoutonPetit
+import app.mediplanner.ui.composants.ChampTexte
+import app.mediplanner.ui.composants.Confirmation
+import app.mediplanner.ui.composants.Filet
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,6 +36,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.painterResource
+import app.mediplanner.R
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -30,25 +55,57 @@ import app.mediplanner.ui.theme.Ombre
 import app.mediplanner.ui.theme.Typo
 import app.mediplanner.ui.theme.encre
 
+/** Les gestes du détail d'une prescription : « Ajuster » et son panneau, « Boîtes vides », « Remettre en stock ». */
+data class GestesDetail(
+    val onJournal: () -> Unit,
+    val onAjuster: (BoiteId) -> Unit,
+    val onRaison: (RaisonAjustement) -> Unit,
+    val onQuantite: (String) -> Unit,
+    val onNote: (String) -> Unit,
+    val onEnregistrer: () -> Unit,
+    val onFermerAjustement: () -> Unit,
+    val onVides: () -> Unit,
+    val onRemettre: (BoiteId) -> Unit,
+)
+
 /**
  * Le détail d'une prescription, tout sur un écran (variante D) : en tête le stock et la couverture, puis les boîtes rangées
- * par produit, puis les derniers mouvements et « Tout le journal ».
+ * par produit, chacune avec « Ajuster » déplié dans sa carte, puis les derniers mouvements et « Tout le journal », enfin les
+ * boîtes vides repliées. [bandeau] : le bandeau « Annuler » qui suit un ajustement ; [erreur] : un enregistrement échoué.
  */
 @Composable
-fun DetailPrescriptionEcran(etat: DetailPrescriptionEtat, onJournal: () -> Unit, onRetour: () -> Unit) {
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
-        BarreRetour(etat.titre, onRetour, Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp).semantics { heading() }, sousTitre = etat.sousTitre)
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
-            Resume(etat)
-            Section(etat.sectionBoites.titre, etat.sectionBoites.nombre)
-            etat.aucuneBoite?.let { Texte(it, Typo.hand, Modifier.padding(bottom = 12.dp)) }
-            etat.produits.forEachIndexed { p, groupe ->
-                Texte(groupe.nom, Typo.item, Modifier.padding(top = 4.dp, bottom = 8.dp).semantics { heading() })
-                groupe.boites.forEachIndexed { i, b -> CarteDeBoite(b, p * 10 + i) }
+fun DetailPrescriptionEcran(
+    etat: DetailPrescriptionEtat,
+    gestes: GestesDetail,
+    onRetour: () -> Unit,
+    bandeau: String? = null,
+    onAnnuler: () -> Unit = {},
+    erreur: String? = null,
+) {
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
+            BarreRetour(etat.titre, onRetour, Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp).semantics { heading() }, sousTitre = etat.sousTitre)
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Resume(etat)
+                erreur?.let { Texte(it, Typo.handSm, Modifier.padding(bottom = 12.dp)) }
+                Section(etat.sectionBoites.titre, etat.sectionBoites.nombre)
+                etat.aucuneBoite?.let { Texte(it, Typo.hand, Modifier.padding(bottom = 12.dp)) }
+                etat.produits.forEachIndexed { p, groupe ->
+                    Texte(groupe.nom, Typo.item, Modifier.padding(top = 4.dp, bottom = 8.dp).semantics { heading() })
+                    groupe.boites.forEachIndexed { i, b -> CarteDeBoite(b, p * 10 + i, gestes) }
+                }
+                Section("Mouvements")
+                Journal(etat, gestes.onJournal)
+                etat.vides?.let { BoitesVidesRepliees(it, gestes) }
+                // de quoi faire défiler la dernière carte au-dessus du bandeau
+                if (bandeau != null) Box(Modifier.heightIn(min = 72.dp))
             }
-            Section("Mouvements")
-            Journal(etat, onJournal)
         }
+        Confirmation(
+            bandeau,
+            onAnnuler,
+            Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 12.dp),
+        )
     }
 }
 
@@ -72,9 +129,9 @@ private fun Resume(etat: DetailPrescriptionEtat) {
     }
 }
 
-/** La carte d'une boîte : statut, unités restantes sur initiales, entrée et péremption. */
+/** La carte d'une boîte : statut, unités restantes sur initiales, entrée et péremption ; « Ajuster », ou son panneau déplié. */
 @Composable
-private fun CarteDeBoite(b: CarteBoite, graine: Int) {
+private fun CarteDeBoite(b: CarteBoite, graine: Int, gestes: GestesDetail) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -95,6 +152,128 @@ private fun CarteDeBoite(b: CarteBoite, graine: Int) {
                 Texte(b.quantite, Typo.handLg)
             }
             Texte(b.detail, Typo.label, Modifier.padding(top = 4.dp))
+        }
+        val panneau = b.ajustement
+        if (panneau == null) {
+            BoutonPetit("Ajuster", { gestes.onAjuster(b.id) }, Modifier.padding(top = 10.dp).semantics { contentDescription = "Ajuster cette boîte, ${b.quantite}" })
+        } else {
+            Panneau(panneau, gestes, graine)
+        }
+    }
+}
+
+/** Le panneau « Ajuster » déplié dans une carte : « Pourquoi ? » et les raisons, puis la question, la note, « Enregistrer ». */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Panneau(p: PanneauAjustement, gestes: GestesDetail, graine: Int) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Filet()
+        if (p.raisons.isNotEmpty()) {
+            Texte("Pourquoi ?", Typo.label, Modifier.padding(top = 10.dp, bottom = 8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                p.raisons.forEach { r -> Raison(r, graine) { gestes.onRaison(r.raison) } }
+            }
+        }
+        p.question?.let { q ->
+            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Texte(q, Typo.small.copy(fontWeight = FontWeight(650)))
+                ChampQuantite(p.quantite, "$q, en ${p.unite}", graine, gestes.onQuantite)
+                Texte(p.unite, Typo.small)
+            }
+        }
+        p.phrase?.let { Texte(it, Typo.hand, Modifier.padding(top = 12.dp)) }
+        p.note?.let { ChampTexte("Note (facultative)", it, gestes.onNote, Modifier.padding(top = 12.dp)) }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BoutonLien("Annuler", gestes.onFermerAjustement, description = "Ne pas ajuster cette boîte")
+            if (p.raisonChoisie) {
+                // encre : valider ce qui écrit ; désactivé tant que la quantité n'est pas permise
+                BoutonEncre("Enregistrer", gestes.onEnregistrer, actif = p.peutEnregistrer)
+            }
+        }
+    }
+}
+
+/** Une raison : pilule blanche, pervenche quand elle est choisie (sélection secondaire, DESIGN.md). */
+@Composable
+private fun Raison(r: ChoixRaison, graine: Int, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = 48.dp)
+            .encre(if (r.choisie) Couleurs.Pervenche else Couleurs.Blanc, Coins.Pilule, Ombre.Petite, graine = graine + r.libelle.length)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .semantics { selected = r.choisie; contentDescription = "Raison : ${r.libelle}" }
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Texte(r.libelle, Typo.small.copy(fontWeight = FontWeight(650)))
+    }
+}
+
+/** Le champ d'une quantité, décimales permises : clavier numérique avec virgule. */
+@Composable
+private fun ChampQuantite(valeur: String, description: String, graine: Int, onValeur: (String) -> Unit) {
+    BasicTextField(
+        value = valeur,
+        onValueChange = onValeur,
+        singleLine = true,
+        textStyle = Typo.handLg.copy(textAlign = TextAlign.Center),
+        cursorBrush = SolidColor(Couleurs.Encre),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.width(80.dp).semantics { contentDescription = description },
+        decorationBox = { champ ->
+            Box(
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .encre(Couleurs.Papier, Coins.Etiquette, Ombre.Aucune, graine = graine + 29)
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) { champ() }
+        },
+    )
+}
+
+/** « Boîtes vides (N) » replié en bas du détail ; déplié, chaque boîte vide et « Remettre en stock ». */
+@Composable
+private fun BoitesVidesRepliees(v: BoitesVides, gestes: GestesDetail) {
+    val deplie = v.boites.isNotEmpty()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClickLabel = if (deplie) "Replier" else "Déplier", onClick = gestes.onVides)
+            .semantics(mergeDescendants = true) { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Texte(v.titre.uppercase(), Typo.label.copy(fontWeight = FontWeight(750), letterSpacing = 0.8.sp))
+        Texte(v.nombre, Typo.handSm.copy(fontWeight = FontWeight(700)))
+        Box(Modifier.weight(1f))
+        Image(painterResource(R.drawable.ic_chev), null, Modifier.size(18.dp).rotate(if (deplie) 180f else 0f))
+    }
+    if (!deplie) return
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 16.dp)
+            .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = 61)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+    ) {
+        v.boites.forEachIndexed { i, b ->
+            if (i > 0) Filet()
+            Column(Modifier.padding(vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                        Texte(b.nom, Typo.small.copy(fontWeight = FontWeight(700)))
+                        Texte(b.detail, Typo.label)
+                    }
+                    if (b.remise == null) BoutonPetit(b.action, { gestes.onRemettre(b.id) })
+                }
+                b.remise?.let { Panneau(it, gestes, 61 + i) }
+            }
         }
     }
 }

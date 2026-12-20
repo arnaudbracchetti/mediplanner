@@ -23,6 +23,7 @@ import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
 import app.mediplanner.core.Produit
 import app.mediplanner.core.Quantite
+import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.Rattachement
 import app.mediplanner.core.Rythme
 import app.mediplanner.core.SeuilCouverture
@@ -139,6 +140,13 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         ajouterRemplacement(db)
         creerBoites(db)
         ajouterSeuilsEtReglages(db)
+        ajouterRaisonsAjustement(db)
+    }
+
+    /** La raison d'un ajustement et sa note facultative ; null pour les autres mouvements. */
+    private fun ajouterRaisonsAjustement(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE mouvement ADD COLUMN raison TEXT")
+        db.execSQL("ALTER TABLE mouvement ADD COLUMN note TEXT")
     }
 
     /** Seuil minimum d'une ligne « si besoin » (valeur, et UNITES ou BOITES), null sans seuil ; réglages, une valeur par clé. */
@@ -232,6 +240,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 7) creerBoites(db)
         // version 8 : seuil minimum d'un « si besoin » et réglages (ticket #54)
         if (ancienne < 8) ajouterSeuilsEtReglages(db)
+        // version 9 : raison et note des ajustements (ticket #56)
+        if (ancienne < 9) ajouterRaisonsAjustement(db)
     }
 
     override fun lireSeuilCouverture(): SeuilCouverture =
@@ -324,6 +334,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                             le = LocalDateTime.parse(c.texte("le")),
                             type = TypeMouvement.valueOf(c.texte("type")),
                             variation = Quantite.milliemes(c.getLong(c.getColumnIndexOrThrow("variation"))),
+                            raison = c.texteOuNull("raison")?.let(RaisonAjustement::valueOf),
+                            note = c.texteOuNull("note"),
                         ),
                     )
                 }
@@ -360,7 +372,9 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                     // la génération des prises n'existe pas encore (ADR 0011) : rien à recalculer
                     Effet.PrisesARecalculer -> Unit
                     is Effet.BoiteEntree -> inserer(db, effet.boite)
+                    is Effet.BoiteModifiee -> modifier(db, effet.boite)
                     is Effet.MouvementAjoute -> inserer(db, effet.mouvement)
+                    is Effet.MouvementEfface -> effacer(db, effet.mouvement)
                 }
             }
             db.setTransactionSuccessful()
@@ -515,6 +529,21 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         db.insertOrThrow("boite", null, valeurs)
     }
 
+    /** Seuls les unités restantes, le statut et la date où elle s'est vidée changent ; le reste d'une boîte ne bouge plus. */
+    private fun modifier(db: SQLiteDatabase, b: Boite) {
+        val valeurs = ContentValues().apply {
+            put("unites_restantes", b.unitesRestantes.milliemes)
+            put("statut", b.statut.name)
+            put("videe_le", b.videeLe?.toString())
+        }
+        check(db.update("boite", valeurs, "id = ?", arrayOf(b.id.valeur)) == 1) { "Boîte inconnue : ${b.id.valeur}" }
+    }
+
+    /** Seule exception au journal jamais réécrit : « Annuler » juste après un ajustement. */
+    private fun effacer(db: SQLiteDatabase, id: MouvementId) {
+        check(db.delete("mouvement", "id = ?", arrayOf(id.valeur)) == 1) { "Mouvement inconnu : ${id.valeur}" }
+    }
+
     /** Le journal ne se réécrit jamais : un mouvement s'ajoute. */
     private fun inserer(db: SQLiteDatabase, m: Mouvement) {
         val valeurs = ContentValues().apply {
@@ -524,6 +553,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             put("le", m.le.toString())
             put("type", m.type.name)
             put("variation", m.variation.milliemes)
+            put("raison", m.raison?.name)
+            put("note", m.note)
         }
         db.insertOrThrow("mouvement", null, valeurs)
     }
@@ -583,7 +614,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 8
+        private const val VERSION = 9
         private const val REGLAGE_SEUIL_COUVERTURE = "seuil_couverture"
         private const val NATURE_A_RENOUVELER = "A_RENOUVELER"
         private const val NATURE_PONCTUELLE = "PONCTUELLE"

@@ -29,6 +29,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
     val confirmation by vm.confirmation.collectAsStateWithLifecycle()
     val erreur by vm.erreur.collectAsStateWithLifecycle()
     val detail by vm.detail.collectAsStateWithLifecycle()
+    val bandeau by vm.bandeau.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LifecycleStartEffect(vm) {
         vm.relire()
@@ -45,7 +46,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
     val o = ordonnances ?: Ordonnances(emptyList())
     val s = stock ?: Stock(emptyList(), emptyList(), emptyList())
     val d = detail
-    val etatDetail = d?.let { detailPrescription(it.ligne, o, s, it.journal, aujourdhui, seuil, it.journalDeplie) }
+    val etatDetail = d?.let { detailPrescription(it.ligne, o, s, it.journal, aujourdhui, seuil, it.journalDeplie, it.ajustement, it.videsDepliees) }
     // une prescription retirée ou archivée ailleurs n'a plus de détail : retour à l'onglet
     LaunchedEffect(d?.ligne, etatDetail == null, ordonnances != null) {
         if (d != null && etatDetail == null && ordonnances != null) vm.fermerDetail()
@@ -53,7 +54,24 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
     when (e?.etape) {
         null -> if (d != null && etatDetail != null) {
             BackHandler(onBack = vm::fermerDetail)
-            DetailPrescriptionEcran(etatDetail, vm::basculerJournal, vm::fermerDetail)
+            DetailPrescriptionEcran(
+                etatDetail,
+                GestesDetail(
+                    onJournal = vm::basculerJournal,
+                    onAjuster = vm::ajuster,
+                    onRaison = vm::choisirRaison,
+                    onQuantite = vm::quantiteAjustement,
+                    onNote = vm::noteAjustement,
+                    onEnregistrer = vm::enregistrerAjustement,
+                    onFermerAjustement = vm::fermerAjustement,
+                    onVides = vm::basculerVides,
+                    onRemettre = vm::remettreEnStock,
+                ),
+                vm::fermerDetail,
+                bandeau = bandeau?.texte,
+                onAnnuler = vm::annulerAjustement,
+                erreur = erreur,
+            )
         } else {
             OngletStockEcran(ongletStock(o, s, aujourdhui, seuil), confirmation, onEntrer = vm::commencerEntree, onCarte = vm::ouvrirDetail)
         }

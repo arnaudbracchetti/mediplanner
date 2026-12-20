@@ -28,6 +28,9 @@ import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
 import app.mediplanner.core.Produit
+import app.mediplanner.core.RaisonAjustement
+import app.mediplanner.core.Identifiants
+import app.mediplanner.core.OrdonnanceId as IdOrdonnance
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Rythme
 import app.mediplanner.core.SeuilCouverture
@@ -205,7 +208,57 @@ class StockCaptureTest {
         Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
             DetailPrescriptionEcran(
                 checkNotNull(detailPrescription(ramipril.id, ordonnances, detailRamipril, journalRamipril, aujourdhui, SeuilCouverture.PAR_DEFAUT, false)),
-                {}, {},
+                gestesDetail, {},
+            )
+        }
+    }
+
+    private val gestesDetail = GestesDetail({}, {}, {}, {}, {}, {}, {}, {}, {})
+
+    @Test
+    fun ajuster() = capturer("stock-8-ajuster-une-boite.png") {
+        val b1 = detailRamipril.boites.first { it.id == BoiteId("b1") }
+        val ouvert = AjustementOuvert(b1.id).avecRaison(RaisonAjustement.INVENTAIRE, b1).copy(quantite = "7,5")
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            DetailPrescriptionEcran(
+                checkNotNull(detailPrescription(ramipril.id, ordonnances, detailRamipril, journalRamipril, aujourdhui, SeuilCouverture.PAR_DEFAUT, false, ouvert)),
+                gestesDetail, {},
+            )
+        }
+    }
+
+    private val ids = object : Identifiants {
+        override fun ordonnance() = IdOrdonnance("o9")
+        override fun ligne() = LigneId("l9")
+        override fun boite() = BoiteId("b99")
+        override fun mouvement() = MouvementId("m9")
+    }
+
+    @Test
+    fun apresAjustement() = capturer("stock-9-ajustement-annuler.png") {
+        val perte = detailRamipril.ajuster(BoiteId("b1"), RaisonAjustement.PERTE, Quantite.unites(2), null, LocalDateTime(2026, 12, 19, 11, 0), ids)
+        val journal = journalRamipril + perte.effets.filterIsInstance<app.mediplanner.core.Effet.MouvementAjoute>().map { it.mouvement }
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            DetailPrescriptionEcran(
+                checkNotNull(detailPrescription(ramipril.id, ordonnances, perte.stock, journal, aujourdhui, SeuilCouverture.PAR_DEFAUT, false)),
+                gestesDetail, {},
+                bandeau = bandeauAjustement(perte, detailRamipril, ordonnances),
+            )
+        }
+    }
+
+    @Test
+    fun boitesVides() = capturer("stock-10-boites-vides.png") {
+        val vides = stock.copy(
+            boites = stock.boites +
+                Boite(BoiteId("b12"), pRamipril.cip13, ramipril.id, Quantite.unites(30), Quantite.ZERO, StatutBoite.VIDE, LocalDate(2026, 10, 2), LocalDate(2026, 11, 14)) +
+                Boite(BoiteId("b13"), pRamipril.cip13, ramipril.id, Quantite.unites(30), Quantite.ZERO, StatutBoite.VIDE, LocalDate(2026, 9, 1), LocalDate(2026, 10, 17)),
+        )
+        val remise = AjustementOuvert.remise(BoiteId("b12")).copy(quantite = "12")
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            DetailPrescriptionEcran(
+                checkNotNull(detailPrescription(ramipril.id, ordonnances, vides, journalRamipril.take(1), aujourdhui, SeuilCouverture.PAR_DEFAUT, false, remise, videsDepliees = true)),
+                gestesDetail, {},
             )
         }
     }

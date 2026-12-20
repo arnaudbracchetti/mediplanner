@@ -214,7 +214,7 @@ fun recapitulatifEntree(brouillon: BrouillonEntree, ordonnances: Ordonnances, ra
 /** « comprimé(s) » : l'unité d'une valeur qu'on ne connaît pas encore. */
 private fun unitesIndefinies(unite: UniteLigne) = if (unite == UniteLigne.ML || unite == UniteLigne.AUTRE) unite.libelle else "${unite.libelle}(s)"
 
-/** Un ratio écrit pour le champ : « 2 », « 0,5 », « 1,25 », sans fraction. */
+/** Un ratio ou une quantité écrits pour le champ : « 2 », « 0,5 », « 12,5 », sans fraction. */
 internal fun decimal(q: Quantite): String {
     val entier = q.milliemes / 1000
     val reste = q.milliemes % 1000
