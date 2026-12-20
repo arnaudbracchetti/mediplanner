@@ -83,4 +83,27 @@ class DenominationCommuneTest {
             base.rechercherSpecialites("paracetamol 1").specialites.map { it.libelleCourt },
         )
     }
+
+    @Test
+    fun `une dénomination commune dosée en sel garde le sel dans son libellé, et masque quand même le générique de laboratoire`() {
+        val base = BaseMedicamentsEnMemoire(
+            specialites = listOf(
+                SpecialiteFaux("1", "ACTISKENAN 10 mg, gélule", listOf("sulfate de morphine")),
+                SpecialiteFaux("2", "MORPHINE ARROW 10 mg, gélule", listOf("sulfate de morphine")),
+            ),
+            groupes = emptyList(),
+            denominations = listOf(DenominationCommuneFaux("morphine sulfate 10 mg / gelule", "Morphine (sulfate) 10 mg", UniteLigne.GELULE, listOf("1", "2"))),
+        )
+        assertEquals(listOf("Morphine (sulfate) 10 mg", "Actiskenan 10 mg"), base.rechercher("morphine").map { it.libelleCourt })
+    }
+
+    @Test
+    fun `les substances se lisent dans le libellé sans sel ni dosage, même un libellé mal formé`() {
+        assertEquals(
+            listOf("morphine", "paracetamol"),
+            DenominationCommune("k", "Morphine (sulfate) 10 mg + paracétamol 500 mg", UniteLigne.COMPRIME).substances,
+        )
+        assertEquals(listOf("codeine"), DenominationCommune("k", "Codéine 30 mg +  + ", UniteLigne.COMPRIME).substances)
+        assertEquals(emptyList(), DenominationCommune("k", "", UniteLigne.COMPRIME).substances)
+    }
 }

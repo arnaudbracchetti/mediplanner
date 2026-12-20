@@ -107,10 +107,20 @@ data class DenominationCommune(val cle: String, val libelle: String, override va
     override val libelleCourt get() = libelle
     override val forme get() = unite.libelle
 
-    /** Les noms de ses substances, normalisés et sans dosage : « codeine », « paracetamol ». */
+    /**
+     * Les noms de ses substances, normalisés, sans sel ni dosage : « codeine », « paracetamol » ; « morphine » pour
+     * « Morphine (sulfate) 10 mg ». Un morceau du libellé sans nom est ignoré.
+     */
     val substances: List<String>
-        get() = libelle.split(" + ").map { c -> normaliser(c).split(' ').takeWhile { mot -> !mot.first().isDigit() }.joinToString(" ") }
+        get() = libelle.split(" + ").map { c ->
+            normaliser(c.replace(ENTRE_PARENTHESES, " ")).split(' ')
+                .takeWhile { mot -> mot.firstOrNull()?.isDigit() != true }
+                .filter { it.isNotEmpty() }
+                .joinToString(" ")
+        }.filter { it.isNotEmpty() }
 }
+
+private val ENTRE_PARENTHESES = Regex("""\([^()]*\)""")
 
 /** Nombre de résultats proposés d'un coup : l'autocomplétion s'y arrête, « Saisir à la main » propose la suite. */
 const val MAX_RESULTATS = 20
