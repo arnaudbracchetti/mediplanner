@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 class IdentifiantPublicationTest {
     @Test
     fun `l'identifiant porte le schéma, puis la date et l'heure UTC de la construction`() {
-        assertEquals("base-v1-20260305-0907", SchemaBaseMedicaments.identifiantPublication(LocalDateTime(2026, 3, 5, 9, 7)))
+        assertEquals("base-v2-20260305-0907", SchemaBaseMedicaments.identifiantPublication(LocalDateTime(2026, 3, 5, 9, 7)))
     }
 
     @Test
