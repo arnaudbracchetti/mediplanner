@@ -130,15 +130,17 @@ data class Ordonnances(val liste: List<Ordonnance>) {
 
     /**
      * La ligne du traitement qui porte déjà le médicament de [ligne], sur une ordonnance active hors de [sauf] :
-     * même rattachement, ou même libellé (casse et espaces ignorés) quand l'une des deux lignes est libre.
+     * deux rattachements qui désignent le même médicament dans la [base] (voir [memeMedicament]),
+     * ou même libellé (casse et espaces ignorés) quand l'une des deux lignes est libre.
      * Les ordonnances en attente et archivées, et les lignes retirées, ne comptent pas.
      */
-    fun doublon(ligne: BrouillonLigne, sauf: Set<OrdonnanceId> = emptySet()): Doublon? = liste.asSequence()
+    fun doublon(base: BaseMedicaments, ligne: BrouillonLigne, sauf: Set<OrdonnanceId> = emptySet()): Doublon? = liste.asSequence()
         .filter { it.statut == StatutOrdonnance.ACTIVE && it.id !in sauf }
         .flatMap { o -> o.lignes.asSequence().filter { !it.estRetiree }.map { Doublon(o, it) } }
         .firstOrNull { (_, l) ->
-            if (l.rattachement != null && ligne.rattachement != null) l.rattachement == ligne.rattachement
-            else memeLibelle(l.libelle, ligne.libelle)
+            val a = l.rattachement
+            val b = ligne.rattachement
+            if (a != null && b != null) base.memeMedicament(a, b) else memeLibelle(l.libelle, ligne.libelle)
         }
 
     /**

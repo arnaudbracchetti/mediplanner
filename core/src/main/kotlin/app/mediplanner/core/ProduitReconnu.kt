@@ -22,6 +22,7 @@ data class Produit(val id: ProduitId, val cip13: String?, val nom: String, val c
  * Un produit reconnu dans la base médicaments par son CIP13, au scan. [substituables] : la spécialité du produit,
  * puis le princeps, puis les autres membres de son groupe générique ; la seule spécialité du produit
  * quand elle n'a pas de groupe. [princeps] : les spécialités de référence du groupe (parfois plusieurs, ex. Eupantol et Inipomp).
+ * Les substituables servent à reconnaître une ligne à l'entrée d'une boîte ; la saisie d'une ligne propose [choix].
  */
 data class ProduitReconnu(
     val presentation: Presentation,
@@ -34,9 +35,28 @@ data class ProduitReconnu(
         get() = Produit(presentation.cip13, specialite.libelleCourt, presentation.conditionnement, presentation.unites)
 
     /** Les substituables dont le libellé contient un mot commençant par chaque mot de [filtre], sans casse ni accents. */
-    fun substituables(filtre: String): List<Specialite> {
+    fun substituables(filtre: String): List<Specialite> = substituables.filter { correspond(it, filtre) }
+
+    /**
+     * Pour la saisie d'une ligne après un scan : ce qu'on peut choisir comme nom écrit sur l'ordonnance, filtré comme
+     * [substituables]. D'abord le groupe générique (le nom sans laboratoire), puis les princeps. Les génériques de
+     * laboratoire, y compris la spécialité scannée, sont masqués tant que le groupe correspond au filtre : ils
+     * n'apparaissent qu'en tapant le nom du laboratoire. Sans groupe, la seule spécialité du produit.
+     */
+    fun choix(filtre: String): List<EntreeMedicament> {
+        if (groupe == null) return substituables(filtre)
+        val sansLaboratoire = listOf(groupe) + princeps
+        val generiques = substituables.filter { it !in princeps }.takeUnless { correspond(groupe, filtre) }.orEmpty()
+        return (sansLaboratoire + generiques).filter { correspond(it, filtre) }
+    }
+
+    /** Le choix présélectionné : le groupe générique pour une boîte de générique, la spécialité scannée pour une marque ou sans groupe. */
+    val preselection: EntreeMedicament
+        get() = groupe?.takeIf { specialite !in princeps } ?: specialite
+
+    private fun correspond(entree: EntreeMedicament, filtre: String): Boolean {
         val mots = normaliser(filtre).split(' ').filter { it.isNotEmpty() }
-        return substituables.filter { s -> " ${normaliser(s.libelleCourt)}".let { libelle -> mots.all { " $it" in libelle } } }
+        return " ${normaliser(entree.libelleCourt)}".let { libelle -> mots.all { " $it" in libelle } }
     }
 }
 

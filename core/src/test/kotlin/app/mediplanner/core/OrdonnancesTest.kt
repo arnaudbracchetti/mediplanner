@@ -150,6 +150,35 @@ class ScanPendantLaSaisieTest {
     }
 
     @Test
+    fun `choisir le groupe rattache la ligne au groupe, avec son libellé court et son unité, et garde le produit scanné`() {
+        val ligne = BrouillonLigne.depuisProduit(biogaran, biogaran.groupe!!)
+        assertEquals("Ramipril 5 mg", ligne.libelle)
+        assertEquals(Rattachement.GroupeGenerique("101"), ligne.rattachement)
+        assertEquals(UniteLigne.COMPRIME, ligne.unite)
+        assertEquals(biogaran.produit, ligne.produitScanne)
+    }
+
+    @Test
+    fun `sans choix, la ligne prend la présélection, le groupe pour une boîte de générique`() {
+        assertEquals(Rattachement.GroupeGenerique("101"), BrouillonLigne.depuisProduit(biogaran).rattachement)
+    }
+
+    @Test
+    fun `on ne peut pas choisir une entrée étrangère au produit scanné`() {
+        assertFailsWith<IllegalArgumentException> { BrouillonLigne.depuisProduit(biogaran, base.groupe("102")!!) }
+    }
+
+    @Test
+    fun `à la validation, le produit scanné garde son équivalence de ratio 1 avec une ligne rattachée au groupe`() {
+        val brouillon = avecLigne(BrouillonLigne.depuisProduit(biogaran, biogaran.groupe!!))
+        val effets = Ordonnances(emptyList()).creer(brouillon, identifiants()).effets
+        assertEquals(
+            listOf(Effet.EquivalenceCreee(Equivalence(ProduitId(CIP_RAMIPRIL_BIOGARAN), LigneId("l1"), Quantite.unites(1)))),
+            effets.filterIsInstance<Effet.EquivalenceCreee>(),
+        )
+    }
+
+    @Test
     fun `un produit sans groupe préremplit la ligne, et le nom reste modifiable`() {
         val levothyrox = base.reconnaitre(CIP_LEVOTHYROX)!!
         val ligne = BrouillonLigne.depuisProduit(levothyrox).avecLibelle("Levothyrox 75")

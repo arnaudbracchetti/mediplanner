@@ -28,53 +28,94 @@ private fun ajoutee(libelle: String, rattachement: Rattachement? = null) =
 
 class DoublonsTest {
     private val ordonnances = Ordonnances(listOf(DURAND))
+    private val base = BaseMedicamentsEnMemoire.demo()
 
     @Test
     fun `une ligne rattachée à la même spécialité qu'une ligne d'une autre ordonnance active est un doublon, avec son prescripteur`() {
-        val doublon = ordonnances.doublon(ajoutee("Kardégic 75", KARDEGIC))
+        val doublon = ordonnances.doublon(base, ajoutee("Kardégic 75", KARDEGIC))
         assertEquals("Dr Durand", doublon?.prescripteur)
         assertEquals(LigneId("l1"), doublon?.ligne?.id)
     }
 
     @Test
     fun `une ligne rattachée au même groupe générique est un doublon, même avec un autre libellé`() {
-        assertEquals(LigneId("l2"), ordonnances.doublon(ajoutee("Triatec 5 mg", GROUPE_RAMIPRIL))?.ligne?.id)
+        assertEquals(LigneId("l2"), ordonnances.doublon(base, ajoutee("Triatec 5 mg", GROUPE_RAMIPRIL))?.ligne?.id)
+    }
+
+    @Test
+    fun `une spécialité et son groupe générique sont un doublon, dans les deux sens`() {
+        val triatec = Rattachement.Specialite("60001")
+        val groupe = Rattachement.GroupeGenerique("101")
+        val avecTriatec = Ordonnances(listOf(ordonnance("o2", "Dr Roux", StatutOrdonnance.ACTIVE, ligne("l5", "Triatec 5 mg", triatec))))
+        val doublon = avecTriatec.doublon(base, ajoutee("Ramipril 5 mg", groupe))
+        assertEquals("Dr Roux", doublon?.prescripteur)
+        assertEquals(LigneId("l5"), doublon?.ligne?.id)
+
+        val avecGroupe = Ordonnances(listOf(ordonnance("o2", "Dr Roux", StatutOrdonnance.ACTIVE, ligne("l5", "Ramipril 5 mg", groupe))))
+        assertEquals(LigneId("l5"), avecGroupe.doublon(base, ajoutee("Triatec 5 mg", triatec))?.ligne?.id)
+    }
+
+    @Test
+    fun `deux spécialités du même groupe générique sont un doublon`() {
+        val avecTriatec = Ordonnances(listOf(ordonnance("o2", "Dr Roux", StatutOrdonnance.ACTIVE, ligne("l5", "Triatec 5 mg", Rattachement.Specialite("60001")))))
+        assertEquals(LigneId("l5"), avecTriatec.doublon(base, ajoutee("Ramipril Biogaran 5 mg", Rattachement.Specialite("60003")))?.ligne?.id)
+    }
+
+    @Test
+    fun `une spécialité d'un autre groupe, ou sans groupe, n'est pas un doublon`() {
+        val avecTriatec = Ordonnances(listOf(ordonnance("o2", "Dr Roux", StatutOrdonnance.ACTIVE, ligne("l5", "Triatec 5 mg", Rattachement.Specialite("60001")))))
+        assertNull(avecTriatec.doublon(base, ajoutee("Triatec 2,5 mg", Rattachement.Specialite("60002"))))
+        assertNull(avecTriatec.doublon(base, ajoutee("Triatec 2,5 mg", Rattachement.GroupeGenerique("102"))))
+        assertNull(avecTriatec.doublon(base, ajoutee("Levothyrox 75", Rattachement.Specialite("60005"))))
+        val avecLevothyrox = Ordonnances(listOf(ordonnance("o2", "Dr Roux", StatutOrdonnance.ACTIVE, ligne("l5", "Levothyrox 75", Rattachement.Specialite("60005")))))
+        assertNull(avecLevothyrox.doublon(base, ajoutee("Triatec 5 mg", Rattachement.Specialite("60001"))))
+    }
+
+    @Test
+    fun `une spécialité du même groupe ne compte pas sur une ordonnance en attente ou archivée, ni sur une ligne retirée`() {
+        val triatec = ligne("l5", "Triatec 5 mg", Rattachement.Specialite("60001"))
+        listOf(
+            ordonnance("o2", "Dr Roux", StatutOrdonnance.EN_ATTENTE, triatec),
+            ordonnance("o2", "Dr Roux", StatutOrdonnance.ARCHIVEE, triatec),
+            ordonnance("o2", "Dr Roux", StatutOrdonnance.ACTIVE, triatec.copy(retireeLe = LE_13)),
+        ).forEach { o -> assertNull(Ordonnances(listOf(o)).doublon(base, ajoutee("Ramipril 5 mg", Rattachement.GroupeGenerique("101")))) }
     }
 
     @Test
     fun `une ligne rattachée ailleurs n'est pas un doublon, même avec le même libellé`() {
-        assertNull(ordonnances.doublon(ajoutee("Ramipril 5 mg", Rattachement.GroupeGenerique("9999"))))
-        assertNull(ordonnances.doublon(ajoutee("Kardégic 75 mg", Rattachement.GroupeGenerique("60234100"))))
+        assertNull(ordonnances.doublon(base, ajoutee("Ramipril 5 mg", Rattachement.GroupeGenerique("9999"))))
+        assertNull(ordonnances.doublon(base, ajoutee("Kardégic 75 mg", Rattachement.GroupeGenerique("60234100"))))
+        assertNull(ordonnances.doublon(base, ajoutee("Ramipril 5 mg", Rattachement.Specialite("60001"))))
     }
 
     @Test
     fun `une ligne libre est un doublon si son libellé est le même, casse et espaces ignorés`() {
-        assertEquals(LigneId("l3"), ordonnances.doublon(ajoutee(" magnésium b6 "))?.ligne?.id)
-        assertEquals(LigneId("l1"), ordonnances.doublon(ajoutee("KARDÉGIC 75 MG"))?.ligne?.id)
-        assertNull(ordonnances.doublon(ajoutee("Magnésium")))
+        assertEquals(LigneId("l3"), ordonnances.doublon(base, ajoutee(" magnésium b6 "))?.ligne?.id)
+        assertEquals(LigneId("l1"), ordonnances.doublon(base, ajoutee("KARDÉGIC 75 MG"))?.ligne?.id)
+        assertNull(ordonnances.doublon(base, ajoutee("Magnésium")))
     }
 
     @Test
     fun `une ligne rattachée est un doublon d'une ligne libre de même libellé`() {
-        assertEquals(LigneId("l3"), ordonnances.doublon(ajoutee("Magnésium B6", Rattachement.Specialite("61234567")))?.ligne?.id)
+        assertEquals(LigneId("l3"), ordonnances.doublon(base, ajoutee("Magnésium B6", Rattachement.Specialite("61234567")))?.ligne?.id)
     }
 
     @Test
     fun `une ligne retirée ne compte pas`() {
         val retiree = DURAND.copy(lignes = DURAND.lignes.map { it.copy(retireeLe = LE_13) })
-        assertNull(Ordonnances(listOf(retiree)).doublon(ajoutee("Kardégic 75", KARDEGIC)))
+        assertNull(Ordonnances(listOf(retiree)).doublon(base, ajoutee("Kardégic 75", KARDEGIC)))
     }
 
     @Test
     fun `les ordonnances archivées et en attente ne comptent pas`() {
         listOf(StatutOrdonnance.ARCHIVEE, StatutOrdonnance.EN_ATTENTE).forEach { statut ->
-            assertNull(Ordonnances(listOf(DURAND.copy(statut = statut))).doublon(ajoutee("Kardégic 75", KARDEGIC)))
+            assertNull(Ordonnances(listOf(DURAND.copy(statut = statut))).doublon(base, ajoutee("Kardégic 75", KARDEGIC)))
         }
     }
 
     @Test
     fun `l'ordonnance qu'on modifie ne compte pas`() {
-        assertNull(ordonnances.doublon(ajoutee("Kardégic 75", KARDEGIC), sauf = setOf(DURAND.id)))
+        assertNull(ordonnances.doublon(base, ajoutee("Kardégic 75", KARDEGIC), sauf = setOf(DURAND.id)))
     }
 
     @Test
@@ -95,6 +136,6 @@ class DoublonsTest {
     @Test
     fun `parmi plusieurs ordonnances actives, le prescripteur nommé est celui de l'ordonnance où figure le médicament`() {
         val martin = ordonnance("o2", "Dr Martin", StatutOrdonnance.ACTIVE, ligne("l4", "Levothyrox 75"))
-        assertEquals("Dr Martin", Ordonnances(listOf(DURAND, martin)).doublon(ajoutee("Levothyrox 75"))?.prescripteur)
+        assertEquals("Dr Martin", Ordonnances(listOf(DURAND, martin)).doublon(base, ajoutee("Levothyrox 75"))?.prescripteur)
     }
 }

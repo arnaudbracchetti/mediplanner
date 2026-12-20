@@ -43,6 +43,37 @@ class ReconnaissanceProduitTest {
     }
 
     @Test
+    fun `pour la saisie, une boîte de générique propose d'abord le groupe, présélectionné, puis le princeps`() {
+        val reconnu = base.reconnaitre(CIP_RAMIPRIL_BIOGARAN)!!
+        assertEquals(listOf("Ramipril 5 mg", "Triatec 5 mg"), reconnu.choix("").map { it.libelleCourt })
+        assertEquals<EntreeMedicament?>(base.groupe("101"), reconnu.preselection)
+    }
+
+    @Test
+    fun `pour la saisie, une boîte de marque propose aussi le groupe en tête, mais la marque scannée est présélectionnée`() {
+        val reconnu = base.reconnaitre(CIP_TRIATEC)!!
+        assertEquals(listOf("Ramipril 5 mg", "Triatec 5 mg"), reconnu.choix("").map { it.libelleCourt })
+        assertEquals<EntreeMedicament?>(base.specialite("60001"), reconnu.preselection)
+    }
+
+    @Test
+    fun `les génériques de laboratoire n'apparaissent que si le filtre contient le nom du laboratoire`() {
+        val reconnu = base.reconnaitre(CIP_RAMIPRIL_BIOGARAN)!!
+        assertEquals(listOf("Ramipril 5 mg"), reconnu.choix("ramipril 5").map { it.libelleCourt })
+        assertEquals(listOf("Ramipril biogaran 5 mg"), reconnu.choix("ramipril bio").map { it.libelleCourt })
+        assertEquals(listOf("Ramipril arrow 5 mg"), reconnu.choix("ARROW").map { it.libelleCourt })
+        assertEquals(listOf("Triatec 5 mg"), reconnu.choix("tri").map { it.libelleCourt })
+        assertEquals(emptyList(), reconnu.choix("kardegic"))
+    }
+
+    @Test
+    fun `une boîte sans groupe générique ne propose qu'elle-même, présélectionnée`() {
+        val reconnu = base.reconnaitre(CIP_LEVOTHYROX)!!
+        assertEquals(listOf("Levothyrox 75 microgrammes"), reconnu.choix("").map { it.libelleCourt })
+        assertEquals<EntreeMedicament>(reconnu.specialite, reconnu.preselection)
+    }
+
+    @Test
     fun `le produit copie le nom, le conditionnement et les unités par boîte lus dans la base`() {
         assertEquals(
             Produit("3400930000038", "Ramipril biogaran 5 mg", "plaquette(s) PVC aluminium de 90 comprimé(s)", 90),

@@ -8,7 +8,6 @@ import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Moment
 import app.mediplanner.core.ProduitReconnu
 import app.mediplanner.core.Quantite
-import app.mediplanner.core.Specialite
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.UniteSeuil
 import kotlinx.datetime.DayOfWeek
@@ -33,19 +32,20 @@ sealed interface Etape {
     data class Scan(val texteRecherche: String) : Etape
 
     /**
-     * Les médicaments substituables au produit scanné, pour retrouver le nom écrit sur l'ordonnance.
-     * [choisie] : la spécialité touchée, celle du produit scanné au départ.
+     * Les médicaments substituables au produit scanné, pour retrouver le nom écrit sur l'ordonnance : le nom sans laboratoire
+     * d'abord, puis les princeps ; les génériques de laboratoire n'apparaissent qu'en tapant leur nom ([ProduitReconnu.choix]).
+     * [choisie] : l'entrée touchée, au départ la présélection du produit reconnu.
      */
     data class Substituables(
         val reconnu: ProduitReconnu,
         val texteRecherche: String,
-        val choisie: Specialite = reconnu.specialite,
+        val choisie: EntreeMedicament = reconnu.preselection,
         val filtre: String = "",
     ) : Etape {
-        val visibles: List<Specialite> get() = reconnu.substituables(filtre)
+        val visibles: List<EntreeMedicament> get() = reconnu.choix(filtre)
 
-        /** La spécialité choisie si le filtre la laisse visible, sinon la première visible. */
-        val selection: Specialite? get() = choisie.takeIf { it in visibles } ?: visibles.firstOrNull()
+        /** L'entrée choisie si le filtre la laisse visible, sinon la première visible. */
+        val selection: EntreeMedicament? get() = choisie.takeIf { it in visibles } ?: visibles.firstOrNull()
     }
 
     /**
@@ -119,9 +119,9 @@ interface ParcoursLigne<P : ParcoursLigne<P>> {
 
     fun filtrerSubstituables(texte: String): P = (etape as? Etape.Substituables)?.let { avecEtape(it.copy(filtre = texte)) } ?: moi
 
-    fun selectionner(specialite: Specialite): P = (etape as? Etape.Substituables)?.let { avecEtape(it.copy(choisie = specialite)) } ?: moi
+    fun selectionner(entree: EntreeMedicament): P = (etape as? Etape.Substituables)?.let { avecEtape(it.copy(choisie = entree)) } ?: moi
 
-    /** La ligne prend le nom de la spécialité sélectionnée et s'y rattache ; sans sélection visible, rien ne change. */
+    /** La ligne prend le libellé court et l'unité de l'entrée sélectionnée et s'y rattache ; sans sélection visible, rien ne change. */
     fun choisirSubstituable(): P = (etape as? Etape.Substituables)?.let { e ->
         e.selection?.let { avecEtape(Etape.Posologie(BrouillonLigne.depuisProduit(e.reconnu, it), it)) }
     } ?: moi

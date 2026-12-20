@@ -37,7 +37,7 @@ class EnAttenteEtatTest {
         ids,
     ).ordonnances
     private val martin = existantes.liste.single()
-    private val saisie = SaisieOrdonnance.nouvelle(LocalDate(2026, 12, 13), existantes).avecPrescripteur("Dr Martin").avecDuree("3")
+    private val saisie = SaisieOrdonnance.nouvelle(LocalDate(2026, 12, 13), SANS_GROUPE, existantes).avecPrescripteur("Dr Martin").avecDuree("3")
         .choisirRemplacee(martin.id)
     private val ordonnances = saisie.valider(existantes, aujourdhui, ids, Demarrage.PLUS_TARD).ordonnances
     private val enAttente = ordonnances.liste.last()
@@ -87,13 +87,13 @@ class EnAttenteEtatTest {
 
     @Test
     fun `l'ancienne ordonnance n'est plus proposée dans Elle remplace laquelle`() {
-        val autre = SaisieOrdonnance.nouvelle(aujourdhui, ordonnances).avecPrescripteur("Dr Martin").avecDuree("3")
+        val autre = SaisieOrdonnance.nouvelle(aujourdhui, SANS_GROUPE, ordonnances).avecPrescripteur("Dr Martin").avecDuree("3")
         assertNull(saisieEtat(autre).question)
     }
 
     @Test
     fun `passer l'ancienne ordonnance à ponctuelle est refusé tant que l'ordonnance en attente la remplace`() {
-        val m = ModificationOrdonnance.de(martin, ordonnances).ponctuelle()
+        val m = ModificationOrdonnance.de(martin, SANS_GROUPE, ordonnances).ponctuelle()
         val e = revueEtat(m.brouillon)
         assertFalse(e.peutContinuer)
         assertEquals("Supprime ou démarre d'abord l'ordonnance en attente.", e.aide)
@@ -101,7 +101,7 @@ class EnAttenteEtatTest {
 
     @Test
     fun `une ordonnance en attente se modifie sur l'écran de revue et reste en attente`() {
-        val m = ModificationOrdonnance.de(enAttente, ordonnances).modifierLigne(0).plus(Moment.SOIR).ajouterLigne()
+        val m = ModificationOrdonnance.de(enAttente, SANS_GROUPE, ordonnances).modifierLigne(0).plus(Moment.SOIR).ajouterLigne()
         assertTrue(revueEtat(m.brouillon).peutContinuer)
         val recap = recapitulatifEtat(m.brouillon, aujourdhui)
         assertEquals("Valider les modifications", recap.bouton)
@@ -113,7 +113,7 @@ class EnAttenteEtatTest {
 
     @Test
     fun `une ligne ajoutée à l'ordonnance en attente n'est pas un doublon de l'ordonnance qu'elle remplace`() {
-        val m = ModificationOrdonnance.de(enAttente, ordonnances)
+        val m = ModificationOrdonnance.de(enAttente, SANS_GROUPE, ordonnances)
             .ouvrirRecherche().taper("Levothyrox 75").utiliserTelQuel().plus(Moment.MATIN).ajouterLigne()
         assertEquals(Etape.EnTete, m.etape)
         assertEquals(3, m.brouillon.revue.lignes.size)
@@ -121,7 +121,7 @@ class EnAttenteEtatTest {
 
     @Test
     fun `retirer toutes les lignes d'une ordonnance en attente propose de l'archiver, comme pour une ordonnance active`() {
-        val vide = ModificationOrdonnance.de(enAttente, ordonnances).retirerLigne(0).retirerLigne(1)
+        val vide = ModificationOrdonnance.de(enAttente, SANS_GROUPE, ordonnances).retirerLigne(0).retirerLigne(1)
         assertTrue(revueEtat(vide.brouillon).peutContinuer)
         val recap = recapitulatifEtat(vide.brouillon, aujourdhui)
         assertEquals("Archiver l'ordonnance", recap.bouton)
@@ -130,14 +130,14 @@ class EnAttenteEtatTest {
 
     @Test
     fun `une ordonnance en attente peut passer à ponctuelle`() {
-        val ponctuelle = ModificationOrdonnance.de(enAttente, ordonnances).ponctuelle()
+        val ponctuelle = ModificationOrdonnance.de(enAttente, SANS_GROUPE, ordonnances).ponctuelle()
         assertTrue(revueEtat(ponctuelle.brouillon).peutContinuer)
         assertNull(revueEtat(ponctuelle.brouillon).aide)
     }
 
     @Test
     fun `la fiche d'une ponctuelle en attente annonce que l'ancienne ordonnance reste active au démarrage`() {
-        val m = ModificationOrdonnance.de(enAttente, ordonnances).ponctuelle().ouvrirRecapitulatif()
+        val m = ModificationOrdonnance.de(enAttente, SANS_GROUPE, ordonnances).ponctuelle().ouvrirRecapitulatif()
         val apres = m.valider(ordonnances, aujourdhui, ids).ordonnances
         val fiche = ficheOrdonnance(apres.ordonnance(enAttente.id)!!, aujourdhui, existantes = apres)
         assertNull(fiche.remplace)

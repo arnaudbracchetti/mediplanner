@@ -566,8 +566,11 @@ fun rechercheEtat(texte: String, resultats: List<EntreeMedicament>, message: Str
     message = message,
 )
 
-/** Un médicament substituable au produit scanné : nom et dosage, et ce qu'il est par rapport à ce produit. */
-data class OptionSubstituable(val specialite: Specialite, val libelle: String, val detail: String, val choisie: Boolean)
+/**
+ * Un nom qu'on peut choisir après un scan : le nom sans laboratoire, ou un médicament substituable au produit scanné.
+ * [libelle] : nom et dosage ; [detail] : ce qu'il est par rapport à ce produit.
+ */
+data class OptionSubstituable(val entree: EntreeMedicament, val libelle: String, val detail: String, val choisie: Boolean)
 
 /**
  * Liste des substituables après un scan. [siVide] : le message quand le filtre ne laisse rien ;
@@ -586,10 +589,13 @@ fun substituablesEtat(e: Etape.Substituables): SubstituablesEtat {
     return SubstituablesEtat(
         sousTitre = "même substance, même dosage",
         options = e.visibles.map {
-            val detail = listOfNotNull(
-                "le produit scanné".takeIf { _ -> it == e.reconnu.specialite },
-                "princeps".takeIf { _ -> it in e.reconnu.princeps },
-            ).ifEmpty { listOf("générique") }.joinToString(" · ")
+            val detail = when (it) {
+                is GroupeGenerique -> generiqueDe(it)
+                is Specialite -> listOfNotNull(
+                    "le produit scanné".takeIf { _ -> it == e.reconnu.specialite },
+                    "princeps".takeIf { _ -> it in e.reconnu.princeps },
+                ).ifEmpty { listOf("générique") }.joinToString(" · ")
+            }
             OptionSubstituable(it, it.libelleCourt, detail, it == selection)
         },
         siVide = if (selection == null) "Aucun médicament ne correspond à « ${e.filtre.trim()} »." else null,

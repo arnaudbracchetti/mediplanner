@@ -308,7 +308,7 @@ class OrdonnancesCaptureTest {
                 .ajouterLigne(BrouillonLigne.libre("Ramipril 5 mg").plus(Moment.SOIR).plus(Moment.SOIR))
                 .ajouterLigne(BrouillonLigne.libre("Bisoprolol 2,5 mg").plus(Moment.MATIN)),
         ).fold(Ordonnances(emptyList())) { o, b -> o.creer(b, ids).ordonnances }
-        return SaisieOrdonnance.nouvelle(aujourdhui, existantes).avecPrescripteur("Dr Martin").avecDuree("3")
+        return SaisieOrdonnance.nouvelle(aujourdhui, SANS_GROUPE, existantes).avecPrescripteur("Dr Martin").avecDuree("3")
     }
 
     @Test
