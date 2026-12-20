@@ -18,12 +18,14 @@ data class DenominationCommuneFaux(val cle: String, val libelle: String, val uni
  * Faux en mémoire de la base médicaments, pour les tests du module métier.
  * Même règle de correspondance que la base SQLite : début d'un mot, sans casse ni accents.
  * Même filtre aussi : l'autocomplétion et les membres d'un groupe ne comptent que les spécialités commercialisées.
+ * [synonymes] : les vrais autres noms d'une substance, par substance telle qu'écrite dans [SpecialiteFaux.substances].
  */
 class BaseMedicamentsEnMemoire(
     private val specialites: List<SpecialiteFaux>,
     private val groupes: List<GroupeFaux>,
     private val presentations: List<PresentationFaux> = emptyList(),
     private val denominations: List<DenominationCommuneFaux> = emptyList(),
+    private val synonymes: Map<String, List<String>> = emptyMap(),
 ) : BaseMedicaments {
 
     override fun groupesParSubstance(texte: String): List<GroupeGenerique> {
@@ -75,6 +77,21 @@ class BaseMedicamentsEnMemoire(
     override fun denominationCommuneDeLaSpecialite(cis: String): DenominationCommune? =
         denominations.firstOrNull { cis in it.membres }?.let(::entree)
 
+    override fun synonymes(cis: String): List<String> =
+        specialites.firstOrNull { it.cis == cis }?.substances.orEmpty().flatMap { synonymes[it].orEmpty() }.distinct().sorted()
+
+    override fun groupesParSynonyme(texte: String): List<GroupeGenerique> = groupes.mapNotNull { g ->
+        synonymeQuiCorrespond(g.membres, texte)?.let { GroupeGenerique(g.code, g.libelle, it) }
+    }
+
+    override fun denominationsCommunesParSynonyme(texte: String): List<DenominationCommune> = denominations.mapNotNull { d ->
+        synonymeQuiCorrespond(d.membres, texte)?.let { DenominationCommune(d.cle, d.libelle, d.unite, it) }
+    }
+
+    /** Comme la base SQLite : le premier synonyme, par ordre alphabétique, d'une spécialité commercialisée parmi [cis]. */
+    private fun synonymeQuiCorrespond(cis: List<String>, texte: String): String? =
+        commercialisees.filter { it.cis in cis }.flatMap { synonymes(it.cis) }.filter { correspond(it, texte) }.minOrNull()
+
     private fun entree(d: DenominationCommuneFaux) = DenominationCommune(d.cle, d.libelle, d.unite)
 
     private val commercialisees get() = specialites.filter { it.commercialisee }
@@ -112,6 +129,51 @@ class BaseMedicamentsEnMemoire(
                     UniteLigne.COMPRIME,
                     listOf("70009"),
                 ),
+            ),
+        )
+
+        /**
+         * L'acide acétylsalicylique, que l'ANSM nomme aussi « aspirine » : Kardégic et son générique en groupe, et sans
+         * groupe « Acide acétylsalicylique 100 mg » (Aspirine Protect) et « 500 mg » (Aspirine Upsa, Aspirine Arrow, et la
+         * marque Aspro).
+         */
+        fun aspirine() = BaseMedicamentsEnMemoire(
+            specialites = listOf(
+                SpecialiteFaux("80001", "ASPIRINE UPSA 500 mg, comprimé effervescent", listOf("acide acétylsalicylique")),
+                SpecialiteFaux("80002", "ASPIRINE ARROW 500 mg, comprimé", listOf("acétylsalicylique (acide)")),
+                SpecialiteFaux("80003", "ASPRO 500 mg, comprimé", listOf("acide acétylsalicylique")),
+                SpecialiteFaux("80004", "ASPIRINE PROTECT 100 mg, comprimé gastro-résistant", listOf("acide acétylsalicylique")),
+                SpecialiteFaux(
+                    "80005",
+                    "KARDEGIC 75 mg, poudre pour solution buvable en sachet-dose",
+                    listOf("DL-lysine (acétylsalicylate de)", "acide acétylsalicylique"),
+                ),
+                SpecialiteFaux(
+                    "80006",
+                    "ASPIRINE BIOGARAN 75 mg, poudre pour solution buvable en sachet-dose",
+                    listOf("DL-lysine (acétylsalicylate de)", "acide acétylsalicylique"),
+                ),
+            ),
+            groupes = listOf(
+                GroupeFaux(
+                    "81",
+                    "ACIDE ACETYLSALICYLIQUE 75 mg - KARDEGIC 75 mg, poudre pour solution buvable en sachet-dose",
+                    listOf("80005", "80006"),
+                ),
+            ),
+            denominations = listOf(
+                DenominationCommuneFaux(
+                    "acetylsalicylique acide 500 mg / comprime", "Acide acétylsalicylique 500 mg", UniteLigne.COMPRIME,
+                    listOf("80001", "80002", "80003"),
+                ),
+                DenominationCommuneFaux(
+                    "acetylsalicylique acide 100 mg / comprime", "Acide acétylsalicylique 100 mg", UniteLigne.COMPRIME, listOf("80004"),
+                ),
+            ),
+            synonymes = mapOf(
+                "acide acétylsalicylique" to listOf("aspirine"),
+                "acétylsalicylique (acide)" to listOf("aspirine"),
+                "DL-lysine (acétylsalicylate de)" to listOf("aspirin DL-lysine"),
             ),
         )
 

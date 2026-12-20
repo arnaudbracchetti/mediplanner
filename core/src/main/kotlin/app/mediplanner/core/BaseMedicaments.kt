@@ -45,6 +45,18 @@ interface BaseMedicaments {
 
     /** La dénomination commune de la spécialité, null si elle n'est dans aucune. */
     fun denominationCommuneDeLaSpecialite(cis: String): DenominationCommune?
+
+    /** Les vrais autres noms des substances de la spécialité, selon l'ANSM (« aspirine »), par ordre alphabétique. */
+    fun synonymes(cis: String): List<String>
+
+    /**
+     * Groupes dont un membre commercialisé contient une substance dont un synonyme correspond au texte, chacun avec ce
+     * [GroupeGenerique.synonyme] (le premier par ordre alphabétique s'il y en a plusieurs).
+     */
+    fun groupesParSynonyme(texte: String): List<GroupeGenerique>
+
+    /** Dénominations communes dont une spécialité contient une substance dont un synonyme correspond au texte, comme [groupesParSynonyme]. */
+    fun denominationsCommunesParSynonyme(texte: String): List<DenominationCommune>
 }
 
 /**
@@ -68,6 +80,9 @@ sealed interface EntreeMedicament {
 
     /** Unité de ligne déduite de la forme, null si la base ne permet pas de la déduire. */
     val unite: UniteLigne? get() = uniteDepuisForme(forme)
+
+    /** Le synonyme d'une de ses substances par lequel la recherche l'a trouvée (« aspirine »), null si c'est par son nom. */
+    val synonyme: String? get() = null
 }
 
 /** Spécialité, identifiée par son CIS. [denomination] au format ANSM : « KARDEGIC 75 mg, poudre pour solution buvable en sachet-dose ». */
@@ -83,7 +98,7 @@ data class Specialite(val cis: String, val denomination: String) : EntreeMedicam
  * Le libellé du groupe fait foi pour le dosage, pas la composition (décalage substance et fraction active, ex. Kardégic).
  * Son libellé court est celui qu'écrit un médecin : substances et dosages, sans sel ni « équivalant à » (voir [sansSel]).
  */
-data class GroupeGenerique(val code: String, val libelle: String) : EntreeMedicament {
+data class GroupeGenerique(val code: String, val libelle: String, override val synonyme: String? = null) : EntreeMedicament {
     override val rattachement get() = Rattachement.GroupeGenerique(code)
     override val libelleCourt get() = casPhrase(sansSel(nomDeLaDenomination(libelle).substringBefore(" - ")))
     override val forme get() = formeDeLaDenomination(libelle)
@@ -103,7 +118,12 @@ data class GroupeGenerique(val code: String, val libelle: String) : EntreeMedica
  * 100 mg » ; le sel n'y figure que pour distinguer deux dénominations communes, « Morphine (sulfate) 10 mg ».
  * Elle s'affiche comme un groupe générique ; sa forme est le nom de son unité.
  */
-data class DenominationCommune(val cle: String, val libelle: String, override val unite: UniteLigne) : EntreeMedicament {
+data class DenominationCommune(
+    val cle: String,
+    val libelle: String,
+    override val unite: UniteLigne,
+    override val synonyme: String? = null,
+) : EntreeMedicament {
     override val rattachement get() = Rattachement.DenominationCommune(cle)
     override val libelleCourt get() = libelle
     override val forme get() = unite.libelle
@@ -129,11 +149,12 @@ const val MAX_RESULTATS = 20
 /**
  * Résultats de l'autocomplétion, pour la saisie d'une ligne : ce que le médecin a écrit, jamais le générique d'un laboratoire.
  * Le premier mot interroge la base, les suivants (souvent le dosage) affinent : chacun doit commencer un mot du libellé court.
- * Groupes puis dénominations communes d'abord quand le premier mot correspond à une substance, suivis des princeps des
+ * Groupes puis dénominations communes d'abord quand le premier mot correspond à une substance, par son nom ou par un de ses
+ * synonymes ANSM (« aspirine » : l'entrée garde son nom officiel et dit le [EntreeMedicament.synonyme]), suivis des princeps des
  * groupes ; spécialités d'abord quand il correspond seulement à un nom commercial. Pour une substance sans groupe, les
  * spécialités qui la contiennent. Sont retirés les génériques (membres autres que le princeps) d'un groupe proposé, et les
- * spécialités d'une dénomination commune proposée dont le nom commence par le nom d'une de ses substances (« Paracetamol
- * Arrow 1 g ») : les marques (Doliprane) restent. Quand on tape le nom du laboratoire, le groupe ou la dénomination commune
+ * spécialités d'une dénomination commune proposée dont le nom commence par le nom ou un synonyme d'une de ses substances
+ * (« Paracetamol Arrow 1 g », « Aspirine Upsa 500 mg ») : les marques (Doliprane) restent. Quand on tape le nom du laboratoire, le groupe ou la dénomination commune
  * ne correspond plus et le générique revient. Moins de 2 lettres : aucun résultat.
  */
 fun BaseMedicaments.rechercher(texte: String): List<EntreeMedicament> {
@@ -149,25 +170,35 @@ fun BaseMedicaments.rechercher(texte: String): List<EntreeMedicament> {
         .take(MAX_RESULTATS)
 }
 
-/** Les CIS des spécialités de la dénomination commune dont le nom commence par le nom d'une de ses substances. */
+/**
+ * Les CIS des spécialités de la dénomination commune dont le nom commence par le nom d'une de ses substances, ou par un
+ * synonyme d'une de ses substances (« Aspirine Upsa » pour l'acide acétylsalicylique).
+ */
 private fun BaseMedicaments.generiquesDeLaboratoire(d: DenominationCommune): List<String> =
-    specialitesDeLaDenominationCommune(d.cle).filter(d::estGeneriqueDeLaboratoire).map { it.cis }
+    specialitesDeLaDenominationCommune(d.cle)
+        .filter { s -> d.estGeneriqueDeLaboratoire(s) || synonymes(s.cis).any { nomCommencePar(s, normaliser(it)) } }
+        .map { it.cis }
 
 /**
  * Une spécialité de cette dénomination commune est un générique de laboratoire quand son nom commence par le nom d'une de
  * ses substances (« Paracetamol Arrow 1 g ») ; sinon c'est une marque (Doliprane).
  */
-internal fun DenominationCommune.estGeneriqueDeLaboratoire(s: Specialite): Boolean {
-    val nom = normaliser(nomDeLaDenomination(s.denomination)) + " "
-    return substances.any { it.isNotEmpty() && nom.startsWith("$it ") }
-}
+internal fun DenominationCommune.estGeneriqueDeLaboratoire(s: Specialite): Boolean = substances.any { nomCommencePar(s, it) }
+
+/** Le nom de la spécialité commence par ces mots [debut], déjà normalisés. */
+private fun nomCommencePar(s: Specialite, debut: String): Boolean =
+    debut.isNotEmpty() && (normaliser(nomDeLaDenomination(s.denomination)) + " ").startsWith("$debut ")
 
 /** Toutes les entrées qui correspondent au texte, dans l'ordre de [rechercher]. */
 private fun BaseMedicaments.trouver(texte: String): List<EntreeMedicament> {
     val mots = normaliser(texte).split(' ').filter { it.isNotEmpty() }
     val premier = mots.firstOrNull()?.takeIf { it.length >= 2 } ?: return emptyList()
-    val parSubstance = groupesParSubstance(premier).sortedBy { it.libelleCourt } +
-        denominationsCommunesParSubstance(premier).sortedBy { it.libelleCourt } +
+    val groupes = groupesParSubstance(premier)
+    val denominations = denominationsCommunesParSubstance(premier)
+    // trouvée par son nom, une entrée ne se montre pas aussi par un synonyme
+    val parSubstance = (groupes + groupesParSynonyme(premier).filter { g -> groupes.none { it.code == g.code } }).sortedBy { it.libelleCourt } +
+        (denominations + denominationsCommunesParSynonyme(premier).filter { d -> denominations.none { it.cle == d.cle } })
+            .sortedBy { it.libelleCourt } +
         specialitesHorsGroupeParSubstance(premier).sortedBy { it.libelleCourt }
     val parNom = specialitesParNom(premier).sortedBy { it.libelleCourt }
     return (parSubstance + parNom).distinct()
