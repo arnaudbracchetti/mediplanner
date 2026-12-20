@@ -160,10 +160,13 @@ data class BrouillonLigne(
 
         /**
          * Ligne trouvée par un scan : elle prend le libellé court et l'unité de l'entrée [choisie] (le groupe générique
-         * du produit reconnu ou l'une de ses spécialités substituables), s'y rattache, et garde le produit pour l'équivalence.
+         * du produit reconnu ou l'une de ses spécialités substituables, sa dénomination commune ou l'une des spécialités de
+         * celle-ci), s'y rattache, et garde le produit pour l'équivalence.
          */
         fun depuisProduit(reconnu: ProduitReconnu, choisie: EntreeMedicament = reconnu.preselection): BrouillonLigne {
-            require(choisie in reconnu.substituables || choisie == reconnu.groupe) { "Entrée non substituable au produit scanné" }
+            require(choisie in reconnu.substituables || choisie == reconnu.groupe || choisie == reconnu.denomination || choisie in reconnu.specialitesDeLaDenomination) {
+                "Entrée non substituable au produit scanné"
+            }
             return depuis(choisie).copy(produitScanne = reconnu.produit)
         }
     }

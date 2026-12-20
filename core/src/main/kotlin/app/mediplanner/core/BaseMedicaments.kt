@@ -140,10 +140,16 @@ fun BaseMedicaments.rechercher(texte: String): List<EntreeMedicament> {
 
 /** Les CIS des spécialités de la dénomination commune dont le nom commence par le nom d'une de ses substances. */
 private fun BaseMedicaments.generiquesDeLaboratoire(d: DenominationCommune): List<String> =
-    specialitesDeLaDenominationCommune(d.cle).filter { s ->
-        val nom = normaliser(nomDeLaDenomination(s.denomination)) + " "
-        d.substances.any { it.isNotEmpty() && nom.startsWith("$it ") }
-    }.map { it.cis }
+    specialitesDeLaDenominationCommune(d.cle).filter(d::estGeneriqueDeLaboratoire).map { it.cis }
+
+/**
+ * Une spécialité de cette dénomination commune est un générique de laboratoire quand son nom commence par le nom d'une de
+ * ses substances (« Paracetamol Arrow 1 g ») ; sinon c'est une marque (Doliprane).
+ */
+internal fun DenominationCommune.estGeneriqueDeLaboratoire(s: Specialite): Boolean {
+    val nom = normaliser(nomDeLaDenomination(s.denomination)) + " "
+    return substances.any { it.isNotEmpty() && nom.startsWith("$it ") }
+}
 
 /** Toutes les entrées qui correspondent au texte, dans l'ordre de [rechercher]. */
 private fun BaseMedicaments.trouver(texte: String): List<EntreeMedicament> {

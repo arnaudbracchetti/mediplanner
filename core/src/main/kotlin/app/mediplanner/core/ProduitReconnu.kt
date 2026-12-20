@@ -22,6 +22,8 @@ data class Produit(val id: ProduitId, val cip13: String?, val nom: String, val c
  * Un produit reconnu dans la base médicaments par son CIP13, au scan. [substituables] : la spécialité du produit,
  * puis le princeps, puis les autres membres de son groupe générique ; la seule spécialité du produit
  * quand elle n'a pas de groupe. [princeps] : les spécialités de référence du groupe (parfois plusieurs, ex. Eupantol et Inipomp).
+ * [denomination] : sa dénomination commune, pour une composition sans groupe générique ; [specialitesDeLaDenomination] :
+ * les spécialités commercialisées de celle-ci, marques et génériques de laboratoire, triées par libellé court.
  * Les substituables servent à reconnaître une ligne à l'entrée d'une boîte ; la saisie d'une ligne propose [choix].
  */
 data class ProduitReconnu(
@@ -30,29 +32,40 @@ data class ProduitReconnu(
     val groupe: GroupeGenerique?,
     val substituables: List<Specialite>,
     val princeps: List<Specialite>,
+    val denomination: DenominationCommune? = null,
+    val specialitesDeLaDenomination: List<Specialite> = emptyList(),
 ) {
     val produit: Produit
         get() = Produit(presentation.cip13, specialite.libelleCourt, presentation.conditionnement, presentation.unites)
+
+    /** Les marques de la dénomination commune (Doliprane), sans les génériques de laboratoire (Paracetamol Arrow). */
+    val marques: List<Specialite>
+        get() = denomination?.let { d -> specialitesDeLaDenomination.filterNot(d::estGeneriqueDeLaboratoire) }.orEmpty()
 
     /** Les substituables dont le libellé contient un mot commençant par chaque mot de [filtre], sans casse ni accents. */
     fun substituables(filtre: String): List<Specialite> = substituables.filter { correspond(it, filtre) }
 
     /**
      * Pour la saisie d'une ligne après un scan : ce qu'on peut choisir comme nom écrit sur l'ordonnance, filtré comme
-     * [substituables]. D'abord le groupe générique (le nom sans laboratoire), puis les princeps. Les génériques de
-     * laboratoire, y compris la spécialité scannée, sont masqués tant que le groupe correspond au filtre : ils
-     * n'apparaissent qu'en tapant le nom du laboratoire. Sans groupe, la seule spécialité du produit.
+     * [substituables]. D'abord le nom sans laboratoire (le groupe générique ou la dénomination commune), puis les princeps
+     * du groupe ou les marques de la dénomination commune. Les génériques de laboratoire, y compris la spécialité scannée,
+     * sont masqués tant que le nom sans laboratoire correspond au filtre : ils n'apparaissent qu'en tapant le nom du
+     * laboratoire. Sans groupe ni dénomination commune, la seule spécialité du produit.
      */
     fun choix(filtre: String): List<EntreeMedicament> {
-        if (groupe == null) return substituables(filtre)
-        val sansLaboratoire = listOf(groupe) + princeps
-        val generiques = substituables.filter { it !in princeps }.takeUnless { correspond(groupe, filtre) }.orEmpty()
-        return (sansLaboratoire + generiques).filter { correspond(it, filtre) }
+        val sansLaboratoire: EntreeMedicament = groupe ?: denomination ?: return substituables(filtre)
+        val references = if (groupe != null) princeps else marques
+        val tous = if (groupe != null) substituables else listOf(specialite) + specialitesDeLaDenomination
+        val generiques = tous.distinct().filter { it !in references }.takeUnless { correspond(sansLaboratoire, filtre) }.orEmpty()
+        return (listOf(sansLaboratoire) + references + generiques).filter { correspond(it, filtre) }
     }
 
-    /** Le choix présélectionné : le groupe générique pour une boîte de générique, la spécialité scannée pour une marque ou sans groupe. */
+    /**
+     * Le choix présélectionné : le nom sans laboratoire (groupe ou dénomination commune) pour une boîte de générique,
+     * la spécialité scannée pour une marque ou sans groupe ni dénomination commune.
+     */
     val preselection: EntreeMedicament
-        get() = groupe?.takeIf { specialite !in princeps } ?: specialite
+        get() = groupe?.takeIf { specialite !in princeps } ?: denomination?.takeIf { specialite !in marques } ?: specialite
 
     private fun correspond(entree: EntreeMedicament, filtre: String): Boolean {
         val mots = normaliser(filtre).split(' ').filter { it.isNotEmpty() }
@@ -69,5 +82,7 @@ fun BaseMedicaments.reconnaitre(cip13: String): ProduitReconnu? {
     val princeps = membres.filter { it.princeps }.map { it.specialite }.sortedBy { it.libelleCourt }
     val autres = membres.map { it.specialite }.filter { it != specialite && it !in princeps }.sortedBy { it.libelleCourt }
     val substituables = (listOf(specialite) + princeps + autres).distinct()
-    return ProduitReconnu(presentation, specialite, groupe, substituables, princeps)
+    val denomination = if (groupe == null) denominationCommuneDeLaSpecialite(specialite.cis) else null
+    val specialitesDeLaDenomination = denomination?.let { specialitesDeLaDenominationCommune(it.cle) }.orEmpty().sortedBy { it.libelleCourt }
+    return ProduitReconnu(presentation, specialite, groupe, substituables, princeps, denomination, specialitesDeLaDenomination)
 }
