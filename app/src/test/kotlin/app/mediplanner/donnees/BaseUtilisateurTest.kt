@@ -8,6 +8,8 @@ import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.Effet
 import app.mediplanner.core.MouvementId
 import app.mediplanner.core.Stock
+import app.mediplanner.core.apresGeste
+import app.mediplanner.core.queDeviennentCesBoites
 import kotlinx.datetime.LocalDateTime
 import app.mediplanner.core.BrouillonModification
 import app.mediplanner.core.ChoixRythme
@@ -654,6 +656,35 @@ class BaseUtilisateurTest {
         val rattachement = reaffectee.effets.filterIsInstance<Effet.MouvementAjoute>().single().mouvement
         assertEquals(rattachement, base.mouvements(l1).last())
         assertEquals(listOf(rattachement), base.mouvements(l2))
+    }
+
+    @Test
+    fun `un renouvellement qui commence et les boîtes qui passent sur la nouvelle ordonnance s'écrivent ensemble, et se relisent`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val creee = Ordonnances(emptyList()).creer(brouillonScanne("Ramipril 5 mg", "Kardégic 75 mg"), ids)
+        base.executer(creee.effets)
+        val martin = creee.ordonnances.liste.single()
+        val (ramipril, kardegic) = martin.lignes.map { it.id }
+        val entree = base.lireStock().entrer(BrouillonEntree().ajouter(produit, ramipril).ajouter(produit, kardegic), creee.ordonnances, LocalDateTime(2026, 12, 19, 10, 30), ids)
+        base.executer(entree.effets)
+
+        val geste = creee.ordonnances.renouveler(
+            BrouillonRenouvellement.de(BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 20)).avecPrescripteur("Dr Martin").avecDuree(3), martin).retirerLigne(1),
+            Demarrage.DES_MAINTENANT,
+            LocalDate(2026, 12, 20),
+            ids,
+        )
+        val stock = base.lireStock()
+        val devenir = stock.queDeviennentCesBoites(creee.ordonnances, geste)
+        val apres = stock.apresGeste(geste, devenir, LocalDateTime(2026, 12, 20, 9, 0), ids)
+        base.executer(geste.effets + apres.effets)
+
+        assertEquals(geste.ordonnances, base.lire())
+        assertEquals(apres.stock, base.lireStock())
+        val reprise = geste.ordonnances.traitement.single()
+        // la ligne non reprise a le même produit : ses boîtes passent sans question sur la ligne reprise
+        assertEquals(2, base.lireStock().boitesEnStock(reprise.id).size)
+        assertEquals(emptyList(), base.lireStock().horsTraitement(geste.ordonnances))
     }
 
     @Test

@@ -139,12 +139,8 @@ private fun Accueil(onOrdonnances: () -> Unit, onReglages: () -> Unit) {
 private fun Ordonnances(onFermer: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val vm = viewModel {
-        OrdonnancesViewModel(
-            BaseUtilisateur.de(context),
-            BaseMedicamentsSqlite.de(context),
-            IdentifiantsAleatoires,
-            aujourdhui = { heureDuTelephone().date },
-        )
+        val base = BaseUtilisateur.de(context)
+        OrdonnancesViewModel(depot = base, depotStock = base, base = BaseMedicamentsSqlite.de(context), identifiants = IdentifiantsAleatoires, maintenant = ::heureDuTelephone)
     }
     OrdonnancesNavigation(vm, onFermer)
 }

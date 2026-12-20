@@ -31,6 +31,8 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
     val modification by vm.modification.collectAsStateWithLifecycle()
     val erreur by vm.erreur.collectAsStateWithLifecycle()
     val jour by vm.jour.collectAsStateWithLifecycle()
+    val devenir by vm.devenir.collectAsStateWithLifecycle()
+    val information by vm.information.collectAsStateWithLifecycle()
     // identifiant de l'ordonnance dont la fiche est ouverte
     var fiche by rememberSaveable { mutableStateOf<String?>(null) }
     // l'écran des archives est ouvert (une fiche peut s'ouvrir par-dessus), avec sa recherche
@@ -61,6 +63,7 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
             ouverte != null -> FicheOrdonnanceEcran(
                 ficheOrdonnance(ouverte, jour, vm.delaiAlerte, existantes = ordonnances!!),
                 erreur,
+                information = information?.takeIf { it.ordonnance == ouverte.id }?.texte,
                 onModifier = { vm.commencerModification(ouverte.id) },
                 onArchiver = { vm.archiver(ouverte.id) },
                 onRetour = retour,
@@ -86,6 +89,8 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
                 onRetour = retour,
             )
         }
+        // « Que deviennent ces boîtes ? » par-dessus l'écran du geste, qui reste ouvert si on annule
+        devenir?.let { enAttente -> FeuilleDevenirEcran(enAttente.feuille, vm::choisirDevenir, vm::confirmerDevenir, vm::annulerDevenir) }
     }
 }
 

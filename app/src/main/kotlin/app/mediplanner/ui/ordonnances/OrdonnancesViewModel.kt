@@ -5,16 +5,24 @@ import androidx.lifecycle.viewModelScope
 import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.DelaiAlerteValidite
 import app.mediplanner.core.Demarrage
+import app.mediplanner.core.Devenir
+import app.mediplanner.core.DevenirBoites
 import app.mediplanner.core.Effet
 import app.mediplanner.core.Identifiants
+import app.mediplanner.core.IssueValidation
+import app.mediplanner.core.BoiteId
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Resultat
+import app.mediplanner.core.Stock
+import app.mediplanner.core.apresGeste
+import app.mediplanner.core.queDeviennentCesBoites
 import app.mediplanner.core.cip13DuCode
 import app.mediplanner.core.reconnaitre
 import app.mediplanner.core.rechercher
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.donnees.DepotOrdonnances
+import app.mediplanner.donnees.DepotStock
 import app.mediplanner.donnees.lireAJour
 import android.database.SQLException
 import kotlinx.coroutines.Dispatchers
@@ -26,16 +34,41 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+
+/**
+ * Un geste sur les ordonnances qui attend la réponse à « Que deviennent ces boîtes ? » : le [geste] calculé sur les ordonnances,
+ * le [devenir] de ses boîtes, choisi dans la feuille, et le [stock] lu avant. Rien n'est écrit avant [OrdonnancesViewModel.confirmerDevenir].
+ */
+class GesteEnAttente internal constructor(
+    val geste: Resultat,
+    val devenir: DevenirBoites,
+    val stock: Stock,
+    /** Le bouton de la feuille, qui dit le geste : « Archiver l'ordonnance », « Commencer »… */
+    val bouton: String,
+    internal val echec: String,
+    internal val ensuite: () -> Unit,
+) {
+    val feuille: FeuilleDevenirEtat get() = feuilleDevenir(devenir, stock, geste.ordonnances, bouton)
+
+    internal fun avec(devenir: DevenirBoites) = GesteEnAttente(geste, devenir, stock, bouton, echec, ensuite)
+}
+
+/** La mention d'une ordonnance qui vient de commencer : ses boîtes passées sans question d'une prescription non reprise. */
+data class InformationFiche(val ordonnance: OrdonnanceId, val texte: String)
 
 /**
  * Tient les ordonnances lues dans la base utilisateur, et la saisie ou la modification en cours.
- * Elles restent en mémoire : seules [valider] et [validerModification] écrivent dans la base.
+ * Elles restent en mémoire : seuls les gestes validés écrivent dans la base. Un geste qui fait sortir des boîtes non vides
+ * du traitement attend d'abord la réponse à « Que deviennent ces boîtes ? » ; ses effets d'ordonnances et de stock
+ * s'écrivent ensemble, dans une seule transaction.
  */
 class OrdonnancesViewModel(
     private val depot: DepotOrdonnances,
+    private val depotStock: DepotStock,
     private val base: BaseMedicaments,
     private val identifiants: Identifiants,
-    private val aujourdhui: () -> LocalDate,
+    private val maintenant: () -> LocalDateTime,
     /** Délai de l'alerte de fin de validité, un seul pour toutes les ordonnances (REG-1). */
     val delaiAlerte: DelaiAlerteValidite = DelaiAlerteValidite.PAR_DEFAUT,
 ) : ViewModel() {
@@ -45,6 +78,8 @@ class OrdonnancesViewModel(
     private val _modification = MutableStateFlow<ModificationOrdonnance?>(null)
     private val _erreur = MutableStateFlow<String?>(null)
     private val _jour = MutableStateFlow(aujourdhui())
+    private val _devenir = MutableStateFlow<GesteEnAttente?>(null)
+    private val _information = MutableStateFlow<InformationFiche?>(null)
     private var enregistrement: Job? = null
     private var recherche: Job? = null
     private var lecture: Job? = null
@@ -63,6 +98,14 @@ class OrdonnancesViewModel(
 
     /** Le jour des alertes de fin de validité, relu avec les ordonnances par [relire]. */
     val jour: StateFlow<LocalDate> = _jour.asStateFlow()
+
+    /** Le geste qui attend « Que deviennent ces boîtes ? », feuille ouverte ; null sinon. */
+    val devenir: StateFlow<GesteEnAttente?> = _devenir.asStateFlow()
+
+    /** La mention à afficher sur la fiche de l'ordonnance qui vient de commencer. */
+    val information: StateFlow<InformationFiche?> = _information.asStateFlow()
+
+    private fun aujourdhui(): LocalDate = maintenant().date
 
     /** Message affiché si l'enregistrement a échoué ; la saisie est gardée pour réessayer. */
     val erreur: StateFlow<String?> = _erreur.asStateFlow()
@@ -86,6 +129,7 @@ class OrdonnancesViewModel(
 
     fun commencerSaisie() {
         _erreur.value = null
+        _information.value = null
         _saisie.value = SaisieOrdonnance.nouvelle(aujourdhui(), _ordonnances.value ?: Ordonnances(emptyList()))
     }
 
@@ -164,37 +208,114 @@ class OrdonnancesViewModel(
     fun archiver(id: OrdonnanceId) {
         val ordonnances = _ordonnances.value ?: return
         if (ordonnances.ordonnance(id)?.statut != StatutOrdonnance.ACTIVE) return
-        enregistrer(ordonnances.archiver(id, aujourdhui()), "L'ordonnance n'a pas pu être archivée. Réessaie.")
+        appliquer(ordonnances, ordonnances.archiver(id, aujourdhui()), "Archiver l'ordonnance", "L'ordonnance n'a pas pu être archivée. Réessaie.")
     }
 
     /** « Commencer » sur la fiche d'une ordonnance en attente, après confirmation : affichée active une fois enregistrée. */
     fun demarrer(id: OrdonnanceId) {
         val ordonnances = _ordonnances.value ?: return
         if (ordonnances.ordonnance(id)?.statut != StatutOrdonnance.EN_ATTENTE) return
-        enregistrer(ordonnances.demarrer(id, aujourdhui()), "L'ordonnance n'a pas pu commencer. Réessaie.")
+        appliquer(ordonnances, ordonnances.demarrer(id, aujourdhui()), "Commencer", "L'ordonnance n'a pas pu commencer. Réessaie.")
     }
 
     /** « Supprimer » sur la fiche d'une ordonnance en attente, après confirmation ; [onSupprimee] ferme la fiche une fois enregistré. */
     fun supprimer(id: OrdonnanceId, onSupprimee: () -> Unit) {
         val ordonnances = _ordonnances.value ?: return
         if (ordonnances.ordonnance(id)?.statut != StatutOrdonnance.EN_ATTENTE) return
-        enregistrer(ordonnances.supprimer(id), "L'ordonnance n'a pas pu être supprimée. Réessaie.", onSupprimee)
+        appliquer(ordonnances, ordonnances.supprimer(id), "Supprimer", "L'ordonnance n'a pas pu être supprimée. Réessaie.", ensuite = onSupprimee)
     }
 
-    /** Exécute les effets d'une commande de la fiche ; le nouvel état n'est affiché qu'une fois enregistré. */
-    private fun enregistrer(resultat: Resultat, echec: String, ensuite: () -> Unit = {}) {
-        if (enregistrement?.isActive == true) return
+    /**
+     * Applique le [geste] calculé sur les ordonnances [avant] : lit le stock, puis ouvre « Que deviennent ces boîtes ? » si des
+     * boîtes non vides sortent du traitement sans passer d'office sur une ligne reprise ou sur la nouvelle ordonnance ; sinon
+     * l'enregistre tout de suite. [sansQuestion] : les boîtes passent hors traitement d'office (fin de durée d'une ponctuelle).
+     */
+    private fun appliquer(
+        avant: Ordonnances,
+        geste: Resultat,
+        bouton: String,
+        echec: String,
+        sansQuestion: Boolean = false,
+        ensuite: () -> Unit = {},
+    ) {
+        if (enregistrement?.isActive == true || _devenir.value != null) return
+        _information.value = null
+        // sans prescription qui quitte le traitement (création, suppression d'une ordonnance en attente), aucune boîte n'est en jeu
+        val restantes = geste.ordonnances.traitement.map { it.id }.toSet()
+        if (avant.traitement.all { it.id in restantes }) {
+            enregistrement = viewModelScope.launch {
+                enregistrer(GesteEnAttente(geste, DevenirBoites(emptyList()), Stock(emptyList(), emptyList(), emptyList()), bouton, echec, ensuite))
+            }
+            return
+        }
         enregistrement = viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) { depot.executer(resultat.effets) }
+            val lu = try {
+                withContext(Dispatchers.IO) { depotStock.lireStock() }
             } catch (e: SQLException) {
                 _erreur.value = echec
                 return@launch
             }
-            _erreur.value = null
-            _ordonnances.value = resultat.ordonnances
-            ensuite()
+            val devenir = if (sansQuestion) DevenirBoites(emptyList()) else lu.queDeviennentCesBoites(avant, geste)
+            val enAttente = GesteEnAttente(geste, devenir, lu, bouton, echec, ensuite)
+            if (devenir.aDemander) _devenir.value = enAttente else enregistrer(enAttente)
         }
+    }
+
+    private fun echec(enAttente: GesteEnAttente) {
+        _devenir.value = null
+        _erreur.value = enAttente.echec
+    }
+
+    /** Dans la feuille, le patient choisit ce que devient la [boite]. */
+    fun choisirDevenir(boite: BoiteId, devenir: Devenir) {
+        _devenir.update { it?.avec(it.devenir.choisir(boite, devenir)) }
+    }
+
+    /** Le bouton de la feuille : le geste et les réaffectations choisies s'enregistrent ensemble. */
+    fun confirmerDevenir() {
+        val enAttente = _devenir.value ?: return
+        if (!enAttente.devenir.peutValider || enregistrement?.isActive == true) return
+        enregistrement = viewModelScope.launch { enregistrer(enAttente) }
+    }
+
+    /** « Annuler » dans la feuille : le geste lui-même est annulé, rien n'est écrit ; une saisie ou une modification reste ouverte. */
+    fun annulerDevenir() {
+        if (enregistrement?.isActive == true) return
+        _devenir.value = null
+    }
+
+    /**
+     * Exécute les effets du geste puis ceux du stock, dans une seule transaction ; le nouvel état n'est affiché qu'une fois
+     * enregistré. Le stock est relu juste avant, pour qu'une prise ou un ajustement fait pendant que la feuille était ouverte
+     * ne soit pas écrasé. En cas d'échec, la feuille se ferme, le geste n'a pas eu lieu et le message le dit.
+     */
+    private suspend fun enregistrer(enAttente: GesteEnAttente) {
+        try {
+            withContext(Dispatchers.IO) {
+                val effetsStock = if (enAttente.devenir.automatiques.isEmpty() && enAttente.devenir.rangees.isEmpty()) emptyList()
+                else depotStock.lireStock().apresGeste(enAttente.geste, enAttente.devenir, maintenant(), identifiants).effets
+                depot.executer(enAttente.geste.effets + effetsStock)
+            }
+        } catch (e: SQLException) {
+            echec(enAttente)
+            return
+        } catch (e: IllegalStateException) {
+            // une boîte vidée ou changée de prescription entre-temps : le domaine refuse la réaffectation
+            echec(enAttente)
+            return
+        }
+        _devenir.value = null
+        _erreur.value = null
+        _ordonnances.value = enAttente.geste.ordonnances
+        val commencee = enAttente.geste.effets.firstNotNullOfOrNull { e ->
+            when (e) {
+                is Effet.OrdonnanceDemarree -> e.ordonnance
+                is Effet.OrdonnanceCreee -> e.ordonnance.id
+                else -> null
+            }
+        }
+        _information.value = mentionTransferts(enAttente.devenir)?.let { texte -> commencee?.let { InformationFiche(it, texte) } }
+        enAttente.ensuite()
     }
 
     /**
@@ -214,15 +335,7 @@ class OrdonnancesViewModel(
             return
         }
         val resultat = saisie.valider(ordonnances, aujourdhui(), identifiants, demarrage)
-        enregistrement = viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) { depot.executer(resultat.effets) }
-            } catch (e: SQLException) {
-                _erreur.value = "L'ordonnance n'a pas pu être enregistrée. Réessaie."
-                return@launch
-            }
-            _erreur.value = null
-            _ordonnances.value = resultat.ordonnances
+        appliquer(ordonnances, resultat, "Commencer", "L'ordonnance n'a pas pu être enregistrée. Réessaie.") {
             _saisie.value = null
             resultat.effets.filterIsInstance<Effet.OrdonnanceCreee>().firstOrNull()?.let { onEnregistree(it.ordonnance.id) }
         }
@@ -239,17 +352,16 @@ class OrdonnancesViewModel(
         val id = modification.brouillon.ordonnance.id
         // archivée ou démarrée entre-temps : la modification n'a plus d'objet
         if (ordonnances.ordonnance(id)?.statut != modification.brouillon.ordonnance.statut || !modification.brouillon.peutValider) return
-        val resultat = modification.valider(ordonnances, aujourdhui(), identifiants)
-        enregistrement = viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) { depot.executer(resultat.effets) }
-            } catch (e: SQLException) {
-                _erreur.value = "Les modifications n'ont pas pu être enregistrées. Réessaie."
-                return@launch
-            }
-            _erreur.value = null
-            _ordonnances.value = resultat.ordonnances
-            _modification.value = null
-        }
+        val jour = aujourdhui()
+        val issue = modification.brouillon.recapitulatif(jour).issue
+        val resultat = modification.valider(ordonnances, jour, identifiants)
+        appliquer(
+            ordonnances,
+            resultat,
+            if (issue == IssueValidation.ARCHIVAGE) "Archiver l'ordonnance" else "Valider les modifications",
+            "Les modifications n'ont pas pu être enregistrées. Réessaie.",
+            // une ponctuelle arrivée au bout de sa durée : ses boîtes passent hors traitement d'office
+            sansQuestion = issue == IssueValidation.ARCHIVAGE_FIN_DE_DUREE,
+        ) { _modification.value = null }
     }
 }

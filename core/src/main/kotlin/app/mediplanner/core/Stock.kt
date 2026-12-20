@@ -127,6 +127,15 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
         return ordonnances.traitement.filter { it.id in equivalentes }
     }
 
+    /**
+     * Les boîtes hors traitement : non vides, sur une ligne qui ne fait plus partie du traitement (ordonnance archivée ou ligne
+     * retirée). Ce n'est pas un statut, c'est calculé ; elles ne comptent dans le stock d'aucune ligne du traitement.
+     */
+    fun horsTraitement(ordonnances: Ordonnances): List<Boite> {
+        val traitement = ordonnances.traitement.map { it.id }.toSet()
+        return boites.filter { it.statut != StatutBoite.VIDE && it.ligne !in traitement }
+    }
+
     /** Les boîtes non vides affectées à la [ligne] : celles qui comptent dans son stock. */
     fun boitesEnStock(ligne: LigneId): List<Boite> = boites.filter { it.ligne == ligne && it.statut != StatutBoite.VIDE }
 

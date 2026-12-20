@@ -339,7 +339,8 @@ enum class ConfirmationFiche { ARCHIVER, COMMENCER, SUPPRIMER }
 /**
  * Fiche d'une ordonnance. Active : « Modifier », et « Archiver » après confirmation dans une feuille du bas.
  * En attente : « Commencer » et « Supprimer » après confirmation, et « Modifier ».
- * Archivée : lecture seule. [erreur] : la commande n'a pas pu être enregistrée.
+ * Archivée : lecture seule. [erreur] : la commande n'a pas pu être enregistrée. [information] : les boîtes passées sans
+ * question sur l'ordonnance qui vient de commencer.
  */
 @Composable
 fun FicheOrdonnanceEcran(
@@ -351,6 +352,7 @@ fun FicheOrdonnanceEcran(
     onCommencer: () -> Unit = {},
     onSupprimer: () -> Unit = {},
     confirmationInitiale: ConfirmationFiche? = null,
+    information: String? = null,
 ) {
     var confirmation by rememberSaveable { mutableStateOf(confirmationInitiale) }
     val fermer = { confirmation = null }
@@ -374,6 +376,7 @@ fun FicheOrdonnanceEcran(
                 }
             },
         ) {
+            information?.let { Texte(it, Typo.hand, Modifier.padding(bottom = 16.dp)) }
             Texte(etat.detail, Typo.body)
             Texte(etat.validite, Typo.handSm, Modifier.padding(top = 4.dp))
             Texte(etat.statut, Typo.handSm, Modifier.padding(top = 2.dp, bottom = if (etat.remplace == null) 20.dp else 2.dp))
