@@ -180,7 +180,7 @@ class DoubleScanTest {
         val remise = BrouillonEntree().ajoute(datamatrix("S0")).remettre(boite("S1", StatutBoite.VIDE), RAMIPRIL)
         val retiree = Ordonnances(ORDONNANCES.liste.map { o -> o.copy(lignes = o.lignes.map { it.copy(retireeLe = LocalDate(2026, 12, 10)) }) })
 
-        assertEquals(listOf(null), remise.aJour(retiree).rangees.map { it.remise })
+        assertEquals(listOf(null), remise.aJour(retiree, STOCK, MAINTENANT.date).rangees.map { it.remise })
     }
 
     @Test

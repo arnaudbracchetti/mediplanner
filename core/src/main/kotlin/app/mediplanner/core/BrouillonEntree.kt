@@ -1,5 +1,7 @@
 package app.mediplanner.core
 
+import kotlinx.datetime.LocalDate
+
 /** Comment une rangée du récapitulatif tient à sa prescription. */
 sealed interface Affectation {
     /** La prescription choisie ; null tant que la rangée est « à choisir » ou sans prescription. */
@@ -108,10 +110,33 @@ data class Rangee(
 }
 
 /**
- * Le récapitulatif d'une entrée de boîtes en cours, une rangée par produit. Valeur pure, rien n'est en stock
- * avant [Stock.entrer].
+ * Ce que voit une entrée de boîtes : les ordonnances [avant] le démarrage des ordonnances commencées, le [geste] qui les
+ * démarre (sans effet quand il n'y en a pas), et le [stock] avec les équivalences que ce geste recopie.
  */
-data class BrouillonEntree(val rangees: List<Rangee> = emptyList()) {
+data class MondeEntree(val avant: Ordonnances, val geste: Resultat, val stock: Stock) {
+    /** Les ordonnances telles que l'entrée les voit, ordonnances commencées démarrées. */
+    val ordonnances: Ordonnances get() = geste.ordonnances
+}
+
+/** La réponse au bandeau « Ces boîtes sont pour l'ordonnance du Dr X, en attente. La commencer ? ». */
+enum class Reponse { COMMENCER, PAS_MAINTENANT }
+
+/** Une [ordonnance] en attente que les boîtes de l'entrée concernent, et la [reponse] au bandeau ; null tant qu'il est affiché. */
+data class Proposition(val ordonnance: OrdonnanceId, val reponse: Reponse? = null)
+
+/**
+ * Le récapitulatif d'une entrée de boîtes en cours, une rangée par produit, et les ordonnances en attente que ses boîtes ont
+ * fait proposer ([propositions]), une fois chacune. Valeur pure, rien n'est en stock avant [Stock.entrer], et aucune ordonnance ne démarre avant.
+ */
+data class BrouillonEntree(val rangees: List<Rangee> = emptyList(), val propositions: List<Proposition> = emptyList()) {
+
+    /** Les ordonnances en attente dont le bandeau attend une réponse, dans l'ordre où leurs boîtes ont été lues. */
+    val aProposer: List<OrdonnanceId> get() = repondues(null)
+
+    /** Les ordonnances en attente à commencer à « Entrer en stock ». */
+    val commencees: List<OrdonnanceId> get() = repondues(Reponse.COMMENCER)
+
+    private fun repondues(reponse: Reponse?) = propositions.filter { it.reponse == reponse }.map { it.ordonnance }
 
     /** Une boîte de plus de ce [produit] avec une équivalence mémorisée avec cette [ligne]. */
     fun ajouter(produit: Produit, ligne: LigneId): BrouillonEntree = ajouter(produit, Affectation.Memorisee(ligne))
@@ -239,30 +264,106 @@ data class BrouillonEntree(val rangees: List<Rangee> = emptyList()) {
     fun retirerRangee(index: Int): BrouillonEntree = copy(rangees = rangees.filterIndexed { i, _ -> i != index })
 
     /**
-     * Le brouillon repris après une interruption, face aux [ordonnances] d'aujourd'hui : une prescription sortie du traitement
-     * entre-temps quitte le choix proposé. Une rangée qui était dessus, ou qui attendait un choix, se choisit parmi celles qui
-     * restent, même une seule ; sans prescription qui reste, elle est à rattacher. Une boîte remise dont la prescription est
-     * sortie du traitement quitte le récapitulatif : elle ne revient que sur sa prescription d'avant.
+     * Le brouillon repris après une interruption, ou relu, face aux [ordonnances] et au [stock] d'aujourd'hui. Une ordonnance
+     * proposée qui n'est plus en attente (commencée ou supprimée ailleurs) quitte les propositions. Une prescription sortie
+     * du traitement de l'entrée entre-temps quitte le choix proposé. Une rangée qui était dessus, ou qui attendait un choix, se
+     * choisit parmi celles qui restent, même une seule ; sans prescription qui reste, elle est à rattacher. Une boîte remise
+     * dont la prescription est sortie du traitement quitte le récapitulatif : elle ne revient que sur sa prescription d'avant.
      */
-    fun aJour(ordonnances: Ordonnances): BrouillonEntree {
-        val traitement = ordonnances.traitement.map { it.id }.toSet()
-        return copy(
-            rangees = rangees.filter { it.remise == null || it.ligne in traitement }.map { r ->
-                val restantes = r.candidates.filter { it in traitement }
-                val a = r.affectation
-                val aRechoisir = when (a) {
-                    is Affectation.Aucune -> false
-                    is Affectation.AChoisir -> a.candidates.any { it !in traitement }
-                    else -> a.ligne !in traitement
-                }
-                when {
-                    !aRechoisir -> r.copy(candidates = restantes.takeIf { it.size >= 2 }.orEmpty())
-                    restantes.isNotEmpty() -> r.copy(affectation = Affectation.AChoisir(restantes), candidates = restantes)
-                    else -> r.copy(affectation = Affectation.Aucune(prescriptionProbable = true), candidates = emptyList())
-                }
-            },
-        )
+    fun aJour(ordonnances: Ordonnances, stock: Stock, aujourdhui: LocalDate): BrouillonEntree {
+        val enAttente = propositions.filter { ordonnances.ordonnance(it.ordonnance)?.statut == StatutOrdonnance.EN_ATTENTE }
+        val gardees = copy(propositions = enAttente)
+        return gardees.rechoisir(gardees.monde(ordonnances, stock, aujourdhui).ordonnances.traitement.map { it.id }.toSet())
     }
+
+    /** Les rangées rechoisies face à ce [traitement] : voir [aJour]. */
+    private fun rechoisir(traitement: Set<LigneId>): BrouillonEntree = copy(
+        rangees = rangees.filter { it.remise == null || it.ligne in traitement }.map { r ->
+            val restantes = r.candidates.filter { it in traitement }
+            val a = r.affectation
+            val aRechoisir = when (a) {
+                is Affectation.Aucune -> false
+                is Affectation.AChoisir -> a.candidates.any { it !in traitement }
+                else -> a.ligne !in traitement
+            }
+            when {
+                !aRechoisir -> r.copy(candidates = restantes.takeIf { it.size >= 2 }.orEmpty())
+                restantes.isNotEmpty() -> r.copy(affectation = Affectation.AChoisir(restantes), candidates = restantes)
+                else -> r.copy(affectation = Affectation.Aucune(prescriptionProbable = true), candidates = emptyList())
+            }
+        },
+    )
+
+    /**
+     * Le traitement et le stock que voit l'entrée, face aux [ordonnances] et au [stock] enregistrés : les ordonnances
+     * commencées démarrées [aujourdhui], celles qu'elles remplacent archivées, et les équivalences recopiées sur les lignes
+     * reprises. C'est aussi le geste à enregistrer avec les boîtes, à « Entrer en stock ». Rien n'est écrit.
+     */
+    fun monde(ordonnances: Ordonnances, stock: Stock, aujourdhui: LocalDate): MondeEntree {
+        val aDemarrer = commencees.filter { ordonnances.ordonnance(it)?.statut == StatutOrdonnance.EN_ATTENTE }
+        val geste = aDemarrer.fold(Resultat(ordonnances, emptyList())) { r, id ->
+            val demarre = r.ordonnances.demarrer(id, aujourdhui)
+            Resultat(demarre.ordonnances, r.effets + demarre.effets)
+        }
+        return MondeEntree(ordonnances, geste, stock.avecEquivalencesDe(geste.effets))
+    }
+
+    /**
+     * « Commencer » dans le bandeau de l'ordonnance en attente [id] : ses prescriptions deviennent possibles. Une rangée sur une
+     * prescription qu'elle reprend passe à la reprise, telle quelle (ratio d'un rattachement à la main compris). Les autres
+     * boîtes qui la concernaient vont aux prescriptions des ordonnances commencées : la seule qui convient, ou un choix parmi
+     * elles ; un rattachement à la main garde le choix du patient. Une rangée sur une prescription que le démarrage fait sortir
+     * du traitement se rechoisit, comme dans [aJour]. L'ordonnance ne démarre qu'à « Entrer en stock » ; abandonner l'entrée
+     * ne démarre rien.
+     */
+    fun commencer(id: OrdonnanceId, stock: Stock, ordonnances: Ordonnances, base: BaseMedicaments, aujourdhui: LocalDate): BrouillonEntree {
+        val o = checkNotNull(ordonnances.ordonnance(id)?.takeIf { it.statut == StatutOrdonnance.EN_ATTENTE }) { "Seule une ordonnance en attente se commence" }
+        check(id in aProposer) { "Cette ordonnance n'est pas proposée" }
+        val repondu = repondre(id, Reponse.COMMENCER)
+        val monde = repondu.monde(ordonnances, stock, aujourdhui)
+        // une ponctuelle ne reprend rien : son lien est cassé au démarrage (voir Ordonnances.demarrer)
+        val reprises = if (o.nature is Nature.ARenouveler) o.lignes.filter { !it.estRetiree }.mapNotNull { l -> l.reprend?.let { it to l.id } }.toMap() else emptyMap()
+        val commencees = repondu.commencees.toSet()
+        val siennes = monde.ordonnances.liste.filter { it.id in commencees }.flatMap { c -> c.lignes.filter { !it.estRetiree } }.map { it.id }.toSet()
+        val placees = repondu.rangees.map { r ->
+            val a = r.affectation
+            val reprise = a.ligne?.let { reprises[it] }
+            when {
+                r.remise != null -> r
+                reprise != null -> r.copy(affectation = a.vers(reprise), candidates = r.candidates.map { reprises[it] ?: it })
+                a is Affectation.Manuelle -> r
+                else -> r.placeeSur(siennes, o, stock, ordonnances, monde, base)
+            }
+        }
+        return repondu.copy(rangees = placees).rechoisir(monde.ordonnances.traitement.map { it.id }.toSet())
+    }
+
+    /**
+     * La rangée, si ses boîtes concernent l'ordonnance [o] qui vient d'être commencée, rangée sur les prescriptions [siennes]
+     * des ordonnances commencées qui conviennent à son produit dans le [monde] ; telle quelle sinon.
+     */
+    private fun Rangee.placeeSur(siennes: Set<LigneId>, o: Ordonnance, stock: Stock, ordonnances: Ordonnances, monde: MondeEntree, base: BaseMedicaments): Rangee {
+        val reconnu = produit.cip13?.let { base.reconnaitre(it) }
+        if (o !in ordonnances.enAttentePour(produit.id, reconnu, stock)) return this
+        val possibles = monde.stock.lignesPossibles(produit.id, monde.ordonnances).map { it.id }
+        val parGroupe = reconnu?.let { monde.ordonnances.parGroupe(it) }.orEmpty().map { it.id }
+        val cibles = possibles.filter { it in siennes }.ifEmpty { parGroupe.filter { it in siennes } }
+        val affectation = when (cibles.size) {
+            0 -> return this
+            1 -> if (monde.stock.estEquivalent(produit.id, cibles.single())) Affectation.Memorisee(cibles.single()) else Affectation.Generique(cibles.single())
+            else -> Affectation.AChoisir(cibles)
+        }
+        return copy(affectation = affectation, candidates = (possibles + parGroupe).distinct().takeIf { it.size >= 2 }.orEmpty())
+    }
+
+    /** « Pas maintenant » dans le bandeau de l'ordonnance en attente [id] : il disparaît, et les boîtes restent où elles sont. */
+    fun pasMaintenant(id: OrdonnanceId): BrouillonEntree {
+        check(id in aProposer) { "Cette ordonnance n'est pas proposée" }
+        return repondre(id, Reponse.PAS_MAINTENANT)
+    }
+
+    private fun repondre(id: OrdonnanceId, reponse: Reponse) =
+        copy(propositions = propositions.map { if (it.ordonnance == id) it.copy(reponse = reponse) else it })
 
     private fun remplacer(index: Int, nouvelle: (Rangee) -> Rangee) =
         copy(rangees = rangees.mapIndexed { i, r -> if (i == index) nouvelle(r) else r })
@@ -342,16 +443,18 @@ data class BrouillonEntree(val rangees: List<Rangee> = emptyList()) {
     ): LectureBoite.Ajoutee {
         val possibles = stock.lignesPossibles(produit.id, ordonnances)
         val parGroupe = reconnu?.let { ordonnances.parGroupe(it) }.orEmpty()
-        return when {
-            possibles.size == 1 -> LectureBoite.Ajoutee(ajouter(produit, Affectation.Memorisee(possibles.single().id), code), produit)
-            possibles.size > 1 -> LectureBoite.Ajoutee(ajouter(produit, Affectation.AChoisir(possibles.map { it.id }), code), produit)
-            parGroupe.size == 1 -> LectureBoite.Ajoutee(ajouter(produit, Affectation.Generique(parGroupe.single().id), code), produit)
-            parGroupe.size > 1 -> LectureBoite.Ajoutee(ajouter(produit, Affectation.AChoisir(parGroupe.map { it.id }), code), produit)
+        val ajoute = when {
+            possibles.size == 1 -> ajouter(produit, Affectation.Memorisee(possibles.single().id), code)
+            possibles.size > 1 -> ajouter(produit, Affectation.AChoisir(possibles.map { it.id }), code)
+            parGroupe.size == 1 -> ajouter(produit, Affectation.Generique(parGroupe.single().id), code)
+            parGroupe.size > 1 -> ajouter(produit, Affectation.AChoisir(parGroupe.map { it.id }), code)
             else -> {
                 val probable = ordonnances.prescriptionsARattacher(produit, base).any { it.probable }
-                LectureBoite.Ajoutee(ajouter(produit, Affectation.Aucune(prescriptionProbable = probable), code, aCompleter), produit)
+                ajouter(produit, Affectation.Aucune(prescriptionProbable = probable), code, aCompleter)
             }
         }
+        val nouvelles = ordonnances.enAttentePour(produit.id, reconnu, stock).map { it.id }.filter { id -> ajoute.propositions.none { it.ordonnance == id } }
+        return LectureBoite.Ajoutee(ajoute.copy(propositions = ajoute.propositions + nouvelles.map(::Proposition)), produit)
     }
 
     /** Une boîte de même CIP13 et même numéro de série est déjà dans le récapitulatif ; jamais sans numéro de série. */
@@ -368,6 +471,29 @@ data class BrouillonEntree(val rangees: List<Rangee> = emptyList()) {
  * spécialités substituables, comme [Ordonnances.aCommencerAuScan]. Un autre conditionnement de la spécialité est compris.
  */
 fun Ordonnances.parGroupe(reconnu: ProduitReconnu): List<LigneOrdonnance> = traitement.filter { reconnu.reconnait(it) }
+
+/**
+ * Les ordonnances en attente qu'une boîte de ce [produit] concerne : une de leurs lignes non retirées a déjà une équivalence
+ * avec lui, reprend (à renouveler) une ligne qui en a une, ou est rattachée à son groupe générique ou à l'une de ses spécialités substituables.
+ */
+internal fun Ordonnances.enAttentePour(produit: ProduitId, reconnu: ProduitReconnu?, stock: Stock): List<Ordonnance> = liste.filter { o ->
+    o.statut == StatutOrdonnance.EN_ATTENTE && o.lignes.any { l ->
+        !l.estRetiree && (
+            stock.estEquivalent(produit, l.id) ||
+                // une ponctuelle ne reprend rien au démarrage
+                (o.nature is Nature.ARenouveler && l.reprend != null && stock.estEquivalent(produit, l.reprend)) ||
+                reconnu?.reconnait(l) == true
+            )
+    }
+}
+
+/** La même affectation, sur la [ligne] qui reprend la sienne. */
+private fun Affectation.vers(ligne: LigneId): Affectation = when (this) {
+    is Affectation.Memorisee -> Affectation.Memorisee(ligne)
+    is Affectation.Generique -> Affectation.Generique(ligne)
+    is Affectation.Manuelle -> copy(ligne = ligne)
+    is Affectation.Aucune, is Affectation.AChoisir -> this
+}
 
 /** La [ligne] est rattachée au groupe générique du produit, ou à l'une de ses spécialités substituables. */
 internal fun ProduitReconnu.reconnait(ligne: LigneOrdonnance): Boolean =

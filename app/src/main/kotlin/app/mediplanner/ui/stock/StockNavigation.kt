@@ -12,6 +12,8 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Stock
+import app.mediplanner.ui.ordonnances.FeuilleDevenirEcran
+import app.mediplanner.ui.ordonnances.feuilleDevenir
 import app.mediplanner.ui.scan.ScanEcran
 import kotlinx.coroutines.delay
 import kotlinx.datetime.LocalDate
@@ -135,8 +137,10 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
         }
         EtapeEntree.RECAPITULATIF -> {
             BackHandler(onBack = vm::abandonner)
+            // les prescriptions d'une ordonnance commencée sont déjà possibles, avant son démarrage à « Entrer en stock »
+            val monde = e.brouillon.monde(o, s, aujourdhui)
             RecapitulatifEntreeEcran(
-                recapitulatifEntree(e.brouillon, o, s, e.ratiosTapes, e.menu, e.repartition),
+                recapitulatifEntree(e.brouillon, monde.ordonnances, monde.stock, e.ratiosTapes, e.menu, e.repartition),
                 erreur,
                 GestesRecapitulatif(
                     onUnites = vm::unites,
@@ -158,12 +162,17 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
                     onFermerRepartition = vm::fermerRepartition,
                     onNom = vm::nom,
                     onSaisir = vm::ouvrirSaisie,
+                    onCommencer = vm::commencerOrdonnance,
+                    onPasMaintenant = vm::pasMaintenant,
                 ),
                 onScanner = vm::reprendreScan,
                 onValider = vm::valider,
                 onRetour = vm::abandonner,
             )
             e.feuille?.let { f -> FeuilleRattachement(feuilleRattachement(f.produit, f.prescriptions), vm::rattacher, vm::fermerRattachement) }
+            e.devenir?.let { d ->
+                FeuilleDevenirEcran(feuilleDevenir(d, s, monde.ordonnances, "Entrer en stock"), vm::choisirDevenir, vm::confirmerDevenir, vm::annulerDevenir)
+            }
         }
     }
 }

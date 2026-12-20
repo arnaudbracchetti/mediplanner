@@ -6,6 +6,9 @@ import app.mediplanner.core.BrouillonEntree
 import app.mediplanner.core.CodeBoite
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.Effet
+import app.mediplanner.core.Ordonnance
+import app.mediplanner.core.Proposition
+import app.mediplanner.core.Reponse
 import app.mediplanner.core.MouvementId
 import app.mediplanner.core.Stock
 import app.mediplanner.core.apresGeste
@@ -824,6 +827,56 @@ class BaseUtilisateurTest {
         base.enregistrer(brouillon.retirerRangee(4))
         assertEquals(brouillon.retirerRangee(4), base.lireEntree())
         base.enregistrer(BrouillonEntree())
+        assertEquals(null, base.lireEntree())
+    }
+
+    @Test
+    fun `les réponses aux bandeaux des ordonnances en attente se relisent avec l'entrée en cours, et une base de la version 15 reçoit leur table`() {
+        val nom = "utilisateur-v15.db"
+        context.deleteDatabase(nom)
+        val brouillon = BrouillonEntree(
+            BrouillonEntree().ajouter(produit, Affectation.Aucune(prescriptionProbable = true)).rangees,
+            listOf(Proposition(OrdonnanceId("o9"), Reponse.COMMENCER), Proposition(OrdonnanceId("o7")), Proposition(OrdonnanceId("o8"), Reponse.PAS_MAINTENANT)),
+        )
+        BaseUtilisateur(context, nom).use { v15 ->
+            v15.enregistrer(BrouillonEntree(brouillon.rangees))
+            v15.writableDatabase.execSQL("DROP TABLE proposition_entree")
+            v15.writableDatabase.version = 15
+        }
+        val base = BaseUtilisateur(context, nom)
+
+        assertEquals(BrouillonEntree(brouillon.rangees), base.lireEntree())
+        base.enregistrer(brouillon)
+        assertEquals(brouillon, base.lireEntree())
+        base.terminerEntree(emptyList())
+        assertEquals(null, base.lireEntree())
+    }
+
+    @Test
+    fun `« Entrer en stock » qui commence un renouvellement en attente écrit le démarrage, les boîtes passées et les boîtes entrées ensemble`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val ordonnances = ordonnanceAvecRamipril(base)
+        val ancienne = ordonnances.liste.single()
+        val l1 = ordonnances.traitement.single().id
+        val avant = base.lireStock().entrer(BrouillonEntree().ajouter(produit, l1), ordonnances, LocalDateTime(2026, 12, 1, 9, 0), ids)
+        base.executer(avant.effets)
+        val enAttente = Ordonnance(
+            OrdonnanceId("attente"), LocalDate(2026, 12, 18), ancienne.prescripteur, ancienne.nature, StatutOrdonnance.EN_ATTENTE,
+            listOf(ordonnances.traitement.single().copy(id = LigneId("reprise"), reprend = l1)), remplace = ancienne.id,
+        )
+        base.executer(listOf(Effet.OrdonnanceCreee(enAttente)))
+        val lues = base.lire()
+        // « Commencer » a déjà été répondu : la boîte reçue est sur la prescription reprise
+        val brouillon = BrouillonEntree(BrouillonEntree().ajouter(produit, LigneId("reprise")).rangees, listOf(Proposition(enAttente.id, Reponse.COMMENCER)))
+        val monde = brouillon.monde(lues, avant.stock, LocalDate(2026, 12, 20))
+        val entree = avant.stock.entrer(brouillon, monde, avant.stock.queDeviennentCesBoites(monde.avant, monde.geste), LocalDateTime(2026, 12, 20, 9, 0), ids)
+        base.enregistrer(brouillon)
+
+        base.terminerEntree(entree.effets)
+
+        assertEquals(monde.ordonnances, base.lire())
+        assertEquals(entree.stock, base.lireStock())
+        assertEquals(listOf(LigneId("reprise"), LigneId("reprise")), base.lireStock().boites.map { it.ligne })
         assertEquals(null, base.lireEntree())
     }
 

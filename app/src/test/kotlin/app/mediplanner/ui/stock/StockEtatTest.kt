@@ -19,6 +19,8 @@ import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
 import app.mediplanner.core.Produit
 import app.mediplanner.core.ProduitId
+import app.mediplanner.core.Proposition
+import app.mediplanner.core.Reponse
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.Rythme
@@ -243,6 +245,27 @@ class RecapitulatifEntreeEtatTest {
     fun `la confirmation compte les boîtes entrées`() {
         assertEquals("3 boîtes entrées", confirmationEntree(3))
         assertEquals("1 boîte entrée", confirmationEntree(1))
+    }
+}
+
+class CommencerUneOrdonnanceEtatTest {
+    private val leroy = OrdonnanceId("o3")
+    private val brouillon = BrouillonEntree(BrouillonEntree().ajouter(P_RAMIPRIL, RAMIPRIL.id).rangees, listOf(Proposition(leroy)))
+
+    @Test
+    fun `en tête du récapitulatif, un bandeau par ordonnance en attente propose de la commencer`() {
+        val etat = recapitulatifEntree(brouillon, ORDONNANCES)
+
+        assertEquals(
+            listOf(BandeauCommencer(leroy, "Ces boîtes sont pour l'ordonnance du Dr Leroy, en attente. La commencer ?", "Commencer", "Pas maintenant")),
+            etat.aCommencer,
+        )
+    }
+
+    @Test
+    fun `une fois répondu, le bandeau disparaît`() {
+        assertEquals(emptyList(), recapitulatifEntree(brouillon.pasMaintenant(leroy), ORDONNANCES).aCommencer)
+        assertEquals(emptyList(), recapitulatifEntree(brouillon.copy(propositions = listOf(Proposition(leroy, Reponse.COMMENCER))), ORDONNANCES).aCommencer)
     }
 }
 

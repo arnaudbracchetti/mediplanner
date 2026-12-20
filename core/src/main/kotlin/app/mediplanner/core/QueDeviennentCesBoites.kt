@@ -97,7 +97,7 @@ fun Stock.queDeviennentCesBoites(avant: Ordonnances, geste: Resultat): DevenirBo
  * Ce stock avec les produits et les équivalences qu'un geste sur les ordonnances crée ou recopie sur ses lignes reprises :
  * la persistance les écrit avec le geste, avant les réaffectations.
  */
-private fun Stock.avecEquivalencesDe(effets: List<Effet>): Stock = effets.fold(this) { s, e ->
+internal fun Stock.avecEquivalencesDe(effets: List<Effet>): Stock = effets.fold(this) { s, e ->
     when (e) {
         is Effet.ProduitCree -> if (s.produit(e.produit.id) == null) s.copy(produits = s.produits + e.produit) else s
         is Effet.EquivalenceCreee ->

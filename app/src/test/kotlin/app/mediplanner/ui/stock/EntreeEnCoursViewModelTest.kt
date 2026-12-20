@@ -4,6 +4,15 @@ import app.mediplanner.core.ProduitId
 import android.os.Looper
 import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.BoiteId
+import app.mediplanner.core.Affectation
+import app.mediplanner.core.UniteDuree
+import app.mediplanner.core.StatutOrdonnance
+import app.mediplanner.core.Ordonnance
+import app.mediplanner.core.Nature
+import app.mediplanner.core.Effet
+import app.mediplanner.core.Duree
+import app.mediplanner.core.Devenir
+import app.mediplanner.core.BrouillonEntree
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.GroupeGenerique
@@ -280,6 +289,92 @@ class EntreeEnCoursViewModelTest {
 
         assertNull(vm.entree.value?.aRemettre)
         assertEquals(listOf("S0", "S2"), vm.entree.value?.brouillon?.rangees?.flatMap { r -> r.codes.map { it?.serie } })
+    }
+
+    /**
+     * Le renouvellement du Dr Martin, en attente : il reprend la première prescription seulement. Une boîte de Kardégic, rattachée
+     * à la main, est déjà sur la seconde, qui ne sera pas reprise : aucune prescription de la nouvelle ordonnance ne lui convient.
+     */
+    private fun renouvellementEnAttente(): OrdonnanceId {
+        val martin = base.lire().liste.single()
+        val kardegic = BrouillonEntree().ajouter(Produit("3400934998331", "Kardégic 75 mg", "30 sachet(s)", 30), Affectation.Manuelle(lignes[1], Quantite.unites(1)))
+        val deja = base.lireStock().entrer(kardegic, base.lire(), LocalDateTime(2026, 12, 14, 9, 0), ids)
+        base.executer(deja.effets)
+        val enAttente = Ordonnance(
+            OrdonnanceId("attente"), LocalDate(2026, 12, 18), "Dr Martin", Nature.ARenouveler(Duree(3, UniteDuree.MOIS)), StatutOrdonnance.EN_ATTENTE,
+            listOf(martin.lignes[0].copy(id = LigneId("reprise"), reprend = lignes[0])), remplace = martin.id,
+        )
+        base.executer(listOf(Effet.OrdonnanceCreee(enAttente)))
+        return enAttente.id
+    }
+
+    /** Un Ramipril scanné, puis le récapitulatif. */
+    private fun StockViewModel.unRamiprilAuRecapitulatif() {
+        commencerEntree()
+        codeLu(checkNotNull(ramipril.cip13)) {}
+        attendre { entree.value?.brouillon?.nombreDeBoites == 1 }
+        voirRecapitulatif()
+    }
+
+    @Test
+    fun `« Commencer » range la boîte sur la nouvelle ordonnance, qui démarre au bouton final avec la feuille des boîtes restantes`() {
+        val attente = renouvellementEnAttente()
+        val vm = ouvrir()
+        vm.unRamiprilAuRecapitulatif()
+        assertEquals(listOf(attente), vm.entree.value?.brouillon?.aProposer)
+
+        vm.commencerOrdonnance(attente)
+        attendre { vm.entree.value?.brouillon?.rangees?.single()?.ligne == LigneId("reprise") }
+        attendre { base.lireEntree() == vm.entree.value?.brouillon }
+        vm.valider()
+
+        // la boîte de la prescription non reprise reste à décider : rien n'est encore écrit
+        val devenir = checkNotNull(vm.entree.value?.devenir)
+        assertEquals(StatutOrdonnance.EN_ATTENTE, base.lire().ordonnance(attente)?.statut)
+        assertEquals(Devenir.HorsTraitement, devenir.rangees.single().boites.single().devenir)
+        vm.confirmerDevenir()
+        attendre { vm.entree.value == null }
+
+        assertEquals(StatutOrdonnance.ACTIVE, base.lire().ordonnance(attente)?.statut)
+        assertEquals(LocalDate(2026, 12, 19), base.lire().liste.first { it.id != attente }.archiveeLe)
+        assertEquals(listOf(lignes[1], LigneId("reprise")), base.lireStock().boites.map { it.ligne })
+        assertEquals(1, base.lireStock().horsTraitement(base.lire()).size)
+        assertEquals(StatutOrdonnance.ACTIVE, vm.ordonnances.value?.ordonnance(attente)?.statut)
+        assertNull(base.lireEntree())
+    }
+
+    @Test
+    fun `abandonner l'entrée après « Commencer » ne démarre rien, et la réponse se reprend avec l'entrée laissée`() {
+        val attente = renouvellementEnAttente()
+        val vm = ouvrir()
+        vm.unRamiprilAuRecapitulatif()
+        vm.commencerOrdonnance(attente)
+        attendre { base.lireEntree()?.commencees == listOf(attente) }
+
+        val reprise = ouvrir()
+        reprise.commencerEntree()
+        reprise.reprendreEntree()
+        assertEquals(LigneId("reprise"), reprise.entree.value?.brouillon?.rangees?.single()?.ligne)
+        reprise.abandonner()
+        attendre { base.lireEntree() == null }
+
+        assertEquals(StatutOrdonnance.EN_ATTENTE, base.lire().ordonnance(attente)?.statut)
+    }
+
+    @Test
+    fun `« Pas maintenant » laisse la boîte aux prescriptions actives et l'ordonnance en attente`() {
+        val attente = renouvellementEnAttente()
+        val vm = ouvrir()
+        vm.unRamiprilAuRecapitulatif()
+
+        vm.pasMaintenant(attente)
+        assertEquals(emptyList(), vm.entree.value?.brouillon?.aProposer)
+        vm.choisir(0, lignes[0])
+        vm.valider()
+        attendre { vm.entree.value == null }
+
+        assertEquals(StatutOrdonnance.EN_ATTENTE, base.lire().ordonnance(attente)?.statut)
+        assertEquals(listOf(lignes[1], lignes[0]), base.lireStock().boites.map { it.ligne })
     }
 
     /** Le Ramipril scanné est choisi sur la première prescription et entre en stock. */

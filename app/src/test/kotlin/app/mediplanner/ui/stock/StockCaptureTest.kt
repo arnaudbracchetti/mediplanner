@@ -34,6 +34,11 @@ import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
 import app.mediplanner.core.Produit
 import app.mediplanner.core.ProduitId
+import app.mediplanner.core.Proposition
+import app.mediplanner.core.Reponse
+import app.mediplanner.core.queDeviennentCesBoites
+import app.mediplanner.ui.ordonnances.FeuilleDevenirEcran
+import app.mediplanner.ui.ordonnances.feuilleDevenir
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.OrdonnanceId as IdOrdonnance
@@ -444,6 +449,37 @@ class StockCaptureTest {
     fun horsBase() = capturer("stock-25-hors-base.png") {
         Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
             SaisieALaMainEcran(saisieALaMain(SaisieOuverte(texte = "arnica", horsBase = HorsBaseTape("Arnica montana 9 CH", "80"))), gestesSaisie)
+        }
+    }
+
+    /** Le renouvellement du Dr Bernard, en attente : il reprend le Ramipril, pas la Metformine. */
+    private val reprise = ramipril.copy(id = LigneId("r1"), reprend = ramipril.id)
+    private val renouvellement = Ordonnance(
+        OrdonnanceId("o4"), LocalDate(2026, 12, 15), "Dr Bernard", Nature.ARenouveler(Duree(12, UniteDuree.MOIS)), StatutOrdonnance.EN_ATTENTE,
+        listOf(reprise), remplace = OrdonnanceId("o1"),
+    )
+    private val avecRenouvellement = Ordonnances(ordonnances.liste + renouvellement)
+
+    @Test
+    fun commencerUneOrdonnanceEnAttente() = capturer("stock-27-commencer-une-ordonnance-en-attente.png") {
+        val brouillon = BrouillonEntree(BrouillonEntree().ajouter(pRamipril, ramipril.id).ajouter(pRamipril, ramipril.id).rangees, listOf(Proposition(renouvellement.id)))
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            RecapitulatifEntreeEcran(recapitulatifEntree(brouillon, avecRenouvellement, stock), null, gestes, {}, {}, {})
+        }
+    }
+
+    private val commencee = BrouillonEntree(
+        BrouillonEntree().ajouter(pRamipril, reprise.id).ajouter(pRamipril, reprise.id).rangees,
+        listOf(Proposition(renouvellement.id, Reponse.COMMENCER)),
+    )
+
+    @Test
+    fun queDeviennentALEntree() = capturer("stock-28-que-deviennent-a-l-entree.png") {
+        val monde = commencee.monde(avecRenouvellement, stock, aujourdhui)
+        val devenir = stock.queDeviennentCesBoites(monde.avant, monde.geste)
+        Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
+            RecapitulatifEntreeEcran(recapitulatifEntree(commencee, monde.ordonnances, monde.stock), null, gestes, {}, {}, {})
+            FeuilleDevenirEcran(feuilleDevenir(devenir, stock, monde.ordonnances, "Entrer en stock"), { _, _ -> }, {}, {})
         }
     }
 }

@@ -437,6 +437,18 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
     private fun remplacer(boite: Boite) = copy(boites = boites.map { if (it.id == boite.id) boite else it })
 
     /**
+     * « Entrer en stock » avec les ordonnances que l'entrée a commencées ([BrouillonEntree.commencer]) : le geste du [monde]
+     * qui les démarre, puis ce que deviennent les boîtes des prescriptions qui quittent le traitement ([devenir], répondu dans la
+     * feuille s'il le fallait, voir [apresGeste]), puis les boîtes entrées, comme ci-dessous. Tous les effets, ordonnances
+     * comprises, s'écrivent dans une seule transaction.
+     */
+    fun entrer(brouillon: BrouillonEntree, monde: MondeEntree, devenir: DevenirBoites, maintenant: LocalDateTime, identifiants: Identifiants): ResultatStock {
+        val apres = apresGeste(monde.geste, devenir, maintenant, identifiants)
+        val entree = apres.stock.entrer(brouillon, monde.ordonnances, maintenant, identifiants)
+        return ResultatStock(entree.stock, monde.geste.effets + apres.effets + entree.effets)
+    }
+
+    /**
      * « Entrer en stock » à la fin du récapitulatif : [Rangee.nombre] boîtes fermées par rangée, avec ses unités par boîte,
      * entrées [maintenant], et un mouvement « entrée de boîte » par boîte. La boîte d'une rangée entamée entre entamée, avec
      * ses unités restantes, que son mouvement ajoute au stock. Une rangée proposée par le groupe ou rattachée à la

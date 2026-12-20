@@ -239,18 +239,18 @@ class RepriseTest {
     fun `à la reprise, une rangée dont la prescription a quitté le traitement se choisit parmi celles qui restent`() {
         val brouillon = trois().choisir(0, L_MARTIN.id, STOCK)
 
-        val rangee = brouillon.aJour(martinArchivee).rangees.single()
+        val rangee = brouillon.aJour(martinArchivee, STOCK, MAINTENANT.date).rangees.single()
 
         assertEquals(Affectation.AChoisir(listOf(L_NGUYEN.id)), rangee.affectation)
         assertEquals(3, rangee.nombre)
-        assertEquals(L_NGUYEN.id, brouillon.aJour(martinArchivee).choisir(0, L_NGUYEN.id, STOCK).rangees.single().ligne)
+        assertEquals(L_NGUYEN.id, brouillon.aJour(martinArchivee, STOCK, MAINTENANT.date).choisir(0, L_NGUYEN.id, STOCK).rangees.single().ligne)
     }
 
     @Test
     fun `sans prescription qui reste, la rangée est à rattacher`() {
         val aucune = Ordonnances(ORDONNANCES.liste.map { it.copy(statut = StatutOrdonnance.ARCHIVEE) })
 
-        val rangee = trois().choisir(0, L_MARTIN.id, STOCK).aJour(aucune).rangees.single()
+        val rangee = trois().choisir(0, L_MARTIN.id, STOCK).aJour(aucune, STOCK, MAINTENANT.date).rangees.single()
 
         assertEquals(Affectation.Aucune(prescriptionProbable = true), rangee.affectation)
         assertEquals(emptyList(), rangee.candidates)
@@ -260,7 +260,7 @@ class RepriseTest {
     fun `une rangée encore possible est reprise telle quelle`() {
         val brouillon = trois().choisir(0, L_NGUYEN.id, STOCK).entamer(0).avecUnitesRestantes(1, 12)
 
-        assertEquals(brouillon, brouillon.aJour(ORDONNANCES))
-        assertEquals(L_NGUYEN.id, brouillon.aJour(martinArchivee).rangees.first().ligne)
+        assertEquals(brouillon, brouillon.aJour(ORDONNANCES, STOCK, MAINTENANT.date))
+        assertEquals(L_NGUYEN.id, brouillon.aJour(martinArchivee, STOCK, MAINTENANT.date).rangees.first().ligne)
     }
 }

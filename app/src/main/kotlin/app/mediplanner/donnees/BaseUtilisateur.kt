@@ -26,6 +26,8 @@ import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
 import app.mediplanner.core.Produit
 import app.mediplanner.core.ProduitId
+import app.mediplanner.core.Proposition
+import app.mediplanner.core.Reponse
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.Rangee
@@ -186,6 +188,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         ajouterRemisesEntree(db)
         refaireRangeesEntree(db)
         ajouterCauseVide(db)
+        creerPropositionsEntree(db)
     }
 
     /**
@@ -419,6 +422,16 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         }
         // version 15 : boîte rapportée en pharmacie ou sortie du suivi (ticket #64)
         if (ancienne < 15) ajouterCauseVide(db)
+        // version 16 : ordonnance en attente commencée depuis l'entrée de boîtes (ticket #63)
+        if (ancienne < 16) creerPropositionsEntree(db)
+    }
+
+    /**
+     * Les ordonnances en attente proposées par l'entrée en cours, dans l'ordre de leur bandeau, avec la réponse (COMMENCER ou
+     * PAS_MAINTENANT), null tant qu'il est affiché. Pas de clé vers l'ordonnance, qui peut être supprimée entre-temps.
+     */
+    private fun creerPropositionsEntree(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS proposition_entree (position INTEGER PRIMARY KEY, ordonnance_id TEXT NOT NULL, reponse TEXT)")
     }
 
     /** Rapportée en pharmacie ou sortie du suivi, quand c'est ce qui a vidé la boîte ; null sinon. */
@@ -583,8 +596,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
     override fun terminerEntree(effets: List<Effet>) {
         enTransaction { db ->
             executer(db, effets)
-            db.delete("rangee_entree", null, null)
-            db.delete("code_entree", null, null)
+            effacerEntree(db)
         }
         apresChangement?.invoke()
     }
@@ -607,12 +619,38 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                     add(rangee.copy(codes = List(rangee.nombre) { parRang[it] }))
                 }
             }
-        }.takeIf { it.isNotEmpty() }?.let(::BrouillonEntree)
+        }.takeIf { it.isNotEmpty() }?.let { rangees ->
+            val propositions = db.query("proposition_entree", null, null, null, null, null, "position").use { c ->
+                buildList {
+                    while (c.moveToNext()) add(Proposition(OrdonnanceId(c.texte("ordonnance_id")), c.texteOuNull("reponse")?.let(Reponse::valueOf)))
+                }
+            }
+            BrouillonEntree(rangees, propositions)
+        }
+    }
+
+    private fun effacerEntree(db: SQLiteDatabase) {
+        db.delete("rangee_entree", null, null)
+        db.delete("code_entree", null, null)
+        db.delete("proposition_entree", null, null)
     }
 
     override fun enregistrer(entree: BrouillonEntree) = enTransaction { db ->
-        db.delete("rangee_entree", null, null)
-        db.delete("code_entree", null, null)
+        effacerEntree(db)
+        // une entrée sans rangée est effacée, ses propositions avec
+        if (entree.rangees.isNotEmpty()) {
+            entree.propositions.forEachIndexed { i, p ->
+                db.insertOrThrow(
+                    "proposition_entree",
+                    null,
+                    ContentValues().apply {
+                        put("position", i)
+                        put("ordonnance_id", p.ordonnance.valeur)
+                        put("reponse", p.reponse?.name)
+                    },
+                )
+            }
+        }
         entree.rangees.forEachIndexed { i, r ->
             db.insertOrThrow("rangee_entree", null, valeurs(i, r))
             r.codes.forEachIndexed { rang, code ->
@@ -963,7 +1001,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 15
+        private const val VERSION = 16
         private const val AFFECTATION_MEMORISEE = "MEMORISEE"
         private const val AFFECTATION_GENERIQUE = "GENERIQUE"
         private const val AFFECTATION_MANUELLE = "MANUELLE"

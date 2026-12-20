@@ -14,6 +14,7 @@ import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.Rangee
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.uniteDepuisForme
+import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Stock
 import app.mediplanner.core.DelaiAlerteValidite
@@ -132,8 +133,20 @@ private fun jaugeSiBesoin(s: SituationStock, seuil: SeuilCouverture): Jauge {
     return Jauge(remplissage, (seuil.jours.toFloat() / JOURS_JAUGE).takeIf { avecSeuil }, s.enStockBas)
 }
 
-/** Le récapitulatif d'une entrée de boîtes, déjà mis en mots. */
-data class RecapEntreeEtat(val titre: String, val rangees: List<RangeeRecap>, val bouton: String, val boutonActif: Boolean)
+/**
+ * Le récapitulatif d'une entrée de boîtes, déjà mis en mots ; en tête, [aCommencer] : un bandeau par ordonnance en attente
+ * que ses boîtes concernent, tant qu'il n'a pas de réponse.
+ */
+data class RecapEntreeEtat(
+    val titre: String,
+    val rangees: List<RangeeRecap>,
+    val bouton: String,
+    val boutonActif: Boolean,
+    val aCommencer: List<BandeauCommencer> = emptyList(),
+)
+
+/** « Ces boîtes sont pour l'ordonnance du Dr X, en attente. La commencer ? », avec ses deux réponses. */
+data class BandeauCommencer(val ordonnance: OrdonnanceId, val texte: String, val commencer: String, val pasMaintenant: String)
 
 /**
  * Les gestes d'une rangée du récapitulatif, avec leur texte : sous la rangée, ou dans son menu « Corriger ». Le mot « rangée »
@@ -298,7 +311,11 @@ fun recapitulatifEntree(
         )
     }
     val titre = if (brouillon.nombreDeBoites == 0) "Aucune boîte" else boites(brouillon.nombreDeBoites) + " à entrer"
-    return RecapEntreeEtat(titre, rangees, "Entrer en stock", brouillon.peutValider)
+    val aCommencer = brouillon.aProposer.mapNotNull { id ->
+        val o = ordonnances.ordonnance(id) ?: return@mapNotNull null
+        BandeauCommencer(id, "Ces boîtes sont pour l'ordonnance du ${o.prescripteur}, en attente. La commencer ?", "Commencer", "Pas maintenant")
+    }
+    return RecapEntreeEtat(titre, rangees, "Entrer en stock", brouillon.peutValider, aCommencer)
 }
 
 /** Retirer d'une rangée sans prescription, à côté de « Rattacher » : toutes ses boîtes, ou la seule qu'elle a. */

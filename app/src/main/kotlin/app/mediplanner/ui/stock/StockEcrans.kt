@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
 import app.mediplanner.core.LigneId
+import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.ui.composants.BarreRetour
 import app.mediplanner.ui.composants.BoutonEncre
 import app.mediplanner.ui.composants.BoutonLien
@@ -267,12 +268,15 @@ class GestesRecapitulatif(
     val onFermerRepartition: () -> Unit = {},
     val onNom: (Int, String) -> Unit = { _, _ -> },
     val onSaisir: () -> Unit = {},
+    val onCommencer: (OrdonnanceId) -> Unit = {},
+    val onPasMaintenant: (OrdonnanceId) -> Unit = {},
 )
 
 /**
  * Le récapitulatif d'une entrée : une rangée par produit, « ×N », sa prescription et le champ des unités par boîte.
- * Une rangée « à choisir » montre ses prescriptions ; une rangée rattachée à la main, la phrase du ratio.
- * Rien n'entre en stock avant « Entrer en stock ». Le retour abandonne l'entrée.
+ * Une rangée « à choisir » montre ses prescriptions ; une rangée rattachée à la main, la phrase du ratio. En tête, le bandeau
+ * pervenche de chaque ordonnance en attente que ces boîtes concernent propose de la commencer.
+ * Rien n'entre en stock, ni ne commence, avant « Entrer en stock ». Le retour abandonne l'entrée.
  */
 @Composable
 fun RecapitulatifEntreeEcran(
@@ -297,6 +301,7 @@ fun RecapitulatifEntreeEcran(
             sousTitre = "vérifie les unités de chaque boîte",
         )
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
+            etat.aCommencer.forEachIndexed { i, b -> BandeauCommencerEcran(b, i, gestes) }
             etat.rangees.forEachIndexed { i, r -> RangeeRecapitulatif(r, i, gestes) }
             BoutonLien("Scanner d'autres boîtes", onScanner)
             BoutonLien("Saisir à la main", gestes.onSaisir)
@@ -305,6 +310,21 @@ fun RecapitulatifEntreeEcran(
             if (erreur != null) Texte(erreur, Typo.handSm, Modifier.padding(bottom = 8.dp))
             BoutonPrincipal(etat.bouton, onValider, Modifier.fillMaxWidth(), actif = etat.boutonActif)
         }
+    }
+}
+
+@Composable
+private fun BandeauCommencerEcran(b: BandeauCommencer, index: Int, gestes: GestesRecapitulatif) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp)
+            .encre(Couleurs.Pervenche, Coins.Carte, Ombre.Moyenne, graine = index + 31)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Texte(b.texte, Typo.label)
+        BoutonEncre(b.commencer, { gestes.onCommencer(b.ordonnance) }, Modifier.fillMaxWidth().padding(top = 10.dp))
+        BoutonPetit(b.pasMaintenant, { gestes.onPasMaintenant(b.ordonnance) }, Modifier.fillMaxWidth().padding(top = 8.dp))
     }
 }
 

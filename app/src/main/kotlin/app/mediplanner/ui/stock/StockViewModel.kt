@@ -8,6 +8,11 @@ import app.mediplanner.core.Annulation
 import app.mediplanner.core.BoiteId
 import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.BrouillonEntree
+import app.mediplanner.core.Devenir
+import app.mediplanner.core.DevenirBoites
+import app.mediplanner.core.MondeEntree
+import app.mediplanner.core.OrdonnanceId
+import app.mediplanner.core.queDeviennentCesBoites
 import app.mediplanner.core.Mouvement
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LectureBoite
@@ -34,6 +39,7 @@ import app.mediplanner.donnees.DepotStock
 import app.mediplanner.donnees.lireAJour
 import app.mediplanner.ui.pharmacie.bandeauSortie
 import app.mediplanner.ui.pharmacie.cocheesValides
+import app.mediplanner.ui.ordonnances.mentionTransferts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -61,7 +67,8 @@ enum class EtapeEntree { SCAN, RECAPITULATIF }
  * Une entrée de boîtes en cours : son récapitulatif, l'étape affichée et le bandeau de la dernière lecture.
  * [ratiosTapes] : le texte des champs de ratio, par produit et prescription ([cleRatio]), tel que tapé. [feuille] : la feuille de rattachement ouverte.
  * [menu] : la rangée dont le menu « Corriger » est déplié ; [repartition] : « Répartir » ouvert sur une rangée.
- * [saisie] : « Saisir à la main » ouvert par-dessus l'étape en cours.
+ * [saisie] : « Saisir à la main » ouvert par-dessus l'étape en cours. [devenir] : la feuille « Que deviennent ces boîtes ? »,
+ * ouverte par « Entrer en stock » quand l'ordonnance commencée fait sortir du traitement des boîtes qui restent à décider.
  */
 data class EntreeEnCours(
     val brouillon: BrouillonEntree,
@@ -73,6 +80,7 @@ data class EntreeEnCours(
     val menu: Int? = null,
     val repartition: RepartitionOuverte? = null,
     val saisie: SaisieOuverte? = null,
+    val devenir: DevenirBoites? = null,
 )
 
 /**
@@ -213,8 +221,8 @@ class StockViewModel(
             _stock.value = stock
             _seuil.value = seuil
             _horizon.value = horizon
-            // une prescription a pu sortir du traitement pendant l'entrée
-            _entree.update { e -> e?.copy(brouillon = e.brouillon.aJour(ordonnances)) }
+            // une prescription a pu sortir du traitement pendant l'entrée, une ordonnance proposée a pu commencer ailleurs
+            _entree.update { e -> e?.copy(brouillon = e.brouillon.aJour(ordonnances, stock, maintenant().date)) }
             if (_entree.value == null) _enAttente.value = enAttente
             relireJournal()
         }
@@ -542,9 +550,10 @@ class StockViewModel(
     fun reprendreEntree() {
         val brouillon = _enAttente.value ?: return
         val ordonnances = _ordonnances.value ?: return
+        val stock = _stock.value ?: return
         fermerReprise()
         _enAttente.value = null
-        _entree.value = EntreeEnCours(brouillon.aJour(ordonnances), EtapeEntree.RECAPITULATIF)
+        _entree.value = EntreeEnCours(brouillon.aJour(ordonnances, stock, maintenant().date), EtapeEntree.RECAPITULATIF)
     }
 
     /** « Recommencer » : l'entrée laissée en cours est oubliée, le scanner s'ouvre sur un récapitulatif vide. */
@@ -566,13 +575,14 @@ class StockViewModel(
      */
     fun codeLu(texte: String, onAjoutee: () -> Unit) {
         if (_entree.value?.etape != EtapeEntree.SCAN) return
-        val stock = _stock.value ?: return
-        val ordonnances = _ordonnances.value ?: return
+        // sans base lue, rien ne se place
+        if (_stock.value == null || _ordonnances.value == null) return
         if (!filtre.nouveau(texte, horlogeMs())) return
         viewModelScope.launch {
             lectures.withLock {
                 val brouillon = _entree.value?.takeIf { it.etape == EtapeEntree.SCAN }?.brouillon ?: return@withLock
-                val lecture = withContext(Dispatchers.IO) { brouillon.boiteLue(texte, stock, ordonnances, base) }
+                val monde = monde(brouillon) ?: return@withLock
+                val lecture = withContext(Dispatchers.IO) { brouillon.boiteLue(texte, monde.stock, monde.ordonnances, base) }
                 val apres = (lecture as? LectureBoite.Ajoutee)?.brouillon ?: brouillon
                 _entree.update { it?.copy(brouillon = apres, bandeau = bandeauScan(lecture), aRemettre = aRemettre(lecture)) }
                 if (vibre(lecture)) onAjoutee()
@@ -651,13 +661,14 @@ class StockViewModel(
 
     /** Un conditionnement touché : la boîte entre au récapitulatif comme une boîte scannée sans code, et la saisie se ferme. */
     fun choisirConditionnement(cip13: String) {
-        val stock = _stock.value ?: return
-        val ordonnances = _ordonnances.value ?: return
+        // sans base lue, rien ne se place
+        if (_stock.value == null || _ordonnances.value == null) return
         viewModelScope.launch {
             lectures.withLock {
                 val brouillon = _entree.value?.brouillon ?: return@withLock
+                val monde = monde(brouillon) ?: return@withLock
                 val lecture = try {
-                    withContext(Dispatchers.IO) { brouillon.saisie(cip13, stock, ordonnances, base) }
+                    withContext(Dispatchers.IO) { brouillon.saisie(cip13, monde.stock, monde.ordonnances, base) }
                 } catch (e: SQLException) {
                     return@withLock
                 }
@@ -681,15 +692,16 @@ class StockViewModel(
 
     /** « Ajouter » : le produit hors base entre au récapitulatif, à rattacher à une prescription, et la saisie se ferme. */
     fun ajouterHorsBase() {
-        val stock = _stock.value ?: return
-        val ordonnances = _ordonnances.value ?: return
+        // sans base lue, rien ne se place
+        if (_stock.value == null || _ordonnances.value == null) return
         val tape = _entree.value?.saisie?.horsBase ?: return
         val unites = unitesTapees(tape.unites)?.takeIf { it > 0 } ?: return
         if (tape.nom.isBlank()) return
         viewModelScope.launch {
             lectures.withLock {
                 val brouillon = _entree.value?.brouillon ?: return@withLock
-                val lecture = withContext(Dispatchers.IO) { brouillon.horsBase(tape.nom, unites, stock, ordonnances, base, identifiants) }
+                val monde = monde(brouillon) ?: return@withLock
+                val lecture = withContext(Dispatchers.IO) { brouillon.horsBase(tape.nom, unites, monde.stock, monde.ordonnances, base, identifiants) }
                 modifier { it.copy(brouillon = lecture.brouillon, saisie = null, bandeau = bandeauScan(lecture)) }
             }
         }
@@ -714,14 +726,14 @@ class StockViewModel(
 
     /** Le choix d'une prescription sur la rangée [index] « à choisir ». */
     fun choisir(index: Int, ligne: LigneId) {
-        val stock = _stock.value ?: return
-        modifier { it.copy(brouillon = it.brouillon.choisir(index, ligne, stock)) }
+        modifier { e -> monde(e.brouillon)?.let { e.copy(brouillon = e.brouillon.choisir(index, ligne, it.stock)) } ?: e }
     }
 
     /** « Rattacher à une prescription » ou « Changer de prescription » : la feuille s'ouvre, les probables en tête. */
     fun ouvrirRattachement(index: Int) {
-        val ordonnances = _ordonnances.value ?: return
-        val rangee = _entree.value?.brouillon?.rangees?.getOrNull(index) ?: return
+        val brouillon = _entree.value?.brouillon ?: return
+        val ordonnances = monde(brouillon)?.ordonnances ?: return
+        val rangee = brouillon.rangees.getOrNull(index) ?: return
         val produit = rangee.produit
         viewModelScope.launch {
             // la prescription actuelle de la rangée n'est pas un changement
@@ -734,12 +746,12 @@ class StockViewModel(
 
     /** Une prescription touchée dans la feuille : la rangée y passe, avec la phrase du ratio quand il faut un ratio. */
     fun rattacher(ligne: LigneId) {
-        val stock = _stock.value ?: return
         val feuille = _entree.value?.feuille ?: return
         val choisie = feuille.prescriptions.firstOrNull { it.ligne.id == ligne }?.ligne ?: return
         viewModelScope.launch {
             lectures.withLock {
                 val brouillon = _entree.value?.brouillon ?: return@withLock
+                val stock = monde(brouillon)?.stock ?: return@withLock
                 val rattache = withContext(Dispatchers.IO) { brouillon.rattacher(feuille.index, choisie, stock, base) }
                 modifier { it.copy(brouillon = rattache, feuille = null, ratiosTapes = it.ratiosTapes - cleRatio(feuille.produit.id, ligne)) }
             }
@@ -807,19 +819,91 @@ class StockViewModel(
     }
 
     /**
-     * « Entrer en stock » : enregistre les boîtes et leurs mouvements, puis seulement affiche le nouveau stock, la confirmation,
-     * et revient à l'onglet Stock. En cas d'échec, rien n'est affiché comme entré et le récapitulatif reste ouvert.
+     * Ce que voit l'entrée [brouillon] : le traitement et le stock enregistrés, avec ses ordonnances commencées démarrées
+     * aujourd'hui ; null tant que la base n'est pas lue.
+     */
+    private fun monde(brouillon: BrouillonEntree): MondeEntree? {
+        val ordonnances = _ordonnances.value ?: return null
+        val stock = _stock.value ?: return null
+        return brouillon.monde(ordonnances, stock, maintenant().date)
+    }
+
+    /**
+     * « Commencer » dans le bandeau de l'ordonnance en attente [ordonnance] : ses prescriptions deviennent possibles, et les
+     * boîtes qui la concernent y passent. Elle ne démarre qu'à « Entrer en stock ».
+     */
+    fun commencerOrdonnance(ordonnance: OrdonnanceId) {
+        val ordonnances = _ordonnances.value ?: return
+        val stock = _stock.value ?: return
+        viewModelScope.launch {
+            lectures.withLock {
+                val brouillon = _entree.value?.brouillon?.takeIf { ordonnance in it.aProposer } ?: return@withLock
+                val commence = try {
+                    withContext(Dispatchers.IO) { brouillon.commencer(ordonnance, stock, ordonnances, base, maintenant().date) }
+                } catch (e: IllegalStateException) {
+                    // commencée ou supprimée ailleurs entre-temps
+                    brouillon.aJour(ordonnances, stock, maintenant().date)
+                } catch (e: SQLException) {
+                    return@withLock
+                }
+                modifier { it.copy(brouillon = commence, menu = null, repartition = null) }
+            }
+        }
+    }
+
+    /** « Pas maintenant » : le bandeau disparaît, les boîtes restent sur les prescriptions actives, ou sans prescription. */
+    fun pasMaintenant(ordonnance: OrdonnanceId) = modifier { e ->
+        if (ordonnance in e.brouillon.aProposer) e.copy(brouillon = e.brouillon.pasMaintenant(ordonnance)) else e
+    }
+
+    /**
+     * « Entrer en stock ». Avec une ordonnance commencée, elle démarre aujourd'hui : si des boîtes d'une prescription qui quitte
+     * le traitement restent à décider, la feuille « Que deviennent ces boîtes ? » s'ouvre d'abord ; sinon tout s'enregistre.
      */
     fun valider() {
         if (enregistrement?.isActive == true) return
         val entree = _entree.value ?: return
         val stock = _stock.value ?: return
-        val ordonnances = _ordonnances.value ?: return
         if (!entree.brouillon.peutValider) return
+        val monde = monde(entree.brouillon) ?: return
+        val devenir = stock.queDeviennentCesBoites(monde.avant, monde.geste)
+        if (devenir.aDemander) {
+            _entree.update { it?.copy(devenir = devenir) }
+            return
+        }
+        enregistrerEntree(entree.brouillon, monde, devenir)
+    }
+
+    /** Dans la feuille, le patient choisit ce que devient la [boite]. */
+    fun choisirDevenir(boite: BoiteId, devenir: Devenir) = _entree.update { e -> e?.copy(devenir = e.devenir?.choisir(boite, devenir)) }
+
+    /** « Entrer en stock » dans la feuille : l'ordonnance démarre, les boîtes décidées et les boîtes entrées s'enregistrent ensemble. */
+    fun confirmerDevenir() {
+        if (enregistrement?.isActive == true) return
+        val entree = _entree.value ?: return
+        val devenir = entree.devenir?.takeIf { it.peutValider } ?: return
+        val monde = monde(entree.brouillon) ?: return
+        enregistrerEntree(entree.brouillon, monde, devenir)
+    }
+
+    /** « Annuler » dans la feuille : rien ne démarre ni n'entre, le récapitulatif reste ouvert. */
+    fun annulerDevenir() {
+        if (enregistrement?.isActive == true) return
+        _entree.update { it?.copy(devenir = null) }
+    }
+
+    /**
+     * Enregistre en une transaction le démarrage des ordonnances commencées, ce que deviennent les boîtes qui quittent le
+     * traitement, les boîtes entrées et leurs mouvements, puis seulement affiche le nouveau stock, la confirmation, et revient à
+     * l'onglet Stock. En cas d'échec, rien n'est affiché comme entré ni commencé et le récapitulatif reste ouvert.
+     */
+    private fun enregistrerEntree(brouillon: BrouillonEntree, monde: MondeEntree, devenir: DevenirBoites) {
+        val stock = _stock.value ?: return
         val resultat = try {
-            stock.entrer(entree.brouillon, ordonnances, maintenant(), identifiants)
+            stock.entrer(brouillon, monde, devenir, maintenant(), identifiants)
         } catch (e: IllegalStateException) {
             // une ordonnance a été archivée ou modifiée entre-temps
+            _entree.update { it?.copy(devenir = null) }
             _erreur.value = "Une de ces prescriptions n'est plus en cours. Recommence l'entrée."
             return
         }
@@ -829,13 +913,15 @@ class StockViewModel(
                 try {
                     withContext(Dispatchers.IO) { stockDepot.terminerEntree(resultat.effets) }
                 } catch (e: SQLException) {
+                    _entree.update { it?.copy(devenir = null) }
                     _erreur.value = "Les boîtes n'ont pas pu être entrées. Réessaie."
                     return@withLock
                 }
                 _erreur.value = null
+                _ordonnances.value = monde.ordonnances
                 _stock.value = resultat.stock
                 _entree.value = null
-                _confirmation.value = confirmationEntree(entree.brouillon.nombreDeBoites)
+                _confirmation.value = listOfNotNull(confirmationEntree(brouillon.nombreDeBoites), mentionTransferts(devenir)).joinToString(". ")
             }
         }
     }
