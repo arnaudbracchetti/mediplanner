@@ -287,18 +287,29 @@ fun uniteDepuisForme(forme: String): UniteLigne? {
 }
 
 /**
- * Deux rattachements désignent le même médicament (GLOSSARY.md, Doublon) s'ils sont égaux, ou s'ils tombent dans le même
- * groupe générique : une spécialité et son groupe, ou deux spécialités du même groupe. Une marque et son générique comptent ensemble.
+ * Deux rattachements désignent le même médicament (GLOSSARY.md, Doublon) s'ils sont égaux, s'ils tombent dans le même
+ * groupe générique (une spécialité et son groupe, ou deux spécialités du même groupe), ou dans la même dénomination
+ * commune (une spécialité et sa dénomination commune, ou deux spécialités de la même). Une marque et son générique comptent ensemble.
  */
 fun BaseMedicaments.memeMedicament(a: Rattachement, b: Rattachement): Boolean {
     if (a == b) return true
-    val groupe = codeGroupe(a) ?: return false
-    return groupe == codeGroupe(b)
+    if (memeValeur(codeGroupe(a)) { codeGroupe(b) }) return true
+    return memeValeur(cleDenomination(a)) { cleDenomination(b) }
 }
+
+/** La seconde valeur n'est lue que si la première existe : chaque lecture peut interroger la base. */
+private inline fun memeValeur(premiere: String?, seconde: () -> String?): Boolean = premiere != null && premiere == seconde()
 
 /** Le groupe générique dans lequel tombe le rattachement, null s'il n'est dans aucun groupe. */
 private fun BaseMedicaments.codeGroupe(r: Rattachement): String? = when (r) {
     is Rattachement.GroupeGenerique -> r.code
     is Rattachement.Specialite -> groupeDeLaSpecialite(r.code)?.code
-    is Rattachement.DenominationCommune -> null // #77 : le doublon par dénomination commune
+    is Rattachement.DenominationCommune -> null
+}
+
+/** La dénomination commune dans laquelle tombe le rattachement, null s'il n'est dans aucune. */
+private fun BaseMedicaments.cleDenomination(r: Rattachement): String? = when (r) {
+    is Rattachement.DenominationCommune -> r.code
+    is Rattachement.Specialite -> denominationCommuneDeLaSpecialite(r.code)?.cle
+    is Rattachement.GroupeGenerique -> null
 }

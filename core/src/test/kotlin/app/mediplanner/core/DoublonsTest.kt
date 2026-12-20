@@ -138,4 +138,52 @@ class DoublonsTest {
         val martin = ordonnance("o2", "Dr Martin", StatutOrdonnance.ACTIVE, ligne("l4", "Levothyrox 75"))
         assertEquals("Dr Martin", Ordonnances(listOf(DURAND, martin)).doublon(base, ajoutee("Levothyrox 75"))?.prescripteur)
     }
+
+    @Test
+    fun `une spécialité et sa dénomination commune sont un doublon, dans les deux sens`() {
+        val base = BaseMedicamentsEnMemoire.paracetamol()
+        val doliprane = Rattachement.Specialite("70001")
+        val paracetamol = Rattachement.DenominationCommune("paracetamol 1000 mg / comprime")
+        val avecDoliprane = Ordonnances(listOf(ordonnance("o2", "Dr Roux", StatutOrdonnance.ACTIVE, ligne("l5", "Doliprane 1000 mg", doliprane))))
+        val doublon = avecDoliprane.doublon(base, ajoutee("Paracétamol 1 g", paracetamol))
+        assertEquals("Dr Roux", doublon?.prescripteur)
+        assertEquals(LigneId("l5"), doublon?.ligne?.id)
+
+        val avecParacetamol = Ordonnances(listOf(ordonnance("o2", "Dr Roux", StatutOrdonnance.ACTIVE, ligne("l5", "Paracétamol 1 g", paracetamol))))
+        assertEquals(LigneId("l5"), avecParacetamol.doublon(base, ajoutee("Doliprane 1000 mg", doliprane))?.ligne?.id)
+    }
+
+    @Test
+    fun `deux spécialités de la même dénomination commune sont un doublon`() {
+        val base = BaseMedicamentsEnMemoire.paracetamol()
+        val avecDoliprane = Ordonnances(listOf(ordonnance("o2", "Dr Roux", StatutOrdonnance.ACTIVE, ligne("l5", "Doliprane 1000 mg", Rattachement.Specialite("70001")))))
+        assertEquals(LigneId("l5"), avecDoliprane.doublon(base, ajoutee("Paracétamol Arrow 1 g", Rattachement.Specialite("70002")))?.ligne?.id)
+    }
+
+    @Test
+    fun `une autre dénomination commune, ou une spécialité d'une autre dénomination commune, n'est pas un doublon`() {
+        val base = BaseMedicamentsEnMemoire.paracetamol()
+        val avecDoliprane = Ordonnances(listOf(ordonnance("o2", "Dr Roux", StatutOrdonnance.ACTIVE, ligne("l5", "Doliprane 1000 mg", Rattachement.Specialite("70001")))))
+        assertNull(avecDoliprane.doublon(base, ajoutee("Paracétamol 1 g gélule", Rattachement.DenominationCommune("paracetamol 1000 mg / gelule"))))
+        assertNull(avecDoliprane.doublon(base, ajoutee("Doliprane 500 mg", Rattachement.Specialite("70007"))))
+        assertNull(avecDoliprane.doublon(base, ajoutee("Paracétamol Teva 500 mg", Rattachement.Specialite("70010"))))
+        val avecParacetamol = Ordonnances(
+            listOf(ordonnance("o2", "Dr Roux", StatutOrdonnance.ACTIVE, ligne("l5", "Paracétamol 1 g", Rattachement.DenominationCommune("paracetamol 1000 mg / comprime")))),
+        )
+        assertNull(avecParacetamol.doublon(base, ajoutee("Paracétamol 500 mg", Rattachement.DenominationCommune("paracetamol 500 mg / comprime"))))
+        assertNull(avecParacetamol.doublon(base, ajoutee("Dafalgan 1000 mg", Rattachement.Specialite("70005"))))
+    }
+
+    @Test
+    fun `une spécialité de la même dénomination commune ne compte pas sur une ordonnance en attente ou archivée, ni sur une ligne retirée`() {
+        val base = BaseMedicamentsEnMemoire.paracetamol()
+        val doliprane = ligne("l5", "Doliprane 1000 mg", Rattachement.Specialite("70001"))
+        listOf(
+            ordonnance("o2", "Dr Roux", StatutOrdonnance.EN_ATTENTE, doliprane),
+            ordonnance("o2", "Dr Roux", StatutOrdonnance.ARCHIVEE, doliprane),
+            ordonnance("o2", "Dr Roux", StatutOrdonnance.ACTIVE, doliprane.copy(retireeLe = LE_13)),
+        ).forEach { o ->
+            assertNull(Ordonnances(listOf(o)).doublon(base, ajoutee("Paracétamol 1 g", Rattachement.DenominationCommune("paracetamol 1000 mg / comprime"))))
+        }
+    }
 }
