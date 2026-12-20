@@ -15,6 +15,9 @@ import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Presentation
 import app.mediplanner.core.Produit
+import app.mediplanner.core.Quantite
+import app.mediplanner.core.RaisonAjustement
+import app.mediplanner.core.StatutBoite
 import app.mediplanner.core.Specialite
 import app.mediplanner.donnees.BaseUtilisateur
 import kotlinx.datetime.LocalDate
@@ -150,6 +153,71 @@ class EntreeEnCoursViewModelTest {
         attendre { base.lireEntree() == null }
         vm.commencerEntree()
         assertNull(vm.reprise.value)
+    }
+
+    /** Le Ramipril S1 entré en stock puis jeté : une boîte vide, et le scanner rouvert sur une nouvelle boîte S0. */
+    private fun boiteVideePuisScan(): Pair<StockViewModel, BoiteId> {
+        val vm = ouvrir()
+        vm.commencerEntree()
+        vm.codeLu("(01)03400930000038(21)S1") {}
+        vm.choisirPuisEntrer()
+        val boite = base.lireStock().boites.single()
+        base.executer(base.lireStock().ajuster(boite.id, RaisonAjustement.JETE, null, null, LocalDateTime(2026, 12, 19, 11, 0), ids).effets)
+        vm.relire()
+        attendre { vm.stock.value?.boites?.single()?.statut == StatutBoite.VIDE }
+        vm.commencerEntree()
+        vm.codeLu("(01)03400930000038(21)S0") {}
+        attendre { vm.entree.value?.brouillon?.nombreDeBoites == 1 }
+        return vm to boite.id
+    }
+
+    @Test
+    fun `une boîte vidée rescannée n'entre pas d'office, « Remettre en stock » la fait revenir elle-même à « Entrer en stock »`() {
+        val (vm, vide) = boiteVideePuisScan()
+        vm.codeLu("(01)03400930000038(21)S1") {}
+        attendre { vm.entree.value?.aRemettre != null }
+
+        assertEquals("Ramipril Biogaran 5 mg : boîte vidée le 19 déc.", vm.entree.value?.bandeau)
+        assertEquals(1, vm.entree.value?.brouillon?.nombreDeBoites)
+        vm.remettreDepuisScan()
+        assertEquals(2, vm.entree.value?.brouillon?.nombreDeBoites)
+        assertNull(vm.entree.value?.aRemettre)
+
+        vm.voirRecapitulatif()
+        vm.choisir(0, lignes[0])
+        vm.restantes(1, "12")
+        vm.valider()
+        attendre { vm.entree.value == null && base.lireStock().boites.size == 2 }
+
+        val boites = base.lireStock().boites
+        assertEquals(listOf("S1", "S0"), boites.map { it.serie })
+        assertEquals(vide, boites.first().id)
+        assertEquals(StatutBoite.ENTAMEE, boites.first().statut)
+        assertEquals(Quantite.unites(12), boites.first().unitesRestantes)
+    }
+
+    @Test
+    fun `sans réponse au bandeau, la boîte vidée reste hors de l'entrée`() {
+        val (vm, _) = boiteVideePuisScan()
+        vm.codeLu("(01)03400930000038(21)S1") {}
+        attendre { vm.entree.value?.aRemettre != null }
+
+        vm.codeLu("(01)03400930000038(21)S2") {}
+        attendre { vm.entree.value?.brouillon?.nombreDeBoites == 2 }
+
+        assertNull(vm.entree.value?.aRemettre)
+        assertEquals(listOf("S0", "S2"), vm.entree.value?.brouillon?.rangees?.flatMap { r -> r.codes.map { it?.serie } })
+    }
+
+    /** Le Ramipril scanné est choisi sur la première prescription et entre en stock. */
+    private fun StockViewModel.choisirPuisEntrer() {
+        attendre { entree.value?.brouillon?.nombreDeBoites == 1 }
+        voirRecapitulatif()
+        choisir(0, lignes[0])
+        valider()
+        attendre { entree.value == null && base.lireStock().boites.size == 1 }
+        relire()
+        attendre { stock.value?.boites?.size == 1 }
     }
 
     /** Fait tourner le fil principal jusqu'à ce que [condition] soit vraie, les lectures se faisant sur un autre fil. */

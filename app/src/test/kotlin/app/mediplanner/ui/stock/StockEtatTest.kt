@@ -488,10 +488,49 @@ class BandeauScanTest {
         )
     }
 
+    private fun boite(statut: StatutBoite, ligne: LigneId = RAMIPRIL.id) = Boite(
+        BoiteId("b1"), P_RAMIPRIL.cip13, ligne, Quantite.unites(30), if (statut == StatutBoite.VIDE) Quantite.ZERO else Quantite.unites(30), statut,
+        entreeLe = LocalDate(2026, 11, 3), videeLe = LocalDate(2026, 12, 2).takeIf { statut == StatutBoite.VIDE }, serie = "S1",
+    )
+
+    @Test
+    fun `une boîte déjà scannée, déjà en stock ou vidée le dit`() {
+        assertEquals("Boîte déjà scannée", bandeauScan(LectureBoite.DejaScannee))
+        assertEquals("Cette boîte est déjà en stock (entrée le 3 nov.)", bandeauScan(LectureBoite.DejaEnStock(boite(StatutBoite.FERMEE))))
+        assertEquals("Ramipril Biogaran 5 mg : boîte vidée le 2 déc.", bandeauScan(LectureBoite.Videe(boite(StatutBoite.VIDE), P_RAMIPRIL, peutRevenir = true)))
+        assertEquals(
+            "Ramipril Biogaran 5 mg : boîte vidée le 2 déc., elle ne peut plus revenir sur sa prescription",
+            bandeauScan(LectureBoite.Videe(boite(StatutBoite.VIDE), P_RAMIPRIL, peutRevenir = false)),
+        )
+        assertEquals("Ramipril Biogaran 5 mg : à remettre en stock, dis au récapitulatif ce qu'il en reste", bandeauRemise(P_RAMIPRIL))
+    }
+
+    @Test
+    fun `« Remettre en stock » n'est proposé que pour une boîte vidée qui peut revenir`() {
+        val peut = LectureBoite.Videe(boite(StatutBoite.VIDE), P_RAMIPRIL, peutRevenir = true)
+        assertEquals(peut, aRemettre(peut))
+        assertNull(aRemettre(peut.copy(peutRevenir = false)))
+        assertNull(aRemettre(LectureBoite.Ajoutee(BrouillonEntree(), P_RAMIPRIL)))
+    }
+
+    @Test
+    fun `une boîte remise s'affiche sur sa prescription, sans unités par boîte ni changement de prescription, avec ce qu'il en reste`() {
+        val rangee = recapitulatifEntree(BrouillonEntree().remettre(boite(StatutBoite.VIDE), P_RAMIPRIL), ORDONNANCES).rangees.single()
+
+        assertTrue(rangee.remise)
+        assertEquals("pour Ramipril 5 mg · Dr Martin", rangee.prescription)
+        assertEquals(emptyList(), rangee.actions)
+        assertEquals(listOf(ActionRangee.RETIRER_UNE), rangee.menu)
+        assertEquals(ChampRestantes("Il en reste", "", "comprimés", aRemplir = true, aide = "Compte ce qu'il reste dans cette boîte."), rangee.restantes)
+    }
+
     @Test
     fun `seule une boîte ajoutée fait vibrer`() {
         assertTrue(vibre(LectureBoite.Ajoutee(BrouillonEntree(), P_RAMIPRIL)))
         assertFalse(vibre(LectureBoite.NonReconnue))
+        assertFalse(vibre(LectureBoite.DejaScannee))
+        assertFalse(vibre(LectureBoite.DejaEnStock(boite(StatutBoite.FERMEE))))
+        assertFalse(vibre(LectureBoite.Videe(boite(StatutBoite.VIDE), P_RAMIPRIL, peutRevenir = true)))
     }
 }
 

@@ -104,9 +104,9 @@ fun SelecteurContenant(nom: String, onClick: () -> Unit, modifier: Modifier = Mo
     }
 }
 
-/** Message de confirmation : fond encre, texte papier, "Annuler" en citron. */
+/** Message de confirmation : fond encre, texte papier, son [action] ("Annuler" par défaut) en citron. */
 @Composable
-fun Confirmation(message: String?, onAnnuler: () -> Unit, modifier: Modifier = Modifier) {
+fun Confirmation(message: String?, onAnnuler: () -> Unit, modifier: Modifier = Modifier, action: String = "Annuler") {
     // garde le texte pendant l'animation de sortie, quand message est déjà null
     val dernier = remember { mutableStateOf("") }
     if (message != null) dernier.value = message
@@ -133,7 +133,7 @@ fun Confirmation(message: String?, onAnnuler: () -> Unit, modifier: Modifier = M
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Texte("Annuler", Typo.small.copy(color = Couleurs.Citron, fontWeight = FontWeight(800)))
+                Texte(action, Typo.small.copy(color = Couleurs.Citron, fontWeight = FontWeight(800)))
             }
         }
     }

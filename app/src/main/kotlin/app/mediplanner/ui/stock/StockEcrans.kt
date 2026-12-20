@@ -56,6 +56,7 @@ import app.mediplanner.ui.composants.BoutonEncre
 import app.mediplanner.ui.composants.BoutonLien
 import app.mediplanner.ui.composants.BoutonPetit
 import app.mediplanner.ui.composants.BoutonPrincipal
+import app.mediplanner.ui.composants.Confirmation
 import app.mediplanner.ui.composants.FeuilleDuBas
 import app.mediplanner.ui.composants.Texte
 import app.mediplanner.ui.theme.Coins
@@ -225,10 +226,17 @@ private fun Bandeau(texte: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Sous l'aperçu du scan en rafale : le bandeau de la dernière lecture, puis « Voir le récapitulatif » dès la première boîte. */
+/**
+ * Sous l'aperçu du scan en rafale : le bandeau de la dernière lecture, avec « Remettre en stock » quand [onRemettre] est donné
+ * (une boîte vidée rescannée), puis « Voir le récapitulatif » dès la première boîte.
+ */
 @Composable
-fun ColumnScope.BasDuScan(bandeau: String?, boites: Int, onRecapitulatif: () -> Unit) {
-    if (bandeau != null) Bandeau(bandeau, Modifier.padding(bottom = 12.dp))
+fun ColumnScope.BasDuScan(bandeau: String?, boites: Int, onRecapitulatif: () -> Unit, onRemettre: (() -> Unit)? = null) {
+    if (bandeau != null && onRemettre != null) {
+        Confirmation(bandeau, onRemettre, Modifier.padding(bottom = 12.dp), action = "Remettre en stock")
+    } else if (bandeau != null) {
+        Bandeau(bandeau, Modifier.padding(bottom = 12.dp))
+    }
     BoutonPrincipal(
         if (boites == 0) "Voir le récapitulatif" else "Voir le récapitulatif ($boites)",
         onRecapitulatif,
@@ -299,7 +307,7 @@ private fun RangeeRecapitulatif(r: RangeeRecap, index: Int, gestes: GestesRecapi
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Texte(r.produit, Typo.item, Modifier.weight(1f))
-            if (r.entamee) Etiquette("entamée", index + 11)
+            if (r.remise) Etiquette("remise en stock", index + 11) else if (r.entamee) Etiquette("entamée", index + 11)
             Texte(r.fois, Typo.handLg)
         }
         Texte(r.prescription, Typo.label, Modifier.padding(top = 2.dp))
@@ -318,9 +326,12 @@ private fun RangeeRecapitulatif(r: RangeeRecap, index: Int, gestes: GestesRecapi
                 Texte(phrase.apres, Typo.small, Modifier.weight(1f))
             }
         }
-        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChampNombre(r.unites, r.aRemplir, index, "${r.uniteParBoite}, ${r.produit}", KeyboardType.Number) { gestes.onUnites(index, it) }
-            Texte(r.uniteParBoite, Typo.small)
+        // une boîte remise garde ses unités initiales : seules ses unités restantes se saisissent
+        if (!r.remise) {
+            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChampNombre(r.unites, r.aRemplir, index, "${r.uniteParBoite}, ${r.produit}", KeyboardType.Number) { gestes.onUnites(index, it) }
+                Texte(r.uniteParBoite, Typo.small)
+            }
         }
         if (r.aRemplir) Texte("Compte les unités d'une boîte et écris-les ici.", Typo.handSm, Modifier.padding(top = 6.dp))
         r.restantes?.let { c ->

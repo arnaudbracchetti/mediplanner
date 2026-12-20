@@ -203,10 +203,10 @@ class BoiteEntameeTest {
 class CorrectionsTest {
     @Test
     fun `« Retirer une boîte » enlève la dernière scannée, et la rangée avec sa dernière boîte`() {
-        val deux = trois().retirerUneBoite(0)
+        val deux = trois().retirerDerniereBoite(0)
 
         assertEquals(2, deux.rangees.single().nombre)
-        assertEquals(emptyList(), deux.retirerUneBoite(0).retirerUneBoite(0).rangees)
+        assertEquals(emptyList(), deux.retirerDerniereBoite(0).retirerDerniereBoite(0).rangees)
     }
 
     @Test

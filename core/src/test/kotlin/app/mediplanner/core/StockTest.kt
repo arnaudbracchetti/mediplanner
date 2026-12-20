@@ -80,6 +80,7 @@ class EntreeDeBoitesTest {
 
 /** Data Matrix en clair du Ramipril : GTIN, péremption, lot, série. */
 private const val CODE_RAMIPRIL = "(01)03400930000038(17)280430(10)K2271(21)A1B2C3"
+private val LU_RAMIPRIL = CodeBoite("3400930000038", serie = "A1B2C3", lot = "K2271", peremption = LocalDate(2028, 4, 30))
 
 class LectureDuScanTest {
     @Test
@@ -88,7 +89,7 @@ class LectureDuScanTest {
 
         lecture as LectureBoite.Ajoutee
         assertEquals(RAMIPRIL, lecture.produit)
-        assertEquals(listOf(Rangee(RAMIPRIL, Affectation.Memorisee(L_RAMIPRIL.id), 1, 30)), lecture.brouillon.rangees)
+        assertEquals(listOf(Rangee(RAMIPRIL, Affectation.Memorisee(L_RAMIPRIL.id), 1, 30, codes = listOf(LU_RAMIPRIL))), lecture.brouillon.rangees)
     }
 
     @Test
@@ -96,7 +97,7 @@ class LectureDuScanTest {
         val une = (BrouillonEntree().boiteLue(CODE_RAMIPRIL, STOCK, ORDONNANCES, BASE) as LectureBoite.Ajoutee).brouillon
         val deux = (une.boiteLue("3400930000038", STOCK, ORDONNANCES, BASE) as LectureBoite.Ajoutee).brouillon
 
-        assertEquals(listOf(Rangee(RAMIPRIL, Affectation.Memorisee(L_RAMIPRIL.id), 2, 30)), deux.rangees)
+        assertEquals(listOf(Rangee(RAMIPRIL, Affectation.Memorisee(L_RAMIPRIL.id), 2, 30, codes = listOf(LU_RAMIPRIL, CodeBoite(RAMIPRIL.cip13)))), deux.rangees)
     }
 
     @Test

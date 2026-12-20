@@ -50,6 +50,10 @@ sealed interface Affectation {
  * par boîte, préremplies depuis le produit et à confirmer (PRO-7) ; null quand la base ne les donne pas ou que le champ est vidé.
  * [candidates] : les prescriptions possibles quand il y en a plusieurs, gardées après le choix pour en changer ; vide sinon.
  * [entamee] : la rangée ×1 d'une boîte entrée déjà entamée, avec ses [unitesRestantes] ; null tant que le champ est vide.
+ * [codes] : le code lu de chaque boîte de la rangée, une entrée par boîte dans l'ordre du scan ; null pour une boîte sans code
+ * (ajoutée sans scan, ou reprise d'avant leur lecture). Le numéro de série, le lot et la péremption de chaque boîte en viennent.
+ * [remise] : la rangée ×1 d'une boîte vidée qu'on remet en stock (« Remettre en stock » au scan) ; elle reste sur sa
+ * prescription d'avant, ses unités par boîte sont ses unités initiales, et seules ses unités restantes sont à saisir.
  */
 data class Rangee(
     val produit: Produit,
@@ -59,7 +63,19 @@ data class Rangee(
     val candidates: List<LigneId> = emptyList(),
     val entamee: Boolean = false,
     val unitesRestantes: Int? = null,
+    val codes: List<CodeBoite?> = List(nombre) { null },
+    val remise: BoiteId? = null,
 ) {
+    init {
+        require(codes.size == nombre) { "Un code, ou null, par boîte de la rangée" }
+    }
+
+    /** Les [n] dernières boîtes de la rangée, avec leurs codes. */
+    internal fun dernieres(n: Int): Rangee = copy(nombre = n, codes = codes.takeLast(n))
+
+    /** La rangée sans ses [n] dernières boîtes ni leurs codes. */
+    internal fun sansLesDernieres(n: Int): Rangee = copy(nombre = nombre - n, codes = codes.dropLast(n))
+
     val ligne: LigneId? get() = affectation.ligne
 
     /** Le champ des unités par boîte est vide ou nul : il bloque « Entrer en stock » (PRO-7). */
@@ -93,24 +109,47 @@ data class BrouillonEntree(val rangees: List<Rangee> = emptyList()) {
 
     /**
      * Une boîte de plus de ce [produit] : « ×N » augmente sur sa première rangée de boîtes fermées, ou une rangée s'ajoute en
-     * bas avec cette [affectation].
+     * bas avec cette [affectation]. Son [code], quand elle a été scannée, la suit jusqu'à « Entrer en stock ».
      */
-    fun ajouter(produit: Produit, affectation: Affectation): BrouillonEntree {
+    fun ajouter(produit: Produit, affectation: Affectation, code: CodeBoite? = null): BrouillonEntree {
         val i = rangees.indexOfFirst { it.produit.cip13 == produit.cip13 && !it.entamee }
         val candidates = (affectation as? Affectation.AChoisir)?.candidates.orEmpty()
-        if (i < 0) return copy(rangees = rangees + Rangee(produit, affectation, 1, produit.unitesParBoite, candidates))
-        return copy(rangees = rangees.mapIndexed { j, r -> if (j == i) r.copy(nombre = r.nombre + 1) else r })
+        if (i < 0) return copy(rangees = rangees + Rangee(produit, affectation, 1, produit.unitesParBoite, candidates, codes = listOf(code)))
+        return remplacer(i) { r -> r.copy(nombre = r.nombre + 1, codes = r.codes + code) }
     }
 
     /** Les unités par boîte de la rangée [index], confirmées ou corrigées ; null quand le champ est vide. */
-    fun avecUnitesParBoite(index: Int, unites: Int?): BrouillonEntree =
-        copy(rangees = rangees.mapIndexed { i, r -> if (i == index) r.copy(unitesParBoite = unites) else r })
+    fun avecUnitesParBoite(index: Int, unites: Int?): BrouillonEntree = remplacer(index) { r ->
+        require(r.remise == null) { "Une boîte remise garde ses unités initiales" }
+        r.copy(unitesParBoite = unites)
+    }
+
+    /**
+     * « Remettre en stock » dans le bandeau d'une [boite] vidée qu'on vient de rescanner : elle entre dans le récapitulatif,
+     * sur sa propre rangée entamée, sur sa prescription d'avant, et attend ses unités restantes. C'est la même boîte qui
+     * reviendra à « Entrer en stock », jamais une nouvelle.
+     */
+    fun remettre(boite: Boite, produit: Produit): BrouillonEntree {
+        require(boite.statut == StatutBoite.VIDE) { "Seule une boîte vide se remet en stock" }
+        require(rangees.none { it.remise == boite.id }) { "Cette boîte est déjà remise" }
+        val rangee = Rangee(
+            produit = produit,
+            affectation = Affectation.Memorisee(boite.ligne),
+            nombre = 1,
+            unitesParBoite = (boite.unitesInitiales.milliemes / 1000).toInt(),
+            entamee = true,
+            codes = listOf(CodeBoite(boite.cip13, boite.serie, boite.lot, boite.peremption)),
+            remise = boite.id,
+        )
+        return copy(rangees = rangees + rangee)
+    }
 
     /**
      * Le choix, ou le changement, d'une des prescriptions possibles de la rangée [index] : celle qui a déjà une équivalence
      * avec le produit dans le [stock] la garde, sinon c'est un générique de ratio 1.
      */
     fun choisir(index: Int, ligne: LigneId, stock: Stock): BrouillonEntree = remplacer(index) { r ->
+        require(r.remise == null) { "Une boîte remise reste sur sa prescription" }
         require(ligne in r.candidates) { "Prescription hors du choix proposé" }
         r.copy(affectation = if (stock.estEquivalent(r.produit.cip13, ligne)) Affectation.Memorisee(ligne) else Affectation.Generique(ligne))
     }
@@ -121,6 +160,7 @@ data class BrouillonEntree(val rangees: List<Rangee> = emptyList()) {
      * sinon le ratio est posé, prérempli par [ratioPrerempli]. Une ligne hors des prescriptions possibles retire le sélecteur.
      */
     fun rattacher(index: Int, ligne: LigneOrdonnance, stock: Stock, base: BaseMedicaments): BrouillonEntree = remplacer(index) { r ->
+        require(r.remise == null) { "Une boîte remise reste sur sa prescription" }
         r.copy(affectation = stock.affectationPour(r.produit, ligne, base), candidates = r.candidates.takeIf { ligne.id in it }.orEmpty())
     }
 
@@ -136,8 +176,8 @@ data class BrouillonEntree(val rangees: List<Rangee> = emptyList()) {
     }
 
     /** « Retirer une boîte » : la dernière scannée quitte la rangée [index], et la rangée avec sa dernière boîte. */
-    fun retirerUneBoite(index: Int): BrouillonEntree =
-        if (rangees[index].nombre <= 1) retirerRangee(index) else remplacer(index) { it.copy(nombre = it.nombre - 1) }
+    fun retirerDerniereBoite(index: Int): BrouillonEntree =
+        if (rangees[index].nombre <= 1) retirerRangee(index) else remplacer(index) { it.sansLesDernieres(1) }
 
     /**
      * « Répartir » : [nombre] des boîtes de la rangée [index] passent dans une rangée juste en dessous, avec les mêmes unités
@@ -147,8 +187,8 @@ data class BrouillonEntree(val rangees: List<Rangee> = emptyList()) {
         val r = rangees[index]
         require(r.peutRepartir) { "Cette rangée ne se répartit pas" }
         require(nombre in 1 until r.nombre) { "Il faut laisser au moins une boîte de chaque côté" }
-        val part = r.copy(affectation = Affectation.AChoisir(r.candidates), nombre = nombre)
-        val reste = r.copy(nombre = r.nombre - nombre)
+        val part = r.dernieres(nombre).copy(affectation = Affectation.AChoisir(r.candidates))
+        val reste = r.sansLesDernieres(nombre)
         return copy(rangees = rangees.take(index) + reste + part + rangees.drop(index + 1))
     }
 
@@ -159,9 +199,9 @@ data class BrouillonEntree(val rangees: List<Rangee> = emptyList()) {
     fun entamer(index: Int): BrouillonEntree {
         val r = rangees[index]
         require(r.peutEntamer) { "Cette rangée est déjà entamée" }
-        val boite = r.copy(nombre = 1, entamee = true, unitesRestantes = null)
+        val boite = r.dernieres(1).copy(entamee = true, unitesRestantes = null)
         if (r.nombre == 1) return remplacer(index) { boite }
-        return copy(rangees = rangees.take(index) + r.copy(nombre = r.nombre - 1) + boite + rangees.drop(index + 1))
+        return copy(rangees = rangees.take(index) + r.sansLesDernieres(1) + boite + rangees.drop(index + 1))
     }
 
     /** Les unités restantes tapées dans la rangée entamée [index] ; null quand le champ est vide. */
@@ -176,12 +216,13 @@ data class BrouillonEntree(val rangees: List<Rangee> = emptyList()) {
     /**
      * Le brouillon repris après une interruption, face aux [ordonnances] d'aujourd'hui : une prescription sortie du traitement
      * entre-temps quitte le choix proposé. Une rangée qui était dessus, ou qui attendait un choix, se choisit parmi celles qui
-     * restent, même une seule ; sans prescription qui reste, elle est à rattacher.
+     * restent, même une seule ; sans prescription qui reste, elle est à rattacher. Une boîte remise dont la prescription est
+     * sortie du traitement quitte le récapitulatif : elle ne revient que sur sa prescription d'avant.
      */
     fun aJour(ordonnances: Ordonnances): BrouillonEntree {
         val traitement = ordonnances.traitement.map { it.id }.toSet()
         return copy(
-            rangees = rangees.map { r ->
+            rangees = rangees.filter { it.remise == null || it.ligne in traitement }.map { r ->
                 val restantes = r.candidates.filter { it in traitement }
                 val a = r.affectation
                 val aRechoisir = when (a) {
@@ -205,26 +246,41 @@ data class BrouillonEntree(val rangees: List<Rangee> = emptyList()) {
 
     /**
      * Le texte d'un code lu pendant la rafale. Le produit vient du stock quand il y est déjà, sinon de la [base] (ADR 0005).
-     * Une boîte d'un produit déjà dans le récapitulatif rejoint sa rangée. Sinon, dans l'ordre : la ligne du traitement qui a
+     * Une boîte déjà scannée (même CIP13, même numéro de série) est ignorée ; une boîte non vide du stock avec le même CIP13 et
+     * le même numéro de série est refusée ; une boîte vide du stock avec eux est signalée, sans entrer dans le récapitulatif :
+     * c'est elle qui peut revenir, par [remettre], jamais une nouvelle boîte avec le même numéro de série.
+     * Sans numéro de série, pas de contrôle. Une boîte d'un produit déjà dans le récapitulatif rejoint sa rangée. Sinon, dans l'ordre : la ligne du traitement qui a
      * une équivalence avec lui ; à défaut, la proposition par groupe générique.
      */
     fun boiteLue(texte: String, stock: Stock, ordonnances: Ordonnances, base: BaseMedicaments): LectureBoite {
-        val cip13 = cip13DuCode(texte) ?: return LectureBoite.NonReconnue
+        val code = codeBoite(texte) ?: return LectureBoite.NonReconnue
+        val cip13 = code.cip13
+        if (dejaScannee(code)) return LectureBoite.DejaScannee
+        val memeBoite = code.serie?.let { serie -> stock.boites.filter { it.cip13 == cip13 && it.serie == serie } }.orEmpty()
+        memeBoite.firstOrNull { it.statut != StatutBoite.VIDE }?.let { return LectureBoite.DejaEnStock(it) }
         val reconnu = base.reconnaitre(cip13)
         val produit = stock.produit(cip13) ?: reconnu?.produit ?: return LectureBoite.Inconnue
+        memeBoite.maxByOrNull { it.videeLe ?: it.entreeLe }?.let { videe ->
+            val peutRevenir = stock.estEquivalent(cip13, videe.ligne) && ordonnances.traitement.any { it.id == videe.ligne }
+            return LectureBoite.Videe(videe, produit, peutRevenir)
+        }
         val possibles = stock.lignesPossibles(cip13, ordonnances)
         val parGroupe = reconnu?.let { ordonnances.parGroupe(it) }.orEmpty()
         return when {
-            possibles.size == 1 -> LectureBoite.Ajoutee(ajouter(produit, possibles.single().id), produit)
-            possibles.size > 1 -> LectureBoite.Ajoutee(ajouter(produit, Affectation.AChoisir(possibles.map { it.id })), produit)
-            parGroupe.size == 1 -> LectureBoite.Ajoutee(ajouter(produit, Affectation.Generique(parGroupe.single().id)), produit)
-            parGroupe.size > 1 -> LectureBoite.Ajoutee(ajouter(produit, Affectation.AChoisir(parGroupe.map { it.id })), produit)
+            possibles.size == 1 -> LectureBoite.Ajoutee(ajouter(produit, Affectation.Memorisee(possibles.single().id), code), produit)
+            possibles.size > 1 -> LectureBoite.Ajoutee(ajouter(produit, Affectation.AChoisir(possibles.map { it.id }), code), produit)
+            parGroupe.size == 1 -> LectureBoite.Ajoutee(ajouter(produit, Affectation.Generique(parGroupe.single().id), code), produit)
+            parGroupe.size > 1 -> LectureBoite.Ajoutee(ajouter(produit, Affectation.AChoisir(parGroupe.map { it.id }), code), produit)
             else -> {
                 val probable = ordonnances.prescriptionsARattacher(produit, base).any { it.probable }
-                LectureBoite.Ajoutee(ajouter(produit, Affectation.Aucune(prescriptionProbable = probable)), produit)
+                LectureBoite.Ajoutee(ajouter(produit, Affectation.Aucune(prescriptionProbable = probable), code), produit)
             }
         }
     }
+
+    /** Une boîte de même CIP13 et même numéro de série est déjà dans le récapitulatif ; jamais sans numéro de série. */
+    private fun dejaScannee(code: CodeBoite): Boolean =
+        code.serie != null && rangees.any { r -> r.codes.any { it?.memeBoite(code) == true } }
 
     /** « Entrer en stock » est permis avec au moins une boîte, et chaque rangée complète. */
     val peutValider: Boolean
@@ -241,6 +297,9 @@ fun Ordonnances.parGroupe(reconnu: ProduitReconnu): List<LigneOrdonnance> = trai
 internal fun ProduitReconnu.reconnait(ligne: LigneOrdonnance): Boolean =
     ligne.rattachement != null && (ligne.rattachement == groupe?.rattachement || substituables.any { it.rattachement == ligne.rattachement })
 
+/** La même boîte physique : même CIP13 et même numéro de série, jamais sans numéro de série. */
+fun CodeBoite.memeBoite(autre: CodeBoite): Boolean = serie != null && cip13 == autre.cip13 && serie == autre.serie
+
 /** Ce que donne un code lu pendant la rafale. */
 sealed interface LectureBoite {
     /** Le [produit] lu a pris sa place dans le [brouillon], sur la rangée de ce produit. */
@@ -248,6 +307,19 @@ sealed interface LectureBoite {
         /** La rangée de ce produit dans le récapitulatif ; null dans un brouillon qui ne la contient pas. */
         val rangee: Rangee? get() = brouillon.rangees.firstOrNull { it.produit.cip13 == produit.cip13 }
     }
+
+    /**
+     * Une [boite] vide du stock, de ce [produit], a le même CIP13 et le même numéro de série : la boîte lue n'entre pas dans le
+     * récapitulatif. [peutRevenir] : sa prescription est encore dans le traitement, avec une équivalence avec son produit ;
+     * « Remettre en stock » est alors proposé.
+     */
+    data class Videe(val boite: Boite, val produit: Produit, val peutRevenir: Boolean) : LectureBoite
+
+    /** Une [boite] non vide du stock a le même CIP13 et le même numéro de série : la boîte lue est refusée. */
+    data class DejaEnStock(val boite: Boite) : LectureBoite
+
+    /** La même boîte, même CIP13 et même numéro de série, est déjà dans le récapitulatif : elle est ignorée. */
+    data object DejaScannee : LectureBoite
 
     /** Pas un médicament français : le code est ignoré. */
     data object NonReconnue : LectureBoite

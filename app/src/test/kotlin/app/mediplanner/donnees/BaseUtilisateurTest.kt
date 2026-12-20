@@ -3,6 +3,7 @@ package app.mediplanner.donnees
 import app.mediplanner.core.Affectation
 import app.mediplanner.core.BoiteId
 import app.mediplanner.core.BrouillonEntree
+import app.mediplanner.core.CodeBoite
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.Effet
 import app.mediplanner.core.MouvementId
@@ -775,5 +776,75 @@ class BaseUtilisateurTest {
         val brouillon = BrouillonEntree().ajouter(produit, ordonnances.traitement.single().id)
         base.enregistrer(brouillon)
         assertEquals(brouillon, base.lireEntree())
+    }
+
+    @Test
+    fun `les codes lus de l'entrée en cours se relisent boîte par boîte, puis chaque boîte entre avec les siens`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val ordonnances = ordonnanceAvecRamipril(base)
+        val ligne = ordonnances.traitement.single().id
+        val s1 = CodeBoite(produit.cip13, serie = "S1", lot = "K2271", peremption = LocalDate(2028, 4, 30))
+        val brouillon = BrouillonEntree()
+            .ajouter(produit, Affectation.Memorisee(ligne), s1)
+            .ajouter(produit, Affectation.Memorisee(ligne))
+            .ajouter(produit, Affectation.Memorisee(ligne), CodeBoite(produit.cip13, serie = "S2"))
+            .entamer(0)
+            .avecUnitesRestantes(1, 12)
+
+        base.enregistrer(brouillon)
+        assertEquals(brouillon, base.lireEntree())
+        val entree = base.lireStock().entrer(checkNotNull(base.lireEntree()), ordonnances, LocalDateTime(2026, 12, 20, 9, 0), ids)
+        base.terminerEntree(entree.effets)
+
+        assertEquals(listOf("S1", null, "S2"), base.lireStock().boites.map { it.serie })
+        assertEquals(listOf("K2271", null, null), base.lireStock().boites.map { it.lot })
+        assertEquals(listOf(LocalDate(2028, 4, 30), null, null), base.lireStock().boites.map { it.peremption })
+        assertEquals(null, base.lireEntree())
+    }
+
+    @Test
+    fun `une base de la version 11 reçoit les codes de l'entrée en cours, et les colonnes de la boîte qui manquent`() {
+        val nom = "utilisateur-v11.db"
+        context.deleteDatabase(nom)
+        val ordonnances = BaseUtilisateur(context, nom).use { v11 ->
+            val o = ordonnanceAvecRamipril(v11)
+            v11.writableDatabase.execSQL("DROP TABLE code_entree")
+            v11.writableDatabase.execSQL("ALTER TABLE rangee_entree DROP COLUMN remise_boite_id")
+            v11.writableDatabase.execSQL("ALTER TABLE boite DROP COLUMN serie")
+            v11.writableDatabase.execSQL("ALTER TABLE boite DROP COLUMN lot")
+            v11.writableDatabase.execSQL("ALTER TABLE boite DROP COLUMN peremption")
+            v11.writableDatabase.version = 11
+            o
+        }
+        val base = BaseUtilisateur(context, nom)
+        val brouillon = BrouillonEntree().ajouter(produit, Affectation.Memorisee(ordonnances.traitement.single().id), CodeBoite(produit.cip13, serie = "S1"))
+
+        base.enregistrer(brouillon)
+        assertEquals(brouillon, base.lireEntree())
+        base.terminerEntree(base.lireStock().entrer(brouillon, ordonnances, LocalDateTime(2026, 12, 20, 9, 0), ids).effets)
+        assertEquals("S1", base.lireStock().boites.single().serie)
+    }
+
+    @Test
+    fun `une boîte remise dans l'entrée en cours se relit, et une base de la version 12 reçoit sa colonne`() {
+        val nom = "utilisateur-v12.db"
+        context.deleteDatabase(nom)
+        val (ordonnances, vide) = BaseUtilisateur(context, nom).use { v12 ->
+            val o = ordonnanceAvecRamipril(v12)
+            val entree = v12.lireStock().entrer(BrouillonEntree().ajouter(produit, o.traitement.single().id), o, LocalDateTime(2026, 12, 19, 10, 30), ids)
+            v12.executer(entree.effets)
+            val jetee = entree.stock.ajuster(entree.stock.boites.single().id, RaisonAjustement.JETE, null, null, LocalDateTime(2026, 12, 19, 11, 0), ids)
+            v12.executer(jetee.effets)
+            v12.writableDatabase.execSQL("ALTER TABLE rangee_entree DROP COLUMN remise_boite_id")
+            v12.writableDatabase.version = 12
+            o to jetee.stock.boites.single()
+        }
+        val base = BaseUtilisateur(context, nom)
+        val brouillon = BrouillonEntree().remettre(vide, produit).avecUnitesRestantes(0, 40)
+
+        base.enregistrer(brouillon)
+        assertEquals(brouillon, base.lireEntree())
+        base.terminerEntree(base.lireStock().entrer(brouillon, ordonnances, LocalDateTime(2026, 12, 20, 9, 0), ids).effets)
+        assertEquals(listOf(vide.id to Quantite.unites(40)), base.lireStock().boites.map { it.id to it.unitesRestantes })
     }
 }

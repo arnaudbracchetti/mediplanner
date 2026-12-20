@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import app.mediplanner.core.Affectation
 import app.mediplanner.core.Boite
 import app.mediplanner.core.BrouillonEntree
+import app.mediplanner.core.CodeBoite
 import app.mediplanner.core.BoiteId
 import app.mediplanner.core.Duree
 import app.mediplanner.core.Effet
@@ -178,6 +179,37 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         ajouterRaisonsAjustement(db)
         ajouterLigneArrivee(db)
         creerEntreeEnCours(db)
+        ajouterCodesEntree(db)
+        ajouterRemisesEntree(db)
+    }
+
+    /** La boîte vide qu'une rangée de l'entrée en cours remet en stock ; null pour les autres rangées. */
+    private fun ajouterRemisesEntree(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE rangee_entree ADD COLUMN remise_boite_id TEXT")
+    }
+
+    /**
+     * Les codes lus des boîtes de l'entrée en cours, au rang de leur boîte dans sa rangée (une boîte sans code n'y a pas de
+     * ligne), pour le contrôle du double scan et pour
+     * que chaque boîte entre avec son numéro de série, son lot et sa péremption. Les colonnes de la boîte qui les gardent sont
+     * ajoutées si elles manquent.
+     */
+    private fun ajouterCodesEntree(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS code_entree (
+                position_rangee INTEGER NOT NULL,
+                rang INTEGER NOT NULL,
+                cip13 TEXT NOT NULL,
+                serie TEXT,
+                lot TEXT,
+                peremption TEXT,
+                PRIMARY KEY (position_rangee, rang)
+            )
+            """.trimIndent(),
+        )
+        val colonnes = db.rawQuery("PRAGMA table_info(boite)", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } }
+        listOf("serie", "lot", "peremption").filter { it !in colonnes }.forEach { db.execSQL("ALTER TABLE boite ADD COLUMN $it TEXT") }
     }
 
     /**
@@ -317,6 +349,10 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 10) ajouterLigneArrivee(db)
         // version 11 : entrée de boîtes en cours (ticket #60)
         if (ancienne < 11) creerEntreeEnCours(db)
+        // version 12 : numéro de série, lot et péremption lus au scan (ticket #59)
+        if (ancienne < 12) ajouterCodesEntree(db)
+        // version 13 : boîte vidée remise en stock depuis le scan (ticket #59)
+        if (ancienne < 13) ajouterRemisesEntree(db)
     }
 
     override fun lireSeuilCouverture(): SeuilCouverture =
@@ -477,18 +513,53 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         enTransaction { db ->
             executer(db, effets)
             db.delete("rangee_entree", null, null)
+            db.delete("code_entree", null, null)
         }
         apresChangement?.invoke()
     }
 
-    override fun lireEntree(): BrouillonEntree? =
-        readableDatabase.query("rangee_entree", null, null, null, null, null, "position").use { c ->
-            buildList { while (c.moveToNext()) add(rangeeEntree(c)) }
+    override fun lireEntree(): BrouillonEntree? {
+        val db = readableDatabase
+        val codes = db.query("code_entree", null, null, null, null, null, "position_rangee, rang").use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val code = CodeBoite(c.texte("cip13"), c.texteOuNull("serie"), c.texteOuNull("lot"), c.texteOuNull("peremption")?.let(LocalDate::parse))
+                    add(c.getInt(c.getColumnIndexOrThrow("position_rangee")) to (c.getInt(c.getColumnIndexOrThrow("rang")) to code))
+                }
+            }
+        }.groupBy({ it.first }, { it.second })
+        return db.query("rangee_entree", null, null, null, null, null, "position").use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val rangee = rangeeEntree(c)
+                    val parRang = codes[c.getInt(c.getColumnIndexOrThrow("position"))].orEmpty().toMap()
+                    add(rangee.copy(codes = List(rangee.nombre) { parRang[it] }))
+                }
+            }
         }.takeIf { it.isNotEmpty() }?.let(::BrouillonEntree)
+    }
 
     override fun enregistrer(entree: BrouillonEntree) = enTransaction { db ->
         db.delete("rangee_entree", null, null)
-        entree.rangees.forEachIndexed { i, r -> db.insertOrThrow("rangee_entree", null, valeurs(i, r)) }
+        db.delete("code_entree", null, null)
+        entree.rangees.forEachIndexed { i, r ->
+            db.insertOrThrow("rangee_entree", null, valeurs(i, r))
+            r.codes.forEachIndexed { rang, code ->
+                if (code == null) return@forEachIndexed
+                db.insertOrThrow(
+                    "code_entree",
+                    null,
+                    ContentValues().apply {
+                        put("position_rangee", i)
+                        put("rang", rang)
+                        put("cip13", code.cip13)
+                        put("serie", code.serie)
+                        put("lot", code.lot)
+                        put("peremption", code.peremption?.toString())
+                    },
+                )
+            }
+        }
     }
 
     private fun valeurs(position: Int, r: Rangee) = ContentValues().apply {
@@ -514,6 +585,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         put("unites_par_boite", r.unitesParBoite)
         put("entamee", if (r.entamee) 1 else 0)
         put("unites_restantes", r.unitesRestantes)
+        put("remise_boite_id", r.remise?.valeur)
     }
 
     private fun rangeeEntree(c: Cursor): Rangee {
@@ -535,6 +607,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             candidates = lignes("candidates"),
             entamee = entier("entamee") == 1,
             unitesRestantes = entier("unites_restantes"),
+            remise = c.texteOuNull("remise_boite_id")?.let(::BoiteId),
         )
     }
 
@@ -820,7 +893,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 11
+        private const val VERSION = 13
         private const val AFFECTATION_MEMORISEE = "MEMORISEE"
         private const val AFFECTATION_GENERIQUE = "GENERIQUE"
         private const val AFFECTATION_MANUELLE = "MANUELLE"

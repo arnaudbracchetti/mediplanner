@@ -60,6 +60,7 @@ data class EntreeEnCours(
     val brouillon: BrouillonEntree,
     val etape: EtapeEntree,
     val bandeau: String? = null,
+    val aRemettre: LectureBoite.Videe? = null,
     val ratiosTapes: Map<String, String> = emptyMap(),
     val feuille: FeuilleOuverte? = null,
     val menu: Int? = null,
@@ -505,20 +506,35 @@ class StockViewModel(
                 val brouillon = _entree.value?.takeIf { it.etape == EtapeEntree.SCAN }?.brouillon ?: return@withLock
                 val lecture = withContext(Dispatchers.IO) { brouillon.boiteLue(texte, stock, ordonnances, base) }
                 val apres = (lecture as? LectureBoite.Ajoutee)?.brouillon ?: brouillon
-                _entree.update { it?.copy(brouillon = apres, bandeau = bandeauScan(lecture)) }
+                _entree.update { it?.copy(brouillon = apres, bandeau = bandeauScan(lecture), aRemettre = aRemettre(lecture)) }
                 if (vibre(lecture)) onAjoutee()
             }
         }
     }
 
+    /**
+     * « Remettre en stock » dans le bandeau d'une boîte vidée qu'on vient de rescanner : elle entre dans le récapitulatif, sur
+     * sa prescription d'avant, et attend ses unités restantes. Elle ne reviendra qu'à « Entrer en stock ».
+     */
+    fun remettreDepuisScan() {
+        val lecture = _entree.value?.aRemettre ?: return
+        modifier { e ->
+            if (e.brouillon.rangees.any { it.remise == lecture.boite.id }) return@modifier e.copy(aRemettre = null)
+            e.copy(brouillon = e.brouillon.remettre(lecture.boite, lecture.produit), bandeau = bandeauRemise(lecture.produit), aRemettre = null)
+        }
+    }
+
     /** « Voir le récapitulatif » sous le scanner. */
-    fun voirRecapitulatif() = _entree.update { it?.copy(etape = EtapeEntree.RECAPITULATIF, bandeau = null) }
+    fun voirRecapitulatif() = _entree.update { it?.copy(etape = EtapeEntree.RECAPITULATIF, bandeau = null, aRemettre = null) }
 
     /** « Scanner d'autres boîtes » depuis le récapitulatif. */
     fun reprendreScan() = _entree.update { it?.copy(etape = EtapeEntree.SCAN) }
 
     /** Les unités par boîte tapées dans une rangée ; seuls les chiffres comptent, un champ vide bloque le bouton final. */
-    fun unites(index: Int, texte: String) = modifier { it.copy(brouillon = it.brouillon.avecUnitesParBoite(index, unitesTapees(texte))) }
+    fun unites(index: Int, texte: String) = modifier { e ->
+        // une boîte remise garde ses unités initiales
+        if (e.brouillon.rangees.getOrNull(index)?.remise != null) e else e.copy(brouillon = e.brouillon.avecUnitesParBoite(index, unitesTapees(texte)))
+    }
 
     /** Le choix d'une prescription sur la rangée [index] « à choisir ». */
     fun choisir(index: Int, ligne: LigneId) {
@@ -566,7 +582,7 @@ class StockViewModel(
     fun retirer(index: Int) = corriger { it.retirerRangee(index) }
 
     /** « Retirer une boîte » : la dernière scannée quitte la rangée. */
-    fun retirerUneBoite(index: Int) = corriger { it.retirerUneBoite(index) }
+    fun retirerDerniereBoite(index: Int) = corriger { it.retirerDerniereBoite(index) }
 
     /** « Une boîte est entamée » : elle sort dans sa propre rangée, qui attend ses unités restantes. */
     fun entamer(index: Int) = corriger { it.entamer(index) }

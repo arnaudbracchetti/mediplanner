@@ -105,7 +105,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
                 titre = "Entrer des boîtes",
                 sousTitre = "scanne tes boîtes l'une après l'autre",
             ) {
-                BasDuScan(e.bandeau, e.brouillon.nombreDeBoites, vm::voirRecapitulatif)
+                BasDuScan(e.bandeau, e.brouillon.nombreDeBoites, vm::voirRecapitulatif, onRemettre = e.aRemettre?.let { vm::remettreDepuisScan })
             }
         }
         EtapeEntree.RECAPITULATIF -> {
@@ -122,7 +122,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
                             ActionRangee.CHANGER, ActionRangee.RATTACHER -> vm.ouvrirRattachement(index)
                             ActionRangee.ENTAMEE -> vm.entamer(index)
                             ActionRangee.REPARTIR -> vm.ouvrirRepartition(index)
-                            ActionRangee.RETIRER_UNE -> vm.retirerUneBoite(index)
+                            ActionRangee.RETIRER_UNE -> vm.retirerDerniereBoite(index)
                             ActionRangee.RETIRER -> vm.retirer(index)
                         }
                     },

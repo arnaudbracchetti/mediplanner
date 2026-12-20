@@ -385,7 +385,8 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
      * « Entrer en stock » à la fin du récapitulatif : [Rangee.nombre] boîtes fermées par rangée, avec ses unités par boîte,
      * entrées [maintenant], et un mouvement « entrée de boîte » par boîte. La boîte d'une rangée entamée entre entamée, avec
      * ses unités restantes, que son mouvement ajoute au stock. Une rangée proposée par le groupe ou rattachée à la
-     * main mémorise d'abord son produit, s'il est nouveau, et son équivalence (PRO-5). Rien n'entre avant cet appel.
+     * main mémorise d'abord son produit, s'il est nouveau, et son équivalence (PRO-5). Une rangée remise fait revenir sa
+     * boîte vide, entamée avec ses unités restantes, par un ajustement « inventaire ». Rien n'entre avant cet appel.
      */
     fun entrer(brouillon: BrouillonEntree, ordonnances: Ordonnances, maintenant: LocalDateTime, identifiants: Identifiants): ResultatStock {
         check(brouillon.peutValider) { "Récapitulatif d'entrée incomplet" }
@@ -402,20 +403,35 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
         val effets = mutableListOf<Effet>()
         effets += nouveauxProduits.map { Effet.ProduitCree(it) }
         effets += nouvellesEquivalences.map { Effet.EquivalenceCreee(it) }
-        val entrees = brouillon.rangees.flatMap { r ->
+        // une boîte remise revient elle-même, par un inventaire, avec ses unités restantes : jamais une seconde boîte de même série
+        val remises = brouillon.rangees.filter { it.remise != null }.map { r ->
+            val avant = boites.single { it.id == r.remise }
+            check(avant.statut == StatutBoite.VIDE && avant.ligne == r.ligne) { "Cette boîte ne se remet plus en stock" }
+            val restantes = Quantite.unites(checkNotNull(r.unitesRestantes))
+            val apres = avant.copy(unitesRestantes = restantes, statut = StatutBoite.ENTAMEE, videeLe = null)
+            effets += Effet.BoiteModifiee(apres)
+            effets += Effet.MouvementAjoute(
+                Mouvement(identifiants.mouvement(), avant.id, avant.ligne, maintenant, TypeMouvement.AJUSTEMENT, restantes - avant.unitesRestantes, RaisonAjustement.INVENTAIRE),
+            )
+            apres
+        }.associateBy { it.id }
+        val entrees = brouillon.rangees.filter { it.remise == null }.flatMap { r ->
             val unites = Quantite.unites(checkNotNull(r.unitesParBoite))
             val restantes = if (r.entamee) Quantite.unites(checkNotNull(r.unitesRestantes)) else unites
             val statut = if (r.entamee) StatutBoite.ENTAMEE else StatutBoite.FERMEE
             val ligne = checkNotNull(r.ligne)
-            List(r.nombre) {
-                val boite = Boite(identifiants.boite(), r.produit.cip13, ligne, unites, restantes, statut, maintenant.date)
+            r.codes.map { code ->
+                val boite = Boite(
+                    identifiants.boite(), r.produit.cip13, ligne, unites, restantes, statut, maintenant.date,
+                    serie = code?.serie, lot = code?.lot, peremption = code?.peremption,
+                )
                 effets += Effet.BoiteEntree(boite)
                 effets += Effet.MouvementAjoute(Mouvement(identifiants.mouvement(), boite.id, ligne, maintenant, TypeMouvement.ENTREE_DE_BOITE, restantes))
                 boite
             }
         }
         return ResultatStock(
-            Stock(produits + nouveauxProduits, equivalences + nouvellesEquivalences, boites + entrees),
+            Stock(produits + nouveauxProduits, equivalences + nouvellesEquivalences, boites.map { remises[it.id] ?: it } + entrees),
             effets,
         )
     }

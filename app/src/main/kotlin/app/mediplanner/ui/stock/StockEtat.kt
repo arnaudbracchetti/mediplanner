@@ -23,6 +23,7 @@ import app.mediplanner.ui.seuilTexte
 import app.mediplanner.ui.boites
 import app.mediplanner.ui.dateAvecAnnee
 import app.mediplanner.ui.dateCourte
+import app.mediplanner.ui.jourEtMois
 import app.mediplanner.ui.jours
 import app.mediplanner.ui.quantiteUnite
 import app.mediplanner.ui.uniteAuPluriel
@@ -183,7 +184,8 @@ data class OptionPrescription(val ligne: LigneId, val libelle: String, val ordon
  * quand la base ne les donne pas) suivi de [uniteParBoite]. [aRemplir] : le champ est vide et bloque « Entrer en stock » (PRO-7).
  * [ratio] : la phrase d'un rattachement à la main. [choix] : les prescriptions d'une rangée « à choisir ». [message] : ce qu'il
  * faut faire d'une boîte qui n'est sur aucune ordonnance. [menu] : les gestes de « Corriger », déplié quand [menuOuvert].
- * [entamee] et [restantes] : la boîte entrée entamée. [repartition] : « Répartir » ouvert sur cette rangée.
+ * [entamee] et [restantes] : la boîte entrée entamée. [repartition] : « Répartir » ouvert sur cette rangée. [remise] : une
+ * boîte vidée remise en stock, sur sa prescription d'avant, dont seules les unités restantes se saisissent.
  */
 data class RangeeRecap(
     val produit: String,
@@ -201,6 +203,7 @@ data class RangeeRecap(
     val entamee: Boolean = false,
     val restantes: ChampRestantes? = null,
     val repartition: PanneauRepartition? = null,
+    val remise: Boolean = false,
 )
 
 /**
@@ -242,7 +245,9 @@ fun recapitulatifEntree(
                 val (ligne, o) = lignes[id] ?: return@mapNotNull null
                 option(ligne, o).copy(deja = deja(stock, r.produit, ligne), choisie = id == r.ligne)
             },
-            actions = if (a is Affectation.Aucune) {
+            actions = if (r.remise != null) {
+                emptyList()
+            } else if (a is Affectation.Aucune) {
                 listOfNotNull(ActionRangee.RATTACHER.takeIf { ordonnances.traitement.isNotEmpty() }, retirer(r))
             } else {
                 listOf(ActionRangee.CHANGER)
@@ -257,6 +262,7 @@ fun recapitulatifEntree(
             ),
             menuOuvert = menu == i,
             entamee = r.entamee,
+            remise = r.remise != null,
             restantes = if (!r.entamee) null else ChampRestantes(
                 avant = "Il en reste",
                 valeur = r.unitesRestantes?.toString().orEmpty(),
@@ -265,6 +271,7 @@ fun recapitulatifEntree(
                 aide = when {
                     !r.restantesARemplir -> null
                     (r.unitesRestantes ?: 0) > (r.unitesParBoite ?: Int.MAX_VALUE) -> "Pas plus de ${r.unitesParBoite} : c'est une boîte pleine."
+                    r.remise != null -> "Compte ce qu'il reste dans cette boîte."
                     else -> "Compte ce qu'il reste dans la boîte entamée."
                 },
             ),
@@ -327,7 +334,10 @@ fun feuilleRattachement(produit: Produit, prescriptions: List<PrescriptionARatta
 /** « 3 boîtes entrées », après « Entrer en stock ». */
 fun confirmationEntree(nombre: Int): String = boites(nombre, "entrée")
 
-/** Le bandeau qui suit chaque code lu pendant la rafale. Une boîte qui attend un geste au récapitulatif le dit. */
+/**
+ * Le bandeau qui suit chaque code lu pendant la rafale. Une boîte qui attend un geste au récapitulatif le dit ; une boîte vidée
+ * qu'on rescanne n'entre pas, et le bandeau dit si elle peut revenir (« Remettre en stock », voir [aRemettre]).
+ */
 fun bandeauScan(lecture: LectureBoite): String = when (lecture) {
     is LectureBoite.Ajoutee -> when (val a = lecture.rangee?.affectation) {
         is Affectation.AChoisir -> "${lecture.produit.nom} ajouté : prescription à choisir"
@@ -336,17 +346,30 @@ fun bandeauScan(lecture: LectureBoite): String = when (lecture) {
             else "${lecture.produit.nom} n'est sur aucune de tes ordonnances : saisis d'abord l'ordonnance"
         else -> "${lecture.produit.nom} ajouté"
     }
+    // « rapportée en pharmacie le … » viendra avec cette raison, réservée aux boîtes hors traitement
+    is LectureBoite.Videe -> {
+        val videe = lecture.boite.videeLe?.let { "${lecture.produit.nom} : boîte vidée le ${jourEtMois(it)}" } ?: "${lecture.produit.nom} : boîte vidée"
+        if (lecture.peutRevenir) videe else "$videe, elle ne peut plus revenir sur sa prescription"
+    }
+    is LectureBoite.DejaEnStock -> "Cette boîte est déjà en stock (entrée le ${jourEtMois(lecture.boite.entreeLe)})"
+    LectureBoite.DejaScannee -> "Boîte déjà scannée"
     LectureBoite.NonReconnue -> "Code non reconnu"
     LectureBoite.Inconnue -> "Ce médicament n'est pas dans la base : il ne peut pas encore entrer ici"
 }
+
+/** La boîte vidée rescannée que le bandeau propose de « Remettre en stock » ; null quand elle ne peut pas revenir. */
+fun aRemettre(lecture: LectureBoite): LectureBoite.Videe? = (lecture as? LectureBoite.Videe)?.takeIf { it.peutRevenir }
+
+/** Le bandeau après « Remettre en stock » : la boîte attend au récapitulatif ce qu'il en reste. */
+fun bandeauRemise(produit: Produit) = "${produit.nom} : à remettre en stock, dis au récapitulatif ce qu'il en reste"
 
 /** Une vibration courte quand une boîte est prise en compte, pour le savoir sans regarder l'écran. */
 fun vibre(lecture: LectureBoite): Boolean = lecture is LectureBoite.Ajoutee
 
 /**
  * Le scanner lit le même code à chaque image tant que la boîte reste devant l'appareil photo : un code ne compte de nouveau
- * qu'après [delaiMs] sans l'avoir vu. Un autre code passe tout de suite. Le contrôle du double scan par numéro de série
- * viendra avec le Data Matrix complet.
+ * qu'après [delaiMs] sans l'avoir vu. Un autre code passe tout de suite. Une boîte rescannée plus tard est reconnue
+ * à son numéro de série par [app.mediplanner.core.BrouillonEntree.boiteLue].
  */
 class FiltreLectures(private val delaiMs: Long = 1500) {
     private var dernier: String? = null
