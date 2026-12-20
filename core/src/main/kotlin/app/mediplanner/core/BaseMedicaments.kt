@@ -229,40 +229,34 @@ private fun formeDeLaDenomination(denomination: String): String = denomination.s
 /**
  * Les substances et dosages d'un nom de groupe ANSM, sans sel : « ATORVASTATINE CALCIQUE TRIHYDRATEE équivalant à 10 mg
  * ATORVASTATINE » devient « ATORVASTATINE 10 mg ». Pour chaque « équivalant à », on garde ce qui suit et on retire le sel qui
- * précède, jusqu'à la substance précédente qui a son dosage. On retire aussi les sels entre parenthèses (« (CHLORHYDRATE DE) »),
- * un sel en tête (« BESILATE DE ») et les mots de sel qui suivent une substance (« SODIQUE », « TRIHYDRATE »).
+ * précède, jusqu'à la substance précédente qui a son dosage. Le nom de chaque substance, ce qui précède son dosage, perd son
+ * sel par [separerSel], la même fonction que pour les dénominations communes ; les mots de sel ou d'hydratation qui
+ * traînent ailleurs ([estUnMotDeSel]) tombent aussi. Propre aux libellés de groupe : tout ce qu'ils écrivent en capitales
+ * entre parenthèses est un qualificatif du nom (« (CHLORHYDRATE DE) », « (SALMINE SYNTHETIQUE) ») et disparaît.
  */
 internal fun sansSel(nom: String): String {
-    var n = PARENTHESE_DE_SEL.replace(nom.trim().trimEnd(',').trim(), "")
+    var n = PARENTHESE_EN_CAPITALES.replace(nom.trim().trimEnd(',').trim(), "")
     while (true) {
         val equivalant = EQUIVALANT.find(n) ?: break
         val avant = n.substring(0, equivalant.range.first).split(" + ").dropLastWhile { c -> c.none(Char::isDigit) }
         n = (avant + n.substring(equivalant.range.last + 1)).joinToString(" + ")
     }
     return n.split(" + ").joinToString(" + ") { composant ->
-        val c = SEL_EN_TETE.replace(composant.trim(), "")
+        val c = composant.trim()
         val dosageEnTete = DOSAGE_EN_TETE.matchEntire(c)
-        val ordonne = if (dosageEnTete != null) "${dosageEnTete.groupValues[2]} ${dosageEnTete.groupValues[1]}" else c
-        ordonne.split(' ').filter { it.isNotEmpty() }
+        val mots = (if (dosageEnTete != null) "${dosageEnTete.groupValues[2]} ${dosageEnTete.groupValues[1]}" else c)
+            .split(' ').filter { it.isNotEmpty() }
+        val nomSeul = mots.takeWhile { mot -> !mot.first().isDigit() }
+        (separerSel(nomSeul.joinToString(" ")).nom.split(' ') + mots.drop(nomSeul.size))
+            .filter { it.isNotEmpty() }
             .filterIndexed { i, mot -> i == 0 || !estUnMotDeSel(mot) }
             .joinToString(" ")
     }
 }
 
 private val EQUIVALANT = Regex("""\s*(?<![\p{L}])[ÉéEe]quival[ae]n?t?(?:\s+à)?\s+""")
-private val PARENTHESE_DE_SEL = Regex("""\s*\((?=[^)]*\p{Lu})[^()\p{Ll}\d]*\)""")
-private val SEL_EN_TETE = Regex("""^(?:DI)?(?:CHLORHYDRATE|BROMHYDRATE|B[EÉ]SILATE|MAL[EÉ]ATE|FUMARATE|TARTRATE|M[EÉ]SILATE) D(?:E |')""")
+private val PARENTHESE_EN_CAPITALES = Regex("""\s*\((?=[^)]*\p{Lu})[^()\p{Ll}\d]*\)""")
 private val DOSAGE_EN_TETE = Regex("""^(\d[\d,.]*\s*\S+)\s+(\p{Lu}[\p{Lu} \-]*)$""")
-private val MOTS_DE_SEL = setOf(
-    "sodique", "monosodique", "disodique", "potassique", "dipotassique", "calcique", "magnesique", "zincique",
-    "anhydre", "olamine", "erbumine", "tert-butylamine", "arginine",
-)
-private val HYDRATE = Regex("""(?:mono|di|tri|tetra|penta|sesqui|hemi)?hydratee?s?""")
-
-private fun estUnMotDeSel(mot: String): Boolean {
-    val m = normaliser(mot).replace(' ', '-')
-    return m in MOTS_DE_SEL || HYDRATE.matches(m)
-}
 
 /** « RAMIPRIL BIOGARAN 5 mg » devient « Ramipril biogaran 5 mg » : seuls les mots en capitales passent en minuscules. */
 private fun casPhrase(texte: String): String =
