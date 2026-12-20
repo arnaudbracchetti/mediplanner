@@ -42,7 +42,7 @@ class DenominationsCommunesTest {
     @Test
     fun `une association s'écrit en substances et dosages, quel que soit l'ordre des composants, sans sel`() {
         val base = JeuDeTest.base(dossier)
-        val cle = "codeine phosphate de hemihydrate 30 mg + paracetamol 500 mg / comprime"
+        val cle = "codeine de hemihydrate phosphate 30 mg + paracetamol 500 mg / comprime"
 
         assertEquals(
             listOf(listOf("Paracétamol 500 mg + codéine 30 mg", "COMPRIME", "paracetamol codeine")),
@@ -61,11 +61,24 @@ class DenominationsCommunesTest {
         // Kardégic : DL-lysine (acétylsalicylate de) 135 mg, fraction active acide acétylsalicylique 75 mg.
         assertEquals(
             listOf(listOf("Acide acétylsalicylique 75 mg", "SACHET")),
-            lire(base, "SELECT libelle, unite FROM denomination_commune WHERE cle = 'acide acetylsalicylique 75 mg / sachet'"),
+            lire(base, "SELECT libelle, unite FROM denomination_commune WHERE cle = 'acetylsalicylique acide 75 mg / sachet'"),
         )
         assertEquals(
             listOf("60000001", "60000027"),
-            colonne(base, "SELECT cis FROM specialite_denomination_commune WHERE cle = 'acide acetylsalicylique 75 mg / sachet' ORDER BY cis"),
+            colonne(base, "SELECT cis FROM specialite_denomination_commune WHERE cle = 'acetylsalicylique acide 75 mg / sachet' ORDER BY cis"),
+        )
+    }
+
+    @Test
+    fun `les mots du nom d'une substance s'écrivent dans n'importe quel ordre`() {
+        val jeu = JeuDeTest.copier(dossier)
+        JeuDeTest.remplacer(jeu, "composant/data.csv", "acide acétylsalicylique,Substance active,75 mg pour un sachet", "acétylsalicylique (acide),Substance active,75 mg pour un sachet")
+
+        val base = assertIs<Construction.Reussie>(JeuDeTest.construire(dossier, jeu)).fichier
+
+        assertEquals(
+            listOf("60000001", "60000027"),
+            colonne(base, "SELECT cis FROM specialite_denomination_commune WHERE cle = 'acetylsalicylique acide 75 mg / sachet' ORDER BY cis"),
         )
     }
 

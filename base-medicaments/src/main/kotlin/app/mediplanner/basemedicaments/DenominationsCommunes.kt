@@ -65,7 +65,9 @@ private class Composition(val cis: String, val unite: UniteLigne, val substances
         .joinToString(" + ") + " / " + unite.name.lowercase()
 }
 
-/** Une substance de la composition : [nomCle] tel qu'écrit dans la base (normalisé), [nom] sans sel, pour l'affichage. */
+/**
+ * Une substance de la composition : [nomCle] pour la clé (voir [nomCle]), [nom] sans sel, pour l'affichage.
+ */
 private class SubstanceDosee(val nomCle: String, val nom: String, val dosage: Dosage, val ordre: Int)
 
 /** Un dosage unitaire ramené à une forme unique : une masse en mg, ou des UI. */
@@ -85,9 +87,15 @@ private fun substances(composants: List<ComposantLu>, references: Map<Pair<Strin
         val retenu = fractions.singleOrNull() ?: active
         val nom = retenu.substance ?: return null
         val dosage = dosageUnitaire(retenu.dosage, references[retenu.cis to retenu.element]) ?: return null
-        SubstanceDosee(normaliser(nom), nomSansSel(nom), dosage, ordre?.toIntOrNull() ?: return null)
+        SubstanceDosee(nomCle(nom), nomSansSel(nom), dosage, ordre?.toIntOrNull() ?: return null)
     }
 }
+
+/**
+ * Le nom d'une substance dans la clé : tel qu'écrit dans la base, normalisé, ses mots triés. « acide acétylsalicylique »
+ * et « acétylsalicylique (acide) » se réunissent ; deux sels ou deux hydratations restent distincts.
+ */
+private fun nomCle(nom: String): String = normaliser(nom).split(' ').sorted().joinToString(" ")
 
 private val DOSAGE = Regex("""^(\d+(?:[ \u00A0]\d{3})*(?:[,.]\d+)?)\s*(\S+)(?:\s+(pour\s.+))?$""")
 

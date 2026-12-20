@@ -43,7 +43,7 @@ class ExtraitTest {
 
         assertEquals(
             listOf(
-                listOf("codeine phosphate de hemihydrate 30 mg + paracetamol 500 mg / comprime", "Paracétamol 500 mg + codéine 30 mg", "COMPRIME", "paracetamol codeine"),
+                listOf("codeine de hemihydrate phosphate 30 mg + paracetamol 500 mg / comprime", "Paracétamol 500 mg + codéine 30 mg", "COMPRIME", "paracetamol codeine"),
                 listOf("paracetamol 1000 mg / comprime", "Paracétamol 1 g", "COMPRIME", "paracetamol"),
             ),
             lire(extrait, "SELECT cle, libelle, unite, recherche FROM denomination_commune ORDER BY cle"),
@@ -52,7 +52,7 @@ class ExtraitTest {
             listOf(
                 listOf("60000021", "paracetamol 1000 mg / comprime"),
                 listOf("60000022", "paracetamol 1000 mg / comprime"),
-                listOf("60000026", "codeine phosphate de hemihydrate 30 mg + paracetamol 500 mg / comprime"),
+                listOf("60000026", "codeine de hemihydrate phosphate 30 mg + paracetamol 500 mg / comprime"),
             ),
             lire(extrait, "SELECT cis, cle FROM specialite_denomination_commune ORDER BY cis"),
         )
