@@ -50,6 +50,30 @@ class ConstructionTest {
     }
 
     @Test
+    fun `une spécialité se cherche aussi par les vrais autres noms de ses substances, pas par une autre écriture du nom`() {
+        val base = JeuDeTest.base(dossier)
+
+        // Kardégic : « acide acétylsalicylique » et « acétylsalicylate de DL-lysine » ne font que réécrire ses composants
+        assertEquals(
+            listOf(
+                listOf("60000001", "aspirin DL-lysine", "aspirin dl lysine"),
+                listOf("60000001", "aspirine", "aspirine"),
+                listOf("60000020", "acétaminophène", "acetaminophene"),
+                listOf("60000020", "acétaminophénol", "acetaminophenol"),
+                listOf("60000027", "aspirine", "aspirine"),
+            ),
+            lire(base, "SELECT cis, nom, recherche FROM synonyme WHERE cis IN ('60000001', '60000020', '60000027') ORDER BY cis, nom"),
+        )
+        // le sel et l'hydratation ne font pas un autre nom : « phosphate de codéine sesquihydraté » pour Codoliprane,
+        // « lévothyroxine sodique hydraté » pour Lévothyrox ; le ramipril n'a pas de synonyme
+        assertEquals(
+            listOf("acétaminophène", "acétaminophénol"),
+            colonne(base, "SELECT nom FROM synonyme WHERE cis = '60000026' ORDER BY nom"),
+        )
+        assertEquals(listOf("0"), colonne(base, "SELECT count(*) FROM synonyme WHERE cis IN ('60000002', '60000006')"))
+    }
+
+    @Test
     fun `le caractère de contrôle mis par la source à la place d'une apostrophe ou d'un tiret est corrigé`() {
         val jeu = JeuDeTest.copier(dossier)
         JeuDeTest.remplacer(jeu, "specialite/data.csv", "poudre pour solution", "poudre d\u001Aaspirine pour solution")

@@ -60,6 +60,16 @@ class ExtraitTest {
     }
 
     @Test
+    fun `l'extrait garde les synonymes des spécialités demandées`() {
+        val base = JeuDeTest.base(dossier)
+        val extrait = dossier.resolve("extrait.sqlite")
+
+        extraireBaseMedicaments(base, listOf("60000002", "60000027"), extrait)
+
+        assertEquals(listOf(listOf("60000027", "aspirine", "aspirine")), lire(extrait, "SELECT cis, nom, recherche FROM synonyme"))
+    }
+
+    @Test
     fun `un CIS absent de la base médicaments fait échouer l'extrait en le nommant`() {
         val base = JeuDeTest.base(dossier)
 

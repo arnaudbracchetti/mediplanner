@@ -14,6 +14,7 @@ object SchemaBaseMedicaments {
     val TABLES = listOf(
         "specialite",
         "composant",
+        "synonyme",
         "groupe_generique",
         "specialite_groupe_generique",
         "presentation",
@@ -36,6 +37,15 @@ object SchemaBaseMedicaments {
         CREATE TABLE composant (
             cis TEXT NOT NULL REFERENCES specialite(cis),
             substance TEXT NOT NULL,
+            recherche TEXT NOT NULL
+        )
+        """,
+        // Les autres noms des substances d'une spécialité, d'après l'ANSM (« aspirine » pour l'acide acétylsalicylique),
+        // sans ceux qui ne font que réécrire un nom de ses composants. [nom] tel qu'écrit ; [recherche] normalisé.
+        """
+        CREATE TABLE synonyme (
+            cis TEXT NOT NULL REFERENCES specialite(cis),
+            nom TEXT NOT NULL,
             recherche TEXT NOT NULL
         )
         """,
@@ -89,6 +99,7 @@ object SchemaBaseMedicaments {
         )
         """,
         "CREATE INDEX composant_cis ON composant(cis)",
+        "CREATE INDEX synonyme_cis ON synonyme(cis)",
         "CREATE INDEX specialite_groupe_generique_cis ON specialite_groupe_generique(cis)",
         "CREATE INDEX specialite_denomination_commune_cle ON specialite_denomination_commune(cle)",
     ).map { it.trimIndent() }

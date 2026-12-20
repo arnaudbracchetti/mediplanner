@@ -14,6 +14,7 @@ internal class ComposantLu(
     val nature: String,
     val dosage: String?,
     val ordre: String?,
+    val codeSubstance: String? = null,
 )
 
 /**

@@ -7,7 +7,7 @@ import java.sql.DriverManager
 
 /**
  * Écrit dans [fichier] un extrait de la base médicaments [base], au même schéma : les spécialités [cis],
- * leurs présentations et composants, leurs groupes génériques et dénominations communes réduits à elles,
+ * leurs présentations, composants et synonymes, leurs groupes génériques et dénominations communes réduits à elles,
  * et la publication d'origine.
  * Sert aux tests de l'appli, sur des données réelles et sans réseau.
  */
@@ -34,6 +34,7 @@ fun extraireBaseMedicaments(base: Path, cis: Collection<String>, fichier: Path) 
             listOf(
                 "INSERT INTO specialite SELECT cis, denomination, commercialisee, recherche FROM source.specialite WHERE cis IN cis_extrait",
                 "INSERT INTO composant SELECT cis, substance, recherche FROM source.composant WHERE cis IN cis_extrait",
+                "INSERT INTO synonyme SELECT cis, nom, recherche FROM source.synonyme WHERE cis IN cis_extrait",
                 "INSERT INTO presentation SELECT cip, cis, denomination, unites FROM source.presentation WHERE cis IN cis_extrait",
                 "INSERT INTO specialite_groupe_generique SELECT code_groupe, cis, role FROM source.specialite_groupe_generique WHERE cis IN cis_extrait",
                 """INSERT INTO groupe_generique SELECT code_groupe, libelle FROM source.groupe_generique

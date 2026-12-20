@@ -1,0 +1,35 @@
+{
+  "fields": [
+    {
+      "name": "code_substance",
+      "type": "string",
+      "description": "code de la substance"
+    },
+    {
+      "name": "code_nom",
+      "type": "string",
+      "description": "code du nom (identifie la variante de nom au sein de la substance)"
+    },
+    {
+      "name": "nom",
+      "type": "string",
+      "description": "libellé du nom de la substance"
+    },
+    {
+      "name": "type",
+      "type": "string",
+      "description": "CANONIQUE pour le nom de référence de la substance, SYNONYME pour une variante",
+      "constraints": {
+        "enum": [
+          "CANONIQUE",
+          "SYNONYME"
+        ]
+      }
+    }
+  ],
+  "primaryKey": [
+    "code_substance",
+    "code_nom"
+  ],
+  "description": "Noms des substances : nom canonique et synonymes. Une substance (code_substance) peut porter plusieurs noms ; chaque ligne en donne un."
+}

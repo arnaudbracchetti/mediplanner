@@ -44,6 +44,7 @@ internal object Tables {
         listOf(
             ChampLu("cis", "string"),
             ChampLu("numero_element", "integer"),
+            ChampLu("code_substance", "string"),
             ChampLu("substance", "string"),
             ChampLu("nature", "string", setOf(NATURE_SUBSTANCE_ACTIVE, NATURE_FRACTION_ACTIVE)),
             ChampLu("dosage", "string"),
@@ -77,4 +78,17 @@ internal object Tables {
             ),
         ),
     )
+
+    /** Les noms d'une substance : son nom de référence et ses synonymes (« aspirine » pour l'acide acétylsalicylique). */
+    val SUBSTANCE_NOM = TableLue(
+        "substance_nom",
+        listOf(
+            ChampLu("code_substance", "string"),
+            ChampLu("nom", "string"),
+            ChampLu("type", "string", setOf(TYPE_NOM_CANONIQUE, TYPE_NOM_SYNONYME)),
+        ),
+    )
+
+    const val TYPE_NOM_CANONIQUE = "CANONIQUE"
+    const val TYPE_NOM_SYNONYME = "SYNONYME"
 }

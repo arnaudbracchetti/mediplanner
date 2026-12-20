@@ -126,6 +126,8 @@ private class Contenu(
     val specialites: List<Specialite>,
     val presentations: List<Presentation>,
     val composants: List<Composant>,
+    /** Les vrais autres noms des substances de chaque spécialité, par CIS. */
+    val synonymes: Map<String, List<String>>,
     val groupes: List<GroupeGenerique>,
     val membres: List<Membre>,
     val denominationsCommunes: List<DenominationCommune>,
@@ -163,12 +165,15 @@ private fun lireContenu(jeu: JeuAnsm, dateConstruction: LocalDate): Contenu {
         .toList()
     val composantsLus = jeu.lignes(Tables.COMPOSANT)
         .filter { it["cis"] in cisRetenus }
-        .map { ComposantLu(it["cis"]!!, it["numero_element"]!!, it["substance"], it["nature"]!!, it["dosage"], it["ordre"]) }
+        .map { ComposantLu(it["cis"]!!, it["numero_element"]!!, it["substance"], it["nature"]!!, it["dosage"], it["ordre"], it["code_substance"]) }
         .toList()
     val composants = composantsLus
         .filter { it.substance != null }
         .map { Composant(it.cis, it.substance!!) }
         .distinct()
+    val noms = jeu.lignes(Tables.SUBSTANCE_NOM)
+        .mapNotNull { l -> l["nom"]?.let { NomLu(l["code_substance"]!!, texte(it), l["type"] == Tables.TYPE_NOM_CANONIQUE) } }
+        .toList()
     val references = jeu.lignes(Tables.ELEMENT)
         .filter { it["cis"] in cisRetenus }
         .associate { (it["cis"]!! to it["numero_element"]!!) to it["reference_dosage"] }
@@ -192,7 +197,7 @@ private fun lireContenu(jeu: JeuAnsm, dateConstruction: LocalDate): Contenu {
         references,
     )
     return Contenu(
-        specialites, presentations, composants, groupes, membres.filter { it.codeGroupe in codesGroupes },
+        specialites, presentations, composants, synonymes(composantsLus, noms), groupes, membres.filter { it.codeGroupe in codesGroupes },
         calculees.denominations, calculees.lues, calculees.dosagesIllisibles,
     )
 }
@@ -250,6 +255,17 @@ private fun ecrire(c: Connection, contenu: Contenu, publication: Publication) {
             s.setString(2, co.substance)
             s.setString(3, normaliser(co.substance))
             s.addBatch()
+        }
+        s.executeBatch()
+    }
+    c.prepareStatement("INSERT INTO synonyme (cis, nom, recherche) VALUES (?, ?, ?)").use { s ->
+        for ((cis, noms) in contenu.synonymes) {
+            for (nom in noms) {
+                s.setString(1, cis)
+                s.setString(2, nom)
+                s.setString(3, normaliser(nom))
+                s.addBatch()
+            }
         }
         s.executeBatch()
     }

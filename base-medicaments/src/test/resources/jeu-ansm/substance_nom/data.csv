@@ -1,0 +1,16 @@
+code_substance,code_nom,nom,type
+00005,00005,acétylsalicylique (acide),CANONIQUE
+00005,17627,aspirine,SYNONYME
+00005,34911,acide acétylsalicylique,SYNONYME
+00468,00468,codéine (phosphate de) sesquihydraté,CANONIQUE
+00468,65676,phosphate de codéine sesquihydraté,SYNONYME
+02202,02202,paracétamol,CANONIQUE
+02202,61186,acétaminophénol,SYNONYME
+02202,61187,acétaminophène,SYNONYME
+02345,02345,lévothyroxine sodique,CANONIQUE
+02345,73139,lévothyroxine sodique hydraté,SYNONYME
+03107,03107,DL-lysine (acétylsalicylate de),CANONIQUE
+03107,31945,aspirin DL-lysine,SYNONYME
+03107,56818,acide acétylsalicylique sel de DL-lysine,SYNONYME
+03107,94134,acétylsalicylate de DL-lysine,SYNONYME
+11532,11532,ramipril,CANONIQUE

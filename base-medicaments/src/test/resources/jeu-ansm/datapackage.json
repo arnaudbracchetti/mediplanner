@@ -80,6 +80,15 @@
       "mediatype": "text/csv",
       "encoding": "utf-8",
       "schema": "atc/schema.json"
+    },
+    {
+      "name": "substance_nom",
+      "path": "substance_nom/data.csv",
+      "profile": "tabular-data-resource",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": "substance_nom/schema.json"
     }
   ]
 }
