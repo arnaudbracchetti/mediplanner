@@ -67,12 +67,13 @@ data class Specialite(val cis: String, val denomination: String) : EntreeMedicam
 
 /**
  * Groupe générique. [libelle] au format ANSM : « RAMIPRIL 5 mg - TRIATEC 5 mg, comprimé sécable »,
- * soit la dénomination commune avec son dosage, la spécialité de référence et la forme.
+ * soit les substances avec leur dosage, la spécialité de référence et la forme.
  * Le libellé du groupe fait foi pour le dosage, pas la composition (décalage substance et fraction active, ex. Kardégic).
+ * Son libellé court est celui qu'écrit un médecin : substances et dosages, sans sel ni « équivalant à » (voir [sansSel]).
  */
 data class GroupeGenerique(val code: String, val libelle: String) : EntreeMedicament {
     override val rattachement get() = Rattachement.GroupeGenerique(code)
-    override val libelleCourt get() = casPhrase(nomDeLaDenomination(libelle).substringBefore(" - "))
+    override val libelleCourt get() = casPhrase(sansSel(nomDeLaDenomination(libelle).substringBefore(" - ")))
     override val forme get() = formeDeLaDenomination(libelle)
 
     /** Nom de la spécialité de référence, sans dosage : « Triatec ». */
@@ -87,12 +88,24 @@ data class GroupeGenerique(val code: String, val libelle: String) : EntreeMedica
 const val MAX_RESULTATS = 20
 
 /**
- * Résultats de l'autocomplétion. Le premier mot interroge la base, les suivants (souvent le dosage) affinent :
- * chacun doit commencer un mot du libellé court. Groupes d'abord quand le premier mot correspond à une substance,
- * spécialités d'abord quand il correspond seulement à un nom commercial. Pour une substance sans groupe,
- * les spécialités qui la contiennent. Moins de 2 lettres : aucun résultat.
+ * Résultats de l'autocomplétion, pour la saisie d'une ligne : ce que le médecin a écrit, jamais le générique d'un laboratoire.
+ * Le premier mot interroge la base, les suivants (souvent le dosage) affinent : chacun doit commencer un mot du libellé court.
+ * Groupes d'abord quand le premier mot correspond à une substance, suivis de leurs princeps ; spécialités d'abord quand il
+ * correspond seulement à un nom commercial. Pour une substance sans groupe, les spécialités qui la contiennent.
+ * Les génériques (membres autres que le princeps) d'un groupe proposé sont retirés : quand on tape le nom du laboratoire,
+ * le groupe ne correspond plus et son générique revient. Moins de 2 lettres : aucun résultat.
  */
-fun BaseMedicaments.rechercher(texte: String): List<EntreeMedicament> = trouver(texte).take(MAX_RESULTATS)
+fun BaseMedicaments.rechercher(texte: String): List<EntreeMedicament> {
+    val trouvees = trouver(texte)
+    // au-delà de MAX_RESULTATS groupes, la liste n'est faite que de groupes : inutile d'en lire les membres
+    val membres = trouvees.filterIsInstance<GroupeGenerique>().take(MAX_RESULTATS).flatMap { membres(it.code) }
+    val generiques = membres.filter { !it.princeps }.map { it.specialite.cis }.toSet()
+    val princeps = membres.filter { it.princeps }.map { it.specialite }.sortedBy { it.libelleCourt }
+    val (groupes, specialites) = trouvees.partition { it is GroupeGenerique }
+    return (groupes + princeps + specialites).distinct()
+        .filterNot { it is Specialite && it.cis in generiques }
+        .take(MAX_RESULTATS)
+}
 
 /** Toutes les entrées qui correspondent au texte, dans l'ordre de [rechercher]. */
 private fun BaseMedicaments.trouver(texte: String): List<EntreeMedicament> {
@@ -164,6 +177,44 @@ private val SANS_ACCENT: Map<Char, Char> = buildMap {
 fun nomDeLaDenomination(denomination: String): String = denomination.substringBeforeLast(", ").trim()
 
 private fun formeDeLaDenomination(denomination: String): String = denomination.substringAfterLast(", ", "").trim()
+
+/**
+ * Les substances et dosages d'un nom de groupe ANSM, sans sel : « ATORVASTATINE CALCIQUE TRIHYDRATEE équivalant à 10 mg
+ * ATORVASTATINE » devient « ATORVASTATINE 10 mg ». Pour chaque « équivalant à », on garde ce qui suit et on retire le sel qui
+ * précède, jusqu'à la substance précédente qui a son dosage. On retire aussi les sels entre parenthèses (« (CHLORHYDRATE DE) »),
+ * un sel en tête (« BESILATE DE ») et les mots de sel qui suivent une substance (« SODIQUE », « TRIHYDRATE »).
+ */
+internal fun sansSel(nom: String): String {
+    var n = PARENTHESE_DE_SEL.replace(nom.trim().trimEnd(',').trim(), "")
+    while (true) {
+        val equivalant = EQUIVALANT.find(n) ?: break
+        val avant = n.substring(0, equivalant.range.first).split(" + ").dropLastWhile { c -> c.none(Char::isDigit) }
+        n = (avant + n.substring(equivalant.range.last + 1)).joinToString(" + ")
+    }
+    return n.split(" + ").joinToString(" + ") { composant ->
+        val c = SEL_EN_TETE.replace(composant.trim(), "")
+        val dosageEnTete = DOSAGE_EN_TETE.matchEntire(c)
+        val ordonne = if (dosageEnTete != null) "${dosageEnTete.groupValues[2]} ${dosageEnTete.groupValues[1]}" else c
+        ordonne.split(' ').filter { it.isNotEmpty() }
+            .filterIndexed { i, mot -> i == 0 || !estUnMotDeSel(mot) }
+            .joinToString(" ")
+    }
+}
+
+private val EQUIVALANT = Regex("""\s*(?<![\p{L}])[ÉéEe]quival[ae]n?t?(?:\s+à)?\s+""")
+private val PARENTHESE_DE_SEL = Regex("""\s*\((?=[^)]*\p{Lu})[^()\p{Ll}\d]*\)""")
+private val SEL_EN_TETE = Regex("""^(?:DI)?(?:CHLORHYDRATE|BROMHYDRATE|B[EÉ]SILATE|MAL[EÉ]ATE|FUMARATE|TARTRATE|M[EÉ]SILATE) D(?:E |')""")
+private val DOSAGE_EN_TETE = Regex("""^(\d[\d,.]*\s*\S+)\s+(\p{Lu}[\p{Lu} \-]*)$""")
+private val MOTS_DE_SEL = setOf(
+    "sodique", "monosodique", "disodique", "potassique", "dipotassique", "calcique", "magnesique", "zincique",
+    "anhydre", "olamine", "erbumine", "tert-butylamine", "arginine",
+)
+private val HYDRATE = Regex("""(?:mono|di|tri|tetra|penta|sesqui|hemi)?hydratee?s?""")
+
+private fun estUnMotDeSel(mot: String): Boolean {
+    val m = normaliser(mot).replace(' ', '-')
+    return m in MOTS_DE_SEL || HYDRATE.matches(m)
+}
 
 /** « RAMIPRIL BIOGARAN 5 mg » devient « Ramipril biogaran 5 mg » : seuls les mots en capitales passent en minuscules. */
 private fun casPhrase(texte: String): String =
