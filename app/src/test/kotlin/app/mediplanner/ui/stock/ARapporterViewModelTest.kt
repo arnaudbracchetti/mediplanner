@@ -18,6 +18,7 @@ import app.mediplanner.core.Presentation
 import app.mediplanner.core.Produit
 import app.mediplanner.core.ProduitId
 import app.mediplanner.core.RaisonAjustement
+import app.mediplanner.core.DenominationCommune
 import app.mediplanner.core.Specialite
 import app.mediplanner.core.StatutBoite
 import app.mediplanner.donnees.BaseUtilisateur
@@ -60,6 +61,10 @@ class ARapporterViewModelTest {
         override fun groupeDeLaSpecialite(cis: String): GroupeGenerique? = null
         override fun membres(codeGroupe: String) = emptyList<MembreGroupe>()
         override fun substances(cis: String) = emptyList<String>()
+        override fun denominationsCommunesParSubstance(texte: String) = emptyList<DenominationCommune>()
+        override fun denominationCommune(cle: String): DenominationCommune? = null
+        override fun specialitesDeLaDenominationCommune(cle: String) = emptyList<Specialite>()
+        override fun denominationCommuneDeLaSpecialite(cis: String): DenominationCommune? = null
     }
 
     private fun ordonnance(ordonnances: Ordonnances, medecin: String): Ordonnances {

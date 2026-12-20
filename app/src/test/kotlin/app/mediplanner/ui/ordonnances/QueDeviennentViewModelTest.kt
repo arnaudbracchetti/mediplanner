@@ -18,6 +18,7 @@ import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Presentation
 import app.mediplanner.core.Produit
 import app.mediplanner.core.ProduitId
+import app.mediplanner.core.DenominationCommune
 import app.mediplanner.core.Specialite
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.donnees.BaseUtilisateur
@@ -60,6 +61,10 @@ class QueDeviennentViewModelTest {
         override fun groupeDeLaSpecialite(cis: String): GroupeGenerique? = null
         override fun membres(codeGroupe: String) = emptyList<MembreGroupe>()
         override fun substances(cis: String) = emptyList<String>()
+        override fun denominationsCommunesParSubstance(texte: String) = emptyList<DenominationCommune>()
+        override fun denominationCommune(cle: String): DenominationCommune? = null
+        override fun specialitesDeLaDenominationCommune(cle: String) = emptyList<Specialite>()
+        override fun denominationCommuneDeLaSpecialite(cis: String): DenominationCommune? = null
     }
 
     /** Le Ramipril du Dr Martin et celui du Dr Roux (ponctuelle), le même produit scanné ; une boîte sur celui du Dr Martin. */

@@ -803,6 +803,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             when (l.rattachement) {
                 is Rattachement.Specialite -> RATTACHEMENT_CIS
                 is Rattachement.GroupeGenerique -> RATTACHEMENT_GROUPE
+                is Rattachement.DenominationCommune -> RATTACHEMENT_DENOMINATION_COMMUNE
                 null -> null
             },
         )
@@ -981,6 +982,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             when (val type = c.texte("rattachement_type")) {
                 RATTACHEMENT_CIS -> Rattachement.Specialite(code)
                 RATTACHEMENT_GROUPE -> Rattachement.GroupeGenerique(code)
+                RATTACHEMENT_DENOMINATION_COMMUNE -> Rattachement.DenominationCommune(code)
                 else -> error("Rattachement inconnu : $type")
             }
         },
@@ -1020,6 +1022,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         private const val RYTHME_SI_BESOIN = "SI_BESOIN"
         private const val RATTACHEMENT_CIS = "CIS"
         private const val RATTACHEMENT_GROUPE = "GROUPE"
+        private const val RATTACHEMENT_DENOMINATION_COMMUNE = "DENOMINATION_COMMUNE"
         private val COLONNES_DOSE = listOf(
             Moment.MATIN to "dose_matin",
             Moment.MIDI to "dose_midi",

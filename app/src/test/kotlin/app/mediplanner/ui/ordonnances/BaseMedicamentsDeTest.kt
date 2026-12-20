@@ -1,6 +1,7 @@
 package app.mediplanner.ui.ordonnances
 
 import app.mediplanner.core.BaseMedicaments
+import app.mediplanner.core.DenominationCommune
 import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.MembreGroupe
 import app.mediplanner.core.Presentation
@@ -21,6 +22,10 @@ class BaseMedicamentsDeTest(private val groupes: Map<String, String> = emptyMap(
     override fun groupeDeLaSpecialite(cis: String): GroupeGenerique? = groupes[cis]?.let { GroupeGenerique(it, "") }
     override fun membres(codeGroupe: String) = emptyList<MembreGroupe>()
     override fun substances(cis: String) = emptyList<String>()
+    override fun denominationsCommunesParSubstance(texte: String) = emptyList<DenominationCommune>()
+    override fun denominationCommune(cle: String): DenominationCommune? = null
+    override fun specialitesDeLaDenominationCommune(cle: String) = emptyList<Specialite>()
+    override fun denominationCommuneDeLaSpecialite(cis: String): DenominationCommune? = null
 }
 
 /** Une base sans groupe : les doublons ne se reconnaissent qu'au même rattachement ou au même libellé. */

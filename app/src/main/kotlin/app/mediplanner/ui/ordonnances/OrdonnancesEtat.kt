@@ -16,6 +16,7 @@ import app.mediplanner.core.Mention
 import app.mediplanner.core.Rattachement
 import app.mediplanner.core.DelaiAlerteValidite
 import app.mediplanner.core.Duree
+import app.mediplanner.core.DenominationCommune
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.HeuresDesMoments
@@ -548,7 +549,10 @@ private fun natureTexte(n: Nature) = when (n) {
     is Nature.Ponctuelle -> "ponctuelle, " + (n.duree?.let { "pendant ${duree(it)}" } ?: "sans durée")
 }
 
-/** Un résultat de l'autocomplétion : nom et dosage, forme en petit, précédée de « générique de <princeps> » pour un groupe. */
+/**
+ * Un résultat de l'autocomplétion : nom et dosage, forme en petit, précédée de « générique de <princeps> » pour un groupe.
+ * Une dénomination commune s'affiche comme un groupe, sans marque : sa forme est le nom de son unité.
+ */
 data class ResultatRecherche(val entree: EntreeMedicament, val affichage: String, val detail: String)
 
 /** Résultats de la base, puis « tel quel » en dernier. [message] : « Boîte non reconnue » après un scan. */
@@ -558,6 +562,7 @@ fun rechercheEtat(texte: String, resultats: List<EntreeMedicament>, message: Str
     resultats = if (texte.isBlank()) emptyList() else resultats.map {
         val detail = when (it) {
             is GroupeGenerique -> listOf(generiqueDe(it), it.forme).filter(String::isNotEmpty).joinToString(" · ")
+            is DenominationCommune -> it.forme
             is Specialite -> it.forme
         }
         ResultatRecherche(it, it.libelleCourt, detail)
@@ -591,6 +596,7 @@ fun substituablesEtat(e: Etape.Substituables): SubstituablesEtat {
         options = e.visibles.map {
             val detail = when (it) {
                 is GroupeGenerique -> generiqueDe(it)
+                is DenominationCommune -> it.forme // #75 : à préciser avec l'ordre des choix après un scan
                 is Specialite -> listOfNotNull(
                     "le produit scanné".takeIf { _ -> it == e.reconnu.specialite },
                     "princeps".takeIf { _ -> it in e.reconnu.princeps },
@@ -617,9 +623,10 @@ fun posologieEtat(
     libelle = b.libelle,
     rattachement = when (entree) {
         is GroupeGenerique -> generiqueDe(entree)
+        is DenominationCommune -> "générique"
         is Specialite -> "spécialité"
         null -> when (b.rattachement) {
-            is Rattachement.GroupeGenerique -> "générique"
+            is Rattachement.GroupeGenerique, is Rattachement.DenominationCommune -> "générique"
             is Rattachement.Specialite -> "spécialité"
             null -> "ligne libre"
         }

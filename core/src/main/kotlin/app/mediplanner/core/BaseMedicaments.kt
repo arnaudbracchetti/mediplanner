@@ -33,6 +33,18 @@ interface BaseMedicaments {
 
     /** Les substances de la composition de la spécialité, telles qu'écrites dans la base. */
     fun substances(cis: String): List<String>
+
+    /** Dénominations communes dont une substance correspond au texte (ADR 0018). */
+    fun denominationsCommunesParSubstance(texte: String): List<DenominationCommune>
+
+    /** La dénomination commune de cette clé, null si elle n'est plus dans la base. */
+    fun denominationCommune(cle: String): DenominationCommune?
+
+    /** Les spécialités commercialisées de la dénomination commune, marques comprises. */
+    fun specialitesDeLaDenominationCommune(cle: String): List<Specialite>
+
+    /** La dénomination commune de la spécialité, null si elle n'est dans aucune. */
+    fun denominationCommuneDeLaSpecialite(cis: String): DenominationCommune?
 }
 
 /**
@@ -84,34 +96,61 @@ data class GroupeGenerique(val code: String, val libelle: String) : EntreeMedica
             .let(::casPhrase)
 }
 
+/**
+ * Dénomination commune (GLOSSARY.md, ADR 0018) : substances, dosages et unité de ligne d'une composition sans groupe
+ * générique, sans marque ni laboratoire. [cle] : la composition normalisée, opaque pour l'appli et stable d'une base à
+ * l'autre. [libelle] : celui qu'écrit un médecin, « Paracétamol 1 g » ou « Codéine 30 mg + paracétamol 500 mg ».
+ * Elle s'affiche comme un groupe générique ; sa forme est le nom de son unité.
+ */
+data class DenominationCommune(val cle: String, val libelle: String, override val unite: UniteLigne) : EntreeMedicament {
+    override val rattachement get() = Rattachement.DenominationCommune(cle)
+    override val libelleCourt get() = libelle
+    override val forme get() = unite.libelle
+
+    /** Les noms de ses substances, normalisés et sans dosage : « codeine », « paracetamol ». */
+    val substances: List<String>
+        get() = libelle.split(" + ").map { c -> normaliser(c).split(' ').takeWhile { mot -> !mot.first().isDigit() }.joinToString(" ") }
+}
+
 /** Nombre de résultats proposés d'un coup : l'autocomplétion s'y arrête, « Saisir à la main » propose la suite. */
 const val MAX_RESULTATS = 20
 
 /**
  * Résultats de l'autocomplétion, pour la saisie d'une ligne : ce que le médecin a écrit, jamais le générique d'un laboratoire.
  * Le premier mot interroge la base, les suivants (souvent le dosage) affinent : chacun doit commencer un mot du libellé court.
- * Groupes d'abord quand le premier mot correspond à une substance, suivis de leurs princeps ; spécialités d'abord quand il
- * correspond seulement à un nom commercial. Pour une substance sans groupe, les spécialités qui la contiennent.
- * Les génériques (membres autres que le princeps) d'un groupe proposé sont retirés : quand on tape le nom du laboratoire,
- * le groupe ne correspond plus et son générique revient. Moins de 2 lettres : aucun résultat.
+ * Groupes puis dénominations communes d'abord quand le premier mot correspond à une substance, suivis des princeps des
+ * groupes ; spécialités d'abord quand il correspond seulement à un nom commercial. Pour une substance sans groupe, les
+ * spécialités qui la contiennent. Sont retirés les génériques (membres autres que le princeps) d'un groupe proposé, et les
+ * spécialités d'une dénomination commune proposée dont le nom commence par le nom d'une de ses substances (« Paracetamol
+ * Arrow 1 g ») : les marques (Doliprane) restent. Quand on tape le nom du laboratoire, le groupe ou la dénomination commune
+ * ne correspond plus et le générique revient. Moins de 2 lettres : aucun résultat.
  */
 fun BaseMedicaments.rechercher(texte: String): List<EntreeMedicament> {
     val trouvees = trouver(texte)
     // au-delà de MAX_RESULTATS groupes, la liste n'est faite que de groupes : inutile d'en lire les membres
     val membres = trouvees.filterIsInstance<GroupeGenerique>().take(MAX_RESULTATS).flatMap { membres(it.code) }
-    val generiques = membres.filter { !it.princeps }.map { it.specialite.cis }.toSet()
+    val generiques = membres.filter { !it.princeps }.map { it.specialite.cis }.toSet() +
+        trouvees.filterIsInstance<DenominationCommune>().take(MAX_RESULTATS).flatMap(::generiquesDeLaboratoire)
     val princeps = membres.filter { it.princeps }.map { it.specialite }.sortedBy { it.libelleCourt }
-    val (groupes, specialites) = trouvees.partition { it is GroupeGenerique }
-    return (groupes + princeps + specialites).distinct()
+    val (enTete, specialites) = trouvees.partition { it !is Specialite }
+    return (enTete + princeps + specialites).distinct()
         .filterNot { it is Specialite && it.cis in generiques }
         .take(MAX_RESULTATS)
 }
+
+/** Les CIS des spécialités de la dénomination commune dont le nom commence par le nom d'une de ses substances. */
+private fun BaseMedicaments.generiquesDeLaboratoire(d: DenominationCommune): List<String> =
+    specialitesDeLaDenominationCommune(d.cle).filter { s ->
+        val nom = normaliser(nomDeLaDenomination(s.denomination)) + " "
+        d.substances.any { it.isNotEmpty() && nom.startsWith("$it ") }
+    }.map { it.cis }
 
 /** Toutes les entrées qui correspondent au texte, dans l'ordre de [rechercher]. */
 private fun BaseMedicaments.trouver(texte: String): List<EntreeMedicament> {
     val mots = normaliser(texte).split(' ').filter { it.isNotEmpty() }
     val premier = mots.firstOrNull()?.takeIf { it.length >= 2 } ?: return emptyList()
     val parSubstance = groupesParSubstance(premier).sortedBy { it.libelleCourt } +
+        denominationsCommunesParSubstance(premier).sortedBy { it.libelleCourt } +
         specialitesHorsGroupeParSubstance(premier).sortedBy { it.libelleCourt }
     val parNom = specialitesParNom(premier).sortedBy { it.libelleCourt }
     return (parSubstance + parNom).distinct()
@@ -124,7 +163,8 @@ data class PageSpecialites(val specialites: List<Specialite>, val encore: Boolea
 /**
  * « Saisir à la main » : les [nombre] premières spécialités dont on peut choisir un conditionnement. Même recherche que
  * [rechercher], mais un groupe générique trouvé par sa substance propose ses spécialités commercialisées, princeps
- * d'abord : on cherche la boîte qu'on a en main, jamais un groupe. Rien n'est coupé sans le dire : [PageSpecialites.encore]
+ * d'abord, et une dénomination commune ses spécialités, de chaque laboratoire : on cherche la boîte qu'on a en main,
+ * jamais un groupe. Rien n'est coupé sans le dire : [PageSpecialites.encore]
  * annonce les suivantes. Un groupe n'est ouvert que si la page en a besoin.
  */
 fun BaseMedicaments.rechercherSpecialites(texte: String, nombre: Int = MAX_RESULTATS): PageSpecialites {
@@ -132,6 +172,7 @@ fun BaseMedicaments.rechercherSpecialites(texte: String, nombre: Int = MAX_RESUL
         when (entree) {
             is Specialite -> listOf(entree)
             is GroupeGenerique -> membres(entree.code).sortedWith(compareBy({ !it.princeps }, { it.specialite.libelleCourt })).map { it.specialite }
+            is DenominationCommune -> specialitesDeLaDenominationCommune(entree.cle).sortedBy { it.libelleCourt }
         }
     }.distinct().take(nombre + 1).toList()
     return PageSpecialites(trouvees.take(nombre), trouvees.size > nombre)
@@ -141,6 +182,7 @@ fun BaseMedicaments.rechercherSpecialites(texte: String, nombre: Int = MAX_RESUL
 fun BaseMedicaments.lire(rattachement: Rattachement?): EntreeMedicament? = when (rattachement) {
     is Rattachement.Specialite -> specialite(rattachement.code)
     is Rattachement.GroupeGenerique -> groupe(rattachement.code)
+    is Rattachement.DenominationCommune -> denominationCommune(rattachement.code)
     null -> null
 }
 
@@ -239,17 +281,29 @@ fun uniteDepuisForme(forme: String): UniteLigne? {
 }
 
 /**
- * Deux rattachements désignent le même médicament (GLOSSARY.md, Doublon) s'ils sont égaux, ou s'ils tombent dans le même
- * groupe générique : une spécialité et son groupe, ou deux spécialités du même groupe. Une marque et son générique comptent ensemble.
+ * Deux rattachements désignent le même médicament (GLOSSARY.md, Doublon) s'ils sont égaux, s'ils tombent dans le même
+ * groupe générique (une spécialité et son groupe, ou deux spécialités du même groupe), ou dans la même dénomination
+ * commune (une spécialité et sa dénomination commune, ou deux spécialités de la même). Une marque et son générique comptent ensemble.
  */
 fun BaseMedicaments.memeMedicament(a: Rattachement, b: Rattachement): Boolean {
     if (a == b) return true
-    val groupe = codeGroupe(a) ?: return false
-    return groupe == codeGroupe(b)
+    if (memeValeur(codeGroupe(a)) { codeGroupe(b) }) return true
+    return memeValeur(cleDenomination(a)) { cleDenomination(b) }
 }
+
+/** La seconde valeur n'est lue que si la première existe : chaque lecture peut interroger la base. */
+private inline fun memeValeur(premiere: String?, seconde: () -> String?): Boolean = premiere != null && premiere == seconde()
 
 /** Le groupe générique dans lequel tombe le rattachement, null s'il n'est dans aucun groupe. */
 private fun BaseMedicaments.codeGroupe(r: Rattachement): String? = when (r) {
     is Rattachement.GroupeGenerique -> r.code
     is Rattachement.Specialite -> groupeDeLaSpecialite(r.code)?.code
+    is Rattachement.DenominationCommune -> null
+}
+
+/** La dénomination commune dans laquelle tombe le rattachement, null s'il n'est dans aucune. */
+private fun BaseMedicaments.cleDenomination(r: Rattachement): String? = when (r) {
+    is Rattachement.DenominationCommune -> r.code
+    is Rattachement.Specialite -> denominationCommuneDeLaSpecialite(r.code)?.cle
+    is Rattachement.GroupeGenerique -> null
 }

@@ -24,10 +24,11 @@ fun Ordonnances.prescriptionsARattacher(produit: Produit, base: BaseMedicaments)
         .sortedBy { !it.probable }
 }
 
-/** Les substances d'une spécialité rattachée, ou de tous les membres d'un groupe, normalisées. */
+/** Les substances d'une spécialité rattachée, ou de tous les membres d'un groupe ou d'une dénomination commune, normalisées. */
 private fun substances(rattachement: Rattachement?, base: BaseMedicaments): Set<String> = when (rattachement) {
     is Rattachement.Specialite -> base.substances(rattachement.code)
     is Rattachement.GroupeGenerique -> base.membres(rattachement.code).flatMap { base.substances(it.specialite.cis) }
+    is Rattachement.DenominationCommune -> base.specialitesDeLaDenominationCommune(rattachement.code).flatMap { base.substances(it.cis) }
     null -> emptyList()
 }.map(::normaliser).toSet()
 
