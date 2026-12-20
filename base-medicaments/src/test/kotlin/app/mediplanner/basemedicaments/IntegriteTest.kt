@@ -96,4 +96,17 @@ class IntegriteTest {
             motif(base),
         )
     }
+
+    @Test
+    fun `deux dénominations communes de même libellé et de même unité sont refusées`() {
+        val base = abimer(
+            "INSERT INTO denomination_commune (cle, libelle, unite, recherche) VALUES ('paracetamol 1 g / comprime', 'Paracétamol 1 g', 'COMPRIME', 'paracetamol')",
+            "INSERT INTO specialite_denomination_commune (cis, cle) VALUES ('60000028', 'paracetamol 1 g / comprime')",
+        )
+
+        assertEquals(
+            "Garde-fou intégrité : dénominations communes de même libellé et de même unité : Paracétamol 1 g (COMPRIME)",
+            motif(base),
+        )
+    }
 }

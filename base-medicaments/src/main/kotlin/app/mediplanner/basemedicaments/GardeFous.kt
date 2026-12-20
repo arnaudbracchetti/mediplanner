@@ -44,8 +44,8 @@ val PLANCHERS = Volumes(specialites = 12_000, presentations = 15_000, groupes = 
 
 /** Médicaments témoins réels, relevés dans le jeu ANSM du 2026-12-14. */
 val TEMOINS = listOf(
-    // Sachets dosés en mg : unités = nombre de sachets. Pas de groupe générique : dénomination commune, dosée par
-    // la fraction active (acide acétylsalicylique 75 mg) et non par le sel (DL-lysine 135 mg).
+    // Sachets dosés en mg : unités = nombre de sachets. Pas de groupe générique : dénomination commune, dosée comme
+    // la boîte, par la fraction active (acide acétylsalicylique 75 mg) et non par le sel (DL-lysine 135 mg).
     Temoin(
         "Kardégic 75 mg, 30 sachets", cip13 = "3400934744198", cis = "64755969", unites = 30,
         denominationCommune = "acetylsalicylique acide 75 mg / sachet",
@@ -58,10 +58,11 @@ val TEMOINS = listOf(
         "Triatec 1,25 mg, 30 comprimés", cip13 = "3400936439740", cis = "67103203", unites = 30,
         commercialisee = false, groupe = "372", princeps = true,
     ),
-    // Substance sans groupe générique. La fraction active de la lévothyroxine sodique 88 µg est de 85,58 µg.
+    // Substance sans groupe générique. Dosée comme la boîte et l'ordonnance, par la substance active (lévothyroxine
+    // sodique 88 µg), et non par la fraction active (85,58 µg).
     Temoin(
         "Lévothyrox 88 µg, 30 comprimés", cip13 = "3400930157930", cis = "63409505", unites = 30,
-        denominationCommune = "levothyroxine 0,08558 mg / comprime",
+        denominationCommune = "levothyroxine 0,088 mg / comprime",
     ),
     // Comprimés en plaquettes, unité comptable, sans puis avec nombre de plaquettes.
     Temoin(
@@ -100,7 +101,8 @@ private fun pourcent(fraction: Double) = Math.round(fraction * 100)
 /**
  * Intégrité : la [base] écrite se rouvre, a la version du schéma et toutes ses tables ; chaque `cis` de `presentation`,
  * de `specialite_groupe_generique` et de `specialite_denomination_commune` existe dans `specialite` ; chaque dénomination
- * commune a au moins une spécialité, et aucune spécialité n'est à la fois dans un groupe et dans une dénomination commune.
+ * commune a au moins une spécialité, aucune spécialité n'est à la fois dans un groupe et dans une dénomination commune,
+ * et deux dénominations communes n'ont jamais le même libellé et la même unité (la recherche les afficherait en double).
  */
 internal fun controlerIntegrite(base: Path) {
     fun refus(motif: String): Nothing = throw EchecConstruction(GardeFou.INTEGRITE, "Garde-fou intégrité : $motif")
@@ -143,6 +145,10 @@ internal fun controlerIntegrite(base: Path) {
             "SELECT cis FROM specialite_denomination_commune WHERE cis IN (SELECT cis FROM specialite_groupe_generique) ORDER BY cis",
         )
         if (enDouble.isNotEmpty()) refus("spécialités à la fois dans un groupe générique et une dénomination commune : " + liste(enDouble))
+        val memeLibelle = colonne(
+            "SELECT libelle || ' (' || unite || ')' FROM denomination_commune GROUP BY libelle, unite HAVING count(*) > 1 ORDER BY 1",
+        )
+        if (memeLibelle.isNotEmpty()) refus("dénominations communes de même libellé et de même unité : " + liste(memeLibelle))
     }
 }
 

@@ -42,7 +42,7 @@ class DenominationsCommunesTest {
     @Test
     fun `une association s'écrit en substances et dosages, quel que soit l'ordre des composants, sans sel`() {
         val base = JeuDeTest.base(dossier)
-        val cle = "codeine de hemihydrate phosphate 30 mg + paracetamol 500 mg / comprime"
+        val cle = "codeine 30 mg + paracetamol 500 mg / comprime"
 
         assertEquals(
             listOf(listOf("Paracétamol 500 mg + codéine 30 mg", "COMPRIME", "paracetamol codeine")),
@@ -55,7 +55,7 @@ class DenominationsCommunesTest {
     }
 
     @Test
-    fun `le dosage d'un sel est pris dans sa fraction active, qui le réunit à la substance même`() {
+    fun `quand la boîte affiche le dosage de la fraction active, c'est lui qui compte et il réunit le sel à la substance même`() {
         val base = JeuDeTest.base(dossier)
 
         // Kardégic : DL-lysine (acétylsalicylate de) 135 mg, fraction active acide acétylsalicylique 75 mg.
@@ -66,6 +66,50 @@ class DenominationsCommunesTest {
         assertEquals(
             listOf("60000001", "60000027"),
             colonne(base, "SELECT cis FROM specialite_denomination_commune WHERE cle = 'acetylsalicylique acide 75 mg / sachet' ORDER BY cis"),
+        )
+    }
+
+    /** Lévothyrox 100 : la boîte et l'ordonnance disent 100 µg de lévothyroxine sodique, la fraction active est de 97,25 µg. */
+    private fun levothyroxCommercialise(jeu: Path) {
+        JeuDeTest.remplacer(jeu, "presentation/data.csv", "60000006,3400900000061,,plaquette(s) de 30 comprimé(s),SUSPENDUE", "60000006,3400900000061,,plaquette(s) de 30 comprimé(s),COMMERCIALISEE")
+        JeuDeTest.ajouter(jeu, "composant/data.csv", "60000006,1,2,68783,lévothyroxine,Fraction active,\"97,25 microgrammes\",1")
+    }
+
+    @Test
+    fun `quand la boîte affiche le dosage de la substance active, c'est lui qui compte et non celui de la fraction active`() {
+        val jeu = JeuDeTest.copier(dossier)
+        levothyroxCommercialise(jeu)
+
+        val base = assertIs<Construction.Reussie>(JeuDeTest.construire(dossier, jeu)).fichier
+
+        assertEquals(
+            listOf(listOf("levothyroxine 0,1 mg / comprime", "Lévothyroxine 100 µg", "COMPRIME", "60000006")),
+            lire(
+                base,
+                "SELECT d.cle, d.libelle, d.unite, s.cis FROM denomination_commune d " +
+                    "JOIN specialite_denomination_commune s ON s.cle = d.cle WHERE d.recherche = 'levothyroxine'",
+            ),
+        )
+    }
+
+    @Test
+    fun `deux sels ou deux hydratations au même libellé forment une seule dénomination commune`() {
+        val jeu = JeuDeTest.copier(dossier)
+        levothyroxCommercialise(jeu)
+        JeuDeTest.ajouter(jeu, "specialite/data.csv", "60000031,\"LEVOTHYROXINE ARROW 100 microgrammes, comprimé\",,NATIONALE,ACTIVE")
+        JeuDeTest.ajouter(jeu, "presentation/data.csv", "60000031,3400900000311,,plaquette(s) de 30 comprimé(s),COMMERCIALISEE,2010-01-01,,ACTIVE")
+        JeuDeTest.ajouter(jeu, "element/data.csv", "60000031,1,comprimé,1,pour un comprimé")
+        JeuDeTest.ajouter(jeu, "composant/data.csv", "60000031,1,1,02346,lévothyroxine sodique anhydre,Substance active,100 microgrammes,1")
+
+        val base = assertIs<Construction.Reussie>(JeuDeTest.construire(dossier, jeu)).fichier
+
+        assertEquals(
+            listOf(listOf("levothyroxine 0,1 mg / comprime", "Lévothyroxine 100 µg")),
+            lire(base, "SELECT cle, libelle FROM denomination_commune WHERE recherche = 'levothyroxine'"),
+        )
+        assertEquals(
+            listOf("60000006", "60000031"),
+            colonne(base, "SELECT cis FROM specialite_denomination_commune WHERE cle = 'levothyroxine 0,1 mg / comprime' ORDER BY cis"),
         )
     }
 
