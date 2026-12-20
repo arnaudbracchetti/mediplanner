@@ -8,7 +8,7 @@ import kotlinx.datetime.LocalDateTime
  * La version est rangée dans `PRAGMA user_version` ; tout changement de schéma l'augmente.
  */
 object SchemaBaseMedicaments {
-    const val VERSION = 1
+    const val VERSION = 2
 
     /** Tables qu'une base médicaments doit contenir. */
     val TABLES = listOf(
@@ -17,6 +17,8 @@ object SchemaBaseMedicaments {
         "groupe_generique",
         "specialite_groupe_generique",
         "presentation",
+        "denomination_commune",
+        "specialite_denomination_commune",
         "publication",
     )
 
@@ -59,6 +61,24 @@ object SchemaBaseMedicaments {
             unites INTEGER
         )
         """,
+        // Dénomination commune d'une composition sans groupe générique (ADR 0018). [cle] est la composition normalisée,
+        // stable d'une base à l'autre : « codeine phosphate de hemihydrate 30 mg + paracetamol 500 mg / comprime ».
+        // [unite] est le nom d'une UniteLigne ; [recherche] les noms de ses substances, sans sel, normalisés.
+        """
+        CREATE TABLE denomination_commune (
+            cle TEXT PRIMARY KEY NOT NULL,
+            libelle TEXT NOT NULL,
+            unite TEXT NOT NULL,
+            recherche TEXT NOT NULL
+        )
+        """,
+        // Une spécialité est dans une dénomination commune au plus.
+        """
+        CREATE TABLE specialite_denomination_commune (
+            cis TEXT PRIMARY KEY NOT NULL REFERENCES specialite(cis),
+            cle TEXT NOT NULL REFERENCES denomination_commune(cle)
+        )
+        """,
         """
         CREATE TABLE publication (
             identifiant TEXT NOT NULL,
@@ -69,6 +89,7 @@ object SchemaBaseMedicaments {
         """,
         "CREATE INDEX composant_cis ON composant(cis)",
         "CREATE INDEX specialite_groupe_generique_cis ON specialite_groupe_generique(cis)",
+        "CREATE INDEX specialite_denomination_commune_cle ON specialite_denomination_commune(cle)",
     ).map { it.trimIndent() }
 
     /** Rôle d'une spécialité de référence (princeps) dans son groupe générique. */

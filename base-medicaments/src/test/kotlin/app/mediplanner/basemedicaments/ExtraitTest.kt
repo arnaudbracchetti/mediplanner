@@ -19,7 +19,7 @@ class ExtraitTest {
 
         extraireBaseMedicaments(base, listOf("60000002", "60000006"), extrait)
 
-        assertEquals(listOf("1"), colonne(extrait, "PRAGMA user_version"))
+        assertEquals(listOf("2"), colonne(extrait, "PRAGMA user_version"))
         assertEquals(listOf("60000002", "60000006"), colonne(extrait, "SELECT cis FROM specialite ORDER BY cis"))
         assertEquals(listOf("3400900000021", "3400900000061"), colonne(extrait, "SELECT cip FROM presentation ORDER BY cip"))
         assertEquals(listOf("lévothyroxine sodique", "ramipril"), colonne(extrait, "SELECT substance FROM composant ORDER BY substance"))

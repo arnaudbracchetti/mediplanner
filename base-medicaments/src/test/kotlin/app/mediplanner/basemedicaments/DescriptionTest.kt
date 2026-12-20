@@ -36,21 +36,21 @@ class DescriptionTest {
         val construction = assertIs<Construction.Reussie>(JeuDeTest.construire(dossier))
         val sortie = construction.fichier.parent
 
-        val json = description(sortie.resolve("medicaments-v1.json"))
-        val gz = sortie.resolve("medicaments-v1.sqlite.gz")
+        val json = description(sortie.resolve("medicaments-v2.json"))
+        val gz = sortie.resolve("medicaments-v2.sqlite.gz")
         val sqlite = GZIPInputStream(Files.newInputStream(gz)).use { it.readBytes() }
 
-        assertEquals("base-v1-20261217-0605", json["identifiant"]!!.jsonPrimitive.content)
-        assertEquals(1, json["versionSchema"]!!.jsonPrimitive.int)
+        assertEquals("base-v2-20261217-0605", json["identifiant"]!!.jsonPrimitive.content)
+        assertEquals(2, json["versionSchema"]!!.jsonPrimitive.int)
         assertEquals("2026-12-14", json["dateDonnees"]!!.jsonPrimitive.content)
         assertEquals("2026-12-14", json["versionAnsm"]!!.jsonPrimitive.content)
         assertContentEquals(construction.fichier.readBytes(), sqlite)
         assertEquals(sha256(sqlite), json["sha256"]!!.jsonPrimitive.content)
         assertEquals(gz.fileSize(), json["tailleCompressee"]!!.jsonPrimitive.long)
         assertEquals(64, json["empreinteContenu"]!!.jsonPrimitive.content.length)
-        // Le mini-jeu retient 6 spécialités, 6 présentations et le seul groupe 374.
+        // Le mini-jeu retient 16 spécialités, 16 présentations et le seul groupe 374.
         val volumes = json["volumes"]!!.jsonObject
-        assertEquals(listOf(6, 6, 1), listOf("specialites", "presentations", "groupes").map { volumes[it]!!.jsonPrimitive.int })
+        assertEquals(listOf(16, 16, 1), listOf("specialites", "presentations", "groupes").map { volumes[it]!!.jsonPrimitive.int })
     }
 
     private fun empreinte(construction: Construction) =
@@ -64,7 +64,7 @@ class DescriptionTest {
         JeuDeTest.remplacer(jeu, "specialite/data.csv", "TRIATEC 5 mg, comprimé sécable", "TRIATEC 5 mg, comprimé")
         val modifiee = JeuDeTest.construire(dossier.resolve("3"), jeu)
 
-        assertEquals("base-v1-20261217-1830", assertIs<Construction.Reussie>(plusTard).publication.identifiant)
+        assertEquals("base-v2-20261217-1830", assertIs<Construction.Reussie>(plusTard).publication.identifiant)
         assertEquals(empreinte(premiere), empreinte(plusTard))
         assertNotEquals(empreinte(premiere), empreinte(modifiee))
     }

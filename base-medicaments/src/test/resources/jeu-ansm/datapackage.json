@@ -37,6 +37,15 @@
       "schema": "recipient/schema.json"
     },
     {
+      "name": "element",
+      "path": "element/data.csv",
+      "profile": "tabular-data-resource",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": "element/schema.json"
+    },
+    {
       "name": "composant",
       "path": "composant/data.csv",
       "profile": "tabular-data-resource",

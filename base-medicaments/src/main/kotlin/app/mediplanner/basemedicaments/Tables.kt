@@ -6,6 +6,9 @@ package app.mediplanner.basemedicaments
  * les autres tables et champs sont ignorés.
  */
 internal object Tables {
+    const val NATURE_SUBSTANCE_ACTIVE = "Substance active"
+    const val NATURE_FRACTION_ACTIVE = "Fraction active"
+
     val SPECIALITE = TableLue(
         "specialite",
         listOf(ChampLu("cis", "string"), ChampLu("denomination", "string")),
@@ -38,7 +41,21 @@ internal object Tables {
 
     val COMPOSANT = TableLue(
         "composant",
-        listOf(ChampLu("cis", "string"), ChampLu("substance", "string")),
+        listOf(
+            ChampLu("cis", "string"),
+            ChampLu("numero_element", "integer"),
+            ChampLu("substance", "string"),
+            ChampLu("nature", "string", setOf(NATURE_SUBSTANCE_ACTIVE, NATURE_FRACTION_ACTIVE)),
+            ChampLu("dosage", "string"),
+            // Relie une fraction active à la substance active dont elle est tirée, dans le même élément.
+            ChampLu("ordre", "integer"),
+        ),
+    )
+
+    /** Un élément d'une spécialité (le comprimé, la poudre) et ce à quoi se rapportent les dosages sans « pour ». */
+    val ELEMENT = TableLue(
+        "element",
+        listOf(ChampLu("cis", "string"), ChampLu("numero_element", "integer"), ChampLu("reference_dosage", "string")),
     )
 
     val GROUPE_GENERIQUE = TableLue(

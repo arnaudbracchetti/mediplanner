@@ -13,7 +13,7 @@ class GardeFousTest {
     @TempDir
     lateinit var dossier: Path
 
-    /** Le mini-jeu retient 6 spécialités, 6 présentations et 1 groupe. */
+    /** Le mini-jeu retient 16 spécialités, 16 présentations et 1 groupe. */
     private fun derniere(json: String): Path = dossier.resolve("derniere.json").also { it.writeText(json) }
 
     private fun volumes(specialites: Int, presentations: Int, groupes: Int) =
@@ -28,37 +28,37 @@ class GardeFousTest {
 
     @Test
     fun `sans dernière description, un volume sous son plancher fait échouer la construction`() {
-        val gardeFous = JeuDeTest.GARDE_FOUS.copy(planchers = Volumes(specialites = 6, presentations = 7, groupes = 1))
+        val gardeFous = JeuDeTest.GARDE_FOUS.copy(planchers = Volumes(specialites = 16, presentations = 17, groupes = 1))
 
         val motif = echec(JeuDeTest.construire(dossier, gardeFous = gardeFous), GardeFou.VOLUMES)
 
-        assertEquals("Garde-fou volumes : présentations 6, sous le plancher de 7", motif)
+        assertEquals("Garde-fou volumes : présentations 16, sous le plancher de 17", motif)
     }
 
     @Test
     fun `une dernière description sans volumes fait appliquer les planchers`() {
-        val gardeFous = JeuDeTest.GARDE_FOUS.copy(planchers = Volumes(specialites = 7, presentations = 6, groupes = 2))
+        val gardeFous = JeuDeTest.GARDE_FOUS.copy(planchers = Volumes(specialites = 17, presentations = 16, groupes = 2))
 
         val motif = echec(
             JeuDeTest.construire(dossier, derniere = derniere("""{"versionAnsm": "2026-12-07"}"""), gardeFous = gardeFous),
             GardeFou.VOLUMES,
         )
 
-        assertEquals("Garde-fou volumes : spécialités 6, sous le plancher de 7 ; groupes 1, sous le plancher de 2", motif)
+        assertEquals("Garde-fou volumes : spécialités 16, sous le plancher de 17 ; groupes 1, sous le plancher de 2", motif)
     }
 
     @Test
     fun `une baisse de plus de 10 pour cent par rapport à la dernière publication fait échouer la construction`() {
-        val motif = echec(JeuDeTest.construire(dossier, derniere = derniere(volumes(6, 7, 1))), GardeFou.VOLUMES)
+        val motif = echec(JeuDeTest.construire(dossier, derniere = derniere(volumes(16, 18, 1))), GardeFou.VOLUMES)
 
-        assertEquals("Garde-fou volumes : présentations 6 contre 7 à la dernière publication, baisse de 14 % (au plus 10 %)", motif)
+        assertEquals("Garde-fou volumes : présentations 16 contre 18 à la dernière publication, baisse de 11 % (au plus 10 %)", motif)
     }
 
     @Test
     fun `une baisse qui ne dépasse pas le seuil passe, et les planchers ne s'appliquent plus`() {
         val gardeFous = JeuDeTest.GARDE_FOUS.copy(baisseMaximale = 0.25, planchers = Volumes(100, 100, 100))
 
-        val construction = JeuDeTest.construire(dossier, derniere = derniere(volumes(8, 7, 1)), gardeFous = gardeFous)
+        val construction = JeuDeTest.construire(dossier, derniere = derniere(volumes(20, 17, 1)), gardeFous = gardeFous)
 
         assertIs<Construction.Reussie>(construction, (construction as? Construction.Echec)?.motif)
     }

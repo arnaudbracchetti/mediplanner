@@ -1,0 +1,28 @@
+{
+  "fields": [
+    {
+      "name": "cis",
+      "type": "string"
+    },
+    {
+      "name": "numero_element",
+      "type": "integer"
+    },
+    {
+      "name": "denomination",
+      "type": "string"
+    },
+    {
+      "name": "ordre",
+      "type": "integer"
+    },
+    {
+      "name": "reference_dosage",
+      "type": "string"
+    }
+  ],
+  "primaryKey": [
+    "cis",
+    "numero_element"
+  ]
+}

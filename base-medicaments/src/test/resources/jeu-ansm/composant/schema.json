@@ -33,6 +33,10 @@
     {
       "name": "dosage",
       "type": "string"
+    },
+    {
+      "name": "ordre",
+      "type": "integer"
     }
   ],
   "primaryKey": [

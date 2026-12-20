@@ -17,7 +17,7 @@ class ConstructionTest {
     fun `la base médicaments construite porte la version du schéma et toutes ses tables`() {
         val base = JeuDeTest.base(dossier)
 
-        assertEquals(listOf("1"), colonne(base, "PRAGMA user_version"))
+        assertEquals(listOf("2"), colonne(base, "PRAGMA user_version"))
         assertEquals(
             SchemaBaseMedicaments.TABLES.sorted(),
             colonne(base, "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"),
@@ -77,14 +77,14 @@ class ConstructionTest {
         val construction = JeuDeTest.construire(dossier)
 
         val attendue = Publication(
-            identifiant = "base-v1-20261217-0605",
+            identifiant = "base-v2-20261217-0605",
             dateDonnees = LocalDate.parse("2026-12-14"),
             versionSource = "2026-12-14",
             source = "ANSM Open Data (data.gouv.fr), extrait transformé",
         )
         assertEquals(attendue, assertIs<Construction.Reussie>(construction).publication)
         assertEquals(
-            listOf(listOf("base-v1-20261217-0605", "2026-12-14", "2026-12-14", "ANSM Open Data (data.gouv.fr), extrait transformé")),
+            listOf(listOf("base-v2-20261217-0605", "2026-12-14", "2026-12-14", "ANSM Open Data (data.gouv.fr), extrait transformé")),
             lire(construction.fichier, "SELECT identifiant, date_donnees, version_source, source FROM publication"),
         )
     }

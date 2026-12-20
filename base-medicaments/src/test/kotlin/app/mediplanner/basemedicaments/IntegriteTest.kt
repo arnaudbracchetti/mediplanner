@@ -42,7 +42,7 @@ class IntegriteTest {
 
     @Test
     fun `une mauvaise version de schéma est refusée`() {
-        assertEquals("Garde-fou intégrité : user_version 0 au lieu de 1", motif(abimer("PRAGMA user_version = 0")))
+        assertEquals("Garde-fou intégrité : user_version 0 au lieu de 2", motif(abimer("PRAGMA user_version = 0")))
     }
 
     @Test

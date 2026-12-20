@@ -127,6 +127,7 @@ private class Contenu(
     val composants: List<Composant>,
     val groupes: List<GroupeGenerique>,
     val membres: List<Membre>,
+    val denominationsCommunes: List<DenominationCommune>,
 )
 
 /** Rôle d'une spécialité qui ne se substitue pas seule : elle n'est pas rattachée au groupe générique. */
@@ -156,22 +157,36 @@ private fun lireContenu(jeu: JeuAnsm, dateConstruction: LocalDate): Contenu {
         .filter { it["cis"] in cisRetenus }
         .map { Specialite(it["cis"]!!, texte(it["denomination"]), it["cis"] in commercialisees) }
         .toList()
-    val composants = jeu.lignes(Tables.COMPOSANT)
-        .filter { it["cis"] in cisRetenus && it["substance"] != null }
-        .map { Composant(it["cis"]!!, it["substance"]!!) }
-        .distinct()
+    val composantsLus = jeu.lignes(Tables.COMPOSANT)
+        .filter { it["cis"] in cisRetenus }
+        .map { ComposantLu(it["cis"]!!, it["numero_element"]!!, it["substance"], it["nature"]!!, it["dosage"], it["ordre"]) }
         .toList()
-    val membres = jeu.lignes(Tables.SPECIALITE_GROUPE_GENERIQUE)
-        .filter { it["cis"] in cisRetenus && it["role"] != ROLE_EXCLU }
+    val composants = composantsLus
+        .filter { it.substance != null }
+        .map { Composant(it.cis, it.substance!!) }
+        .distinct()
+    val references = jeu.lignes(Tables.ELEMENT)
+        .filter { it["cis"] in cisRetenus }
+        .associate { (it["cis"]!! to it["numero_element"]!!) to it["reference_dosage"] }
+    val membresDuJeu = jeu.lignes(Tables.SPECIALITE_GROUPE_GENERIQUE)
+        .filter { it["cis"] in cisRetenus }
         .map { Membre(it["code_groupe"]!!, it["cis"]!!, it["role"]!!) }
         .toList()
+    val membres = membresDuJeu.filter { it.role != ROLE_EXCLU }
+    // Hors de tout groupe : même une spécialité en complémentarité posologique, non rattachée à son groupe, en reste exclue.
+    val dansUnGroupe = membresDuJeu.mapTo(mutableSetOf()) { it.cis }
     val groupesRetenus = membres.mapTo(mutableSetOf()) { it.codeGroupe }
     val groupes = jeu.lignes(Tables.GROUPE_GENERIQUE)
         .filter { it["code_groupe"] in groupesRetenus }
         .map { GroupeGenerique(it["code_groupe"]!!, texte(it["libelle"])) }
         .toList()
     val codesGroupes = groupes.mapTo(mutableSetOf()) { it.code }
-    return Contenu(specialites, presentations, composants, groupes, membres.filter { it.codeGroupe in codesGroupes })
+    val denominations = denominationsCommunes(
+        specialites.filter { it.commercialisee && it.cis !in dansUnGroupe }.map { it.cis to it.denomination },
+        composantsLus,
+        references,
+    )
+    return Contenu(specialites, presentations, composants, groupes, membres.filter { it.codeGroupe in codesGroupes }, denominations)
 }
 
 /**
@@ -244,6 +259,26 @@ private fun ecrire(c: Connection, contenu: Contenu, publication: Publication) {
             s.setString(2, m.cis)
             s.setString(3, m.role)
             s.addBatch()
+        }
+        s.executeBatch()
+    }
+    c.prepareStatement("INSERT INTO denomination_commune (cle, libelle, unite, recherche) VALUES (?, ?, ?, ?)").use { s ->
+        for (d in contenu.denominationsCommunes) {
+            s.setString(1, d.cle)
+            s.setString(2, d.libelle)
+            s.setString(3, d.unite.name)
+            s.setString(4, d.recherche)
+            s.addBatch()
+        }
+        s.executeBatch()
+    }
+    c.prepareStatement("INSERT INTO specialite_denomination_commune (cis, cle) VALUES (?, ?)").use { s ->
+        for (d in contenu.denominationsCommunes) {
+            for (cis in d.cis) {
+                s.setString(1, cis)
+                s.setString(2, d.cle)
+                s.addBatch()
+            }
         }
         s.executeBatch()
     }
