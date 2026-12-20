@@ -186,3 +186,19 @@ fun uniteDepuisForme(forme: String): UniteLigne? {
         else -> null
     }
 }
+
+/**
+ * Deux rattachements désignent le même médicament (GLOSSARY.md, Doublon) s'ils sont égaux, ou s'ils tombent dans le même
+ * groupe générique : une spécialité et son groupe, ou deux spécialités du même groupe. Une marque et son générique comptent ensemble.
+ */
+fun BaseMedicaments.memeMedicament(a: Rattachement, b: Rattachement): Boolean {
+    if (a == b) return true
+    val groupe = codeGroupe(a) ?: return false
+    return groupe == codeGroupe(b)
+}
+
+/** Le groupe générique dans lequel tombe le rattachement, null s'il n'est dans aucun groupe. */
+private fun BaseMedicaments.codeGroupe(r: Rattachement): String? = when (r) {
+    is Rattachement.GroupeGenerique -> r.code
+    is Rattachement.Specialite -> groupeDeLaSpecialite(r.code)?.code
+}

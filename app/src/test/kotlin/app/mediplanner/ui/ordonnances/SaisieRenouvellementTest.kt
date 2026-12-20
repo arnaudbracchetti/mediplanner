@@ -49,7 +49,7 @@ class SaisieRenouvellementTest {
     private val durand = existantes.liste[1]
 
     private fun nouvelle(prescripteur: String = "Dr Martin") =
-        SaisieOrdonnance.nouvelle(LocalDate(2026, 12, 13), existantes).avecPrescripteur(prescripteur).avecDuree("3")
+        SaisieOrdonnance.nouvelle(LocalDate(2026, 12, 13), SANS_GROUPE, existantes).avecPrescripteur(prescripteur).avecDuree("3")
 
     @Test
     fun `une ordonnance à renouveler pose la question, avec le même prescripteur en premier`() {
@@ -61,7 +61,7 @@ class SaisieRenouvellementTest {
     @Test
     fun `une ordonnance ponctuelle, ou sans ordonnance à renouveler active, ne pose pas la question`() {
         assertNull(nouvelle().ponctuelle().question)
-        assertNull(SaisieOrdonnance.nouvelle(aujourdhui).avecPrescripteur("Dr Martin").avecDuree("3").question)
+        assertNull(SaisieOrdonnance.nouvelle(aujourdhui, SANS_GROUPE).avecPrescripteur("Dr Martin").avecDuree("3").question)
     }
 
     @Test

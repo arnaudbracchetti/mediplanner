@@ -31,7 +31,7 @@ class RenouvellementEtatTest {
         ids,
     ).ordonnances
     private val martin = existantes.liste.single()
-    private val saisie = SaisieOrdonnance.nouvelle(LocalDate(2026, 12, 13), existantes).avecPrescripteur("Dr Martin").avecDuree("3")
+    private val saisie = SaisieOrdonnance.nouvelle(LocalDate(2026, 12, 13), SANS_GROUPE, existantes).avecPrescripteur("Dr Martin").avecDuree("3")
 
     @Test
     fun `la question nomme chaque ordonnance par son prescripteur, sa date et ses lignes`() {
