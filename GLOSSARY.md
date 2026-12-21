@@ -50,7 +50,7 @@ Ce que vaut « 1 » dans la posologie d'une ligne : comprimé, gélule, sachet, 
 Dose prise à chaque moment pour une ligne (ex. matin 1, soir 0,5), en unités de ligne.
 
 **Rythme**:
-Jours où une ligne se prend : tous les jours, certains jours de la semaine, ou "si besoin". Une ligne "si besoin" n'a pas de moment ni d'heure : elle a une seule dose par prise, prise à la demande.
+Jours où une ligne se prend : tous les jours, certains jours de la semaine, ou "si besoin". Une ligne "si besoin" n'a pas de moment ni d'heure : elle a une seule dose par prise, ajustable au moment de la prise déclarée.
 
 **Doublon**:
 Ligne qu'on ajoute alors que le même médicament figure déjà sur une ligne non retirée d'une autre ordonnance active : rattachements à la même spécialité, au même groupe générique (une marque et son générique comptent ensemble) ou à la même dénomination commune, ou même libellé quand l'une des deux lignes est libre. L'appli avertit avec le prescripteur de l'autre ordonnance et propose par défaut de ne pas l'ajouter ; « L'ajouter quand même » crée une ligne indépendante.
@@ -139,7 +139,7 @@ Créneau global (matin, midi, soir, coucher) auquel l'utilisateur associe une he
 Heure propre à une ligne pour un moment, à la place de l'heure du moment (ex. Levothyrox le matin à 7h00, à jeun). S'efface quand on remet l'heure du moment ou que la dose de ce moment revient à 0.
 
 **Prise**:
-Occurrence planifiée d'un moment un jour donné, avec les lignes à prendre. Statuts : à venir, en retard (15 minutes après l'heure prévue), manquée (2 heures après l'heure prévue, l'appli cesse de la rappeler), effectuée (toutes ses lignes prises), effectuée en partie (au moins une ligne prise et au moins une non prise), sautée (aucune ligne prise, par choix). Une ligne non prise l'est pour de bon : elle ne se rattrape qu'en modifiant la prise. Une prise se valide, se modifie ou s'annule pendant 24 heures après son heure prévue, avec l'heure réelle, même manquée ou avant son heure ; au-delà, elle est figée.
+Occurrence d'un moment un jour donné, avec les lignes à prendre (prise planifiée), ou prise d'une ou plusieurs lignes « si besoin » notée par l'utilisateur au moment où il les prend (prise déclarée). Une prise déclarée n'a pas de rappel, elle est toujours effectuée, et l'annuler la supprime. Statuts d'une prise planifiée : à venir, en retard (15 minutes après l'heure prévue), manquée (2 heures après l'heure prévue, l'appli cesse de la rappeler), effectuée (toutes ses lignes prises), effectuée en partie (au moins une ligne prise et au moins une non prise), sautée (aucune ligne prise, par choix). Une ligne non prise l'est pour de bon : elle ne se rattrape qu'en modifiant la prise. Une prise se valide, se modifie ou s'annule pendant 24 heures après son heure prévue, avec l'heure réelle, même manquée ou avant son heure ; au-delà, elle est figée.
 _Avoid_: prise « prise » (dire effectuée), oubliée (dire manquée)
 
 **Escalade**:
