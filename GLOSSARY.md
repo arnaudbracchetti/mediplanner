@@ -64,6 +64,10 @@ Situation d'une boîte non vide dont la ligne ne fait plus partie du traitement 
 Médicament réellement délivré (nom commercial, ex. "Aspirine Biogaran 75 mg"), identifié par son code CIP13 quand il est connu, sinon par un identifiant interne. Un produit dont le CIP13 est absent de la base médicaments est complété par le patient (nom, unités) et retrouvé ensuite par son CIP13 ; un produit hors base, saisi à la main sans CIP13, reçoit l'identifiant interne.
 _Avoid_: générique, boîte
 
+**Aspect**:
+Forme et couleurs dessinées d'un produit, pour qu'il ressemble au vrai comprimé : ovale, rond, gélule (deux couleurs, tête et corps) ou sachet ; les autres unités ont un pictogramme fixe dont seule la couleur se choisit. La base médicaments le propose quand elle le connaît ; une correction de l'utilisateur l'emporte toujours, survit aux mises à jour de la base et vaut pour toute la spécialité du produit. Une prise montre l'aspect du produit de la boîte qui sera décomptée, découpé selon la dose (demi, quart, plusieurs) ; sans aspect connu, une silhouette en pointillé. Une ligne d'ordonnance n'a pas d'aspect.
+_Avoid_: apparence, représentation
+
 **Équivalence**:
 Lien mémorisé entre un produit et une ligne d'ordonnance, avec son ratio. Une boîte ne reste affectée à une ligne que tant que son produit a une équivalence avec elle.
 _À l'écran_ : « équivalence » (« Modifier l'équivalence », « Ces produits sont équivalents à Ramipril 5 mg »).
@@ -106,7 +110,7 @@ Quantité, en unités de ligne, qu'un contenant doit contenir pour une ligne d'o
 Transfert d'unités d'une ou plusieurs boîtes vers un contenant.
 
 **Mouvement**:
-Toute variation de stock : entrée de boîte, ouverture, remplissage, prise, ajustement, réaffectation (une boîte passe d'une ligne d'ordonnance à une autre, sans changer ses unités).
+Toute variation de stock : entrée de boîte, ouverture, remplissage, prise, prise annulée (les unités retournent dans les boîtes d'où elles venaient, sans dépasser leurs unités initiales), ajustement, réaffectation (une boîte passe d'une ligne d'ordonnance à une autre, sans changer ses unités).
 _À l'écran_ : l'historique des boîtes ; une réaffectation s'y lit « déplacée ».
 
 **Ajustement**:
@@ -135,4 +139,9 @@ Créneau global (matin, midi, soir, coucher) auquel l'utilisateur associe une he
 Heure propre à une ligne pour un moment, à la place de l'heure du moment (ex. Levothyrox le matin à 7h00, à jeun). S'efface quand on remet l'heure du moment ou que la dose de ce moment revient à 0.
 
 **Prise**:
-Occurrence planifiée d'un moment un jour donné, avec les lignes à prendre. Statuts : à venir, prise, en retard, manquée.
+Occurrence planifiée d'un moment un jour donné, avec les lignes à prendre. Statuts : à venir, en retard (15 minutes après l'heure prévue), manquée (2 heures après l'heure prévue, l'appli cesse de la rappeler), effectuée (toutes ses lignes prises), effectuée en partie (au moins une ligne prise et au moins une non prise), sautée (aucune ligne prise, par choix). Une ligne non prise l'est pour de bon : elle ne se rattrape qu'en modifiant la prise. Une prise se valide, se modifie ou s'annule pendant 24 heures après son heure prévue, avec l'heure réelle, même manquée ou avant son heure ; au-delà, elle est figée.
+_Avoid_: prise « prise » (dire effectuée), oubliée (dire manquée)
+
+**Escalade**:
+Suite des rappels d'une prise tant qu'elle n'est pas réglée : notification à l'heure prévue, relance à 15 minutes, alarme plein écran à 30 minutes qui sonne même en silencieux et revient toutes les 15 minutes, jusqu'à ce que la prise soit manquée. Reporter coupe les rappels 15 minutes sans repousser le passage en manquée. Plusieurs prises en alarme en même temps partagent une seule alarme.
+_Avoid_: relance (c'est une étape de l'escalade), snooze
