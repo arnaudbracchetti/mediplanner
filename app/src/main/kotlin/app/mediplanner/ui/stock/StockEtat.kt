@@ -67,6 +67,8 @@ data class CarteStock(
     val detail: String,
     val jauge: Jauge,
     val mentions: List<MentionStock> = emptyList(),
+    /** La silhouette en pointillé d'un produit en stock dont l'aspect n'est pas connu ; null quand tous le sont. */
+    val sansAspect: app.mediplanner.core.Silhouette? = null,
 )
 
 /** Les mentions d'une prescription en stock bas, avec leur texte. */
@@ -85,14 +87,17 @@ private const val JOURS_JAUGE = 90
 /**
  * L'onglet Stock [aujourdhui] avec le [seuil] réglé : les prescriptions en stock bas dans le bandeau, puis les autres, chaque
  * groupe la moins couverte d'abord, les « si besoin » en dernier. Jamais le mot « ligne » à l'écran : le libellé et le médecin.
+ * [aspects] : la silhouette en pointillé des prescriptions dont un produit en stock n'a pas d'aspect.
  */
-fun ongletStock(ordonnances: Ordonnances, stock: Stock, aujourdhui: LocalDate, seuil: SeuilCouverture): OngletStockEtat {
+fun ongletStock(ordonnances: Ordonnances, stock: Stock, aujourdhui: LocalDate, seuil: SeuilCouverture, aspects: AspectsConnus? = null): OngletStockEtat {
     val (basses, autres) = stock.situations(ordonnances, aujourdhui, seuil)
         .sortedBy { it.couverture ?: Int.MAX_VALUE }
         .partition { it.enStockBas }
     // le médecin ne lève un doute que s'il y en a plusieurs
     val plusieursMedecins = (basses + autres).map { it.ordonnance.prescripteur }.distinct().size > 1
-    val carte = { s: SituationStock -> carte(s, ordonnances, aujourdhui, seuil, plusieursMedecins) }
+    val carte = { s: SituationStock ->
+        carte(s, ordonnances, aujourdhui, seuil, plusieursMedecins).copy(sansAspect = aspects?.let { silhouetteSansAspect(stock, s.ligne, it) })
+    }
     val n = basses.size
     return OngletStockEtat(
         contexte = dateCourte(aujourdhui),

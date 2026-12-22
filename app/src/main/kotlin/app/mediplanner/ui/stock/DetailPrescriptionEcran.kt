@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import app.mediplanner.R
+import app.mediplanner.ui.dessins.DessinAspect
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +88,7 @@ data class GestesDetail(
     val onChangerDePrescription: (BoiteId) -> Unit = {},
     val onSortirDuStock: (BoiteId) -> Unit = {},
     val onConfirmerPasCeMedicament: () -> Unit = {},
+    val onAspect: (ProduitId) -> Unit = {},
 )
 
 /**
@@ -113,9 +115,12 @@ fun DetailPrescriptionEcran(
                 Section(etat.sectionBoites.titre, etat.sectionBoites.nombre)
                 etat.aucuneBoite?.let { Texte(it, Typo.hand, Modifier.padding(bottom = 12.dp)) }
                 etat.produits.forEachIndexed { p, groupe ->
-                    Column(Modifier.padding(top = 4.dp, bottom = 8.dp).semantics(mergeDescendants = true) { heading() }) {
-                        Texte(groupe.nom, Typo.item)
-                        groupe.ratio?.let { Texte(it, Typo.label, Modifier.padding(top = 2.dp)) }
+                    Row(Modifier.padding(top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        groupe.dessin?.let { DessinDuProduit(it, groupe.nom, gestes.onAspect) }
+                        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
+                            Texte(groupe.nom, Typo.item)
+                            groupe.ratio?.let { Texte(it, Typo.label, Modifier.padding(top = 2.dp)) }
+                        }
                     }
                     groupe.boites.forEachIndexed { i, b -> CarteDeBoite(b, p * 10 + i, gestes) }
                 }
@@ -135,6 +140,20 @@ fun DetailPrescriptionEcran(
             onAnnuler,
             Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 12.dp),
         )
+    }
+}
+
+/** Le dessin du produit, ou sa silhouette en pointillé ; le toucher ouvre « Choisir son aspect ». */
+@Composable
+private fun DessinDuProduit(d: DessinProduit, nom: String, onAspect: (ProduitId) -> Unit) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .clickable(role = Role.Button) { onAspect(d.produit) }
+            .semantics { contentDescription = "${d.action} : $nom" },
+        contentAlignment = Alignment.Center,
+    ) {
+        DessinAspect(d.silhouette, d.aspect, Modifier.size(34.dp))
     }
 }
 

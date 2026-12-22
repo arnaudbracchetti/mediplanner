@@ -76,7 +76,8 @@ fun DepotOrdonnances.lireAJour(aujourdhui: LocalDate): Ordonnances {
 }
 
 /** Lit le stock et exécute les effets rendus par le module métier, avec ceux des ordonnances d'un même geste. */
-interface DepotStock {
+/** Le stock, et l'aspect de ses produits. */
+interface DepotStock : DepotAspects {
     fun lireStock(): Stock
 
     /** Les mouvements de la [ligne], dans l'ordre où ils ont été ajoutés au journal. */
@@ -142,7 +143,7 @@ object IdentifiantsAleatoires : Identifiants {
  * [nom] null : base en mémoire, pour les tests.
  */
 class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
-    SQLiteOpenHelper(context, nom, null, VERSION), DepotOrdonnances, DepotStock, DepotReglages, DepotRappelStockBas, DepotAspects {
+    SQLiteOpenHelper(context, nom, null, VERSION), DepotOrdonnances, DepotStock, DepotReglages, DepotRappelStockBas {
 
     /**
      * Appelé après chaque écriture qui peut changer le stock bas, une fois la transaction validée : mouvements et changements

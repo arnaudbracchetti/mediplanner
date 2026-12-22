@@ -114,7 +114,7 @@ data class LigneBoiteVide(val id: BoiteId, val nom: String, val detail: String, 
 data class SectionBoites(val titre: String, val nombre: String)
 
 /** Les boîtes d'un même produit, sous son vrai nom ; [ratio] en clair quand il ne vaut pas 1. */
-data class GroupeProduit(val nom: String, val boites: List<CarteBoite>, val ratio: String? = null)
+data class GroupeProduit(val nom: String, val boites: List<CarteBoite>, val ratio: String? = null, val dessin: DessinProduit? = null)
 
 /**
  * La carte d'une boîte : son [statut] (fermée, entamée), sa [quantite] restante sur initiale en unités du produit, et le
@@ -189,7 +189,7 @@ private const val DERNIERS_MOUVEMENTS = 4
  * tous les mouvements, sinon les 4 derniers. [ajustement] : « Ajuster » ouvert sur une boîte ; [videsDepliees] : les boîtes
  * vides montrées ; [ratioEdite] : « Modifier le ratio » ouvert ; [pasCeMedicament] : le produit sur lequel « Ce n'est pas ce
  * médicament » est ouvert ; [prescrits] : les produits qui sont le médicament prescrit lui-même, absents des
- * produits équivalents (leurs boîtes se corrigent par « Ajuster »). Null quand la prescription n'est plus dans le traitement.
+ * produits équivalents (leurs boîtes se corrigent par « Ajuster ») ; [aspects] : le dessin de chaque produit en stock. Null quand la prescription n'est plus dans le traitement.
  */
 fun detailPrescription(
     ligne: LigneId,
@@ -204,6 +204,7 @@ fun detailPrescription(
     ratioEdite: RatioEdite? = null,
     pasCeMedicament: ProduitId? = null,
     prescrits: Set<ProduitId> = emptySet(),
+    aspects: AspectsConnus? = null,
 ): DetailPrescriptionEtat? {
     val s = stock.situations(ordonnances, aujourdhui, seuil).firstOrNull { it.ligne.id == ligne } ?: return null
     val l = s.ligne
@@ -220,6 +221,7 @@ fun detailPrescription(
                 carteBoite(b, unite).copy(ajustement = ajustement?.takeIf { it.boite == b.id && !it.remise }?.let { panneau(it, b, unite, stock) })
             },
             ratioEnClair(stock, produit, l).takeIf { stock.ratio(produit, ligne) != Quantite.unites(1) },
+            aspects?.let { dessinProduit(stock, produit, l, it) },
         )
     }
     val equivalents = stock.equivalences.filter { it.ligne == ligne && it.produit !in prescrits }.map { e ->

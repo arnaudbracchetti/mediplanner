@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
+import app.mediplanner.ui.dessins.DessinAspect
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.ui.composants.BarreRetour
@@ -153,6 +154,8 @@ private fun Carte(carte: CarteStock, graine: Int, modifier: Modifier = Modifier,
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // un produit en stock sans aspect : sa silhouette en pointillé, sans badge ni compteur
+            carte.sansAspect?.let { DessinAspect(it, null, Modifier.padding(bottom = 2.dp).size(22.dp).semantics { contentDescription = "aspect à régler" }) }
             Texte(carte.libelle, Typo.item, Modifier.weight(1f))
             Texte(carte.couverture, Typo.handLg.copy(fontSize = Typo.title.fontSize))
             Texte(carte.unite, Typo.handSm, Modifier.padding(bottom = 2.dp))

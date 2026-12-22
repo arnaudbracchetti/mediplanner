@@ -33,6 +33,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
     val detail by vm.detail.collectAsStateWithLifecycle()
     val bandeau by vm.bandeau.collectAsStateWithLifecycle()
     val reprise by vm.reprise.collectAsStateWithLifecycle()
+    val aspects by vm.aspects.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LifecycleStartEffect(vm) {
         vm.relire()
@@ -49,7 +50,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
     val o = ordonnances ?: Ordonnances(emptyList())
     val s = stock ?: Stock(emptyList(), emptyList(), emptyList())
     val d = detail
-    val etatDetail = d?.let { detailPrescription(it.ligne, o, s, it.journal, aujourdhui, seuil, it.journalDeplie, it.ajustement, it.videsDepliees, it.ratioEdite, it.pasCeMedicament, it.prescrits) }
+    val etatDetail = d?.let { detailPrescription(it.ligne, o, s, it.journal, aujourdhui, seuil, it.journalDeplie, it.ajustement, it.videsDepliees, it.ratioEdite, it.pasCeMedicament, it.prescrits, aspects) }
     // une prescription retirée ou archivée ailleurs n'a plus de détail : retour à l'onglet
     LaunchedEffect(d?.ligne, etatDetail == null, ordonnances != null) {
         if (d != null && etatDetail == null && ordonnances != null) vm.fermerDetail()
@@ -70,6 +71,18 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
                 onAjouter = vm::ajouterHorsBase,
                 onRetour = vm::retourSaisie,
             ),
+        )
+        return
+    }
+    val aspectOuvert = d?.aspect
+    val produitAspect = aspectOuvert?.let { s.produit(it.produit) }
+    val ligneAspect = d?.let { o.traitement.firstOrNull { l -> l.id == it.ligne } }
+    if (e == null && aspectOuvert != null && produitAspect != null && ligneAspect != null && etatDetail != null) {
+        BackHandler(onBack = vm::fermerAspect)
+        ChoisirAspectEcran(
+            choisirAspect(produitAspect, uniteProduit(s, produitAspect.id, ligneAspect), aspectOuvert.choix, horsBase = produitAspect.id !in aspects.cis),
+            GestesAspect(vm::choisirForme, vm::choisirTeinte, vm::choisirTeinteSecondaire, vm::enregistrerAspect, vm::fermerAspect),
+            erreur,
         )
         return
     }
@@ -98,6 +111,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
                     onChangerDePrescription = vm::changerDePrescription,
                     onSortirDuStock = vm::sortirDuStock,
                     onConfirmerPasCeMedicament = vm::confirmerPasCeMedicament,
+                    onAspect = vm::ouvrirAspect,
                 ),
                 vm::fermerDetail,
                 bandeau = bandeau?.texte,
@@ -114,7 +128,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
                 )
             }
         } else {
-            OngletStockEcran(ongletStock(o, s, aujourdhui, seuil), confirmation, onEntrer = vm::commencerEntree, onCarte = vm::ouvrirDetail)
+            OngletStockEcran(ongletStock(o, s, aujourdhui, seuil, aspects), confirmation, onEntrer = vm::commencerEntree, onCarte = vm::ouvrirDetail)
             reprise?.let { FeuilleReprise(feuilleReprise(it.nombreDeBoites), vm::reprendreEntree, vm::recommencerEntree, vm::fermerReprise) }
         }
         EtapeEntree.SCAN -> {

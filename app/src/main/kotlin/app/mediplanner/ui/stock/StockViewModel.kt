@@ -4,6 +4,9 @@ import android.database.SQLException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.mediplanner.core.Affectation
+import app.mediplanner.core.ChoixAspect
+import app.mediplanner.core.Forme
+import app.mediplanner.core.Teinte
 import app.mediplanner.core.Annulation
 import app.mediplanner.core.BoiteId
 import app.mediplanner.core.BaseMedicaments
@@ -98,7 +101,11 @@ data class DetailOuvert(
     val ratioEdite: RatioEdite? = null,
     val pasCeMedicament: ProduitId? = null,
     val prescrits: Set<ProduitId> = emptySet(),
+    val aspect: AspectOuvert? = null,
 )
+
+/** « Choisir son aspect » ouvert sur ce [produit], tel que touché. */
+data class AspectOuvert(val produit: ProduitId, val choix: ChoixAspect)
 
 /**
  * « Pour quelle prescription est cette boîte ? » ouverte sur la [boite] de ce [produit], avec les [prescriptions] du traitement
@@ -147,6 +154,7 @@ class StockViewModel(
     private val _enAttente = MutableStateFlow<BrouillonEntree?>(null)
     private val _reprise = MutableStateFlow(false)
     private val _boitesCochees = MutableStateFlow<Set<BoiteId>?>(null)
+    private val _aspects = MutableStateFlow(AspectsConnus())
 
     /** L'entrée en cours s'écrit dans la base une fois à la fois, et jamais après « Entrer en stock » ou l'abandon. */
     private val sauvegarde = Mutex()
@@ -162,6 +170,9 @@ class StockViewModel(
     val ordonnances: StateFlow<Ordonnances?> = _ordonnances.asStateFlow()
     val stock: StateFlow<Stock?> = _stock.asStateFlow()
     val seuil: StateFlow<SeuilCouverture> = _seuil.asStateFlow()
+
+    /** Les corrections d'aspect, et la spécialité des produits du stock lue dans la base médicaments. */
+    val aspects: StateFlow<AspectsConnus> = _aspects.asStateFlow()
 
     /** L'horizon de la liste pharmacie, pour l'onglet Pharmacie, qui lit les mêmes ordonnances et le même stock. */
     val horizon: StateFlow<HorizonPharmacie> = _horizon.asStateFlow()
@@ -225,6 +236,62 @@ class StockViewModel(
             _entree.update { e -> e?.copy(brouillon = e.brouillon.aJour(ordonnances, stock, maintenant().date)) }
             if (_entree.value == null) _enAttente.value = enAttente
             relireJournal()
+            relireAspects(stock)
+        }
+    }
+
+    /** Les corrections d'aspect, et la spécialité (CIS) de chaque produit que la base médicaments connaît. */
+    private suspend fun relireAspects(stock: Stock) {
+        try {
+            _aspects.value = withContext(Dispatchers.IO) {
+                AspectsConnus(
+                    stockDepot.lireAspects(),
+                    stock.produits.mapNotNull { p -> p.cip13?.let { base.presentation(it) }?.let { p.id to it.cis } }.toMap(),
+                )
+            }
+        } catch (e: SQLException) {
+            // sans aspects lus, les produits gardent leur silhouette : rien n'est perdu
+        }
+    }
+
+    /** Le dessin d'un produit touché dans le détail : « Choisir son aspect » s'ouvre sur son aspect connu, ou sur la silhouette de son unité. */
+    fun ouvrirAspect(produit: ProduitId) {
+        val stock = _stock.value ?: return
+        val d = _detail.value ?: return
+        val ligne = _ordonnances.value?.traitement?.firstOrNull { it.id == d.ligne } ?: return
+        val p = stock.produit(produit) ?: return
+        val choix = ChoixAspect.pour(uniteProduit(stock, produit, ligne), _aspects.value.de(p))
+        _detail.update { it?.copy(aspect = AspectOuvert(produit, choix), ajustement = null) }
+    }
+
+    fun choisirForme(forme: Forme) = changerAspect { it.choisirForme(forme) }
+
+    fun choisirTeinte(teinte: Teinte) = changerAspect { it.choisirCouleur(teinte) }
+
+    fun choisirTeinteSecondaire(teinte: Teinte) = changerAspect { it.choisirCouleurSecondaire(teinte) }
+
+    private fun changerAspect(changement: (ChoixAspect) -> ChoixAspect) =
+        _detail.update { d -> d?.copy(aspect = d.aspect?.let { it.copy(choix = changement(it.choix)) }) }
+
+    fun fermerAspect() = _detail.update { it?.copy(aspect = null) }
+
+    /** « Enregistrer » : l'aspect vaut pour toute la spécialité du produit, ou pour lui seul hors base ; l'écran se referme. */
+    fun enregistrerAspect() {
+        val stock = _stock.value ?: return
+        val ouvert = _detail.value?.aspect ?: return
+        val aspect = ouvert.choix.aspect ?: return
+        val produit = stock.produit(ouvert.produit) ?: return
+        val connus = _aspects.value
+        val resultat = connus.aspects.corriger(produit, aspect, connus.cisDe)
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { stockDepot.enregistrer(resultat.correction) }
+            } catch (e: SQLException) {
+                _erreur.value = "L'aspect n'a pas pu être enregistré. Réessaie."
+                return@launch
+            }
+            _aspects.update { it.copy(aspects = resultat.aspects) }
+            _detail.update { it?.copy(aspect = null) }
         }
     }
 
