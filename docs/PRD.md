@@ -1,6 +1,6 @@
 # PRD - mediplanner
 
-Application Android de gestion de la prise de médicaments : stock, passages en pharmacie, remplissage des piluliers, rappels de prise et historique.
+Application Android de gestion de la prise de médicaments : stock, passages en pharmacie, rappels de prise et historique. Le remplissage des piluliers viendra en V2.
 
 - Version : 1.0
 - Date : 6 décembre 2026
@@ -20,7 +20,7 @@ Je prends plusieurs médicaments chaque jour, sur ordonnance. Trois difficultés
 
 - Savoir à tout moment combien de jours de traitement il me reste, médicament par médicament.
 - Arriver en pharmacie avec la liste exacte de ce qu'il me manque, exprimée avec les noms de mon ordonnance.
-- Préparer piluliers et récipients sans calcul mental.
+- Préparer piluliers et récipients sans calcul mental (V2).
 - Ne pas oublier de prise grâce à des rappels qui montent en intensité.
 - Garder un historique fiable des prises et des mouvements de stock.
 
@@ -56,23 +56,22 @@ Le modèle de données ne doit pas empêcher l'ajout ultérieur de plusieurs pro
 | **Contenant principal** | Hors V1. Le contenant utilisé par défaut à la validation d'une prise (en général le pilulier de la maison). |
 | **Moment** | Créneau horaire global (matin, midi, soir, coucher) auquel l'utilisateur associe une heure. |
 | **Prise** | Occurrence planifiée d'un moment, un jour donné, avec les médicaments à prendre. Statuts : à venir, prise, en retard, manquée. |
-| **Mouvement** | Toute variation de stock : entrée de boîte, ouverture, remplissage de contenant, prise, ajustement. |
+| **Mouvement** | Toute variation de stock : entrée de boîte, ouverture, prise, ajustement. Le remplissage d'un contenant s'y ajoutera avec les contenants (hors V1). |
 
 ## 5. Modèle de stock
 
-Le stock est réparti sur deux niveaux physiques :
+En V1, le stock tient sur un seul niveau, les boîtes ; il n'y a pas de contenants (voir §10) :
 
 ```
-Boîtes (fermées / entamées)  --remplissage-->  Contenants  --prise-->  consommé
+Boîtes (fermées / entamées)  --prise-->  consommé
 ```
 
-- **Remplir un contenant** transfère des unités d'une ou plusieurs boîtes vers ce contenant.
-- **Valider une prise** décompte le contenant d'où elle a été prise.
-- **Stock total d'une ligne** = somme, convertie en unités de ligne via le ratio, des unités restantes dans les boîtes non vides + des quantités présentes dans tous les contenants.
+- **Valider une prise** décompte les boîtes de la ligne, selon la règle §8.5.
+- **Stock total d'une ligne** = somme, convertie en unités de ligne via le ratio, des unités restantes dans les boîtes non vides.
 
 Les quantités acceptent les fractions (demi-comprimé).
 
-En V1, il n'y a pas de contenants (voir §10) : une prise décompte directement les boîtes, selon la règle §8.5.
+En V2, les contenants (pilulier, réserve, récipient nomade) ajouteront un second niveau : remplir un contenant y transférera des unités des boîtes, la prise décomptera le contenant d'où elle a été prise, et le stock d'une ligne comptera aussi ce qu'ils contiennent.
 
 ## 6. Parcours utilisateur
 
@@ -168,9 +167,9 @@ Hors V1 (voir §10).
 
 - **STK-1** Afficher le stock de deux façons :
   - **par ligne d'ordonnance** : stock total en unités de ligne et nombre de jours de couverture ;
-  - **par produit réel** : détail des boîtes et des contenants, avec les vrais noms.
+  - **par produit réel** : détail des boîtes, avec les vrais noms (et des contenants en V2).
 - **STK-2** Alerte "stock bas" quand la couverture d'une ligne passe sous un seuil (7 jours par défaut, réglable).
-- **STK-3** Ajuster le stock à la main (boîte ou contenant) avec une raison : inventaire, perte, casse, jeté, autre.
+- **STK-3** Ajuster le stock d'une boîte à la main avec une raison : inventaire, perte, casse, jeté, autre. Le contenu d'un contenant s'ajustera de même en V2 (CON-6).
 - **STK-4** Générer la liste pharmacie selon les règles de la section 8.
 - **STK-5** Pour une ligne "si besoin", définir un seuil minimum (en unités ou en boîtes) qui déclenche son apparition dans la liste pharmacie.
 
@@ -200,7 +199,7 @@ Hors V1 (voir §10).
 
 - **HIS-1** Calendrier des prises avec leur statut : prise à l'heure, en retard, manquée.
 - **HIS-2** Taux d'observance par ligne et global, sur une période choisie.
-- **HIS-3** Journal des mouvements de stock (entrée de boîte, ouverture, remplissage, prise, ajustement avec raison), filtrable par médicament.
+- **HIS-3** Journal des mouvements de stock (entrée de boîte, ouverture, prise, ajustement avec raison ; remplissage d'un contenant en V2), filtrable par médicament.
 
 ### 7.8 Réglages et données
 
@@ -226,8 +225,9 @@ Les lignes "si besoin" ont une consommation journalière nulle.
 
 ```
 stock_ligne = somme sur les boîtes non vides (unités restantes x ratio du produit)
-            + somme sur les contenants (quantité x ratio du produit)
 ```
+
+En V2, s'y ajoutera la somme sur les contenants (quantité x ratio du produit).
 
 ### 8.3 Couverture et stock bas
 

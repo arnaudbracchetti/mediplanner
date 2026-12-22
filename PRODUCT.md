@@ -22,12 +22,12 @@ Usage principal, confirmé : "je viens de prendre mes médicaments, je les valid
 
 ## Positioning
 
-Le stock est suivi sur deux niveaux physiques (boîtes puis contenants) et exprimé avec les noms de l'ordonnance, ce qui permet une liste pharmacie juste malgré les génériques au conditionnement différent.
+Le stock est suivi boîte par boîte (les contenants, pilulier et récipients nomades, viendront en V2) et exprimé avec les noms de l'ordonnance, ce qui permet une liste pharmacie juste malgré les génériques au conditionnement différent.
 
 ## Operating Context
 
-- Validation d'une prise depuis une notification (sans déverrouiller) ou depuis l'appli, avec possibilité de décocher une ligne et de choisir le contenant source.
-- Moments de la journée : matin, midi, soir, coucher, chacun avec une heure réglée. Certaines lignes ont une heure forcée (ex. Lévothyrox à 7h, à jeun).
+- Validation d'une prise depuis une notification (sans déverrouiller) ou depuis l'appli, avec possibilité de décocher une ligne. La prise décompte les boîtes, sans rien demander.
+- Moments de la journée : matin, midi, soir, coucher, chacun avec une heure réglée ; chaque prise est à l'heure de son moment. L'heure forcée d'une ligne (ex. Lévothyrox à 7h, à jeun) viendra en V2.
 - Escalade des rappels : notification, relances toutes les 15 min, alarme plein écran à 30 min, "manquée" à 2 h.
 - Passage en pharmacie avec scan Datamatrix des boîtes reçues.
 

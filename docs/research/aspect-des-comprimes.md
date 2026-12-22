@@ -1,5 +1,7 @@
 # Une source ouverte qui décrit l'aspect des comprimés (décembre 2026)
 
+> Note : depuis cette recherche, le code a renommé `Apparence` en `Aspect` (`core/src/main/kotlin/app/mediplanner/core/Aspect.kt`) et retiré la forme `DEMI` : la dose découpe le dessin, ce n'est plus une forme (#97). Le texte ci-dessous est laissé tel quel.
+
 Recherche pour l'issue #79 (carte #78). Question : une source ouverte décrit-elle l'aspect (forme, couleur, sécabilité, gélule bicolore) des spécialités françaises, exploitable hors ligne par CIS ou CIP13 ? Le texte libre se laisse-t-il ramener à nos formes (`OVALE`, `ROND`, `GELULE`, `DEMI`, `SACHET`) et à deux couleurs (`Apparence` dans `core/src/main/kotlin/app/mediplanner/core/Prise.kt`) ?
 
 Vérifications faites le 21/12/2026 : métadonnées du jeu via l'API data.gouv.fr, téléchargement du manifeste, des notices et des RCP de l'instantané `20261208T103550Z-aeae274b3758`, extraction par script de la rubrique 3 du RCP et de la rubrique « contenu de l'emballage extérieur » de la notice, croisement avec notre base `medicaments-v2.sqlite` (construite depuis ANSM Open Data). Les chiffres viennent de ces fichiers et bougeront d'un instantané à l'autre. Les scripts d'essai sont jetables et ne sont pas dans le dépôt.
