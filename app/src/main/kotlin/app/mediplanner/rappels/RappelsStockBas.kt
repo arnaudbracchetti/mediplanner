@@ -9,8 +9,6 @@ import android.content.Context
 import android.content.Intent
 import app.mediplanner.MainActivity
 import app.mediplanner.R
-import app.mediplanner.core.HeuresDesMoments
-import app.mediplanner.core.Moment
 import app.mediplanner.core.NotificationStockBas
 import app.mediplanner.core.alarmeStockBas
 import app.mediplanner.core.rappelStockBas
@@ -39,7 +37,7 @@ object RappelsStockBas {
     /**
      * Réévalue le stock bas : après chaque mouvement, chaque changement d'ordonnance ou de réglage, et aux occasions de
      * régénération des prises (ADR 0011). Une notification déjà due est montrée par l'alarme, posée tout de suite.
-     * L'heure du matin est celle par défaut tant que les heures des moments ne sont pas réglables.
+     * L'heure du matin est celle réglée pour le jour de la notification ; un changement d'heure réévalue le rappel.
      */
     fun reevaluer(context: Context) = evaluer(context, alarme = false)
 
@@ -52,15 +50,15 @@ object RappelsStockBas {
         val base = BaseUtilisateur.de(context)
         val maintenant = heureDuTelephone()
         val situations = base.lireStock().situations(base.lire(), maintenant.date, base.lireSeuilCouverture())
-        val matin = HeuresDesMoments.PAR_DEFAUT.heure(Moment.MATIN)
+        val heures = base.lireHeuresReglees()
         val actifs = base.lireRappelsStockBas()
         val memoire = base.lireMemoireRappelStockBas()
         val rappel = if (alarme) {
-            val a = alarmeStockBas(situations, memoire, matin, maintenant, actifs)
+            val a = alarmeStockBas(situations, memoire, heures, maintenant, actifs)
             a.aMontrer?.let { afficher(context, it) }
             a.rappel
         } else {
-            rappelStockBas(situations, memoire, matin, maintenant, actifs)
+            rappelStockBas(situations, memoire, heures, maintenant, actifs)
         }
         base.enregistrer(rappel.memoire)
         val prochaine = rappel.prochaine

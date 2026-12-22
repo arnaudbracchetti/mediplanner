@@ -52,8 +52,8 @@ Le modèle de données ne doit pas empêcher l'ajout ultérieur de plusieurs pro
 | **Équivalence** | Lien mémorisé entre un produit et une ligne d'ordonnance, avec un ratio. |
 | **Ratio** | Nombre d'unités de ligne représentées par 1 unité de produit. Exemple : ligne en 100 mg, produit en 50 mg, ratio = 0,5. Valeur par défaut : 1. |
 | **Boîte** | Une boîte physique d'un produit : nombre d'unités initial, unités restantes, statut (fermée, entamée, vide), lieu optionnel. |
-| **Contenant** | Pilulier, réserve, récipient nomade ou autre. Contient des quantités de médicaments, sorties des boîtes. |
-| **Contenant principal** | Le contenant utilisé par défaut à la validation d'une prise (en général le pilulier de la maison). |
+| **Contenant** | Hors V1. Pilulier, réserve, récipient nomade ou autre. Contient des quantités de médicaments, sorties des boîtes. |
+| **Contenant principal** | Hors V1. Le contenant utilisé par défaut à la validation d'une prise (en général le pilulier de la maison). |
 | **Moment** | Créneau horaire global (matin, midi, soir, coucher) auquel l'utilisateur associe une heure. |
 | **Prise** | Occurrence planifiée d'un moment, un jour donné, avec les médicaments à prendre. Statuts : à venir, prise, en retard, manquée. |
 | **Mouvement** | Toute variation de stock : entrée de boîte, ouverture, remplissage de contenant, prise, ajustement. |
@@ -72,16 +72,18 @@ Boîtes (fermées / entamées)  --remplissage-->  Contenants  --prise-->  consom
 
 Les quantités acceptent les fractions (demi-comprimé).
 
+En V1, il n'y a pas de contenants (voir §10) : une prise décompte directement les boîtes, selon la règle §8.5.
+
 ## 6. Parcours utilisateur
 
 ### 6.1 Premier lancement
 
-Parcours guidé en 4 étapes. Chaque étape peut être sautée et reprise plus tard depuis les réglages.
+Parcours guidé en 2 étapes. Chaque étape peut être sautée et reprise plus tard.
 
-1. Régler les heures des moments (matin, midi, soir, coucher).
-2. Saisir l'ordonnance en cours et ses lignes.
-3. Scanner les boîtes déjà à la maison, en indiquant celles qui sont entamées et ce qu'il y reste.
-4. Créer les contenants (piluliers, réserves, nomades) et déclarer leur contenu actuel.
+1. Saisir l'ordonnance en cours et ses lignes.
+2. Scanner les boîtes déjà à la maison, en indiquant celles qui sont entamées et ce qu'il y reste.
+
+Rien d'autre n'est demandé. Les heures des moments partent de valeurs par défaut (8h00, 12h30, 19h30, 22h30) et se règlent ensuite dans les réglages. Aucune permission n'est demandée au lancement : les rappels se configurent depuis la section « Rappels » des réglages (voir §9).
 
 ### 6.2 Passage en pharmacie
 
@@ -95,6 +97,8 @@ Si le scan échoue ou si le produit est absent de la base, je saisis le produit 
 
 ### 6.3 Remplissage d'un contenant
 
+Hors V1 (voir §10).
+
 1. Je choisis un contenant à remplir.
 2. L'appli affiche, pour chaque médicament, la quantité à ajouter : cible - contenu actuel.
 3. Pour chaque médicament, elle propose une boîte source : une boîte entamée en priorité, sinon une boîte fermée. Je peux changer la boîte proposée.
@@ -104,12 +108,14 @@ Si le scan échoue ou si le produit est absent de la base, je saisis le produit 
 ### 6.4 Prise de médicaments
 
 1. À l'heure du moment, je reçois une notification qui liste les médicaments à prendre.
-2. Je valide depuis la notification :
-   - **"Pris (contenant principal)"** en un tap ;
-   - **"Pris depuis..."** pour choisir un autre contenant ;
-   - **"Reporter 15 min"** ;
-   - **"Ignorer"**.
-3. Dans l'appli, je peux décocher un médicament non pris et choisir le contenant médicament par médicament.
+2. Depuis la notification, sans déverrouiller le téléphone :
+   - **« Pris »** note toute la prise, à l'heure actuelle ;
+   - **« Reporter 15 min »** coupe les rappels pendant 15 minutes.
+
+   Toucher la notification ouvre l'accueil sur cette prise.
+3. Si je n'ai pas tout pris, je le dis dans l'appli : sur l'accueil, je touche les médicaments que je n'ai pas pris, puis je maintiens la pastille.
+4. Sans réponse de ma part, l'escalade continue (PRI-7) : relance, puis alarme plein écran.
+5. Pendant 24 heures, je peux modifier la prise (heure réelle, médicaments pris ou non) ou l'annuler.
 
 ### 6.5 Changement d'ordonnance
 
@@ -125,7 +131,7 @@ Si le scan échoue ou si le produit est absent de la base, je saisis le produit 
 - **ORD-1** Créer, modifier et archiver une ordonnance : date, prescripteur, date de fin de validité.
 - **ORD-2** Ajouter des lignes : nom, dosage, forme, posologie par moment (ex. matin 1, soir 0,5), rythme.
 - **ORD-3** Rythmes gérés : tous les jours, certains jours de la semaine, "si besoin".
-- **ORD-4** Forcer une heure spécifique pour une ligne (ex. Lévothyrox à 7h, à jeun) à la place de l'heure du moment.
+- **ORD-4** (V2) Forcer une heure spécifique pour une ligne (ex. Lévothyrox à 7h, à jeun) à la place de l'heure du moment.
 - **ORD-5** Alerte 30 jours avant la fin de validité de l'ordonnance active (délai réglable).
 - **ORD-6** Reprendre les lignes d'une ordonnance précédente lors d'un renouvellement.
 
@@ -149,6 +155,8 @@ Si le scan échoue ou si le produit est absent de la base, je saisis le produit 
 
 ### 7.4 Contenants
 
+Hors V1 (voir §10).
+
 - **CON-1** Créer un contenant : nom, type indicatif (pilulier, réserve, nomade, autre).
 - **CON-2** Désigner un contenant principal (un seul à la fois).
 - **CON-3** Définir une quantité cible par médicament et par contenant. Pour un pilulier, la cible peut se calculer à partir du planning sur N jours, ou se saisir à la main.
@@ -168,22 +176,24 @@ Si le scan échoue ou si le produit est absent de la base, je saisis le produit 
 
 ### 7.6 Prises et rappels
 
-- **PRI-1** Générer les prises à partir des lignes de l'ordonnance active, des moments et des heures forcées.
+- **PRI-1** Générer chaque jour une prise par moment qui a au moins une ligne des ordonnances actives, à l'heure du moment ce jour-là (heures habituelles, ou heures alternatives certains jours). Pas d'heure forcée par ligne en V1.
 - **PRI-2** Valider une prise par moment, avec la possibilité de décocher un médicament.
-- **PRI-3** Choisir le contenant source pour la prise entière ou pour chaque médicament. Par défaut : le contenant principal.
-- **PRI-4** Déclarer une prise "si besoin" à tout moment, avec le contenant source.
-- **PRI-5** Une prise n'est jamais bloquée. Si le contenant ne contient pas assez du médicament selon l'appli, la prise est enregistrée, la quantité du contenant reste à 0, l'écart est tracé et l'appli propose de corriger le contenu.
+- ~~**PRI-3**~~ Retiré : plus de contenant à choisir à la prise.
+- **PRI-4** Déclarer une prise "si besoin" à tout moment, en ajustant la dose.
+- **PRI-5** Une prise n'est jamais bloquée. Elle décompte la dose de chaque ligne prise dans les boîtes de la ligne, selon la règle §8.5, sans rien demander. Si les boîtes sont vides selon l'appli, ou si la ligne n'a aucune boîte, la prise est enregistrée quand même, le stock reste à 0, aucun message n'apparaît et aucun écart n'est tracé.
 - **PRI-6** Valider une prise après coup en corrigeant l'heure réelle.
-- **PRI-7** Séquence d'escalade par défaut, délais réglables globalement :
+- **PRI-7** Séquence d'escalade, à délais fixes en V1 :
 
   | Délai après l'heure prévue | Action |
   |---|---|
-  | 0 | Notification avec actions |
-  | toutes les 15 min | Relance de la notification |
-  | 30 min | Alarme plein écran avec sonnerie, y compris en mode silencieux ou Ne pas déranger |
-  | 2 h | Prise marquée "manquée" |
+  | 0 | Notification avec le son des notifications (muette en silencieux) |
+  | +15 min | Relance de la notification, avec son ; la prise passe en retard |
+  | +30 min | Alarme plein écran, sonnerie d'alarme même en silencieux ou Ne pas déranger ; elle sonne 1 min puis se tait, la notification reste |
+  | toutes les 15 min ensuite | L'alarme revient |
+  | +2 h | Prise manquée : fin des rappels, notification silencieuse « manquée » |
 
-- **PRI-8** Option par ligne : "alarme plein écran directement", pour les traitements critiques.
+  « Reporter » coupe les rappels 15 minutes, puis l'escalade reprend à l'étape que l'horloge a atteinte ; il ne repousse jamais le passage en manquée. Les prises qui en sont à l'étape alarme en même temps partagent une seule alarme.
+- **PRI-8** (V2) Option par ligne : "alarme plein écran directement", pour les traitements critiques.
 - **PRI-9** Les actions de la notification fonctionnent sans déverrouiller l'appli.
 
 ### 7.7 Historique
@@ -194,7 +204,7 @@ Si le scan échoue ou si le produit est absent de la base, je saisis le produit 
 
 ### 7.8 Réglages et données
 
-- **REG-1** Heures des moments, délais d'escalade, seuils d'alerte, horizon de la liste pharmacie.
+- **REG-1** Heures des moments (heures habituelles, et heures alternatives certains jours), seuils d'alerte, horizon de la liste pharmacie. Les délais d'escalade ne se règlent pas en V1.
 - **REG-2** Verrouillage de l'appli par empreinte ou code, en option, désactivé par défaut.
 - **REG-3** Export et import manuels de toutes les données dans un fichier.
 - **REG-4** Sauvegarde automatique Android (compte Google de l'utilisateur) activée.
@@ -242,23 +252,28 @@ Pour une ligne "si besoin" : elle apparaît dans la liste quand stock_ligne pass
 
 La liste affiche le nom de la ligne d'ordonnance (ce qu'on demande au pharmacien) et le nombre de boîtes conseillé.
 
-### 8.5 Choix de la boîte source au remplissage
+### 8.5 Choix de la boîte source
+
+La règle vaut pour la prise et pour le remplissage d'un contenant (hors V1) :
 
 1. Boîte entamée de la ligne. S'il y en a plusieurs, celle qui contient le moins d'unités.
 2. Sinon, la boîte fermée entrée en stock en premier.
 
-L'utilisateur peut toujours choisir une autre boîte.
+À la prise, l'utilisateur ne choisit rien : l'appli décompte selon cette règle. Au remplissage, il peut toujours choisir une autre boîte.
 
 ## 9. Contraintes non fonctionnelles
 
 - **Plateforme** : Android, sur le téléphone de l'utilisateur (Samsung Galaxy S25). Stack : Kotlin + Jetpack Compose en natif, avec le cœur métier dans un module Kotlin pur, prêt à passer en Kotlin Multiplatform pour iOS (voir `docs/adr/0004`). Distribution par APK hors Play Store (voir `docs/adr/0002`).
 - **Hors ligne** : toutes les fonctions marchent sans réseau, sauf la mise à jour de la base médicaments.
 - **Données de santé** : stockées uniquement sur le téléphone. Pas de compte, pas de serveur, donc pas d'hébergement HDS à prévoir.
-- **Rappels fiables** : les rappels doivent partir à l'heure même téléphone en veille. Points d'attention Android :
-  - permission d'alarmes exactes (SCHEDULE_EXACT_ALARM ou USE_EXACT_ALARM) ;
-  - permission de notification plein écran (USE_FULL_SCREEN_INTENT, restreinte depuis Android 14 aux applis d'alarme et d'appel) ;
-  - exclusion de l'optimisation de batterie, à demander à l'utilisateur, car certains constructeurs tuent les applis en arrière-plan ;
-  - reprogrammation des alarmes après redémarrage du téléphone.
+- **Rappels fiables** : les rappels doivent sonner à l'heure, même téléphone en veille, en silencieux ou en Ne pas déranger. Rien n'est demandé au lancement. Une section « Rappels », en haut des réglages, présente une liste de contrôle sur un seul écran. Chaque ligne a une phrase d'explication, son état (fait / à faire), mis à jour au retour dans l'appli, et un bouton qui ouvre le dialogue ou l'écran Android. Dans l'ordre :
+  1. Notifications (valent aussi pour le rappel de stock bas) ;
+  2. Batterie « Sans restriction » ;
+  3. « Jamais en veille », sur Samsung seulement : l'appli ne peut pas le vérifier, l'utilisateur coche lui-même « C'est fait ». La ligne repasse « à vérifier » quand une alarme de prise arrive avec plus de 10 minutes de retard, hors redémarrage ;
+  4. Plein écran, seulement s'il est coupé ;
+  5. Volume des alarmes, seulement s'il est à zéro.
+
+  Un bouton « Essayer l'alarme » programme une vraie alarme dans 1 minute, par le même chemin que les prises : elle montre les médicaments d'une vraie prise avec un bandeau « Essai », sans rien valider ni décompter. Si les rappels ne peuvent pas sonner (notifications refusées, plein écran coupé), un bandeau sur l'accueil ouvre la section « Rappels » et une pastille apparaît sur l'icône Réglages. S'ils sont seulement fragilisés (batterie, veille Samsung, volume à zéro), il n'y a que la pastille. Ni bandeau ni pastille tant qu'aucune prise n'est programmée. Les alarmes sont reposées après un redémarrage, une mise à jour de l'appli ou un changement d'heure ou de fuseau ; avant le premier déverrouillage qui suit un redémarrage, rien ne sonne (trou accepté). Détails techniques : `docs/research/rappels-android-fiables.md`.
 - **Base médicaments** :
   - source : jeu "ANSM Open Data" publié sur data.gouv.fr, qui remplace la base publique des médicaments (BDPM) ;
   - contenu embarqué réduit aux champs utiles (CIP13, nom, conditionnement, unités par boîte, groupes génériques), environ 3 Mo ;
@@ -269,12 +284,11 @@ L'utilisateur peut toujours choisir une autre boîte.
 
 ### V1
 
-Tout ce qui est décrit dans les sections 6 à 9 :
+Tout ce qui est décrit dans les sections 6 à 9, sauf ce qui est marqué hors V1 ou V2 :
 
 - ordonnances simplifiées ;
 - scan et équivalences ;
 - boîtes multiples ;
-- contenants ;
 - liste pharmacie ;
 - rappels avec escalade ;
 - historique et journal ;
@@ -284,6 +298,9 @@ Formes gérées : uniquement les formes qui se comptent à l'unité (comprimés,
 
 ### V2 et au-delà
 
+- Contenants (pilulier, réserve, nomade), cible et remplissage : la prise décompte directement les boîtes en V1.
+- Heure forcée pour une ligne (ORD-4) et alarme plein écran directe pour une ligne (PRI-8).
+- Délais d'escalade réglables.
 - Suivi des dates de péremption (lues dans le Datamatrix) et alertes associées.
 - Suivi du reste à délivrer et des renouvellements d'une ordonnance.
 - Export PDF/CSV de l'historique pour le médecin.
@@ -331,3 +348,5 @@ Formes gérées : uniquement les formes qui se comptent à l'unité (comprimés,
 | 24 | Sauvegarde | Sauvegarde auto Android + export/import manuel. |
 | 25 | Verrouillage | Empreinte ou code, en option. |
 | 26 | Premier lancement | Parcours guidé en 4 étapes, chacune peut être sautée. |
+
+Les décisions 13 à 17, 21 et 26 ont été revues par la spec de la prise (#93) : pas de contenants en V1, prise qui décompte les boîtes, escalade à délais fixes, pas d'heure forcée, premier lancement en 2 étapes. Les sections 5 à 10 en tiennent compte.

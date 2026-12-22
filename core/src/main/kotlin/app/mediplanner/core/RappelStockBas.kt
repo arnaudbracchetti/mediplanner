@@ -1,8 +1,8 @@
 package app.mediplanner.core
 
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.LocalTime
 import kotlinx.datetime.plus
 
 /**
@@ -29,25 +29,26 @@ data class AlarmeStockBas(val aMontrer: NotificationStockBas?, val rappel: Rappe
 
 /**
  * Le rappel de stock bas (ADR 0006), évalué [maintenant] d'après les [situations] du traitement et la [memoire] : quand
- * poser l'alarme. Le [matin] qui suit un passage en stock bas, puis tous les deux jours tant qu'une ligne y reste ; un nouveau
+ * poser l'alarme. Le matin qui suit un passage en stock bas, puis tous les deux jours tant qu'une ligne y reste ; un nouveau
  * passage relance le compteur, et jamais deux notifications le même jour. Rien sans ligne en stock bas, ni quand les rappels
- * sont coupés dans les réglages ([actifs] faux) : la mémoire se tient quand même à jour.
+ * sont coupés dans les réglages ([actifs] faux) : la mémoire se tient quand même à jour. Le matin, c'est l'heure du matin
+ * des [heures] réglées pour le jour concerné (heures alternatives comprises).
  * Une notification du jour qui n'a pas pu partir à l'heure (alarme perdue, téléphone éteint) part tout de suite ; plus
  * ancienne, elle attend le matin suivant plutôt que de partir le soir.
  */
 fun rappelStockBas(
     situations: List<SituationStock>,
     memoire: MemoireRappelStockBas,
-    matin: LocalTime,
+    heures: HeuresReglees,
     maintenant: LocalDateTime,
     actifs: Boolean = true,
 ): RappelStockBas {
-    val (retenue, prevue) = prevue(situations, memoire, matin, maintenant, actifs)
+    val (retenue, prevue) = prevue(situations, memoire, heures, maintenant, actifs)
     val quand = when {
         prevue == null -> return RappelStockBas(retenue, null)
         prevue.quand >= maintenant -> prevue.quand
         prevue.quand.date == maintenant.date -> maintenant
-        else -> matinSuivant(maintenant, matin)
+        else -> matinSuivant(maintenant, heures)
     }
     return RappelStockBas(retenue, prevue.copy(quand = quand))
 }
@@ -59,21 +60,21 @@ fun rappelStockBas(
 fun alarmeStockBas(
     situations: List<SituationStock>,
     memoire: MemoireRappelStockBas,
-    matin: LocalTime,
+    heures: HeuresReglees,
     maintenant: LocalDateTime,
     actifs: Boolean = true,
 ): AlarmeStockBas {
-    val (retenue, prevue) = prevue(situations, memoire, matin, maintenant, actifs)
-    if (prevue == null || prevue.quand > maintenant) return AlarmeStockBas(null, rappelStockBas(situations, retenue, matin, maintenant, actifs))
+    val (retenue, prevue) = prevue(situations, memoire, heures, maintenant, actifs)
+    if (prevue == null || prevue.quand > maintenant) return AlarmeStockBas(null, rappelStockBas(situations, retenue, heures, maintenant, actifs))
     val montree = prevue.copy(quand = maintenant)
-    return AlarmeStockBas(montree, rappelStockBas(situations, retenue.apresNotification(maintenant), matin, maintenant, actifs))
+    return AlarmeStockBas(montree, rappelStockBas(situations, retenue.apresNotification(maintenant), heures, maintenant, actifs))
 }
 
 /** La mémoire tenue à jour, et la notification prévue par les règles, même si son heure est passée. */
 private fun prevue(
     situations: List<SituationStock>,
     memoire: MemoireRappelStockBas,
-    matin: LocalTime,
+    heures: HeuresReglees,
     maintenant: LocalDateTime,
     actifs: Boolean,
 ): Pair<MemoireRappelStockBas, NotificationStockBas?> {
@@ -85,17 +86,20 @@ private fun prevue(
     if (basses.isEmpty() || !actifs) return retenue to null
     val derniere = retenue.derniereNotification
     val selonLesRegles = if (derniere == null || passage != null && passage > derniere) {
-        matinSuivant(passage ?: maintenant, matin)
+        matinSuivant(passage ?: maintenant, heures)
     } else {
-        LocalDateTime(derniere.date.plus(2, DateTimeUnit.DAY), matin)
+        matin(derniere.date.plus(2, DateTimeUnit.DAY), heures)
     }
     // jamais deux notifications le même jour
-    val quand = if (derniere == null) selonLesRegles else maxOf(selonLesRegles, LocalDateTime(derniere.date.plus(1, DateTimeUnit.DAY), matin))
+    val quand = if (derniere == null) selonLesRegles else maxOf(selonLesRegles, matin(derniere.date.plus(1, DateTimeUnit.DAY), heures))
     return retenue to NotificationStockBas(quand, basses)
 }
 
-/** La première heure du [matin] à partir de [instant]. */
-private fun matinSuivant(instant: LocalDateTime, matin: LocalTime): LocalDateTime {
-    val ceJour = LocalDateTime(instant.date, matin)
-    return if (ceJour >= instant) ceJour else LocalDateTime(instant.date.plus(1, DateTimeUnit.DAY), matin)
+/** L'heure du matin du jour [date], selon les [heures] réglées pour ce jour-là. */
+private fun matin(date: LocalDate, heures: HeuresReglees) = LocalDateTime(date, heures.heure(Moment.MATIN, date))
+
+/** La première heure du matin à partir de [instant], chaque jour à l'heure du matin de ce jour. */
+private fun matinSuivant(instant: LocalDateTime, heures: HeuresReglees): LocalDateTime {
+    val ceJour = matin(instant.date, heures)
+    return if (ceJour >= instant) ceJour else matin(instant.date.plus(1, DateTimeUnit.DAY), heures)
 }

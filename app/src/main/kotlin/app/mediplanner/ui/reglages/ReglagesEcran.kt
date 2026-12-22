@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
 import app.mediplanner.ui.composants.BarreRetour
@@ -39,7 +40,8 @@ import app.mediplanner.ui.theme.Typo
 import app.mediplanner.ui.theme.encre
 
 /**
- * Écran Réglages, ouvert depuis l'en-tête d'Aujourd'hui. Une section par réglage : « Stock », puis « Base médicaments ».
+ * Écran Réglages, ouvert depuis l'en-tête d'Aujourd'hui. Une section par réglage : « Heures des moments » ([heures], null
+ * tant qu'elles ne sont pas lues, gestes dans [actionsHeures]), « Stock », puis « Base médicaments ».
  * Sans état : tout vient de [etat] (null tant que les réglages ne sont pas lus) ; [onMettreAJour] lance une vérification
  * de la base, [onMoinsSeuil] et [onPlusSeuil] changent le seuil de couverture, [onMoinsHorizon] et [onPlusHorizon] l'horizon de
  * la liste pharmacie, [onBasculerRappels] active ou coupe les rappels de stock bas.
@@ -55,6 +57,8 @@ fun ReglagesEcran(
     onPlusHorizon: () -> Unit,
     onBasculerRappels: () -> Unit,
     modifier: Modifier = Modifier,
+    heures: SectionHeures? = null,
+    actionsHeures: ActionsHeures = ActionsHeures(),
 ) {
     Column(
         modifier
@@ -65,6 +69,7 @@ fun ReglagesEcran(
     ) {
         BarreRetour("Réglages", onRetour, Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp).semantics { heading() })
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
+            if (heures != null) SectionHeuresDesMoments(heures, actionsHeures)
             if (etat != null) {
                 SectionStock(etat.stock, onMoinsSeuil, onPlusSeuil, onMoinsHorizon, onPlusHorizon, onBasculerRappels)
                 SectionBase(etat.baseMedicaments, onMettreAJour)
@@ -93,11 +98,11 @@ private fun SectionStock(
 
 /** Une carte de réglage tout ou rien : toute la carte bascule l'interrupteur, pervenche quand il est [actif]. */
 @Composable
-private fun ReglageInterrupteur(titre: String, actif: Boolean, explication: String, onBasculer: () -> Unit, graine: Int) {
+internal fun ReglageInterrupteur(titre: String, actif: Boolean, explication: String, onBasculer: () -> Unit, graine: Int, bas: Dp = 24.dp) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(bottom = 24.dp)
+            .padding(bottom = bas)
             .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = graine)
             .toggleable(value = actif, role = Role.Switch, onValueChange = { onBasculer() })
             .padding(horizontal = 14.dp, vertical = 14.dp),

@@ -1,6 +1,6 @@
 # mediplanner
 
-Gestion personnelle de la prise de médicaments : stock, passages en pharmacie, remplissage des contenants, rappels de prise et historique.
+Gestion personnelle de la prise de médicaments : stock, passages en pharmacie, rappels de prise et historique.
 
 ## Prescription
 
@@ -26,7 +26,7 @@ Remplacement d'une ordonnance à renouveler par une nouvelle, qui reprend ses li
 Ensemble des lignes non retirées des ordonnances actives.
 
 **Ligne d'ordonnance**:
-Un médicament tel qu'écrit sur l'ordonnance (ex. "Kardégic 75 mg"), avec sa posologie et son rythme. Elle appartient à une seule ordonnance. Son libellé lui appartient, même quand elle est rattachée à la base médicaments. Unité de référence pour le stock, la cible d'un contenant et la liste pharmacie.
+Un médicament tel qu'écrit sur l'ordonnance (ex. "Kardégic 75 mg"), avec sa posologie et son rythme. Elle appartient à une seule ordonnance. Son libellé lui appartient, même quand elle est rattachée à la base médicaments. Unité de référence pour le stock et la liste pharmacie.
 _Avoid_: médicament (ambigu entre ligne et produit), traitement (c'est l'ensemble des lignes)
 _À l'écran_ : jamais « ligne » ; on affiche son libellé, et le nom commun est « prescription » (« Cette boîte est pour une autre prescription ? »).
 
@@ -96,21 +96,8 @@ _Avoid_: référentiel
 **Boîte**:
 Une boîte physique d'un produit, avec ses unités initiales, ses unités restantes et son statut : fermée, entamée (ouverte d'office au premier décompte, jamais à la main, ou entrée déjà entamée ; plusieurs par ligne possibles), vide (dès qu'elle arrive à 0 unité ; elle quitte le stock mais reste dans le journal). Elle porte aussi, quand son code les donne, son numéro de série, son lot et sa date de péremption ; le numéro de série empêche d'entrer deux fois la même boîte. Elle est affectée à une seule ligne d'ordonnance, parmi celles qui ont une équivalence avec son produit ; quand plusieurs lignes actives conviennent, l'utilisateur choisit à l'entrée.
 
-**Contenant**:
-Pilulier, réserve, récipient nomade ou autre, qui contient des quantités de produits sorties des boîtes. Les quantités sont suivies par produit, la cible est définie par ligne d'ordonnance en unités de ligne.
-_Avoid_: pilulier (c'est un type de contenant)
-
-**Contenant principal**:
-Le contenant décompté par défaut à la validation d'une prise.
-
-**Cible**:
-Quantité, en unités de ligne, qu'un contenant doit contenir pour une ligne d'ordonnance après remplissage.
-
-**Remplissage**:
-Transfert d'unités d'une ou plusieurs boîtes vers un contenant.
-
 **Mouvement**:
-Toute variation de stock : entrée de boîte, ouverture, remplissage, prise et prise annulée, liés à la prise qui les a causés (une prise annulée rend les unités aux boîtes d'où elles venaient, sans dépasser leurs unités initiales), ajustement, réaffectation (une boîte passe d'une ligne d'ordonnance à une autre, sans changer ses unités).
+Toute variation de stock : entrée de boîte, ouverture, prise et prise annulée, liés à la prise qui les a causés (une prise annulée rend les unités aux boîtes d'où elles venaient, sans dépasser leurs unités initiales), ajustement, réaffectation (une boîte passe d'une ligne d'ordonnance à une autre, sans changer ses unités).
 _À l'écran_ : l'historique des boîtes ; une réaffectation s'y lit « déplacée ».
 
 **Ajustement**:
@@ -148,3 +135,20 @@ _Avoid_: prise « prise » (dire effectuée), oubliée (dire manquée)
 **Escalade**:
 Suite des rappels d'une prise tant qu'elle n'est pas réglée : notification à l'heure prévue, relance à 15 minutes, alarme plein écran à 30 minutes qui sonne même en silencieux et revient toutes les 15 minutes, jusqu'à ce que la prise soit manquée. Reporter coupe les rappels 15 minutes sans repousser le passage en manquée. Plusieurs prises en alarme en même temps partagent une seule alarme.
 _Avoid_: relance (c'est une étape de l'escalade), snooze
+
+## Hors V1
+
+Termes prévus par le PRD et gardés pour plus tard. En V1, il n'y a pas de contenants : une prise décompte directement les boîtes.
+
+**Contenant**:
+Pilulier, réserve, récipient nomade ou autre, qui contient des quantités de produits sorties des boîtes. Les quantités sont suivies par produit, la cible est définie par ligne d'ordonnance en unités de ligne.
+_Avoid_: pilulier (c'est un type de contenant)
+
+**Contenant principal**:
+Le contenant décompté par défaut à la validation d'une prise.
+
+**Cible**:
+Quantité, en unités de ligne, qu'un contenant doit contenir pour une ligne d'ordonnance après remplissage.
+
+**Remplissage**:
+Transfert d'unités d'une ou plusieurs boîtes vers un contenant.

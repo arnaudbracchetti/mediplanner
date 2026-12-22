@@ -36,7 +36,7 @@ import app.mediplanner.core.Produit
 import app.mediplanner.core.ProduitId
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.ReglementBoite
-import app.mediplanner.core.HeuresDesMoments
+import app.mediplanner.core.HeuresReglees
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
@@ -78,9 +78,8 @@ class BaseUtilisateurTest {
     }
 
     @Test
-    fun `une ligne relue garde son unité de ligne, ses quarts et ses heures forcées`() {
+    fun `une ligne relue garde son unité de ligne et ses quarts`() {
         val kardegic = BrouillonLigne.libre("Kardégic 75 mg").avecUnite(UniteLigne.SACHET).plus(Moment.MATIN).plus(Moment.SOIR)
-            .avecHeure(Moment.MATIN, LocalTime(7, 0), HeuresDesMoments.PAR_DEFAUT)
         val ramipril = BrouillonLigne.libre("Ramipril 5 mg").choisir(Moment.SOIR, Quantite.parse("0,75"))
         val brouillon = BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13))
             .avecPrescripteur("Dr Martin")
@@ -147,7 +146,7 @@ class BaseUtilisateurTest {
     }
 
     @Test
-    fun `une base de la version 1 s'ouvre sans perdre ses lignes, sans heure forcée`() {
+    fun `une base de la version 1 s'ouvre sans perdre ses lignes`() {
         val nom = "utilisateur-v1.db"
         context.deleteDatabase(nom)
         context.openOrCreateDatabase(nom, 0, null).use { db ->
@@ -166,7 +165,6 @@ class BaseUtilisateurTest {
 
         assertEquals("Levothyrox 75", ligne.libelle)
         assertEquals(Quantite.unites(1), ligne.posologie.dose(Moment.MATIN))
-        assertEquals(emptyMap(), ligne.heuresForcees)
     }
 
     @Test
@@ -604,6 +602,39 @@ class BaseUtilisateurTest {
         assertEquals(memoire, base.lireMemoireRappelStockBas())
         base.enregistrer(MemoireRappelStockBas())
         assertEquals(MemoireRappelStockBas(), base.lireMemoireRappelStockBas())
+    }
+
+    @Test
+    fun `les heures des moments valent celles par défaut sans heures alternatives tant qu'elles ne sont pas réglées, puis se relisent`() {
+        val base = BaseUtilisateur(context, nom = null)
+        assertEquals(HeuresReglees(), base.lireHeuresReglees())
+        val reglees = HeuresReglees().avecHabituelle(Moment.MATIN, LocalTime(7, 15))!!
+            .avecAlternatives(true).avecAlternative(Moment.MATIN, LocalTime(9, 45))!!
+            .avecJour(DayOfWeek.SUNDAY, false).avecJour(DayOfWeek.WEDNESDAY, true)
+
+        base.enregistrer(reglees)
+
+        assertEquals(reglees, base.lireHeuresReglees())
+        base.enregistrer(reglees.avecAlternatives(false))
+        assertEquals(reglees.avecAlternatives(false), base.lireHeuresReglees())
+    }
+
+    @Test
+    fun `une base de la version 17 reçoit la table des heures des moments sans perdre ses réglages`() {
+        val nom = "utilisateur-v17.db"
+        context.deleteDatabase(nom)
+        BaseUtilisateur(context, nom).use { v17 ->
+            v17.enregistrer(SeuilCouverture(10))
+            v17.writableDatabase.execSQL("DROP TABLE heure_moment")
+            v17.writableDatabase.version = 17
+        }
+        val base = BaseUtilisateur(context, nom)
+
+        assertEquals(SeuilCouverture(10), base.lireSeuilCouverture())
+        assertEquals(HeuresReglees(), base.lireHeuresReglees())
+        val reglees = HeuresReglees().avecAlternatives(true)
+        base.enregistrer(reglees)
+        assertEquals(reglees, base.lireHeuresReglees())
     }
 
     @Test
@@ -1116,5 +1147,25 @@ class BaseUtilisateurTest {
         assertEquals(stock, base.lireStock())
         base.enregistrer(flaconBleu)
         assertEquals(Aspects(mapOf(flaconBleu.cle to flaconBleu.aspect)), base.lireAspects())
+    }
+
+    @Test
+    fun `une base de la version 16 perd ses heures forcées sans perdre ses ordonnances`() {
+        val nom = "utilisateur-v16.db"
+        context.deleteDatabase(nom)
+        val ordonnances = BaseUtilisateur(context, nom).use { v16 ->
+            val o = ordonnanceAvecRamipril(v16)
+            // la version 16 gardait une heure forcée par moment sur la ligne
+            val db = v16.writableDatabase
+            listOf("matin", "midi", "soir", "coucher").forEach { db.execSQL("ALTER TABLE ligne ADD COLUMN heure_$it TEXT") }
+            db.execSQL("UPDATE ligne SET heure_matin = '07:00'")
+            db.version = 16
+            o
+        }
+        val base = BaseUtilisateur(context, nom)
+
+        assertEquals(ordonnances, base.lire())
+        val colonnes = base.readableDatabase.rawQuery("PRAGMA table_info(ligne)", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } }
+        assertTrue(colonnes.none { it.startsWith("heure_") }, "Colonnes restantes : $colonnes")
     }
 }

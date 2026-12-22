@@ -14,7 +14,6 @@ import app.mediplanner.core.Quantite
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.UniteSeuil
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.LocalTime
 
 /** Message de la recherche après le scan d'une boîte absente de la base médicaments. */
 const val BOITE_NON_RECONNUE = "Boîte non reconnue"
@@ -76,7 +75,7 @@ sealed interface Etape {
 interface ParcoursLigne<P : ParcoursLigne<P>> {
     val etape: Etape
 
-    /** L'heure de chaque moment, que l'heure forcée d'une ligne remplace. */
+    /** L'heure de chaque moment, affichée sur l'écran de posologie. */
     val heures: HeuresDesMoments
 
     fun avecEtape(etape: Etape): P
@@ -156,7 +155,6 @@ interface ParcoursLigne<P : ParcoursLigne<P>> {
     fun plus(moment: Moment): P = surLigne { it.plus(moment) }
     fun moins(moment: Moment): P = surLigne { it.moins(moment) }
     fun choisir(moment: Moment, valeur: Quantite): P = surLigne { it.choisir(moment, valeur) }
-    fun avecHeure(moment: Moment, heure: LocalTime): P = surLigne { it.avecHeure(moment, heure, heures) }
     fun avecRythme(choix: ChoixRythme): P = surLigne { it.avecRythme(choix) }
     fun basculerJour(jour: DayOfWeek): P = surLigne { it.basculerJour(jour) }
     fun plusParPrise(): P = surLigne { it.plusParPrise() }

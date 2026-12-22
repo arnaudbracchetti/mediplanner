@@ -38,6 +38,8 @@ import app.mediplanner.ui.pharmacie.GestesARapporter
 import app.mediplanner.ui.pharmacie.OngletPharmacieEcran
 import app.mediplanner.ui.pharmacie.aRapporter
 import app.mediplanner.ui.pharmacie.ongletPharmacie
+import app.mediplanner.ui.reglages.ActionsHeures
+import app.mediplanner.ui.reglages.HeuresDesMomentsViewModel
 import app.mediplanner.ui.reglages.ReglagesEcran
 import app.mediplanner.ui.stock.StockNavigation
 import app.mediplanner.ui.stock.StockViewModel
@@ -177,10 +179,14 @@ private fun Reglages(onFermer: () -> Unit) {
     BackHandler(onBack = onFermer)
     val vm = viewModel { ReglagesViewModel(BaseUtilisateur.de(context), MiseAJourBaseMedicaments.de(context)) }
     val etat by vm.etat.collectAsStateWithLifecycle()
+    val heuresVm = viewModel { HeuresDesMomentsViewModel(BaseUtilisateur.de(context)) }
+    val heures by heuresVm.etat.collectAsStateWithLifecycle()
     ReglagesEcran(
         etat, onFermer, vm::mettreAJour,
         onMoinsSeuil = vm::moinsSeuil, onPlusSeuil = vm::plusSeuil, onMoinsHorizon = vm::moinsHorizon, onPlusHorizon = vm::plusHorizon,
         onBasculerRappels = vm::basculerRappels,
+        heures = heures,
+        actionsHeures = ActionsHeures(heuresVm::choisirHeure, heuresVm::basculerAlternatives, heuresVm::basculerJour),
     )
 }
 

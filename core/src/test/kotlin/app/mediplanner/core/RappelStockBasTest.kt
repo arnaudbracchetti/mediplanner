@@ -7,7 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-private val MATIN = LocalTime(8, 0)
+private val MATIN = HeuresReglees()
 
 private val ORDONNANCE = Ordonnance(
     OrdonnanceId("o1"), LocalDate(2026, 12, 1), "Dr Martin", Nature.ARenouveler(Duree(3, UniteDuree.MOIS)), StatutOrdonnance.ACTIVE, emptyList(),
@@ -66,7 +66,7 @@ class RappelStockBasTest {
         val premiere = rappelStockBas(listOf(situation("l1")), MemoireRappelStockBas(), MATIN, le(19, 15))
         val notifiee = premiere.memoire.apresNotification(le(20, 8))
 
-        val rappel = rappelStockBas(listOf(situation("l1"), situation("l2")), notifiee, LocalTime(10, 0), le(20, 9))
+        val rappel = rappelStockBas(listOf(situation("l1"), situation("l2")), notifiee, HeuresReglees().avecHabituelle(Moment.MATIN, LocalTime(10, 0))!!, le(20, 9))
 
         assertEquals(le(21, 10), rappel.prochaine?.quand)
     }
@@ -139,5 +139,28 @@ class RappelStockBasTest {
 
         assertNull(sortie.prochaine)
         assertEquals(le(21, 8), retour.prochaine?.quand)
+    }
+
+    @Test
+    fun `le matin d'un jour aux heures alternatives, la notification part à l'heure du matin de ce jour-là`() {
+        // samedi et dimanche, le matin est à 10 h
+        val weekEnd = HeuresReglees().avecAlternatives(true).avecAlternative(Moment.MATIN, LocalTime(10, 0))!!
+
+        val vendredi = rappelStockBas(listOf(situation("l1")), MemoireRappelStockBas(), weekEnd, le(18, 15))
+        val samedi = rappelStockBas(listOf(situation("l1")), vendredi.memoire.apresNotification(le(19, 10)), weekEnd, le(19, 10))
+        val lundi = rappelStockBas(listOf(situation("l1")), samedi.memoire.apresNotification(le(21, 8)), weekEnd, le(21, 8))
+
+        assertEquals(le(19, 10), vendredi.prochaine?.quand)
+        assertEquals(le(21, 8), samedi.prochaine?.quand)
+        assertEquals(le(23, 8), lundi.prochaine?.quand)
+    }
+
+    @Test
+    fun `à 9 h un samedi où le matin est à 10 h, une prescription qui passe en stock bas est signalée le jour même`() {
+        val weekEnd = HeuresReglees().avecAlternatives(true).avecAlternative(Moment.MATIN, LocalTime(10, 0))!!
+
+        val rappel = rappelStockBas(listOf(situation("l1")), MemoireRappelStockBas(), weekEnd, le(19, 9))
+
+        assertEquals(le(19, 10), rappel.prochaine?.quand)
     }
 }
