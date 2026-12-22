@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mediplanner - PROTOTYPE frise et modification d'une prise, variantes</title>
+<link rel="stylesheet" href="../system/mediplanner.css">
+<!--
+  PROTOTYPE jetable (ticket « Maquette de la frise et de la modification d'une prise »).
+  Trois variantes, bascule par ?variant=A|B|C, flèches ← → ou la barre en bas.
+  Trois scénarios d'horloge (boutons à droite). L'état complet de la journée s'affiche sous les notes.
+  Les règles viennent de « Valider une prise dans l'appli » et « Prises « si besoin » » : la maquette décide de l'aspect.
+-->
+<style>
+  html{background:var(--lilas)}
+  .page{max-width:1300px;margin:0 auto;padding:36px 24px 110px;display:flex;gap:36px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+  .col{display:flex;flex-direction:column;align-items:center;gap:10px}
+  .cap{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-action)}
+  .notes{flex:1;min-width:320px;max-width:440px}
+  .notes h1{margin:0 0 6px}
+  .notes ul{padding-left:20px;margin:14px 0 0;display:grid;gap:10px}
+  .notes li{font-size:var(--fs-action);line-height:1.45}
+  .notes .q{margin-top:18px;padding:12px 14px;--fill:var(--cream)}
+  .scen{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+  .scen .btn{justify-content:flex-start;text-align:left;font-size:var(--fs-small);min-height:44px;padding:6px 14px}
+  .scen .btn[aria-pressed=true]{--fill:var(--citron)}
+  .etat{margin-top:16px;padding:10px 12px;--fill:var(--paper);font-size:var(--fs-label);line-height:1.5}
+  .etat table{border-collapse:collapse;width:100%}
+  .etat td{padding:1px 4px;vertical-align:top}
+  .etat td:first-child{font-weight:700;white-space:nowrap}
+
+  .switcher{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:100;display:flex;align-items:center;gap:4px;background:#111;color:#fff;border-radius:999px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-family:system-ui,sans-serif}
+  .switcher button{border:0;background:#2a2a2a;color:#fff;width:40px;height:40px;border-radius:50%;cursor:pointer;font-size:18px}
+  .switcher button:hover{background:#444}
+  .switcher .lbl{min-width:300px;text-align:center;font-size:14px;font-weight:600;padding:0 10px}
+  .switcher .lbl span{opacity:.6;font-weight:400}
+
+  /* dessins de dose */
+  .dose{display:inline-flex;align-items:center;flex:none}
+  .dose svg{filter:url(#wobble)}
+  .dose .x{font-family:"Shantell Sans";font-weight:800;margin-left:2px}
+
+  /* écran Aujourd'hui */
+  .jaune .screen,.jaune .status,.jaune .nav{background:var(--jaune)}
+  .pad{padding:6px 20px 20px}
+  .top{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:var(--fs-action)}
+  .top .hand{font-weight:500}
+  .head{display:flex;gap:10px;align-items:center;margin-top:8px}
+  .head .txt{flex:1;min-width:0}
+  .sub{font-family:"Shantell Sans";font-size:var(--fs-body);margin-top:6px;line-height:1.5}
+  .puis{font-family:"Shantell Sans";font-size:var(--fs-small);margin-top:6px}
+  .puis u{text-decoration-thickness:2px;cursor:pointer}
+  .avant{font-family:"Shantell Sans";font-size:var(--fs-small);margin-top:6px;padding:2px 8px;background:var(--cream);border:2px dashed var(--ink);border-radius:var(--r-tag);display:inline-block}
+  .holdcol{display:flex;flex-direction:column;align-items:center}
+  .holdcol .hold{--hs:140px}
+  .tiles{margin-top:16px}
+  .hint{font-family:"Shantell Sans";font-size:var(--fs-small);text-align:center;margin-top:12px}
+  .besoin-btn{display:flex;justify-content:flex-end;margin-top:2px}
+  .besoin-btn .linkbtn{font-size:var(--fs-small);min-height:40px}
+  .fin{display:flex;flex-direction:column;align-items:center;gap:6px;margin:30px 0 10px;text-align:center}
+  .fin svg{width:110px;height:110px}
+  .tile{min-height:70px}
+  .tile .lbls{min-width:0}
+  .tile .lbls span{display:block}
+  /* médicament non pris : la tuile reste telle quelle, barrée d'un trait rouge */
+  .tile:has(input:not(:checked)){--fill:var(--paper)}
+  .tile:has(input:not(:checked)) b{text-decoration:none}
+  .tile:has(input:not(:checked)) .pillicon{opacity:1}
+  .tile:has(input:not(:checked)) .no{display:none}
+  .tile .barre{display:none;position:absolute;inset:-4px -6px;width:calc(100% + 12px);height:calc(100% + 8px);pointer-events:none;z-index:2;overflow:visible;filter:url(#wobble)}
+  .tile .barre line{stroke:#E5322D;stroke-width:5;stroke-linecap:round}
+  .tile:has(input:not(:checked)) .barre{display:block}
+  .tiles.lock .tile{pointer-events:none}
+  .tiles.compact{gap:10px}
+  .tiles.compact .tile{min-height:58px;padding:6px 8px}
+
+  /* statuts : rond commun aux trois variantes */
+  .rd{width:28px;height:28px;border-radius:50%;border:2.5px solid var(--ink);display:grid;place-items:center;background:var(--paper);flex:none;position:relative}
+  .rd svg{width:15px;height:15px}
+  .rd.effectuee{background:var(--menthe)}
+  .rd.partie{background:linear-gradient(90deg,var(--menthe) 50%,var(--orange) 50%)}
+  .rd.retard,.rd.heure{background:var(--corail)}
+  .rd.manquee{background:var(--ink);color:var(--paper)}
+  .rd.sautee{background:var(--cream);border-style:dashed}
+  .rd.besoin{width:18px;height:18px;border-width:2px;background:var(--perv)}
+  .rd.figee{opacity:.45}
+  .sel-ring{box-shadow:0 0 0 4px var(--citron),0 0 0 6.5px var(--ink)}
+
+  /* snackbar */
+  .snack{bottom:84px}
+  .snack .undo{font-size:var(--fs-action)}
+
+  /* ---------- A : frise en bas + feuille du bas ---------- */
+  .A-frise{margin-top:12px;padding:8px 8px 4px;--fill:var(--cream);--sh:4px}
+  .vA .holdcol .hold{--hs:126px}
+  .vA .tiles{margin-top:12px;gap:10px}
+  .vA .tile{min-height:62px}
+  .vA .head{margin-top:4px}
+  .A-line{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px}
+  .A-line .hint{margin:0;text-align:left;font-size:var(--fs-label)}
+  .A-line .linkbtn{font-size:var(--fs-small);min-height:44px;flex:none}
+  .A-frise .foot{display:flex;align-items:center;gap:6px;margin-top:2px}
+  .A-frise .foot .linkbtn{font-size:var(--fs-caption);min-height:36px;padding:0 4px;flex:none}
+  .A-frise.hier{--fill:var(--paper)}
+  .A-frise .row{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+  .A-frise .m{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:var(--fs-caption);font-weight:700;border:0;background:none;cursor:pointer;min-height:60px;padding:0;color:var(--ink);font-family:inherit}
+  .A-frise .m small{font-family:"Shantell Sans";font-weight:500;font-size:var(--fs-caption);line-height:1.1;text-align:center}
+  .A-frise .track{position:relative;flex:1;height:30px;margin:6px 6px 0;border-top:2px dashed rgba(22,20,15,.45)}
+  .A-frise .track .bm{position:absolute;top:-9px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:1px;border:0;background:none;cursor:pointer;padding:0 4px;font-family:"Shantell Sans";font-size:var(--fs-caption);color:var(--ink);min-width:36px;min-height:36px}
+  .A-frise .track .lbl{position:absolute;left:0;top:5px;font-family:"Shantell Sans";font-size:var(--fs-caption);opacity:.78;pointer-events:none}
+  .A-frise .track .now{position:absolute;top:-14px;width:0;height:22px;border-left:2.5px solid var(--corail)}
+  .scrim{position:absolute;inset:0;background:rgba(22,20,15,.45);z-index:20}
+  .sheet{position:absolute;left:0;right:0;bottom:0;z-index:21;background:var(--cream);border-top:var(--stroke) solid var(--ink);border-radius:28px 32px 0 0;padding:10px 18px 14px;max-height:88%;overflow-y:auto;scrollbar-width:none}
+  .sheet .grab{width:44px;height:5px;border-radius:4px;background:var(--ink);margin:0 auto 10px;opacity:.6}
+  .sheet h2{margin:0}
+  .sheet .meta{font-family:"Shantell Sans";font-size:var(--fs-small);margin-top:4px}
+  .sheet .acts{display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:14px}
+  .sheet .acts .btn{width:100%}
+
+  /* réglage de l'heure (commun) */
+  .heure{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding:6px 8px 6px 14px;--fill:var(--paper);--sh:var(--sh-sm)}
+  .heure .l{font-size:var(--fs-label);font-weight:650}
+  .heure .v{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-title);min-width:76px;text-align:center}
+  .heure .st{display:flex;align-items:center;gap:4px}
+  .stp{width:44px;height:44px;border:2.5px solid var(--ink);border-radius:50% 47% 52% 49%;background:var(--cream);cursor:pointer;display:grid;place-items:center}
+  .stp svg{width:18px;height:18px}
+  .stp:disabled{opacity:.35;cursor:default}
+  .heure .max{font-family:"Shantell Sans";font-size:var(--fs-caption);display:block;opacity:.78}
+  .figee{margin-top:12px;padding:10px 12px;--fill:var(--cream);--sh:var(--sh-sm);font-size:var(--fs-small);line-height:1.4}
+  .danger{color:#B3261E}
+
+  /* ---------- B : frise en haut, la prise s'ouvre dans l'accueil ---------- */
+  .B-rib{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:8px -20px 0;padding:6px 20px 10px;scroll-snap-type:x proximity}
+  .B-rib::-webkit-scrollbar{display:none}
+  .B-rib .c{flex:none;display:flex;align-items:center;gap:6px;padding:4px 12px 4px 5px;min-height:44px;cursor:pointer;--fill:var(--cream);--sh:var(--sh-sm);border:0;background:none;font-family:inherit;color:var(--ink);text-align:left;scroll-snap-align:start}
+  .B-rib .c b{display:block;font-size:var(--fs-label);font-weight:750;line-height:1.1}
+  .B-rib .c small{display:block;font-family:"Shantell Sans";font-size:var(--fs-caption);line-height:1.1}
+  .B-rib .c.on{--fill:var(--citron)}
+  .B-rib .c.bs{padding:4px 10px 4px 5px;--fill:var(--paper)}
+  .B-rib .c.fg{opacity:.55}
+  .B-rib .sep{flex:none;align-self:center;font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-caption);writing-mode:vertical-rl;transform:rotate(180deg);padding:0 2px;border-left:2px dashed var(--ink)}
+  .B-edit-band{display:flex;align-items:center;gap:8px;margin-top:8px;padding:6px 6px 6px 12px;--fill:var(--cream);--sh:var(--sh-sm);font-size:var(--fs-small);font-weight:700}
+  .B-edit-band .x{margin-left:auto;width:40px;height:40px;border:0;background:none;cursor:pointer;display:grid;place-items:center}
+  .B-edit-band .x svg{width:20px;height:20px;filter:url(#wobble)}
+  .B-acts{display:flex;justify-content:space-between;align-items:center;margin-top:14px}
+  .B-tchip{display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:0;background:none;font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-body);padding:2px 10px;min-height:40px;--fill:var(--paper);--sh:var(--sh-sm);color:var(--ink)}
+  .B-tchip svg{width:16px;height:16px}
+
+  /* ---------- C : carnet de la journée + page de modification ---------- */
+  .C-day{margin-top:18px}
+  .C-day h3{margin:0 0 8px;font-size:var(--fs-action);font-weight:800;display:flex;justify-content:space-between;align-items:center}
+  .C-day h3 .linkbtn{font-size:var(--fs-label);min-height:36px}
+  .C-list{--fill:var(--cream);--sh:4px;padding:4px 0}
+  .C-row{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;cursor:pointer;padding:8px 12px;min-height:52px;font-family:inherit;color:var(--ink);text-align:left;position:relative}
+  .C-row + .C-row::before{content:"";position:absolute;left:12px;right:12px;top:0;border-top:2px dotted rgba(22,20,15,.4)}
+  .C-row .t{font-family:"Shantell Sans";font-size:var(--fs-small);width:44px;flex:none}
+  .C-row .w{flex:1;min-width:0}
+  .C-row .w b{display:block;font-size:var(--fs-small);font-weight:750}
+  .C-row .w span{display:block;font-family:"Shantell Sans";font-size:var(--fs-caption);line-height:1.25}
+  .C-row.bs{min-height:44px;padding-top:4px;padding-bottom:4px}
+  .C-row.bs .w b{font-weight:650}
+  .C-row.on{background:rgba(223,243,74,.65)}
+  .C-row.fg{opacity:.55}
+  .C-row > svg:last-child{width:18px;height:18px;flex:none;transform:rotate(-90deg)}
+  .C-page .screen,.C-page .status{background:var(--cream)}
+  .C-page .bar{display:flex;align-items:center;gap:6px;padding:4px 14px 0 8px}
+  .C-page .bar .back{border:0;background:none;width:48px;height:48px;cursor:pointer;display:grid;place-items:center}
+  .C-page .bar .back svg{width:22px;height:22px;transform:rotate(180deg);filter:url(#wobble)}
+  .C-page .bar h2{margin:0;flex:1}
+  .C-page .meta{padding:0 20px;font-family:"Shantell Sans";font-size:var(--fs-body)}
+  .C-page .sec{padding:16px 20px 0}
+  .C-page .sec h3{margin:0 0 6px;font-size:var(--fs-label);font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+  .C-meds{--fill:var(--paper);--sh:var(--sh-sm);padding:2px 0}
+  .C-med{display:flex;align-items:center;gap:10px;padding:8px 12px;min-height:56px;cursor:pointer;position:relative}
+  .C-med + .C-med::before{content:"";position:absolute;left:12px;right:12px;top:0;border-top:2px dotted rgba(22,20,15,.4)}
+  .C-med input{appearance:none;width:30px;height:30px;border:2.5px solid var(--ink);border-radius:9px 6px 10px 7px;background:var(--paper);flex:none;display:grid;place-items:center;cursor:pointer;margin:0}
+  .C-med input:checked{background:var(--menthe)}
+  .C-med input:checked::after{content:"";width:12px;height:7px;border-left:3px solid var(--ink);border-bottom:3px solid var(--ink);transform:rotate(-45deg) translate(1px,-1px)}
+  .C-med .w{flex:1;min-width:0}
+  .C-med .w b{display:block;font-size:var(--fs-small);font-weight:750}
+  .C-med .w span{font-family:"Shantell Sans";font-size:var(--fs-label);font-weight:700}
+  .C-med:has(input:not(:checked)) .w b{text-decoration:line-through 2px #E5322D}
+  .C-page .foot{flex:none;padding:10px 20px 8px;display:flex;flex-direction:column;align-items:center;gap:2px;border-top:var(--stroke) solid var(--ink)}
+  .C-page .foot .btn{width:100%}
+  .dosestp{display:flex;align-items:center;gap:8px}
+  .dosestp .v{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-item);min-width:30px;text-align:center}
+</style>
+</head>
+<body>
+<script src="../system/sprite.js"></script>
+
+<div class="page" id="page"></div>
+
+<div class="switcher" role="toolbar" aria-label="Variantes du prototype">
+  <button id="prev" aria-label="Variante précédente">‹</button>
+  <div class="lbl" id="vlabel"></div>
+  <button id="next" aria-label="Variante suivante">›</button>
+</div>
+
+<script>
+/* ===================== médicaments ===================== */
+const MED = {
+  atorva:{n:'Atorvastatine 20 mg', q:1, u:'comprimé', f:'p-oval', a:'#FFA6C9'},
+  metfo:{n:'Metformine 1000 mg', q:1, u:'comprimé', f:'p-oval', a:'#FFFFFF'},
+  rami:{n:'Ramipril 5 mg', q:.5, u:'comprimé', f:'p-round', a:'#FF8A3D', prod:'Ramipril 10 mg'},
+  ome:{n:'Oméprazole 20 mg', q:1, u:'gélule', f:'p-caps', a:'#FFC93C', b:'#8C95E3'},
+  biso:{n:'Bisoprolol 2,5 mg', q:1, u:'comprimé', f:null},
+  karde:{n:'Kardégic 75 mg', q:1, u:'sachet', f:'p-sachet', a:'#7FE0C2'},
+  levo:{n:'Levothyrox 75 µg', q:1, u:'comprimé', f:'p-round', a:'#FFFFFF'},
+  zolp:{n:'Zolpidem 10 mg', q:.5, u:'comprimé', f:'p-oval', a:'#FFFFFF'},
+  doli:{n:'Doliprane 1000 mg', q:1, u:'comprimé', f:'p-oval', a:'#FFFFFF'},
+};
+const MOMENTS = {
+  Matin:['levo','metfo','ome'],
+  Midi:['atorva','metfo','rami','ome','biso','karde'],
+  Soir:['metfo','biso'],
+  Coucher:['zolp'],
+};
+
+/* ===================== scénarios (minutes depuis minuit ; hier = négatif) ===================== */
+const H = (h, m = 0) => h * 60 + m;
+function P(jour, moment, prevue, extra = {}) {
+  const meds = extra.besoin ? [extra.besoin] : MOMENTS[moment];
+  return { id: jour + moment + (extra.besoin ? prevue : ''), jour, moment, prevue: prevue - (jour === 'hier' ? 1440 : 0),
+    meds, type: extra.besoin ? 'besoin' : 'plan', off: new Set(extra.off || []), reelle: extra.reelle == null ? null : extra.reelle - (jour === 'hier' ? 1440 : 0),
+    etat: extra.etat || (extra.reelle != null || extra.besoin ? 'faite' : null), dose: extra.dose || 1 };
+}
+const SCENARIOS = {
+  s1: { titre:'Mar. 13h00 : midi en retard', now:H(13), prises:() => [
+    P('hier','Matin',H(8),{reelle:H(8,10)}), P('hier','Midi',H(12,30),{reelle:H(12,45)}),
+    P('hier','Soir',H(19,30)), P('hier','Coucher',H(22,30),{reelle:H(22,41)}),
+    P('auj','Matin',H(8),{reelle:H(8,4)}), P('auj','Si besoin',H(10,15),{besoin:'doli',reelle:H(10,15)}),
+    P('auj','Midi',H(12,30)), P('auj','Soir',H(19,30)), P('auj','Coucher',H(22,30)) ] },
+  s2: { titre:'Mar. 21h40 : deux prises en attente', now:H(21,40), prises:() => [
+    P('hier','Matin',H(8),{reelle:H(8,10)}), P('hier','Midi',H(12,30),{reelle:H(12,45)}),
+    P('hier','Soir',H(20),{reelle:H(20,5)}), P('hier','Coucher',H(21,30),{etat:'sautee'}),
+    P('auj','Matin',H(8),{reelle:H(8,4)}), P('auj','Si besoin',H(10,15),{besoin:'doli',reelle:H(10,15)}),
+    P('auj','Midi',H(12,30),{reelle:H(12,52),off:['rami']}), P('auj','Si besoin',H(16,40),{besoin:'doli',reelle:H(16,40)}),
+    P('auj','Soir',H(20)), P('auj','Coucher',H(21,30)) ] },
+  s3: { titre:'Mar. 15h00 : midi manqué, matin sauté', now:H(15), prises:() => [
+    P('hier','Matin',H(8),{reelle:H(8,10)}), P('hier','Midi',H(12,30),{reelle:H(12,45)}),
+    P('hier','Soir',H(19,30),{reelle:H(19,50)}), P('hier','Coucher',H(22,30),{reelle:H(22,41)}),
+    P('auj','Matin',H(8),{etat:'sautee'}), P('auj','Midi',H(12,30)),
+    P('auj','Soir',H(19,30)), P('auj','Coucher',H(22,30)) ] },
+};
+
+/* ===================== état ===================== */
+const S = { scen:'s1', now:0, prises:[], sel:null, edit:null, snack:null, aHier:false, cHier:false };
+function load(k) { S.scen = k; S.now = SCENARIOS[k].now; S.prises = SCENARIOS[k].prises(); S.sel = null; S.edit = null; S.snack = null; S.aHier = false; S.cHier = false; render(); }
+const byId = id => S.prises.find(p => p.id === id);
+
+/* statut déduit */
+function st(p) {
+  if (p.type === 'besoin') return 'besoin';
+  if (p.etat === 'sautee') return 'sautee';
+  if (p.reelle != null) return p.off.size ? 'partie' : 'effectuee';
+  const d = S.now - p.prevue;
+  return d < 0 ? 'avenir' : d < 15 ? 'heure' : d < 120 ? 'retard' : 'manquee';
+}
+const reglee = p => ['effectuee','partie','sautee','besoin'].includes(st(p));
+const figee = p => S.now - p.prevue > 1440;
+const ST_TXT = { avenir:'à venir', heure:'à l\'heure', retard:'en retard', effectuee:'effectuée', partie:'effectuée en partie', sautee:'sautée', manquee:'manquée', besoin:'si besoin' };
+
+/* prise affichée sur l'accueil : la plus ancienne non réglée (hors manquée), sinon la prochaine à venir */
+const pendantes = () => S.prises.filter(p => p.jour === 'auj' && p.type === 'plan' && ['heure','retard'].includes(st(p))).sort((a, b) => a.prevue - b.prevue);
+function courante() {
+  const s = S.sel && byId(S.sel);
+  if (s && !reglee(s) && st(s) !== 'manquee') return s;
+  return pendantes()[0] || S.prises.filter(p => p.jour === 'auj' && st(p) === 'avenir').sort((a, b) => a.prevue - b.prevue)[0] || null;
+}
+
+/* ===================== dessins ===================== */
+const hm = m => { m = ((m % 1440) + 1440) % 1440; return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
+const ecart = d => d < 60 ? `${d} min` : `${Math.floor(d / 60)} h${d % 60 ? ' ' + String(d % 60).padStart(2, '0') : ''}`;
+const frac = q => ({.5:'½', .25:'¼', 1.5:'1½', 2.5:'2½'})[q] || String(q);
+const plur = (q, u) => q > 1 ? u + 's' : u;
+const qtxt = (m, dose = 1) => { const q = m.q * dose; return m.prod ? `${frac(q)} ${m.u} de ${m.prod}` : `${frac(q)} ${plur(q, m.u)}`; };
+const svgPill = (id, sz, m) => `<svg width="${sz}" height="${sz}" viewBox="0 0 32 32" style="--a:${m.a};--b:${m.b || '#fff'}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const silhouette = sz => `<svg width="${sz}" height="${sz}" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10.5" fill="none" stroke="#16140F" stroke-width="2.2" stroke-dasharray="3 3"/></svg>`;
+function dose(m, sz, d = 1) {
+  const q = m.q * d;
+  if (!m.f) return `<span class="dose">${silhouette(sz)}</span>`;
+  if (q < 1) return `<span class="dose">${svgPill('p-half', sz, m)}</span>`;
+  if (q <= 3 && Number.isInteger(q)) return `<span class="dose">${Array.from({length:q}, (_, i) => `<span style="margin-left:${i ? -sz * .28 : 0}px">${svgPill(m.f, sz, m)}</span>`).join('')}</span>`;
+  return `<span class="dose">${svgPill(m.f, sz, m)}<span class="x">×${frac(q)}</span></span>`;
+}
+const icon = (id, s = 15) => `<svg style="width:${s}px;height:${s}px" aria-hidden="true"><use href="#${id}"/></svg>`;
+function rond(p, extra = '') {
+  const s = st(p);
+  const inner = s === 'effectuee' ? icon('i-check') : s === 'sautee' ? icon('i-close', 13) : s === 'manquee' ? '<b style="font-size:13px;line-height:1">!</b>' : '';
+  return `<i class="rd ${s}${figee(p) ? ' figee' : ''} ${extra}">${inner}</i>`;
+}
+// petite ligne d'état sous un moment
+function detail(p) {
+  const s = st(p);
+  if (s === 'effectuee') return `à ${hm(p.reelle)}`;
+  if (s === 'partie') return `à ${hm(p.reelle)}, sans ${[...p.off].map(k => MED[k].n.split(' ')[0]).join(', ')}`;
+  if (s === 'retard') return `+${ecart(S.now - p.prevue)}`;
+  if (s === 'besoin') return `à ${hm(p.reelle)}`;
+  return ST_TXT[s];
+}
+
+/* ===================== morceaux communs ===================== */
+const statusBar = () => `<div class="status"><span>${hm(S.now).replace('h', ':')}</span><i class="cam"></i><svg viewBox="0 0 46 12" aria-hidden="true"><path d="M1 10h2v1H1zM5 8h2v3H5zM9 5h2v6H9zM13 2h2v9h-2z" fill="#16140F"/><rect x="24" y="1.5" width="18" height="9" rx="2.5" fill="none" stroke="#16140F" stroke-width="1.5"/><rect x="26" y="3.5" width="11" height="5" rx="1" fill="#16140F"/></svg></div>`;
+const gesture = '<div class="gesture"><i></i></div>';
+const nav = `<nav class="nav"><a href="#" aria-current="page"><svg><use href="#i-today"/></svg><span>Aujourd'hui</span></a><a href="#"><svg><use href="#i-stock"/></svg><span>Stock</span></a><a href="#"><svg><use href="#i-pharma"/></svg><span>Pharmacie</span></a><a href="#"><svg><use href="#i-histo"/></svg><span>Historique</span></a></nav>`;
+const phone = (cls, inner) => `<div class="phone ${cls}"><div class="screen">${inner}</div></div>`;
+const snack = () => S.snack ? `<div class="ink snack show"><span>${S.snack.txt}</span><button class="undo" data-act="modifier" data-id="${S.snack.id}">Modifier</button></div>` : '';
+
+function holdBtn(p) {
+  const n = p.meds.length, off = p.off.size;
+  const lbl = off === n ? `Maintiens pour sauter (0/${n})` : off ? `Maintiens (${n - off}/${n})` : 'Maintiens';
+  const humeur = ['retard','heure'].includes(st(p)) ? 'inquiete' : 'attente';
+  return `<div class="holdcol"><button class="hold${off ? ' part' : ''}" data-hold="${p.id}" aria-label="Maintenir pour noter la prise"><span class="ink disc"></span><svg class="ring" viewBox="0 0 236 236" aria-hidden="true"><circle cx="118" cy="118" r="112"/></svg><svg class="mascot" viewBox="0 0 160 160" style="--a:var(--corail);--b:#fff" aria-hidden="true"><use href="#m-caps"/><use href="#m-caps-${humeur}"/></svg></button><div class="hold-lbl">${lbl}</div></div>`;
+}
+// tuile : data-k = clé du médicament ; scope = 'acc' (accueil) ou 'edit' (modification)
+function tile(p, k, i, offSet, scope, sz = 34, last = false) {
+  const m = MED[k], off = offSet.has(k);
+  return `<label class="ink tile${last ? ' wide' : ''}"><input type="checkbox" ${off ? '' : 'checked'} data-k="${k}" data-scope="${scope}" data-id="${p.id}">${dose(m, sz, scope === 'edit' ? S.edit.dose : p.dose)}<span class="lbls"><b>${m.n}</b><span class="q">${qtxt(m, scope === 'edit' ? S.edit.dose : p.dose)}</span></span><svg class="barre" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="3" y1="92" x2="97" y2="8" vector-effect="non-scaling-stroke"/></svg></label>`;
+}
+const tiles = (p, offSet, scope, sz = 34, cls = '') => `<div class="tiles ${cls}" role="group">${p.meds.map((k, i) => tile(p, k, i, offSet, scope, sz, i === p.meds.length - 1 && p.meds.length % 2 === 1)).join('')}</div>`;
+
+// tête de l'accueil pour la prise courante
+function tete(p) {
+  const s = st(p);
+  const tg = s === 'retard' ? `<span class="tag late">+${ecart(S.now - p.prevue)}</span>` : s === 'heure' ? '<span class="tag late">maintenant</span>' : `<span class="tag">dans ${ecart(p.prevue - S.now)}</span>`;
+  const pend = pendantes().filter(x => x.id !== p.id);
+  const puis = pend.length ? `<div class="puis">puis <u data-act="choisir" data-id="${pend[0].id}">${pend[0].moment} ${hm(pend[0].prevue)}</u></div>` : '';
+  const avant = s === 'avenir' && pendantes().length === 0 && !S.sel ? '' : s === 'avenir' ? '<div class="avant">Avant l\'heure : pas de rappel pour celle-ci.</div>' : '';
+  return `<div class="head"><div class="txt"><h2 class="t-display" style="margin:0">${p.moment}</h2><div class="sub">${hm(p.prevue)} · ${tg}</div>${puis}${avant}</div>${holdBtn(p)}</div>`;
+}
+const finJournee = () => `<div class="fin"><svg viewBox="0 0 160 160" style="--a:var(--perv)" aria-hidden="true"><use href="#m-tab"/><use href="#m-tab-contente"/></svg><div class="t-title">Plus rien à prendre</div><div class="hand">Toutes les prises du jour sont réglées.</div></div>`;
+const restantes = () => { const n = S.prises.filter(p => p.jour === 'auj' && p.type === 'plan' && !reglee(p) && st(p) !== 'manquee').length; return n ? `${n} prise${n > 1 ? 's' : ''} sur 4 à faire` : 'journée faite'; };
+const besoinBtn = () => `<div class="besoin-btn"><button class="linkbtn" data-act="besoin">${icon('i-plus', 16)} Si besoin</button></div>`;
+
+/* ===================== écran de modification : contenu commun ===================== */
+function ouvrirEdit(id) {
+  const p = byId(id);
+  S.snack = null;
+  // une prise manquée s'ouvre avec rien de coché et l'heure prévue : on coche ce qu'on a pris
+  const manq = st(p) === 'manquee';
+  S.edit = { id, off: manq ? new Set(p.meds) : new Set(p.etat === 'sautee' ? p.meds : p.off), reelle: p.reelle ?? Math.min(p.prevue, S.now), dose: p.dose };
+  render();
+}
+function heureCtl() {
+  const e = S.edit, p = byId(e.id);
+  const max = e.reelle + 5 > S.now;
+  return `<div class="ink heure"><div><span class="l">Pris à</span><span class="max">${max ? 'pas après maintenant' : p.type === 'plan' ? 'prévue à ' + hm(p.prevue) : ''}</span></div><div class="st"><button class="stp" data-act="h-" aria-label="5 minutes plus tôt">${icon('i-minus', 18)}</button><span class="v">${hm(e.reelle)}</span><button class="stp" data-act="h+" ${max ? 'disabled' : ''} aria-label="5 minutes plus tard">${icon('i-plus', 18)}</button></div></div>`;
+}
+function doseCtl() {
+  const e = S.edit, m = MED[byId(e.id).meds[0]];
+  return `<div class="ink heure"><div><span class="l">Dose</span><span class="max">${qtxt(m, e.dose)}</span></div><div class="dosestp"><button class="stp" data-act="d-" ${e.dose <= .5 ? 'disabled' : ''} aria-label="Un demi en moins">${icon('i-minus', 18)}</button><span class="v">${frac(e.dose * m.q)}</span><button class="stp" data-act="d+" aria-label="Un demi en plus">${icon('i-plus', 18)}</button></div></div>`;
+}
+const figeeMsg = p => `<div class="ink figee"><b>Figée</b> : plus de 24 h après l'heure prévue (${hm(p.prevue)} ${p.jour === 'hier' ? 'hier' : ''}). On ne peut plus la modifier. Pour corriger une boîte, passe par Stock, puis « Corriger ».</div>`;
+function editTitre(p) {
+  const jour = p.jour === 'hier' ? 'hier ' : '';
+  return p.type === 'besoin' ? `${MED[p.meds[0]].n.split(' ')[0]}, si besoin` : `${p.moment} ${jour}${hm(p.prevue)}`;
+}
+const editMeta = p => {
+  const s = st(p);
+  if (figee(p)) return `${ST_TXT[s]}${p.reelle != null ? ' à ' + hm(p.reelle) : ''}`;
+  if (s === 'manquee') return 'manquée : coche ce que tu as pris, et quand.';
+  if (s === 'sautee') return 'sautée : coche ce que tu as pris, et quand.';
+  if (s === 'besoin') return `notée à ${hm(p.reelle)} · modifiable jusqu'à ${p.jour === 'hier' ? 'aujourd\'hui' : 'demain'} ${hm(p.prevue)}`;
+  return `${ST_TXT[s]} à ${hm(p.reelle)} · modifiable jusqu'à ${p.jour === 'hier' ? 'aujourd\'hui' : 'demain'} ${hm(p.prevue)}`;
+};
+const peutAnnuler = p => reglee(p);
+function enregistrer() {
+  const e = S.edit, p = byId(e.id);
+  if (st(p) === 'manquee' && e.off.size === p.meds.length) { S.edit = null; render(); return; } // rien coché : elle reste manquée
+  p.off = new Set(e.off); p.dose = e.dose;
+  if (p.type === 'plan' && e.off.size === p.meds.length) { p.etat = 'sautee'; p.reelle = null; }
+  else { p.etat = 'faite'; p.reelle = e.reelle; }
+  S.edit = null; render();
+}
+function annulerPrise() {
+  const p = byId(S.edit.id);
+  if (p.type === 'besoin') S.prises = S.prises.filter(x => x !== p);
+  else { p.etat = null; p.reelle = null; p.off = new Set(); }
+  S.edit = null; render();
+}
+
+/* ===================== A : frise en bas, feuille du bas ===================== */
+function A() {
+  const p = courante();
+  const jour = S.aHier ? 'hier' : 'auj';
+  const mom = S.prises.filter(x => x.jour === jour && x.type === 'plan');
+  const bes = S.prises.filter(x => x.jour === jour && x.type === 'besoin');
+  const pos = m => ((((m % 1440) + 1440) % 1440) - 360) / (1440 - 360) * 100; // piste de 6h à minuit
+  const frise = `<div class="ink A-frise${S.aHier ? ' hier' : ''}">
+    <div class="row">${mom.map(x => `<button class="m" data-act="frise" data-id="${x.id}" aria-label="${x.moment}, ${ST_TXT[st(x)]}">${rond(x, p && x.id === p.id && !S.aHier ? 'sel-ring' : '')}${x.moment}<small>${hm(x.prevue)}<br>${figee(x) ? 'figée' : detail(x)}</small></button>`).join('')}</div>
+    <div class="foot"><div class="track"><span class="lbl">${S.aHier ? 'hier, lundi 21' : bes.length ? '' : 'si besoin : rien'}</span>${!S.aHier ? `<span class="now" style="left:${pos(S.now)}%"></span>` : ''}${bes.map(x => `<button class="bm" data-act="frise" data-id="${x.id}" style="left:${pos(x.reelle)}%" aria-label="Doliprane si besoin à ${hm(x.reelle)}"><i class="rd besoin"></i>${hm(x.reelle)}</button>`).join('')}</div><button class="linkbtn" data-act="a-hier">${S.aHier ? 'Aujourd\'hui' : 'Hier'}</button></div>
+  </div>`;
+  let sheet = '';
+  if (S.edit) {
+    const e = S.edit, q = byId(e.id), fg = figee(q);
+    sheet = `<div class="scrim" data-act="fermer"></div><div class="sheet" role="dialog" aria-label="Modifier la prise">
+      <div class="grab"></div>
+      <div style="display:flex;align-items:center;gap:10px">${rond(q)}<h2 class="t-title">${editTitre(q)}</h2></div>
+      <div class="meta">${editMeta(q)}</div>
+      ${fg ? figeeMsg(q) : `${q.type === 'besoin' ? doseCtl() : ''}${heureCtl()}
+      <div style="margin-top:14px">${tiles(q, e.off, 'edit', 30, 'compact' + (q.type === 'besoin' ? ' lock' : ''))}</div>
+      <div class="acts"><button class="ink btn dark" data-act="enregistrer">Enregistrer</button>${peutAnnuler(q) ? '<button class="linkbtn danger" data-act="annuler">Annuler la prise</button>' : ''}</div>`}
+      ${fg ? '<div class="acts"><button class="ink btn small" data-act="fermer">Fermer</button></div>' : ''}
+    </div>`;
+  }
+  const acc = phone('jaune vA', statusBar() + `<div class="body"><div class="pad">
+    <div class="top"><span>Mar. 22 déc.</span><span class="hand">${restantes()}</span></div>
+    ${p ? tete(p) + tiles(p, p.off, 'acc') : finJournee()}
+    <div class="A-line"><span class="hint">${p ? 'Touche ce que tu n\'as pas pris.' : ''}</span><button class="linkbtn" data-act="besoin">${icon('i-plus', 16)} Si besoin</button></div>
+    ${frise}
+  </div></div>` + snack() + nav + gesture + sheet);
+  return [['Accueil, frise en bas ; une prise réglée s\'ouvre en feuille du bas', acc]];
+}
+
+/* ===================== B : frise en haut, la prise s'ouvre dans l'accueil ===================== */
+function B() {
+  const p = courante();
+  const chip = x => {
+    const on = S.edit ? S.edit.id === x.id : p && x.id === p.id;
+    if (x.type === 'besoin') return `<button class="ink pill c bs${on ? ' on' : ''}${figee(x) ? ' fg' : ''}" data-act="frise" data-id="${x.id}">${rond(x)}<span><b>Doliprane</b><small>${hm(x.reelle)}</small></span></button>`;
+    return `<button class="ink pill c${on ? ' on' : ''}${figee(x) ? ' fg' : ''}" data-act="frise" data-id="${x.id}">${rond(x)}<span><b>${x.moment} ${hm(x.prevue)}</b><small>${figee(x) ? 'figée' : detail(x)}</small></span></button>`;
+  };
+  const tri = arr => arr.sort((a, b) => (a.reelle ?? a.prevue) - (b.reelle ?? b.prevue));
+  const rib = `<div class="B-rib" id="rib">${tri(S.prises.filter(x => x.jour === 'hier')).map(chip).join('')}<span class="sep" id="ribauj">aujourd'hui</span>${tri(S.prises.filter(x => x.jour === 'auj')).map(chip).join('')}</div>`;
+  let main;
+  if (S.edit) {
+    const e = S.edit, q = byId(e.id), fg = figee(q);
+    main = `<div class="ink B-edit-band">${icon('i-edit', 18)} Modifier la prise<button class="x" data-act="fermer" aria-label="Fermer">${icon('i-close', 20)}</button></div>
+      <div class="head"><div class="txt"><h2 class="t-headline" style="margin:0">${editTitre(q)}</h2><div class="sub">${editMeta(q)}</div></div></div>
+      ${fg ? figeeMsg(q) : `${q.type === 'besoin' ? doseCtl() : ''}${heureCtl()}
+      ${tiles(q, e.off, 'edit', 34, q.type === 'besoin' ? 'lock' : '')}
+      <div class="B-acts">${peutAnnuler(q) ? '<button class="linkbtn danger" data-act="annuler">Annuler la prise</button>' : '<span></span>'}<button class="ink btn" data-act="enregistrer">Enregistrer</button></div>`}`;
+  } else {
+    main = p ? tete(p) + tiles(p, p.off, 'acc') + '<div class="hint">Touche un médicament que tu n\'as pas pris.</div>' : finJournee();
+    main += besoinBtn();
+  }
+  const acc = phone('jaune', statusBar() + `<div class="body"><div class="pad">
+    <div class="top"><span>Mar. 22 déc.</span><span class="hand">${restantes()}</span></div>
+    ${rib}
+    ${main}
+  </div></div>` + snack() + nav + gesture);
+  return [['Accueil, frise en haut ; une prise réglée s\'ouvre à la place de la prise du moment', acc]];
+}
+
+/* ===================== C : carnet de la journée, page de modification ===================== */
+function C() {
+  if (S.edit) {
+    const e = S.edit, q = byId(e.id), fg = figee(q);
+    const meds = `<div class="ink C-meds">${q.meds.map(k => `<label class="C-med">${dose(MED[k], 30, e.dose)}<span class="w"><b>${MED[k].n}</b><span>${qtxt(MED[k], e.dose)}</span></span><input type="checkbox" ${e.off.has(k) ? '' : 'checked'} data-k="${k}" data-scope="edit" data-id="${q.id}" ${q.type === 'besoin' || fg ? 'disabled' : ''}></label>`).join('')}</div>`;
+    const page = phone('C-page', statusBar() + `<div class="body">
+      <div class="bar"><button class="back" data-act="fermer" aria-label="Retour">${icon('i-arrow', 22)}</button><h2 class="t-headline">${editTitre(q)}</h2></div>
+      <div class="meta">${editMeta(q)}</div>
+      ${fg ? `<div class="sec">${figeeMsg(q)}</div><div class="sec"><h3>Ce qui a été noté</h3>${meds}</div>` : `
+      <div class="sec"><h3>Heure</h3>${heureCtl()}</div>
+      ${q.type === 'besoin' ? `<div class="sec"><h3>Dose</h3>${doseCtl()}</div>` : ''}
+      <div class="sec"><h3>${q.type === 'besoin' ? 'Médicament' : 'Ce que tu as pris'}</h3>${meds}</div>`}
+    </div>${fg ? '' : `<div class="foot"><button class="ink btn" data-act="enregistrer">Enregistrer</button>${peutAnnuler(q) ? '<button class="linkbtn danger" data-act="annuler">Annuler la prise</button>' : ''}</div>`}` + gesture);
+    return [['Page « Modifier », ouverte depuis le carnet ou la snackbar', page]];
+  }
+  const p = courante();
+  const row = x => {
+    const on = p && x.id === p.id;
+    if (x.type === 'besoin') return `<button class="C-row bs${figee(x) ? ' fg' : ''}" data-act="frise" data-id="${x.id}"><span class="t">${hm(x.reelle)}</span>${rond(x)}<span class="w"><b>Doliprane 1000 mg, si besoin</b></span>${icon('i-chev', 18)}</button>`;
+    const d = figee(x) ? `${ST_TXT[st(x)]} · figée` : st(x) === 'avenir' ? `à venir · ${x.meds.length} médicament${x.meds.length > 1 ? 's' : ''}` : st(x) === 'retard' ? `en retard, +${ecart(S.now - x.prevue)}` : st(x) === 'heure' ? 'maintenant' : st(x) === 'manquee' ? 'manquée · touche pour noter' : st(x) === 'sautee' ? 'sautée' : `${ST_TXT[st(x)]} ${detail(x)}`;
+    return `<button class="C-row${on ? ' on' : ''}${figee(x) ? ' fg' : ''}" data-act="frise" data-id="${x.id}"><span class="t">${hm(x.prevue)}</span>${rond(x)}<span class="w"><b>${x.moment}${on ? ' · sur l\'accueil' : ''}</b><span>${d}</span></span>${reglee(x) || st(x) === 'manquee' ? icon('i-chev', 18) : ''}</button>`;
+  };
+  const tri = arr => arr.sort((a, b) => (a.reelle ?? a.prevue) - (b.reelle ?? b.prevue));
+  const hier = tri(S.prises.filter(x => x.jour === 'hier'));
+  const ouvertes = hier.filter(x => !figee(x)).length;
+  const acc = phone('jaune', statusBar() + `<div class="body"><div class="pad">
+    <div class="top"><span>Mar. 22 déc.</span><span class="hand">${restantes()}</span></div>
+    ${p ? tete(p) + tiles(p, p.off, 'acc') + '<div class="hint">Touche un médicament que tu n\'as pas pris.</div>' : finJournee()}
+    ${besoinBtn()}
+    <div class="C-day">
+      <h3><span>Ma journée</span><button class="linkbtn" data-act="c-hier">${S.cHier ? 'Cacher hier' : `Hier (${ouvertes} encore modifiable${ouvertes > 1 ? 's' : ''})`}</button></h3>
+      ${S.cHier ? `<div class="ink C-list" style="margin-bottom:12px">${hier.map(row).join('')}</div>` : ''}
+      <div class="ink C-list">${tri(S.prises.filter(x => x.jour === 'auj')).map(row).join('')}</div>
+    </div>
+  </div></div>` + snack() + nav + gesture);
+  return [['Accueil, carnet de la journée en liste sous les tuiles', acc]];
+}
+
+/* ===================== variantes ===================== */
+const V = {
+  A: { nom:'Frise et feuille du bas', f:A, notes:`
+    <ul>
+      <li><b>La frise reste en bas</b>, comme aujourd'hui : quatre ronds, et sous chacun l'heure prévue puis ce qui s'est passé (« à 8h04 », « +30 min », « sautée »). La prise affichée sur l'accueil est entourée de citron.</li>
+      <li><b>Les « si besoin »</b> sont de petits ronds pervenche sur une piste de 6h à minuit, avec un trait corail pour l'heure actuelle.</li>
+      <li><b>Toucher un rond</b> : une prise non réglée passe sur l'accueil (même à venir) ; une prise réglée, manquée ou un « si besoin » ouvre la <b>feuille du bas</b> : heure, tuiles à recocher ou décocher, « Enregistrer », « Annuler la prise ».</li>
+      <li><b>Hier</b> : un lien dans la frise la bascule sur la veille, prises figées grisées.</li>
+    </ul>
+    <div class="ink q"><b>À juger</b> : quatre ronds et une piste suffisent-ils pour lire la journée ? La feuille du bas, qui laisse voir l'accueil derrière, est-elle assez claire pour ne pas la confondre avec la prise du moment ?</div>` },
+  B: { nom:'Frise en haut, prise en place', f:B, notes:`
+    <ul>
+      <li><b>La frise monte en haut</b>, en ruban de pastilles qu'on fait défiler : hier à gauche (glisser vers la droite), aujourd'hui, les « si besoin » à leur place dans l'ordre des heures. Elle sert d'onglets : la pastille citron est la prise affichée en dessous.</li>
+      <li><b>Pas d'écran à part</b> : toucher une prise réglée la montre à la place de la prise du moment, en mode « Modifier » (bandeau, heure, tuiles, « Enregistrer »). La croix revient à la prise du moment.</li>
+      <li>Avantage : un seul endroit, les mêmes tuiles pour noter et pour corriger. Risque : confondre « je corrige midi » et « je note le soir ».</li>
+    </ul>
+    <div class="ink q"><b>À juger</b> : la frise en haut est-elle plus utile qu'en bas, au prix de la place sous le pouce ? Le mode « Modifier » dans l'accueil se distingue-t-il assez ?</div>` },
+  C: { nom:'Carnet de la journée', f:C, notes:`
+    <ul>
+      <li><b>La frise devient une liste</b> sous les tuiles, « Ma journée » : une ligne par prise dans l'ordre des heures, avec son statut écrit en entier (« effectuée à 8h04 », « manquée · touche pour noter »). Les « si besoin » sont des lignes plus fines entre les moments.</li>
+      <li><b>Hier</b> se déplie au-dessus, avec le nombre de prises encore modifiables.</li>
+      <li><b>Modifier ouvre une page</b> avec retour : heure, liste à cocher (pas de tuiles), « Enregistrer » et « Annuler la prise » en bas. La snackbar « Modifier » mène au même endroit.</li>
+    </ul>
+    <div class="ink q"><b>À juger</b> : la liste, plus lisible mais plus longue, pousse l'accueil à défiler dès cinq médicaments. Une vraie page pour modifier est-elle plus rassurante qu'une feuille du bas ?</div>` },
+};
+const KEYS = Object.keys(V);
+let cle = new URLSearchParams(location.search).get('variant');
+if (!V[cle]) cle = 'A';
+
+function etatTable() {
+  const rows = S.prises.slice().sort((a, b) => a.prevue - b.prevue).map(p => `<tr><td>${p.jour === 'hier' ? 'hier ' : ''}${p.type === 'besoin' ? 'si besoin' : p.moment} ${hm(p.prevue)}</td><td>${ST_TXT[st(p)]}${figee(p) ? ', figée' : ''}${p.reelle != null ? ` · réelle ${hm(p.reelle)}` : ''}${p.off.size ? ` · non pris : ${[...p.off].join(', ')}` : ''}${p.type === 'besoin' ? ` · dose ×${frac(p.dose)}` : ''}</td></tr>`).join('');
+  const c = courante();
+  return `<div class="ink etat"><b>État (heure du téléphone ${hm(S.now)})</b> · sur l'accueil : ${c ? c.moment : 'rien'}${S.edit ? ` · en modification : ${editTitre(byId(S.edit.id))}` : ''}<table>${rows}</table></div>`;
+}
+
+function render() {
+  const v = V[cle];
+  const phones = v.f().map(([cap, html]) => `<div class="col"><div class="cap">${cap}</div>${html}</div>`).join('');
+  document.getElementById('page').innerHTML = phones + `<aside class="notes"><h1 class="t-headline">${cle} · <span class="hl">${v.nom}</span></h1>
+    <p class="hand">Maintiens la pastille, décoche des tuiles, touche la frise, ouvre « Modifier ». Les règles sont celles déjà décidées ; seul l'aspect est en jeu.</p>
+    ${v.notes}
+    <div class="scen">${Object.entries(SCENARIOS).map(([k, s]) => `<button class="ink btn small" data-act="scen" data-k="${k}" aria-pressed="${S.scen === k}">${s.titre}</button>`).join('')}</div>
+    ${etatTable()}</aside>`;
+  document.getElementById('vlabel').innerHTML = `${cle} <span>(${v.nom})</span> · ${KEYS.indexOf(cle) + 1}/${KEYS.length}`;
+  const rib = document.getElementById('rib'), m = document.getElementById('ribauj');
+  if (rib && m && !rib.dataset.done) rib.scrollLeft = m.offsetLeft - 20;
+}
+function go(d) {
+  cle = KEYS[(KEYS.indexOf(cle) + d + KEYS.length) % KEYS.length];
+  const u = new URL(location); u.searchParams.set('variant', cle); history.replaceState(null, '', u);
+  load(S.scen);
+}
+document.getElementById('prev').onclick = () => go(-1);
+document.getElementById('next').onclick = () => go(1);
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,[contenteditable]')) return;
+  if (e.key === 'ArrowLeft') go(-1);
+  if (e.key === 'ArrowRight') go(1);
+});
+
+/* ===================== interactions ===================== */
+let snackT;
+function montrerSnack(txt, id) { S.snack = { txt, id }; clearTimeout(snackT); snackT = setTimeout(() => { S.snack = null; render(); }, 8000); }
+document.addEventListener('change', e => {
+  const b = e.target.closest('[data-k]'); if (!b) return;
+  const k = b.dataset.k;
+  if (b.dataset.scope === 'edit') { b.checked ? S.edit.off.delete(k) : S.edit.off.add(k); }
+  else { const p = byId(b.dataset.id); b.checked ? p.off.delete(k) : p.off.add(k); }
+  render();
+});
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  e.preventDefault();
+  const id = a.dataset.id;
+  ({
+    scen: () => load(a.dataset.k),
+    frise: () => {
+      const p = byId(id);
+      if (reglee(p) || st(p) === 'manquee') ouvrirEdit(id);
+      else { S.sel = id; S.edit = null; render(); }
+    },
+    choisir: () => { S.sel = id; render(); },
+    modifier: () => ouvrirEdit(id),
+    fermer: () => { S.edit = null; render(); },
+    enregistrer, annuler: annulerPrise,
+    'h-': () => { S.edit.reelle -= 5; render(); },
+    'h+': () => { S.edit.reelle = Math.min(S.edit.reelle + 5, S.now); render(); },
+    'd-': () => { S.edit.dose = Math.max(.5, S.edit.dose - .5); render(); },
+    'd+': () => { S.edit.dose += .5; render(); },
+    'a-hier': () => { S.aHier = !S.aHier; render(); },
+    'c-hier': () => { S.cHier = !S.cHier; render(); },
+    besoin: () => { const p = P('auj', 'Si besoin', S.now, {besoin:'doli', reelle:S.now}); p.id += 'x' + Date.now(); S.prises.push(p); montrerSnack(`Doliprane noté à ${hm(S.now)}`, p.id); render(); },
+  })[a.dataset.act]?.();
+});
+let t;
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest('[data-hold]'); if (!h) return;
+  e.preventDefault(); h.classList.add('holding');
+  const p = byId(h.dataset.hold);
+  t = setTimeout(() => {
+    if (p.off.size === p.meds.length) { p.etat = 'sautee'; montrerSnack(`${p.moment} sautée`, p.id); }
+    else { p.etat = 'faite'; p.reelle = S.now; montrerSnack(`${p.moment} noté à ${hm(S.now)}${p.off.size ? ', sans ' + [...p.off].map(k => MED[k].n.split(' ')[0]).join(', ') : ''}`, p.id); }
+    S.sel = null; render();
+  }, 1100);
+  const stop = () => { clearTimeout(t); h.classList.remove('holding'); };
+  ['pointerup','pointerleave','pointercancel'].forEach(ev => h.addEventListener(ev, stop, {once:true}));
+});
+load('s1');
+</script>
+</body>
+</html>
