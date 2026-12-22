@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mediplanner - PROTOTYPE alarme qui regroupe plusieurs prises</title>
+<link rel="stylesheet" href="../system/mediplanner.css">
+<!--
+  PROTOTYPE jetable (ticket « Maquette de l'alarme qui regroupe plusieurs prises »).
+  Trois variantes, bascule par ?variant=A|B|C, flèches ← → ou la barre en bas.
+  Base : l'alarme d'une seule prise retenue dans « Maquette de l'écran de prise : est-ce aussi l'écran de l'alarme ? » (variante A).
+  Données figées : mardi 22 déc. 2026, 21h30. Soir réglé à 20h00 (+1h30), Coucher à 21h00 (+30 min) :
+  les deux prises en sont à l'étape alarme en même temps.
+-->
+<style>
+  html{background:var(--lilas)}
+  .page{max-width:1300px;margin:0 auto;padding:36px 24px 110px;display:flex;gap:36px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+  .col{display:flex;flex-direction:column;align-items:center;gap:10px}
+  .cap{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-action)}
+  .notes{flex:1;min-width:300px;max-width:420px}
+  .notes h1{margin:0 0 6px}
+  .notes ul{padding-left:20px;margin:14px 0 0;display:grid;gap:10px}
+  .notes li{font-size:var(--fs-action);line-height:1.45}
+  .notes .q{margin-top:18px;padding:12px 14px;--fill:var(--cream)}
+  .notes .reset{margin-top:14px}
+  .etat{margin-top:16px;padding:10px 14px;--fill:var(--paper);font-size:var(--fs-small);line-height:1.5}
+  .etat b{font-weight:750}
+
+  .switcher{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:100;display:flex;align-items:center;gap:4px;background:#111;color:#fff;border-radius:999px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-family:system-ui,sans-serif}
+  .switcher button{border:0;background:#2a2a2a;color:#fff;width:40px;height:40px;border-radius:50%;cursor:pointer;font-size:18px}
+  .switcher button:hover{background:#444}
+  .switcher .lbl{min-width:300px;text-align:center;font-size:14px;font-weight:600;padding:0 10px}
+  .switcher .lbl span{opacity:.6;font-weight:400}
+
+  .dose{display:inline-flex;align-items:center;flex:none}
+  .dose svg{filter:url(#wobble)}
+  .dose .x{font-family:"Shantell Sans";font-weight:800;margin-left:2px}
+
+  /* écran verrouillé calme */
+  .lock .screen{background:#1d1b2b;color:#fff}
+  .lock .status{color:#fff}
+  .lock .status svg path,.lock .status svg rect{fill:#fff;stroke:#fff}
+  .lockidle{flex:1;display:flex;flex-direction:column;align-items:center;padding-top:70px;gap:6px}
+  .lockidle .clock{font-size:76px;font-weight:300;letter-spacing:-.03em}
+  .lockidle .date{font-size:var(--fs-body);opacity:.8}
+  .lockidle .notifs{margin-top:auto;margin-bottom:24px;display:flex;flex-direction:column;gap:8px}
+  .lockidle .notif{width:316px;background:rgba(255,255,255,.14);border-radius:22px;padding:12px 14px;font-size:var(--fs-small);line-height:1.35}
+  .lockidle .notif b{display:block}
+  .lockidle .replay{margin-bottom:20px}
+  .lockbadge{font-size:var(--fs-caption);font-weight:700;background:rgba(0,0,0,.18);border-radius:999px;padding:1px 8px;margin-left:6px;white-space:nowrap}
+
+  /* alarme : fond commun */
+  .alarm .screen,.alarm .status{background:var(--corail)}
+  .alarm .body{display:flex;flex-direction:column;padding:26px 20px 16px}
+  .alarm .clock{font-size:58px;font-weight:800;letter-spacing:-.04em;line-height:1;text-align:center}
+  .alarm .what{text-align:center;font-family:"Shantell Sans";font-size:var(--fs-body);margin-top:6px}
+  .alarm .acts{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:8px;padding-top:12px}
+  .alarm .acts .btn{width:100%}
+  .alarm .partial{font-family:"Shantell Sans";font-size:var(--fs-small);text-align:center}
+  .alarm .partial u{text-decoration-thickness:2px;cursor:pointer}
+  .meds{display:flex;flex-wrap:wrap;gap:8px 4px;justify-content:space-around}
+  .meds div{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:var(--fs-caption);font-weight:700;text-align:center;line-height:1.1;min-width:70px}
+  .meds div small{font-family:"Shantell Sans";font-weight:500}
+  .noted{display:flex;align-items:center;gap:10px;padding:10px 14px;--fill:var(--menthe);font-weight:750;font-size:var(--fs-small)}
+  .noted svg{width:20px;height:20px;filter:url(#wobble)}
+
+  /* A : cartouches empilés */
+  .A .card{margin-top:12px;padding:10px 10px 10px 12px;--fill:var(--paper);display:flex;align-items:center;gap:8px}
+  .A .card .left{flex:1;min-width:0;cursor:pointer}
+  .A .card .hd{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+  .A .card .hd b{font-size:var(--fs-action);font-weight:800}
+  .A .card .hd span{font-family:"Shantell Sans";font-size:var(--fs-small)}
+  .A .card .meds{justify-content:flex-start}
+  .A .card .meds div{min-width:54px}
+  /* jauge de maintien : vert « pris » au lieu de l'encre, invisible sur l'ombre noire de la pastille */
+  .alarm .hold .ring circle{stroke:var(--menthe);stroke-width:14}
+  .A .card .holdcol .hold-lbl{font-size:var(--fs-caption);margin-top:-4px}
+
+  /* B : une à la fois */
+  .B .tabs{display:flex;gap:8px;justify-content:center;margin-top:12px}
+  .B .tabs button{border:0;background:none;cursor:pointer;font-weight:750;font-size:var(--fs-small);padding:6px 12px;min-height:40px;--fill:var(--paper);--sh:2px}
+  .B .tabs button[aria-current]{--fill:var(--ink);color:var(--jaune)}
+  .B .tabs button.ok{--fill:var(--menthe)}
+  .B .strip{cursor:pointer;margin-top:12px;padding:12px;--fill:var(--paper)}
+  .B .toast{margin-top:10px;text-align:center;font-family:"Shantell Sans";font-size:var(--fs-small);font-weight:700}
+
+  /* C : tout d'un coup */
+  .C .strip{margin-top:14px;padding:6px 12px 10px;--fill:var(--paper)}
+  .C .sec{padding-top:8px;cursor:pointer}
+  .C .sec + .sec{border-top:2px dashed var(--ink);margin-top:8px}
+  .C .sec .hd{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .C .sec .hd b{font-size:var(--fs-action);font-weight:800}
+  .C .sec .hd span{font-family:"Shantell Sans";font-size:var(--fs-small);flex:1}
+  .C .sec .hd .linkbtn{min-height:36px;font-size:var(--fs-small);padding:0 2px}
+  .C .sec.done{opacity:.55}
+  .C .sec.done .meds{display:none}
+
+  /* accueil après déverrouillage (réduit) */
+  .jaune .screen,.jaune .status,.jaune .nav{background:var(--jaune)}
+  .pad{padding:6px 20px 20px}
+  .top{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:var(--fs-action)}
+  .head{display:flex;gap:10px;align-items:center;margin-top:8px}
+  .head .txt{flex:1}
+  .sub{font-family:"Shantell Sans";font-size:var(--fs-body);margin-top:6px}
+  .holdcol{display:flex;flex-direction:column;align-items:center}
+  .tiles{margin-top:16px}
+  .tile{min-height:70px}
+  .tile .lbls span{display:block}
+  .tile:has(input:not(:checked)){--fill:var(--paper)}
+  .tile:has(input:not(:checked)) b{text-decoration:none}
+  .tile:has(input:not(:checked)) .no{display:none}
+  .tile .barre{display:none;position:absolute;inset:-4px -6px;width:calc(100% + 12px);height:calc(100% + 8px);pointer-events:none;z-index:2;overflow:visible;filter:url(#wobble)}
+  .tile .barre line{stroke:#E5322D;stroke-width:5;stroke-linecap:round}
+  .tile:has(input:not(:checked)) .barre{display:block}
+  .hint{font-family:"Shantell Sans";font-size:var(--fs-small);text-align:center;margin-top:12px}
+  .back{margin-top:14px}
+</style>
+</head>
+<body>
+<script src="../system/sprite.js"></script>
+
+<div class="page" id="page"></div>
+
+<div class="switcher" role="toolbar" aria-label="Variantes du prototype">
+  <button id="prev" aria-label="Variante précédente">‹</button>
+  <div class="lbl" id="vlabel"></div>
+  <button id="next" aria-label="Variante suivante">›</button>
+</div>
+
+<script>
+/* ===================== données ===================== */
+const PRISES = [
+  {id:'soir', m:'Soir', prevue:'20h00', retard:'+1h30', meds:[
+    {n:'Atorvastatine 20 mg', q:1, u:'comprimé', f:'p-oval', a:'#FFA6C9'},
+    {n:'Metformine 1000 mg', q:2, u:'comprimé', f:'p-oval', a:'#FFFFFF'},
+    {n:'Ramipril 5 mg', q:.5, u:'comprimé', f:'p-round', a:'#FF8A3D', prod:'Ramipril 10 mg'},
+  ]},
+  {id:'coucher', m:'Coucher', prevue:'21h00', retard:'+30 min', meds:[
+    {n:'Bisoprolol 2,5 mg', q:1, u:'comprimé', f:null},
+    {n:'Zolpidem 10 mg', q:.5, u:'comprimé', f:'p-oval', a:'#FFFFFF'},
+  ]},
+];
+const MAINTENANT = '21:30';
+
+/* ===================== état ===================== */
+// etat par prise : attente | faite | reportee ; vue : alarme | verrou | accueil:<id>
+const S = {};
+function reset() {
+  S.p = Object.fromEntries(PRISES.map(p => [p.id, 'attente']));
+  S.off = {}; S.vue = 'alarme'; S.cur = 0; S.toast = ''; render();
+}
+const enAttente = () => PRISES.filter(p => S.p[p.id] === 'attente');
+function apresAction() {
+  if (!enAttente().length) S.vue = 'verrou';
+  render();
+}
+
+/* ===================== dessins ===================== */
+const frac = q => q === .5 ? '½' : String(q);
+const plur = (q, u) => q > 1 ? u + 's' : u;
+const qtxt = m => m.prod ? `${frac(m.q)} ${m.u} de ${m.prod}` : `${frac(m.q)} ${plur(m.q, m.u)}`;
+const svgPill = (id, sz, m) => `<svg width="${sz}" height="${sz}" viewBox="0 0 32 32" style="--a:${m.a};--b:${m.b||'#fff'}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const silhouette = sz => `<svg width="${sz}" height="${sz}" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10.5" fill="none" stroke="#16140F" stroke-width="2.2" stroke-dasharray="3 3"/></svg>`;
+function dose(m, sz) {
+  if (!m.f) return `<span class="dose">${silhouette(sz)}</span>`;
+  if (m.q < 1) return `<span class="dose">${svgPill('p-half', sz, m)}</span>`;
+  return `<span class="dose">${Array.from({length:m.q}, (_, i) => `<span style="margin-left:${i ? -sz*.28 : 0}px">${svgPill(m.f, sz, m)}</span>`).join('')}</span>`;
+}
+const medsHtml = (p, sz) => `<div class="meds">${p.meds.map(m => `<div>${dose(m, sz)}<span>${m.n.replace(/ \d.*$/, '')}</span><small>${frac(m.q)}</small></div>`).join('')}</div>`;
+
+/* ===================== morceaux communs ===================== */
+const statusBar = (lock = false) => `<div class="status"><span>${MAINTENANT}${lock ? ' <span class="lockbadge">verrouillé</span>' : ''}</span><i class="cam"></i><svg viewBox="0 0 46 12" aria-hidden="true"><path d="M1 10h2v1H1zM5 8h2v3H5zM9 5h2v6H9zM13 2h2v9h-2z" fill="#16140F"/><rect x="24" y="1.5" width="18" height="9" rx="2.5" fill="none" stroke="#16140F" stroke-width="1.5"/><rect x="26" y="3.5" width="11" height="5" rx="1" fill="#16140F"/></svg></div>`;
+const gesture = '<div class="gesture"><i></i></div>';
+const phone = (cls, inner) => `<div class="phone ${cls}"><div class="screen">${inner}</div></div>`;
+const hold = (size, data, mood = 'inquiete') => `<button class="hold" ${data} style="--hs:${size}px" aria-label="Maintenir pour noter"><span class="ink disc"></span><svg class="ring" viewBox="0 0 236 236" aria-hidden="true"><circle cx="118" cy="118" r="112"/></svg><svg class="mascot" viewBox="0 0 160 160" style="--a:var(--corail);--b:#fff" aria-hidden="true"><use href="#m-caps"/><use href="#m-caps-${mood}"/></svg></button>`;
+const noted = p => `<div class="ink noted"><svg><use href="#i-check"/></svg>${p.m} noté à 21h30</div>`;
+const nbAttente = () => enAttente().length;
+const reporterBtn = () => `<button class="ink btn small" data-act="reporter">${nbAttente() > 1 ? `Reporter les ${nbAttente()} prises 15 min` : 'Reporter 15 min'}</button>`;
+
+function lockIdle() {
+  const notifs = PRISES.map(p => {
+    const e = S.p[p.id];
+    if (e === 'faite') return `<div class="notif"><b>mediplanner</b>Prise du ${p.m.toLowerCase()} notée à 21h30${S.off[p.id]?.size ? ', pas tout pris' : ''}.</div>`;
+    if (e === 'reportee') return `<div class="notif"><b>mediplanner</b>${p.m} ${p.prevue} : reporté, l'alarme revient à 21h45.</div>`;
+    return `<div class="notif"><b>mediplanner</b>${p.m} ${p.prevue} : ${p.meds.length} médicaments à prendre.</div>`;
+  }).join('');
+  const reste = PRISES.some(p => S.p[p.id] !== 'faite');
+  return phone('lock', statusBar(true) + `<div class="lockidle"><div class="clock">${MAINTENANT}</div><div class="date">mardi 22 décembre</div><div class="notifs">${notifs}</div>${reste ? '<button class="ink btn small replay" data-act="rejouer">Rejouer l\'alarme (prototype)</button>' : ''}</div>` + gesture);
+}
+
+// accueil après déverrouillage, ouvert sur une prise
+function accueil(id) {
+  const p = PRISES.find(x => x.id === id);
+  const off = S.off[id] ||= new Set();
+  const tiles = p.meds.map((m, i) => `<label class="ink tile${i === p.meds.length - 1 && p.meds.length % 2 ? ' wide' : ''}"><input type="checkbox" ${off.has(i) ? '' : 'checked'} data-med="${id}:${i}">${dose(m, 34)}<span class="lbls"><b>${m.n}</b><span class="q">${qtxt(m)}</span></span><svg class="barre" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="3" y1="92" x2="97" y2="8" vector-effect="non-scaling-stroke"/></svg></label>`).join('');
+  return phone('jaune', statusBar() + `<div class="body"><div class="pad">
+    <div class="top"><span>Mar. 22 déc.</span><span class="hand">ouvert depuis l'alarme</span></div>
+    <div class="head"><div class="txt"><h2 class="t-display" style="margin:0">${p.m}</h2><div class="sub">${p.prevue} · <span class="tag late">${p.retard}</span></div></div><div class="holdcol">${hold(130, `data-hold="${id}" data-partiel`)}<div class="hold-lbl">Maintiens${off.size ? ` (${p.meds.length - off.size}/${p.meds.length})` : ''}</div></div></div>
+    <div class="tiles" role="group">${tiles}</div>
+    <div class="hint">Touche un médicament que tu n'as pas pris.</div>
+    <div style="text-align:center"><button class="linkbtn back" data-act="retour">Revenir à l'alarme (prototype)</button></div>
+  </div></div>` + gesture);
+}
+
+/* ===================== A : cartouches empilés ===================== */
+function A() {
+  const cards = PRISES.map(p => S.p[p.id] === 'faite' ? `<div style="margin-top:12px">${noted(p)}</div>` : `
+    <div class="ink card">
+      <div class="left" data-act="deverrouiller" data-id="${p.id}" role="button" tabindex="0" aria-label="Déverrouiller pour choisir">
+        <div class="hd"><b>${p.m}</b><span>${p.prevue}</span><span class="tag late" style="font-size:var(--fs-caption)">${p.retard}</span></div>
+        ${medsHtml(p, 30)}
+      </div>
+      <div class="holdcol">${hold(84, `data-hold="${p.id}"`)}<div class="hold-lbl">pris</div></div>
+    </div>`).join('');
+  return phone('alarm A', statusBar(true) + `<div class="body">
+    <div class="clock">${MAINTENANT}</div>
+    <div class="what">${nbAttente() > 1 ? `${nbAttente()} prises en retard` : 'Une prise en retard'}</div>
+    ${cards}
+    <div class="acts">${reporterBtn()}<div class="partial">Pas tout pris ? Touche une prise pour déverrouiller.</div></div>
+  </div>` + gesture);
+}
+
+/* ===================== B : une prise à la fois ===================== */
+function B() {
+  const att = enAttente();
+  if (!att.length) return lockIdle();
+  if (!att.includes(PRISES[S.cur]) ) S.cur = PRISES.indexOf(att[0]);
+  const p = PRISES[S.cur];
+  const tabs = PRISES.map((x, i) => `<button class="ink pill${i === S.cur ? '' : ''}${S.p[x.id] === 'faite' ? ' ok' : ''}" ${i === S.cur ? 'aria-current="true"' : ''} data-act="onglet" data-i="${i}" ${S.p[x.id] === 'faite' ? 'disabled' : ''}>${S.p[x.id] === 'faite' ? '✓ ' : ''}${x.m} ${x.prevue}</button>`).join('');
+  return phone('alarm B', statusBar(true) + `<div class="body">
+    <div class="clock">${MAINTENANT}</div>
+    <div class="tabs">${tabs}</div>
+    <div class="what">${p.m} · prévue à ${p.prevue} · <span class="tag" style="background:var(--paper)">${p.retard}</span></div>
+    <div class="ink strip" data-act="deverrouiller" data-id="${p.id}" role="button" tabindex="0">${medsHtml(p, 40)}</div>
+    ${S.toast ? `<div class="toast">${S.toast}</div>` : ''}
+    <div class="acts">
+      ${hold(124, `data-hold="${p.id}"`)}<div class="hold-lbl">Maintiens : ${p.m.toLowerCase()} pris</div>
+      ${reporterBtn()}
+      <div class="partial">Pas tout pris ? <u data-act="deverrouiller" data-id="${p.id}">Déverrouille pour choisir</u></div>
+    </div>
+  </div>` + gesture);
+}
+
+/* ===================== C : tout d'un coup ===================== */
+function C() {
+  const att = enAttente();
+  const secs = PRISES.map(p => {
+    const fait = S.p[p.id] === 'faite';
+    return `<div class="sec${fait ? ' done' : ''}" ${fait ? '' : `data-act="deverrouiller" data-id="${p.id}" role="button" tabindex="0"`}>
+      <div class="hd"><b>${fait ? '✓ ' : ''}${p.m}</b><span style="white-space:nowrap">${p.prevue} · ${fait ? 'noté à 21h30' : p.retard}</span></div>
+      ${medsHtml(p, 36)}${!fait && att.length > 1 ? `<div style="text-align:right"><button class="linkbtn" data-hold="${p.id}" data-mini>maintiens : seulement ${p.m === 'Soir' ? 'le soir' : 'le coucher'}</button></div>` : ''}
+    </div>`;
+  }).join('');
+  const lbl = att.length > 1 ? `Maintiens : tout pris (${att.length} prises)` : `Maintiens : ${att[0].m.toLowerCase()} pris`;
+  return phone('alarm C', statusBar(true) + `<div class="body">
+    <div class="clock">${MAINTENANT}</div>
+    <div class="what">${att.length > 1 ? `${att.length} prises en retard` : 'Une prise en retard'}</div>
+    <div class="ink strip">${secs}</div>
+    <div class="acts">
+      ${hold(124, `data-hold="${att.map(p => p.id).join(',')}"`)}<div class="hold-lbl">${lbl}</div>
+      ${reporterBtn()}
+      <div class="partial">Pas tout pris ? Touche une prise pour déverrouiller.</div>
+    </div>
+  </div>` + gesture);
+}
+
+/* ===================== variantes ===================== */
+const V = {
+  A: { nom:'Cartouches empilés', f:A, notes:`
+    <ul>
+      <li><b>Un cartouche par prise</b>, l'un sous l'autre, du plus ancien au plus récent : moment, heure prévue, retard, dessins. Chaque cartouche a sa petite pastille « pris » à maintenir.</li>
+      <li><b>Valider une prise</b> la réduit à une ligne verte « Soir noté à 21h30 » ; l'autre reste, l'alarme continue. Elle se ferme quand toutes sont réglées ou reportées.</li>
+      <li><b>Un seul « Reporter »</b> en bas, qui reporte toutes les prises encore en attente.</li>
+      <li><b>Pas tout pris</b> : toucher un cartouche déverrouille et ouvre l'accueil sur cette prise.</li>
+    </ul>
+    <div class="ink q"><b>À juger</b> : tout est visible d'un coup, mais les dessins et les pastilles rapetissent. Assez lisible au réveil ? Et avec 3 prises ou 6 médicaments par prise ?</div>` },
+  B: { nom:'Une à la fois', f:B, notes:`
+    <ul>
+      <li><b>L'écran d'une prise, tel que déjà retenu</b>, avec la plus ancienne devant. Des onglets en haut montrent qu'il y en a d'autres et permettent de passer de l'une à l'autre.</li>
+      <li><b>Valider une prise</b> passe à la suivante (« Soir noté, reste le coucher ») ; l'onglet validé devient vert.</li>
+      <li><b>Un seul « Reporter »</b>, qui dit combien de prises il reporte.</li>
+      <li>Avec une seule prise, c'est exactement l'alarme déjà maquettée : rien de nouveau à apprendre.</li>
+    </ul>
+    <div class="ink q"><b>À juger</b> : risque-t-on de valider la prise du soir en croyant que c'était tout, sans voir l'onglet du coucher ?</div>` },
+  C: { nom:'Tout d\'un coup', f:C, notes:`
+    <ul>
+      <li><b>Un seul cartouche</b> découpé par prise, et une seule grande pastille : « tout pris (2 prises) ». Pensé pour le cas courant : on prend tout en une fois.</li>
+      <li><b>Une prise seule</b> : un lien à maintenir dans l'en-tête de chaque prise, « seulement le soir ». Le « Pris » par prise existe, mais en second.</li>
+      <li><b>Un seul « Reporter »</b> pour toutes.</li>
+      <li><b>Pas tout pris</b> : toucher une prise déverrouille et ouvre l'accueil sur elle.</li>
+    </ul>
+    <div class="ink q"><b>À juger</b> : une pastille qui note deux prises d'un coup, est-ce clair ? Est-ce conforme à « un Pris par prise » de l'escalade, ou faut-il le revoir ?</div>` },
+};
+const KEYS = Object.keys(V);
+let cle = new URLSearchParams(location.search).get('variant');
+if (!V[cle]) cle = 'A';
+
+const libelle = e => ({attente:'en alarme', faite:'notée à 21h30', reportee:'reportée à 21h45'})[e];
+function render() {
+  const v = V[cle];
+  let ecran, cap;
+  if (S.vue.startsWith('accueil:')) { ecran = accueil(S.vue.slice(8)); cap = 'Après déverrouillage : l\'accueil sur la prise touchée'; }
+  else if (S.vue === 'verrou' || !enAttente().length) { ecran = lockIdle(); cap = 'L\'alarme s\'est fermée : l\'écran verrouillé'; }
+  else { ecran = v.f(); cap = 'L\'alarme, sur l\'écran verrouillé'; }
+  const etat = PRISES.map(p => `<b>${p.m}</b> (${p.prevue}) : ${libelle(S.p[p.id])}${S.off[p.id]?.size ? `, sans ${[...S.off[p.id]].map(i => p.meds[i].n.split(' ')[0]).join(', ')}` : ''}`).join('<br>');
+  document.getElementById('page').innerHTML = `<div class="col"><div class="cap">${cap}</div>${ecran}</div><aside class="notes"><h1 class="t-headline">${cle} · <span class="hl">${v.nom}</span></h1><p class="hand">Mardi 22 déc., 21h30. Soir réglé à 20h00, coucher à 21h00 : les deux prises sonnent en même temps.</p>${v.notes}<div class="ink etat">${etat}</div><button class="ink btn small reset" data-act="reset">Recommencer</button></aside>`;
+  document.getElementById('vlabel').innerHTML = `${cle} <span>(${v.nom})</span> · ${KEYS.indexOf(cle) + 1}/${KEYS.length}`;
+}
+function go(d) {
+  cle = KEYS[(KEYS.indexOf(cle) + d + KEYS.length) % KEYS.length];
+  const u = new URL(location); u.searchParams.set('variant', cle); history.replaceState(null, '', u);
+  reset();
+}
+document.getElementById('prev').onclick = () => go(-1);
+document.getElementById('next').onclick = () => go(1);
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,[contenteditable]')) return;
+  if (e.key === 'ArrowLeft') go(-1);
+  if (e.key === 'ArrowRight') go(1);
+});
+
+/* ===================== interactions ===================== */
+document.addEventListener('change', e => {
+  const b = e.target.closest('[data-med]'); if (!b) return;
+  const [id, i] = b.dataset.med.split(':');
+  b.checked ? S.off[id].delete(+i) : S.off[id].add(+i); render();
+});
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-hold]')) return;
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  e.preventDefault();
+  ({
+    reset,
+    reporter: () => { enAttente().forEach(p => S.p[p.id] = 'reportee'); S.vue = 'verrou'; S.toast = ''; render(); },
+    rejouer: () => { PRISES.forEach(p => { if (S.p[p.id] === 'reportee') S.p[p.id] = 'attente'; }); S.vue = 'alarme'; render(); },
+    deverrouiller: () => { S.vue = 'accueil:' + a.dataset.id; render(); },
+    retour: () => { S.vue = 'alarme'; render(); },
+    onglet: () => { S.cur = +a.dataset.i; S.toast = ''; render(); },
+  })[a.dataset.act]?.();
+});
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest('[data-hold]'); if (!h) return;
+  e.preventDefault(); h.classList.add('holding');
+  if (h.dataset.mini !== undefined) h.style.background = 'var(--citron)';
+  const ids = h.dataset.hold.split(',');
+  const t = setTimeout(() => {
+    ids.forEach(id => S.p[id] = 'faite');
+    const p = PRISES.find(x => x.id === ids[0]);
+    const reste = enAttente();
+    S.toast = reste.length ? `${p.m} noté. Reste : ${reste.map(x => x.m.toLowerCase()).join(', ')}.` : '';
+    if ('partiel' in h.dataset) S.vue = reste.length ? 'alarme' : 'verrou';
+    else ids.forEach(id => S.off[id] = new Set());
+    apresAction();
+  }, 1100);
+  const stop = () => { clearTimeout(t); h.classList.remove('holding'); h.style.background = ''; };
+  ['pointerup','pointerleave','pointercancel'].forEach(ev => h.addEventListener(ev, stop, {once:true}));
+});
+reset();
+</script>
+</body>
+</html>
