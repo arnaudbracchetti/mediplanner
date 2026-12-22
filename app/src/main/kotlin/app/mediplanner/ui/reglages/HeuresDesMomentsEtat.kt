@@ -5,7 +5,7 @@ import app.mediplanner.core.HeuresReglees
 import app.mediplanner.core.Moment
 import app.mediplanner.ui.heure
 import app.mediplanner.ui.ordonnances.OptionJour
-import kotlinx.datetime.DayOfWeek
+import app.mediplanner.ui.ordonnances.optionsJours
 import kotlinx.datetime.LocalTime
 
 /** Un moment et son [heure] (« 8h00 ») ; [valeur] ouvre le sélecteur d'heure sur l'heure actuelle. */
@@ -32,15 +32,15 @@ data class RefusHeure(val moment: Moment, val alternative: Boolean)
 fun sectionHeures(heures: HeuresReglees, refus: RefusHeure? = null): SectionHeures {
     val alternatives = heures.alternatives
     return SectionHeures(
-        habituelles = lignes(heures.habituelles),
+        habituelles = heuresDuJeu(heures.habituelles),
         alternativesActives = alternatives != null,
         explicationAlternatives = if (alternatives != null) {
             "Les jours cochés, les rappels suivent ces heures-là."
         } else {
             "Par exemple pour se lever plus tard le week-end."
         },
-        jours = if (alternatives == null) emptyList() else DayOfWeek.entries.map { OptionJour(it, NOMS_JOURS[it.ordinal].take(3).replaceFirstChar(Char::uppercaseChar) + ".", NOMS_JOURS[it.ordinal], it in alternatives.jours) },
-        alternatives = alternatives?.let { lignes(it.heures) } ?: emptyList(),
+        jours = if (alternatives == null) emptyList() else optionsJours(alternatives.jours),
+        alternatives = alternatives?.let { heuresDuJeu(it.heures) } ?: emptyList(),
         message = refus?.let { r ->
             val jeu = if (r.alternative) alternatives?.heures ?: return@let null else heures.habituelles
             message(r.moment, jeu)
@@ -48,13 +48,14 @@ fun sectionHeures(heures: HeuresReglees, refus: RefusHeure? = null): SectionHeur
     )
 }
 
-private fun lignes(heures: HeuresDesMoments) = Moment.entries.map { HeureMoment(it, it.libelle, heure(heures.heure(it)), heures.heure(it)) }
+/** Les quatre moments du jeu, chacun avec son heure. */
+private fun heuresDuJeu(heures: HeuresDesMoments) = Moment.entries.map { HeureMoment(it, it.libelle, heure(heures.heure(it)), heures.heure(it)) }
 
 /** « Le midi se règle entre 8h01 et 19h29, pour rester entre le matin et le soir. » */
 private fun message(moment: Moment, heures: HeuresDesMoments): String {
     val plage = heures.plage(moment)
-    val avant = Moment.entries.getOrNull(moment.ordinal - 1)
-    val apres = Moment.entries.getOrNull(moment.ordinal + 1)
+    val avant = moment.precedent
+    val apres = moment.suivant
     val raison = when {
         avant == null -> "avant ${nom(apres!!)}"
         apres == null -> "après ${nom(avant)}, le même jour"
@@ -64,5 +65,3 @@ private fun message(moment: Moment, heures: HeuresDesMoments): String {
 }
 
 private fun nom(moment: Moment) = "le " + moment.libelle.lowercase()
-
-private val NOMS_JOURS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")

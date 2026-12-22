@@ -9,7 +9,13 @@ enum class Moment(val libelle: String) {
     MATIN("Matin"),
     MIDI("Midi"),
     SOIR("Soir"),
-    COUCHER("Coucher"),
+    COUCHER("Coucher");
+
+    /** Le moment d'avant dans la journée, null pour le matin. */
+    val precedent: Moment? get() = entries.getOrNull(ordinal - 1)
+
+    /** Le moment d'après dans la journée, null pour le coucher. */
+    val suivant: Moment? get() = entries.getOrNull(ordinal + 1)
 }
 
 /**
@@ -24,8 +30,8 @@ class HeuresDesMoments private constructor(private val heures: Map<Moment, Local
 
     /** Les heures permises pour le [moment] : après le moment d'avant, avant celui d'après, entre 0h00 et 23h59. */
     fun plage(moment: Moment): ClosedRange<LocalTime> {
-        val avant = Moment.entries.getOrNull(moment.ordinal - 1)?.let { minutes(heure(it)) + 1 } ?: 0
-        val apres = Moment.entries.getOrNull(moment.ordinal + 1)?.let { minutes(heure(it)) - 1 } ?: (DERNIERE_MINUTE)
+        val avant = moment.precedent?.let { minutes(heure(it)) + 1 } ?: 0
+        val apres = moment.suivant?.let { minutes(heure(it)) - 1 } ?: DERNIERE_MINUTE
         return enHeure(avant)..enHeure(apres)
     }
 

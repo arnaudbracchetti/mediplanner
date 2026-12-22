@@ -31,7 +31,7 @@ class HeuresDesMomentsEtatTest {
         val section = sectionHeures(heures)
 
         assertTrue(section.alternativesActives)
-        assertEquals(listOf("Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."), section.jours.map { it.court })
+        assertEquals(listOf("lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."), section.jours.map { it.court })
         assertEquals(listOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY), section.jours.filter { it.coche }.map { it.jour })
         assertEquals(listOf("10h00", "12h30", "19h30", "22h30"), section.alternatives.map { it.heure })
         assertEquals("8h00", section.habituelles.first().heure)

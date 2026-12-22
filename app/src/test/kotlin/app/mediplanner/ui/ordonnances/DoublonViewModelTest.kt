@@ -68,7 +68,7 @@ class DoublonViewModelTest {
         }
     }
 
-    private fun ouvrir(medicaments: BaseMedicaments) = OrdonnancesViewModel(base, base, medicaments, ids, { maintenant }).also {
+    private fun ouvrir(medicaments: BaseMedicaments) = OrdonnancesViewModel(base, base, base, medicaments, ids, { maintenant }).also {
         it.relire()
         attendre { it.ordonnances.value != null }
         it.commencerSaisie()

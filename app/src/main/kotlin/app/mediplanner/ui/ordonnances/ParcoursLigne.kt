@@ -5,7 +5,6 @@ import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.Doublon
 import app.mediplanner.core.EntreeMedicament
-import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Moment
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
@@ -74,9 +73,6 @@ sealed interface Etape {
  */
 interface ParcoursLigne<P : ParcoursLigne<P>> {
     val etape: Etape
-
-    /** L'heure de chaque moment, affichée sur l'écran de posologie. */
-    val heures: HeuresDesMoments
 
     fun avecEtape(etape: Etape): P
 

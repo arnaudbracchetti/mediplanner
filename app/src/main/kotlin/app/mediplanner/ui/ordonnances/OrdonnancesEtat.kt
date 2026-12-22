@@ -168,8 +168,12 @@ data class SeuilEtat(val valeur: String, val unites: List<OptionSeuil>)
 /** Un rythme de la feuille du bas, [choisie] si c'est celui de la ligne. */
 data class OptionRythme(val choix: ChoixRythme, val libelle: String, val choisie: Boolean)
 
-/** Un jour à cocher en « Certains jours » : [court] sur le bouton, [nom] pour la lecture d'écran. */
+/** Un jour à cocher (« Certains jours », heures alternatives) : [court] sur le bouton, [nom] pour la lecture d'écran. */
 data class OptionJour(val jour: DayOfWeek, val court: String, val nom: String, val coche: Boolean)
+
+/** Les sept jours de la semaine à cocher, « lun. » à « dim. », ceux de [coches] cochés. */
+internal fun optionsJours(coches: Set<DayOfWeek>): List<OptionJour> =
+    DayOfWeek.entries.map { OptionJour(it, jourCourt(it), NOMS_JOURS[it.ordinal], it in coches) }
 
 /** Une unité de la liste courte, [choisie] si c'est celle de la ligne. */
 data class OptionUnite(val unite: UniteLigne, val libelle: String, val choisie: Boolean)
@@ -656,7 +660,7 @@ fun posologieEtat(
         ChoixRythme.CERTAINS_JOURS to "Certains jours",
         ChoixRythme.SI_BESOIN to "Si besoin",
     ).map { (choix, libelle) -> OptionRythme(choix, libelle, choix == b.choixRythme) },
-    jours = DayOfWeek.entries.map { OptionJour(it, jourCourt(it), NOMS_JOURS[it.ordinal], it in b.jours) },
+    jours = optionsJours(b.jours),
     siBesoin = b.choixRythme == ChoixRythme.SI_BESOIN,
     parPrise = CompteurDose(
         valeur = b.parPrise.affichage(),

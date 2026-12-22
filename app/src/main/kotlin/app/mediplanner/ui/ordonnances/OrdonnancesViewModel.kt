@@ -8,6 +8,7 @@ import app.mediplanner.core.Demarrage
 import app.mediplanner.core.Devenir
 import app.mediplanner.core.DevenirBoites
 import app.mediplanner.core.Effet
+import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Doublon
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.IssueValidation
@@ -23,6 +24,7 @@ import app.mediplanner.core.reconnaitre
 import app.mediplanner.core.rechercher
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.donnees.DepotOrdonnances
+import app.mediplanner.donnees.DepotHeuresDesMoments
 import app.mediplanner.donnees.DepotStock
 import app.mediplanner.donnees.lireAJour
 import android.database.SQLException
@@ -67,6 +69,7 @@ data class InformationFiche(val ordonnance: OrdonnanceId, val texte: String)
 class OrdonnancesViewModel(
     private val depot: DepotOrdonnances,
     private val depotStock: DepotStock,
+    private val depotHeures: DepotHeuresDesMoments,
     private val base: BaseMedicaments,
     private val identifiants: Identifiants,
     private val maintenant: () -> LocalDateTime,
@@ -81,6 +84,7 @@ class OrdonnancesViewModel(
     private val _jour = MutableStateFlow(aujourdhui())
     private val _devenir = MutableStateFlow<GesteEnAttente?>(null)
     private val _information = MutableStateFlow<InformationFiche?>(null)
+    private val _heures = MutableStateFlow(HeuresDesMoments.PAR_DEFAUT)
     private var enregistrement: Job? = null
     private var recherche: Job? = null
     private var lecture: Job? = null
@@ -107,6 +111,9 @@ class OrdonnancesViewModel(
     /** La mention à afficher sur la fiche de l'ordonnance qui vient de commencer. */
     val information: StateFlow<InformationFiche?> = _information.asStateFlow()
 
+    /** Les heures habituelles réglées par le patient, affichées sur l'écran de posologie ; relues par [relire]. */
+    val heures: StateFlow<HeuresDesMoments> = _heures.asStateFlow()
+
     private fun aujourdhui(): LocalDate = maintenant().date
 
     /** Message affiché si l'enregistrement a échoué ; la saisie est gardée pour réessayer. */
@@ -114,11 +121,12 @@ class OrdonnancesViewModel(
 
     /**
      * Relit la base en archivant les ordonnances ponctuelles dont la durée est écoulée,
-     * et reprend la date du jour pour les alertes de fin de validité.
+     * et reprend la date du jour pour les alertes de fin de validité et les heures habituelles des moments.
      * Appelée chaque fois que les ordonnances reviennent au premier plan.
      */
     fun relire() {
         val jour = aujourdhui()
+        relireHeures()
         if (relecture?.isActive == true || enregistrement?.isActive == true) {
             _jour.value = jour
             return
@@ -126,6 +134,17 @@ class OrdonnancesViewModel(
         relecture = viewModelScope.launch {
             _ordonnances.value = withContext(Dispatchers.IO) { depot.lireAJour(jour) }
             _jour.value = jour
+        }
+    }
+
+    /** Des heures illisibles laissent celles déjà affichées : l'écran de posologie reste utilisable. */
+    private fun relireHeures() {
+        viewModelScope.launch {
+            try {
+                _heures.value = withContext(Dispatchers.IO) { depotHeures.lireHeuresReglees().habituelles }
+            } catch (e: SQLException) {
+                // les heures affichées restent celles lues avant, ou celles par défaut
+            }
         }
     }
 

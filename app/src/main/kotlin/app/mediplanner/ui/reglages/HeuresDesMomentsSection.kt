@@ -46,7 +46,7 @@ class ActionsHeures(
 )
 
 /**
- * La section « Heures des moments » : une carte des heures habituelles, une ligne par moment qui ouvre le sélecteur
+ * La section « Heures des moments » : une carte des heures habituelles, un rang par moment qui ouvre le sélecteur
  * d'heure ; le message d'une heure refusée ; l'interrupteur « Autres heures certains jours » et, activé, les jours à cocher
  * et la carte des heures alternatives.
  */
@@ -80,9 +80,9 @@ internal fun SectionHeuresDesMoments(section: SectionHeures, actions: ActionsHeu
     }
 }
 
-/** Une carte de quatre lignes, une par moment : le nom du moment et son heure manuscrite, qui ouvre le sélecteur. */
+/** Une carte avec un rang par moment : le nom du moment et son heure manuscrite, qui ouvre le sélecteur. */
 @Composable
-private fun CarteHeures(lignes: List<HeureMoment>, alternative: Boolean, actions: ActionsHeures, graine: Int) {
+private fun CarteHeures(heures: List<HeureMoment>, alternative: Boolean, actions: ActionsHeures, graine: Int) {
     val context = LocalContext.current
     Column(
         Modifier
@@ -91,19 +91,19 @@ private fun CarteHeures(lignes: List<HeureMoment>, alternative: Boolean, actions
             .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = graine)
             .padding(horizontal = 14.dp, vertical = 4.dp),
     ) {
-        lignes.forEach { ligne ->
+        heures.forEach { h ->
             Row(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .clickable(role = Role.Button, onClickLabel = "Changer l'heure") {
-                        choisirHeure(context, ligne.valeur) { actions.onHeure(ligne.moment, alternative, it) }
+                        choisirHeure(context, h.valeur) { actions.onHeure(h.moment, alternative, it) }
                     }
-                    .semantics(mergeDescendants = true) { contentDescription = "${ligne.libelle} : ${ligne.heure}" },
+                    .semantics(mergeDescendants = true) { contentDescription = "${h.libelle} : ${h.heure}" },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Texte(ligne.libelle, Typo.item, Modifier.weight(1f))
-                Texte(ligne.heure, Typo.handLg)
+                Texte(h.libelle, Typo.item, Modifier.weight(1f))
+                Texte(h.heure, Typo.handLg)
             }
         }
     }

@@ -168,7 +168,7 @@ private fun Ordonnances(onFermer: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val vm = viewModel {
         val base = BaseUtilisateur.de(context)
-        OrdonnancesViewModel(depot = base, depotStock = base, base = BaseMedicamentsSqlite.de(context), identifiants = IdentifiantsAleatoires, maintenant = ::heureDuTelephone)
+        OrdonnancesViewModel(depot = base, depotStock = base, depotHeures = base, base = BaseMedicamentsSqlite.de(context), identifiants = IdentifiantsAleatoires, maintenant = ::heureDuTelephone)
     }
     OrdonnancesNavigation(vm, onFermer)
 }

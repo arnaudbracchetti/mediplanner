@@ -4,7 +4,6 @@ import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.BrouillonRenouvellement
 import app.mediplanner.core.Demarrage
 import app.mediplanner.core.Doublon
-import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.Ordonnance
 import app.mediplanner.core.OrdonnanceId
@@ -33,7 +32,6 @@ sealed interface Remplacement {
 data class SaisieOrdonnance(
     val brouillon: BrouillonOrdonnance,
     override val etape: Etape = Etape.EnTete,
-    override val heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT,
     override val existantes: Ordonnances = Ordonnances(emptyList()),
     val remplacement: Remplacement? = null,
 ) : ParcoursLigne<SaisieOrdonnance> {

@@ -85,7 +85,7 @@ class QueDeviennentViewModelTest {
     private val martin = ordonnances.liste[0]
     private val roux = ordonnances.liste[1]
 
-    private fun ouvrir() = OrdonnancesViewModel(base, base, medicaments, ids, { maintenant }).also {
+    private fun ouvrir() = OrdonnancesViewModel(base, base, base, medicaments, ids, { maintenant }).also {
         it.relire()
         attendre { it.ordonnances.value != null }
     }

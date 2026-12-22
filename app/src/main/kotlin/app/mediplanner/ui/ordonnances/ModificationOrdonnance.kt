@@ -3,7 +3,6 @@ package app.mediplanner.ui.ordonnances
 import app.mediplanner.core.BrouillonModification
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.Doublon
-import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.Ordonnance
 import app.mediplanner.core.OrdonnanceId
@@ -22,7 +21,6 @@ import kotlinx.datetime.LocalDate
 data class ModificationOrdonnance(
     val brouillon: BrouillonModification,
     override val etape: Etape = Etape.EnTete,
-    override val heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT,
     override val existantes: Ordonnances = Ordonnances(emptyList()),
 ) : ParcoursLigne<ModificationOrdonnance> {
 

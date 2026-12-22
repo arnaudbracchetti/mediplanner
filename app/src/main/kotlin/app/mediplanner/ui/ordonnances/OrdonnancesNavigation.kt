@@ -96,6 +96,7 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
 
 @Composable
 private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewModel, onEnregistree: (OrdonnanceId) -> Unit, onRetour: () -> Unit) {
+    val heures by vm.heures.collectAsStateWithLifecycle()
     when (s.etape) {
         Etape.EnTete -> SaisieEnTeteEcran(
             etat = saisieEtat(s).let { if (erreur != null) it.copy(aide = erreur) else it },
@@ -126,7 +127,7 @@ private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewMode
         }
         else -> Box(Modifier.fillMaxSize()) {
             val etape = s.etape
-            EtapeLigne(etape, s.heures, vm::modifier, vm::codeLu, vm::ajouterLigne, onRetour)
+            EtapeLigne(etape, heures, vm::modifier, vm::codeLu, vm::ajouterLigne, onRetour)
             if (etape is Etape.Posologie && etape.proposition != null) {
                 PropositionRemettre(
                     onRemettre = { vm.modifier { it.remettreLaLigne() } },
@@ -146,6 +147,7 @@ private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewMode
  */
 @Composable
 private fun Modification(m: ModificationOrdonnance, erreur: String?, aujourdhui: LocalDate, vm: OrdonnancesViewModel, onRetour: () -> Unit) {
+    val heures by vm.heures.collectAsStateWithLifecycle()
     when (val etape = m.etape) {
         Etape.EnTete -> RevueEcran(
             etat = revueEtat(m.brouillon),
@@ -168,7 +170,7 @@ private fun Modification(m: ModificationOrdonnance, erreur: String?, aujourdhui:
         )
         Etape.Recapitulatif -> RecapitulatifEcran(recapitulatifEtat(m.brouillon, aujourdhui), erreur, { vm.validerModification() }, onRetour)
         else -> Box(Modifier.fillMaxSize()) {
-            EtapeLigne(etape, m.heures, vm::reviser, vm::codeLu, vm::ajouterLigne, onRetour)
+            EtapeLigne(etape, heures, vm::reviser, vm::codeLu, vm::ajouterLigne, onRetour)
             if (etape is Etape.Posologie && etape.proposition != null) {
                 PropositionRemettre(
                     onRemettre = { vm.reviser { it.remettreLaLigne() } },
