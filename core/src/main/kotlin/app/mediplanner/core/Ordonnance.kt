@@ -119,6 +119,9 @@ data class Ordonnances(val liste: List<Ordonnance>) {
 
     fun ordonnance(id: OrdonnanceId): Ordonnance? = liste.firstOrNull { it.id == id }
 
+    /** La ligne [id] du traitement, null si elle n'y est plus (retirée, ordonnance archivée). */
+    fun ligneDuTraitement(id: LigneId): LigneOrdonnance? = traitement.firstOrNull { it.id == id }
+
     /**
      * Les réponses à « Elle remplace laquelle ? » pour une nouvelle ordonnance à renouveler de ce [prescripteur] :
      * les ordonnances à renouveler actives, celles du même prescripteur d'abord, la plus récente d'abord dans chaque groupe.

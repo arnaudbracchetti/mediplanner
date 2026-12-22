@@ -11,22 +11,22 @@ private val AUTRE_SPECIALITE = Produit("3400930000069", "Ramipril Zentiva 5 mg",
 
 /** CIS des produits de la base : les deux conditionnements de Ramipril Biogaran ont la même spécialité. */
 private val CIS = mapOf(RAMIPRIL_30.id to "60001111", RAMIPRIL_90.id to "60001111", AUTRE_SPECIALITE.id to "60002222")
-private val cisDe = { p: Produit -> CIS[p.id] }
+private val SPECIALITES = SpecialitesDesProduits(CIS)
 
 private val ROSE_OVALE = Aspect(Silhouette.DeForme(Forme.OVALE), Teinte.ROSE)
 
 class AspectTest {
     @Test
     fun `un produit jamais corrigé n'a pas d'aspect`() {
-        assertNull(Aspects().de(RAMIPRIL_30, cisDe))
+        assertNull(Aspects().de(RAMIPRIL_30, SPECIALITES))
     }
 
     @Test
     fun `une correction vaut pour tous les conditionnements de la même spécialité, pas pour une autre`() {
-        val aspects = Aspects().corriger(RAMIPRIL_30, ROSE_OVALE, cisDe).aspects
+        val aspects = Aspects().corriger(RAMIPRIL_30, ROSE_OVALE, SPECIALITES).aspects
 
-        assertEquals(ROSE_OVALE, aspects.de(RAMIPRIL_90, cisDe))
-        assertNull(aspects.de(AUTRE_SPECIALITE, cisDe))
+        assertEquals(ROSE_OVALE, aspects.de(RAMIPRIL_90, SPECIALITES))
+        assertNull(aspects.de(AUTRE_SPECIALITE, SPECIALITES))
     }
 
     @Test
@@ -35,19 +35,30 @@ class AspectTest {
         val sirop = Produit(ProduitId("hb-2"), null, "Sirop de la pharmacie", "flacon", null)
         val jaune = Aspect(Silhouette.DePictogramme(Pictogramme.TUBE), Teinte.JAUNE)
 
-        val resultat = Aspects().corriger(creme, jaune, cisDe)
+        val resultat = Aspects().corriger(creme, jaune, SPECIALITES)
 
         assertEquals(CorrectionAspect(CleAspect.DeProduit(creme.id), jaune), resultat.correction)
-        assertEquals(jaune, resultat.aspects.de(creme, cisDe))
-        assertNull(resultat.aspects.de(sirop, cisDe))
+        assertEquals(jaune, resultat.aspects.de(creme, SPECIALITES))
+        assertNull(resultat.aspects.de(sirop, SPECIALITES))
+    }
+
+    @Test
+    fun `un produit corrigé hors base garde son aspect quand la base médicaments finit par le connaître`() {
+        val pommade = Produit(ProduitId("hb-3"), "3400930000076", "Pommade cicatrisante", "tube de 30 g", null)
+        val jaune = Aspect(Silhouette.DePictogramme(Pictogramme.TUBE), Teinte.JAUNE)
+        val aspects = Aspects().corriger(pommade, jaune, SPECIALITES).aspects
+
+        val apresMiseAJour = SpecialitesDesProduits(CIS + (pommade.id to "60005555"))
+
+        assertEquals(jaune, aspects.de(pommade, apresMiseAJour))
     }
 
     @Test
     fun `une nouvelle correction remplace la précédente`() {
         val gelule = Aspect(Silhouette.DeForme(Forme.GELULE), Teinte.JAUNE, Teinte.ROUGE)
-        val aspects = Aspects().corriger(RAMIPRIL_30, ROSE_OVALE, cisDe).aspects.corriger(RAMIPRIL_90, gelule, cisDe).aspects
+        val aspects = Aspects().corriger(RAMIPRIL_30, ROSE_OVALE, SPECIALITES).aspects.corriger(RAMIPRIL_90, gelule, SPECIALITES).aspects
 
-        assertEquals(gelule, aspects.de(RAMIPRIL_30, cisDe))
+        assertEquals(gelule, aspects.de(RAMIPRIL_30, SPECIALITES))
     }
 
     @Test
@@ -83,10 +94,10 @@ class AspectTest {
             emptyList(),
             listOf(boite("b1", RAMIPRIL_30), boite("b2", AUTRE_SPECIALITE), boite("b3", AUTRE_SPECIALITE), boite("b4", RAMIPRIL_90, StatutBoite.VIDE)),
         )
-        val aspects = Aspects().corriger(RAMIPRIL_90, ROSE_OVALE, cisDe).aspects
+        val aspects = Aspects().corriger(RAMIPRIL_90, ROSE_OVALE, SPECIALITES).aspects
 
-        assertEquals(listOf(AUTRE_SPECIALITE), aspects.sansAspect(stock, ligne, cisDe))
-        assertEquals(emptyList(), aspects.corriger(AUTRE_SPECIALITE, ROSE_OVALE, cisDe).aspects.sansAspect(stock, ligne, cisDe))
+        assertEquals(listOf(AUTRE_SPECIALITE), aspects.sansAspect(stock, ligne, SPECIALITES))
+        assertEquals(emptyList(), aspects.corriger(AUTRE_SPECIALITE, ROSE_OVALE, SPECIALITES).aspects.sansAspect(stock, ligne, SPECIALITES))
     }
 
     @Test

@@ -54,7 +54,7 @@ fun DessinAspect(silhouette: Silhouette, aspect: Aspect?, modifier: Modifier = M
                     if (a == null) {
                         drawPath(chemin, Couleurs.Encre, alpha = 0.75f, style = Stroke(2f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.5f, 3f))))
                     } else {
-                        drawPath(chemin, if (i == 1 && traces.deuxCouleurs) b!! else a)
+                        drawPath(chemin, if (i == 1 && silhouette.deuxCouleurs) b!! else a)
                         drawPath(chemin, Couleurs.Encre, style = Stroke(2.4f, join = StrokeJoin.Round))
                     }
                 }
@@ -68,7 +68,7 @@ private fun DrawScope.trait(chemin: Path, alpha: Float) =
     drawPath(chemin, Couleurs.Encre, alpha = alpha, style = Stroke(1.8f, cap = StrokeCap.Round))
 
 /** Les chemins d'une silhouette : les [pleins] colorés, les [traits] de détail, et la [rotation] de l'ensemble. */
-private class Traces(val pleins: List<Path>, val traits: List<Pair<Path, Float>> = emptyList(), val rotation: Float = 0f, val deuxCouleurs: Boolean = false)
+private class Traces(val pleins: List<Path>, val traits: List<Pair<Path, Float>> = emptyList(), val rotation: Float = 0f)
 
 private fun chemin(d: String): Path = PathParser().parsePathString(d).toPath()
 
@@ -79,7 +79,6 @@ private fun traces(silhouette: Silhouette): Traces = when (silhouette) {
         Forme.GELULE -> Traces(
             listOf(chemin("M16 9.5H10a6.5 6.5 0 0 0 0 13h6z"), chemin("M16 9.5h6a6.5 6.5 0 0 1 0 13h-6z")),
             rotation = -35f,
-            deuxCouleurs = true,
         )
         Forme.SACHET -> Traces(listOf(chemin("M8 5h16l-1 3 1 3v16H8V11l1-3z")), listOf(chemin("M8 11h16M12 17h8") to 1f))
     }

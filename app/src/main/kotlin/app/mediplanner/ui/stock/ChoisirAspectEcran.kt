@@ -80,7 +80,7 @@ fun ChoisirAspectEcran(etat: ChoisirAspectEtat, gestes: GestesAspect, erreur: St
                 Titre("Forme")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     etat.formes.forEachIndexed { i, f -> Choix(f.libelle, f.choisie, "Forme : ${f.libelle}", 20 + i, { gestes.onForme(f.forme) }) {
-                        DessinAspect(Silhouette.DeForme(f.forme), etat.apercu.aspect?.let { a -> a.copy(silhouette = Silhouette.DeForme(f.forme), couleurSecondaire = a.couleurSecondaire.takeIf { f.forme == Forme.GELULE }) }, Modifier.size(24.dp))
+                        DessinAspect(Silhouette.DeForme(f.forme), etat.apercu.aspect?.let { a -> a.copy(silhouette = Silhouette.DeForme(f.forme), couleurSecondaire = a.couleurSecondaire.takeIf { Silhouette.DeForme(f.forme).deuxCouleurs }) }, Modifier.size(24.dp))
                     } }
                 }
             }

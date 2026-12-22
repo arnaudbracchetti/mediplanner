@@ -90,7 +90,7 @@ class AspectViewModelTest {
     @Test
     fun `toucher le produit ouvre « Choisir son aspect », « Enregistrer » le garde pour sa spécialité et referme`() {
         val vm = StockViewModel(base, base, base, medicaments, ids, { maintenant }).also { it.relire() }
-        attendre { vm.aspects.value.cis.isNotEmpty() }
+        attendre { vm.aspects.value.specialites.cis.isNotEmpty() }
         assertNull(vm.aspects.value.de(ramipril))
         vm.ouvrirDetail(ligne)
 

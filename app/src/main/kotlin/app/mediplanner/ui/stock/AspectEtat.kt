@@ -8,18 +8,15 @@ import app.mediplanner.core.LigneOrdonnance
 import app.mediplanner.core.Produit
 import app.mediplanner.core.ProduitId
 import app.mediplanner.core.Silhouette
+import app.mediplanner.core.SpecialitesDesProduits
 import app.mediplanner.core.Stock
 import app.mediplanner.core.Teinte
 import app.mediplanner.core.UniteLigne
+import app.mediplanner.core.silhouetteDe
 
-/**
- * Les corrections d'aspect lues dans la base utilisateur, et la spécialité (CIS) des produits du stock, lue dans la base
- * médicaments ; un produit absent de [cis] n'est pas connu de la base, sa correction ne vaut que pour lui.
- */
-data class AspectsConnus(val aspects: Aspects = Aspects(), val cis: Map<ProduitId, String> = emptyMap()) {
-    val cisDe: (Produit) -> String? get() = { cis[it.id] }
-
-    fun de(produit: Produit): Aspect? = aspects.de(produit, cisDe)
+/** Les corrections d'aspect lues dans la base utilisateur, et la spécialité des produits du stock lue dans la base médicaments. */
+data class AspectsConnus(val aspects: Aspects = Aspects(), val specialites: SpecialitesDesProduits = SpecialitesDesProduits()) {
+    fun de(produit: Produit): Aspect? = aspects.de(produit, specialites)
 }
 
 /**
@@ -30,7 +27,7 @@ data class DessinProduit(val produit: ProduitId, val silhouette: Silhouette, val
 
 /** La silhouette en pointillé de la vignette : celle du premier produit en stock de la prescription sans aspect, null sinon. */
 internal fun silhouetteSansAspect(stock: Stock, ligne: LigneOrdonnance, aspects: AspectsConnus): Silhouette? =
-    aspects.aspects.sansAspect(stock, ligne.id, aspects.cisDe).firstOrNull()?.let { silhouetteDe(uniteProduit(stock, it.id, ligne)) }
+    aspects.aspects.sansAspect(stock, ligne.id, aspects.specialites).firstOrNull()?.let { silhouetteDe(uniteProduit(stock, it.id, ligne)) }
 
 internal fun dessinProduit(stock: Stock, produit: ProduitId, ligne: LigneOrdonnance, aspects: AspectsConnus): DessinProduit? {
     val p = stock.produit(produit) ?: return null
@@ -42,8 +39,6 @@ internal fun dessinProduit(stock: Stock, produit: ProduitId, ligne: LigneOrdonna
         if (aspect == null) "Choisir son aspect" else "Changer son aspect",
     )
 }
-
-private fun silhouetteDe(unite: UniteLigne) = app.mediplanner.core.silhouetteDe(unite)
 
 /** « Choisir son aspect » : l'[apercu] en grand, les [formes] (aucune pour un pictogramme fixe), puis les teintes. */
 data class ChoisirAspectEtat(

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.mediplanner.core.Affectation
 import app.mediplanner.core.ChoixAspect
 import app.mediplanner.core.Forme
+import app.mediplanner.core.SpecialitesDesProduits
 import app.mediplanner.core.Teinte
 import app.mediplanner.core.Annulation
 import app.mediplanner.core.BoiteId
@@ -246,7 +247,7 @@ class StockViewModel(
             _aspects.value = withContext(Dispatchers.IO) {
                 AspectsConnus(
                     stockDepot.lireAspects(),
-                    stock.produits.mapNotNull { p -> p.cip13?.let { base.presentation(it) }?.let { p.id to it.cis } }.toMap(),
+                    SpecialitesDesProduits(stock.produits.mapNotNull { p -> p.cip13?.let { base.presentation(it) }?.let { p.id to it.cis } }.toMap()),
                 )
             }
         } catch (e: SQLException) {
@@ -258,7 +259,7 @@ class StockViewModel(
     fun ouvrirAspect(produit: ProduitId) {
         val stock = _stock.value ?: return
         val d = _detail.value ?: return
-        val ligne = _ordonnances.value?.traitement?.firstOrNull { it.id == d.ligne } ?: return
+        val ligne = _ordonnances.value?.ligneDuTraitement(d.ligne) ?: return
         val p = stock.produit(produit) ?: return
         val choix = ChoixAspect.pour(uniteProduit(stock, produit, ligne), _aspects.value.de(p))
         _detail.update { it?.copy(aspect = AspectOuvert(produit, choix), ajustement = null) }
@@ -282,7 +283,7 @@ class StockViewModel(
         val aspect = ouvert.choix.aspect ?: return
         val produit = stock.produit(ouvert.produit) ?: return
         val connus = _aspects.value
-        val resultat = connus.aspects.corriger(produit, aspect, connus.cisDe)
+        val resultat = connus.aspects.corriger(produit, aspect, connus.specialites)
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { stockDepot.enregistrer(resultat.correction) }

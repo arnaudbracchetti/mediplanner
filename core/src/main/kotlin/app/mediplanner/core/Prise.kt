@@ -3,14 +3,20 @@ package app.mediplanner.core
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 
-/** Une ligne d'ordonnance à prendre lors d'une prise, avec sa dose en unités de ligne. */
+/**
+ * Une ligne d'ordonnance à prendre lors d'une prise, avec sa dose en unités de ligne. [aspect] : celui du produit de la boîte
+ * qui sera décomptée, null tant qu'il n'est pas connu ; la [silhouette] de l'[unite] se dessine alors en pointillé.
+ */
 data class LignePrise(
     val id: String,
     val nom: String,
     val dosage: String,
     val dose: Quantite,
-    val aspect: Aspect = Aspect(Silhouette.DeForme(Forme.OVALE), Teinte.BLANC),
-)
+    val aspect: Aspect? = null,
+    val unite: UniteLigne = UniteLigne.COMPRIME,
+) {
+    val silhouette: Silhouette get() = aspect?.silhouette ?: silhouetteDe(unite)
+}
 
 /**
  * Validation d'une prise : l'heure réelle (locale, ADR 0010) et les lignes décochées.

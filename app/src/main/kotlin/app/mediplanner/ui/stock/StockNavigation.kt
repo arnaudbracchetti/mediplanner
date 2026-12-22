@@ -76,11 +76,11 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
     }
     val aspectOuvert = d?.aspect
     val produitAspect = aspectOuvert?.let { s.produit(it.produit) }
-    val ligneAspect = d?.let { o.traitement.firstOrNull { l -> l.id == it.ligne } }
+    val ligneAspect = d?.let { o.ligneDuTraitement(it.ligne) }
     if (e == null && aspectOuvert != null && produitAspect != null && ligneAspect != null && etatDetail != null) {
         BackHandler(onBack = vm::fermerAspect)
         ChoisirAspectEcran(
-            choisirAspect(produitAspect, uniteProduit(s, produitAspect.id, ligneAspect), aspectOuvert.choix, horsBase = produitAspect.id !in aspects.cis),
+            choisirAspect(produitAspect, uniteProduit(s, produitAspect.id, ligneAspect), aspectOuvert.choix, horsBase = aspects.specialites.horsBase(produitAspect)),
             GestesAspect(vm::choisirForme, vm::choisirTeinte, vm::choisirTeinteSecondaire, vm::enregistrerAspect, vm::fermerAspect),
             erreur,
         )

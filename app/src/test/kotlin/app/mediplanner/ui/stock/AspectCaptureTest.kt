@@ -107,7 +107,7 @@ class AspectCaptureTest {
                 app.mediplanner.core.CleAspect.DeSpecialite("60004444") to Aspect(Silhouette.DeForme(Forme.SACHET), Teinte.VERT),
             ),
         ),
-        cis,
+        app.mediplanner.core.SpecialitesDesProduits(cis),
     )
 
     private val aujourdhui = LocalDate(2026, 12, 19)

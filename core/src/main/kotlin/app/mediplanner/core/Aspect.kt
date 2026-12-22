@@ -24,6 +24,12 @@ enum class Teinte(val libelle: String) {
 
 /** Ce qui se dessine, sans couleur : une forme réglable, ou le pictogramme fixe de l'unité. */
 sealed interface Silhouette {
+    /** Une tête et un corps à colorer : la gélule seulement. */
+    val deuxCouleurs: Boolean get() = this == DeForme(Forme.GELULE)
+
+    /** La forme se choisit ; un pictogramme est fixe. */
+    val formeReglable: Boolean get() = this is DeForme
+
     data class DeForme(val forme: Forme) : Silhouette
     data class DePictogramme(val pictogramme: Pictogramme) : Silhouette
 }
@@ -34,7 +40,7 @@ sealed interface Silhouette {
  */
 data class Aspect(val silhouette: Silhouette, val couleur: Teinte, val couleurSecondaire: Teinte? = null) {
     init {
-        require(couleurSecondaire == null || silhouette == Silhouette.DeForme(Forme.GELULE)) { "Deuxième couleur pour la gélule seulement" }
+        require(couleurSecondaire == null || silhouette.deuxCouleurs) { "Deuxième couleur pour la gélule seulement" }
     }
 }
 
@@ -51,26 +57,37 @@ data class CorrectionAspect(val cle: CleAspect, val aspect: Aspect)
 data class ResultatAspect(val aspects: Aspects, val correction: CorrectionAspect)
 
 /**
- * Les corrections d'aspect de l'utilisateur. [cisDe] donne la spécialité d'un produit d'après la base médicaments, null pour un
- * produit qu'elle ne connaît pas : sa correction ne vaut alors que pour lui.
+ * La spécialité (CIS) des produits que la base médicaments connaît, lue dans la base ; un produit absent de [cis] est hors base.
  */
+data class SpecialitesDesProduits(val cis: Map<ProduitId, String> = emptyMap()) {
+    fun de(produit: Produit): String? = cis[produit.id]
+
+    /** La base médicaments ne connaît pas le produit : sa correction ne vaut que pour lui. */
+    fun horsBase(produit: Produit): Boolean = de(produit) == null
+
+    /** Ce que désigne une correction du produit : sa spécialité, ou lui seul hors base. */
+    fun cle(produit: Produit): CleAspect = de(produit)?.let { CleAspect.DeSpecialite(it) } ?: CleAspect.DeProduit(produit.id)
+}
+
+/** Les corrections d'aspect de l'utilisateur, par spécialité ou par produit hors base. */
 data class Aspects(val corrections: Map<CleAspect, Aspect> = emptyMap()) {
 
-    fun cle(produit: Produit, cisDe: (Produit) -> String?): CleAspect =
-        cisDe(produit)?.let { CleAspect.DeSpecialite(it) } ?: CleAspect.DeProduit(produit.id)
-
-    /** L'aspect du produit, null tant qu'il n'est pas connu. */
-    fun de(produit: Produit, cisDe: (Produit) -> String?): Aspect? = corrections[cle(produit, cisDe)]
+    /**
+     * L'aspect du produit, null tant qu'il n'est pas connu : celui de sa spécialité, sinon celui du produit lui-même. Un produit
+     * corrigé hors base garde ainsi son aspect quand la base médicaments finit par le connaître.
+     */
+    fun de(produit: Produit, specialites: SpecialitesDesProduits): Aspect? =
+        specialites.de(produit)?.let { corrections[CleAspect.DeSpecialite(it)] } ?: corrections[CleAspect.DeProduit(produit.id)]
 
     /** « Choisir son aspect » enregistré : l'aspect vaut pour toute la spécialité du produit, ou pour lui seul hors base. */
-    fun corriger(produit: Produit, aspect: Aspect, cisDe: (Produit) -> String?): ResultatAspect {
-        val correction = CorrectionAspect(cle(produit, cisDe), aspect)
+    fun corriger(produit: Produit, aspect: Aspect, specialites: SpecialitesDesProduits): ResultatAspect {
+        val correction = CorrectionAspect(specialites.cle(produit), aspect)
         return ResultatAspect(copy(corrections = corrections + (correction.cle to aspect)), correction)
     }
 
     /** Les produits des boîtes en stock de la [ligne] dont l'aspect n'est pas connu, une fois chacun, dans l'ordre des boîtes. */
-    fun sansAspect(stock: Stock, ligne: LigneId, cisDe: (Produit) -> String?): List<Produit> =
-        stock.boitesEnStock(ligne).map { it.produit }.distinct().mapNotNull(stock::produit).filter { de(it, cisDe) == null }
+    fun sansAspect(stock: Stock, ligne: LigneId, specialites: SpecialitesDesProduits): List<Produit> =
+        stock.boitesEnStock(ligne).map { it.produit }.distinct().mapNotNull(stock::produit).filter { de(it, specialites) == null }
 }
 
 /**
@@ -96,15 +113,15 @@ fun silhouetteDe(unite: UniteLigne): Silhouette = when (unite) {
  */
 data class ChoixAspect(val silhouette: Silhouette, val couleur: Teinte? = null, val couleurSecondaire: Teinte? = null) {
 
-    val formes: List<Forme> get() = if (silhouette is Silhouette.DeForme) Forme.entries else emptyList()
+    val formes: List<Forme> get() = if (silhouette.formeReglable) Forme.entries else emptyList()
 
-    val deuxiemeCouleur: Boolean get() = silhouette == Silhouette.DeForme(Forme.GELULE)
+    val deuxiemeCouleur: Boolean get() = silhouette.deuxCouleurs
 
     val aspect: Aspect? get() = couleur?.let { Aspect(silhouette, it, couleurSecondaire.takeIf { deuxiemeCouleur }) }
 
     /** Une forme touchée ; sans effet sur un pictogramme fixe. */
     fun choisirForme(forme: Forme): ChoixAspect =
-        if (silhouette is Silhouette.DeForme) copy(silhouette = Silhouette.DeForme(forme)) else this
+        if (silhouette.formeReglable) copy(silhouette = Silhouette.DeForme(forme)) else this
 
     fun choisirCouleur(teinte: Teinte): ChoixAspect = copy(couleur = teinte)
 

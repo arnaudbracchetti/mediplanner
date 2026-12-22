@@ -1,11 +1,19 @@
 package app.mediplanner.ui.accueil
 
 import app.mediplanner.core.EtatFrise
+import app.mediplanner.core.Journee
+import app.mediplanner.core.LignePrise
+import app.mediplanner.core.Pictogramme
+import app.mediplanner.core.Prise
+import app.mediplanner.core.Quantite
+import app.mediplanner.core.Silhouette
+import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.Moment
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /** Exemple de la maquette docs/design/maquettes/accueil.html : samedi 12 décembre, 12h41. */
 class AccueilEtatTest {
@@ -36,6 +44,16 @@ class AccueilEtatTest {
         assertEquals("×½", tuiles[3].quantite)
         assertEquals("1 sachet", tuiles[4].quantite)
         assert(tuiles.all { it.cochee })
+    }
+
+    @Test
+    fun `sans aspect connu, la tuile porte la silhouette en pointillé de l'unité`() {
+        val sansAspect = Journee(jour.date, listOf(Prise(Moment.MIDI, LocalTime(12, 30), listOf(LignePrise("l1", "Sirop", "", Quantite.unites(5), unite = UniteLigne.ML)))))
+
+        val tuile = etat(sansAspect, emptySet(), a(12, 41)).tuiles.single()
+
+        assertNull(tuile.aspect)
+        assertEquals(Silhouette.DePictogramme(Pictogramme.FLACON), tuile.silhouette)
     }
 
     @Test

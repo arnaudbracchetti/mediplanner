@@ -394,7 +394,7 @@ fun bandeauAjustement(resultat: ResultatStock, avant: Stock, ordonnances: Ordonn
     val mouvement = resultat.effets.filterIsInstance<Effet.MouvementAjoute>().single().mouvement
     if (mouvement.variation.estZero) return "Recompté : rien ne change"
     val boite = avant.boites.single { it.id == mouvement.boite }
-    val unite = ordonnances.traitement.firstOrNull { it.id == boite.ligne }?.let { uniteProduit(avant, boite.produit, it) }
+    val unite = ordonnances.ligneDuTraitement(boite.ligne)?.let { uniteProduit(avant, boite.produit, it) }
         ?: UniteLigne.COMPRIME
     val hausse = mouvement.variation > Quantite.ZERO
     val ecart = quantiteUnite(if (hausse) mouvement.variation else Quantite.ZERO - mouvement.variation, unite)

@@ -100,7 +100,7 @@ private fun Tuile(t: TuileEtat, active: Boolean, onBasculer: () -> Unit, modifie
             .semantics { contentDescription = "${t.nom} ${t.dosage}" },
     ) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp).align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
-            DessinAspect(t.aspect.silhouette, t.aspect, Modifier.size(28.dp).alpha(if (!t.cochee) 0.3f else if (active) 1f else 0.7f))
+            DessinAspect(t.silhouette, t.aspect, Modifier.size(28.dp).alpha(if (!t.cochee) 0.3f else if (active) 1f else 0.7f))
             Column(Modifier.padding(start = 8.dp)) {
                 Texte(
                     t.nom,

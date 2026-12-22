@@ -38,7 +38,9 @@ data class TuileEtat(
     val nom: String,
     val dosage: String,
     val quantite: String,
-    val aspect: Aspect,
+    /** Le dessin du produit : son [aspect], ou la [silhouette] en pointillé tant qu'il n'est pas connu. */
+    val silhouette: Silhouette,
+    val aspect: Aspect?,
     val cochee: Boolean,
 )
 
@@ -77,7 +79,7 @@ fun accueilEtat(journee: Journee, decochees: Map<Moment, Set<String>>, maintenan
             else -> Etiquette.Aucune
         },
         tuiles = prise.lignes.map {
-            TuileEtat(it.id, it.nom, it.dosage, quantite(it.dose, it.aspect.silhouette), it.aspect, it.id !in nonPrises)
+            TuileEtat(it.id, it.nom, it.dosage, quantite(it.dose, it.silhouette), it.silhouette, it.aspect, it.id !in nonPrises)
         },
         descriptionTuiles = "Médicaments du $momentMinuscule",
         pastille = when {

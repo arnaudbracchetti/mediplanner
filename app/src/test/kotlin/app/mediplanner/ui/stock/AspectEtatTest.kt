@@ -21,6 +21,7 @@ import app.mediplanner.core.Produit
 import app.mediplanner.core.ProduitId
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.SeuilCouverture
+import app.mediplanner.core.SpecialitesDesProduits
 import app.mediplanner.core.Silhouette
 import app.mediplanner.core.StatutBoite
 import app.mediplanner.core.StatutOrdonnance
@@ -65,12 +66,12 @@ private val STOCK = Stock(
 )
 
 /** Les deux conditionnements de Ramipril Biogaran ont la même spécialité ; le sirop hors base n'en a pas. */
-private val CIS = mapOf(BIOGARAN_30.id to "60001111", BIOGARAN_90.id to "60001111")
+private val SPECIALITES = SpecialitesDesProduits(mapOf(BIOGARAN_30.id to "60001111", BIOGARAN_90.id to "60001111"))
 private val ROSE = Aspect(Silhouette.DeForme(Forme.ROND), Teinte.ROSE)
 
 class AspectEtatTest {
     private fun carte(aspects: Aspects, ligne: LigneId) =
-        ongletStock(ORDONNANCES, STOCK, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT, AspectsConnus(aspects, CIS))
+        ongletStock(ORDONNANCES, STOCK, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT, AspectsConnus(aspects, SPECIALITES))
             .let { it.reste + it.alerte?.cartes.orEmpty() }.single { it.ligne == ligne }
 
     @Test
@@ -79,13 +80,13 @@ class AspectEtatTest {
         assertEquals(Silhouette.DePictogramme(Pictogramme.FLACON), carte(Aspects(), SIROP.id).sansAspect)
 
         // réglé sur l'autre conditionnement de la même spécialité
-        val regle = Aspects().corriger(BIOGARAN_90, ROSE) { CIS[it.id] }.aspects
+        val regle = Aspects().corriger(BIOGARAN_90, ROSE, SPECIALITES).aspects
         assertNull(carte(regle, RAMIPRIL.id).sansAspect)
     }
 
     @Test
     fun `dans le détail, chaque produit porte son dessin, ou sa silhouette en pointillé tant que son aspect n'est pas connu`() {
-        val regle = AspectsConnus(Aspects().corriger(BIOGARAN_30, ROSE) { CIS[it.id] }.aspects, CIS)
+        val regle = AspectsConnus(Aspects().corriger(BIOGARAN_30, ROSE, SPECIALITES).aspects, SPECIALITES)
         val sirop = checkNotNull(detailPrescription(SIROP.id, ORDONNANCES, STOCK, emptyList(), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT, false, aspects = regle))
         val ramipril = checkNotNull(detailPrescription(RAMIPRIL.id, ORDONNANCES, STOCK, emptyList(), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT, false, aspects = regle))
 
