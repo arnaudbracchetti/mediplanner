@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mediplanner - PROTOTYPE écran de prise et alarme, variantes</title>
+<link rel="stylesheet" href="../system/mediplanner.css">
+<!--
+  PROTOTYPE jetable (ticket « Maquette de l'écran de prise : est-ce aussi l'écran de l'alarme ? »).
+  Trois variantes, bascule par ?variant=A|B|C, flèches ← → ou la barre en bas.
+  Chaque variante montre deux téléphones qui partagent le même état : l'écran de prise ouvert depuis
+  l'accueil, et l'alarme plein écran par-dessus l'écran verrouillé (étape +30 min de l'escalade).
+  Données figées : mardi 22 déc. 2026, 13h00, prise du midi prévue à 12h30.
+-->
+<style>
+  html{background:var(--lilas)}
+  .page{max-width:1300px;margin:0 auto;padding:36px 24px 110px;display:flex;gap:36px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+  .col{display:flex;flex-direction:column;align-items:center;gap:10px}
+  .cap{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-action)}
+  .notes{flex:1;min-width:300px;max-width:400px}
+  .notes h1{margin:0 0 6px}
+  .notes ul{padding-left:20px;margin:14px 0 0;display:grid;gap:10px}
+  .notes li{font-size:var(--fs-action);line-height:1.45}
+  .notes .q{margin-top:18px;padding:12px 14px;--fill:var(--cream)}
+  .notes .reset{margin-top:14px}
+
+  .switcher{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:100;display:flex;align-items:center;gap:4px;background:#111;color:#fff;border-radius:999px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-family:system-ui,sans-serif}
+  .switcher button{border:0;background:#2a2a2a;color:#fff;width:40px;height:40px;border-radius:50%;cursor:pointer;font-size:18px}
+  .switcher button:hover{background:#444}
+  .switcher .lbl{min-width:300px;text-align:center;font-size:14px;font-weight:600;padding:0 10px}
+  .switcher .lbl span{opacity:.6;font-weight:400}
+
+  /* dessins de dose */
+  .dose{display:inline-flex;align-items:center;gap:0;flex:none}
+  .dose svg{filter:url(#wobble)}
+  .dose .x{font-family:"Shantell Sans";font-weight:800;margin-left:2px}
+  .off .dose{opacity:.3}
+
+  /* commun écran Aujourd'hui */
+  .jaune .screen,.jaune .status,.jaune .nav{background:var(--jaune)}
+  .pad{padding:6px 20px 20px}
+  .top{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:var(--fs-action)}
+  .top .hand{font-weight:500}
+  .head{display:flex;gap:10px;align-items:center;margin-top:8px}
+  .head .txt{flex:1;min-width:0}
+  .sub{font-family:"Shantell Sans";font-size:var(--fs-body);margin-top:6px}
+  .holdcol{display:flex;flex-direction:column;align-items:center}
+  .tiles{margin-top:16px}
+  .hint{font-family:"Shantell Sans";font-size:var(--fs-small);text-align:center;margin-top:12px}
+  .daybar{margin-top:16px}
+  .tile{min-height:70px}
+  .tile .lbls{min-width:0}
+  .tile .lbls span{display:block}
+  /* médicament non pris (retenu avec A) : la tuile reste telle quelle, barrée d'un trait rouge en travers */
+  .tile:has(input:not(:checked)){--fill:var(--paper)}
+  .tile:has(input:not(:checked)) b{text-decoration:none}
+  .tile:has(input:not(:checked)) .pillicon,.off .dose{opacity:1}
+  .tile:has(input:not(:checked)) .no{display:none}
+  .tile .barre{display:none;position:absolute;inset:-4px -6px;width:calc(100% + 12px);height:calc(100% + 8px);pointer-events:none;z-index:2;overflow:visible;filter:url(#wobble)}
+  .tile .barre line{stroke:#E5322D;stroke-width:5;stroke-linecap:round}
+  .tile:has(input:not(:checked)) .barre{display:block}
+  .done-body .tiles{pointer-events:none;opacity:.7}
+
+  /* écran verrouillé */
+  .lock .screen{background:#1d1b2b;color:#fff}
+  .lock .status{color:#fff}
+  .lock .status svg path,.lock .status svg rect{fill:#fff;stroke:#fff}
+  .lockidle{flex:1;display:flex;flex-direction:column;align-items:center;padding-top:70px;gap:6px}
+  .lockidle .clock{font-size:76px;font-weight:300;letter-spacing:-.03em}
+  .lockidle .date{font-size:var(--fs-body);opacity:.8}
+  .lockidle .notif{margin-top:auto;margin-bottom:30px;width:316px;background:rgba(255,255,255,.14);border-radius:22px;padding:12px 14px;font-size:var(--fs-small);line-height:1.35}
+  .lockidle .notif b{display:block}
+  .lockidle .replay{margin-bottom:20px}
+  .lockbadge{font-size:var(--fs-caption);font-weight:700;background:rgba(0,0,0,.18);border-radius:999px;padding:1px 8px;margin-left:6px;white-space:nowrap}
+
+  /* A : alarme à part */
+  .A-alarm .screen,.A-alarm .status{background:var(--corail)}
+  .A-alarm .body{display:flex;flex-direction:column;padding:34px 22px 18px}
+  .A-alarm .clock{font-size:64px;font-weight:800;letter-spacing:-.04em;line-height:1;text-align:center}
+  .A-alarm .what{text-align:center;font-family:"Shantell Sans";font-size:var(--fs-body);margin-top:6px}
+  .A-alarm .strip{cursor:pointer;margin-top:18px;padding:12px;--fill:var(--paper);display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px 6px}
+  .A-alarm .strip div{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:var(--fs-caption);font-weight:700;text-align:center;line-height:1.1}
+  .A-alarm .strip div small{font-family:"Shantell Sans";font-weight:500}
+  .A-alarm .acts{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:10px}
+  .A-alarm .acts .btn{width:100%}
+  .A-alarm .partial{font-family:"Shantell Sans";font-size:var(--fs-small);text-align:center}
+  .A-alarm .partial u{text-decoration-thickness:2px;cursor:pointer}
+
+  /* B : même écran */
+  .B-alarm .band{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 4px;padding:8px 12px;--fill:var(--corail);font-weight:750;font-size:var(--fs-small)}
+  .B-alarm .band svg{width:20px;height:20px;filter:url(#wobble);vertical-align:-4px}
+  .B-alarm .foot{flex:none;padding:10px 20px 8px;display:flex;gap:10px;background:var(--jaune);border-top:var(--stroke) solid var(--ink)}
+  .B-alarm .foot .btn{flex:1;min-height:52px}
+
+  /* C : écran de prise dédié */
+  .C-acc .peek{display:flex;align-items:center;gap:6px;margin-top:10px}
+  .C-acc .peek .linkbtn{margin-left:auto;font-size:var(--fs-small)}
+  .C-prise .screen,.C-prise .status{background:var(--cream)}
+  .C-prise .bar{display:flex;align-items:center;gap:8px;padding:4px 14px 0 8px}
+  .C-prise .bar .back{border:0;background:none;width:44px;height:44px;cursor:pointer}
+  .C-prise .bar .back svg{width:22px;height:22px;transform:rotate(180deg);filter:url(#wobble)}
+  .C-prise .bar h2{margin:0;flex:1}
+  .C-prise .band{margin:4px 16px 0;padding:8px 12px;--fill:var(--corail);font-weight:750;font-size:var(--fs-small);display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .C-prise .meta{padding:2px 20px 0;font-family:"Shantell Sans";font-size:var(--fs-body)}
+  .C-prise .tray{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px 16px 8px}
+  .C-prise .card{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:128px;padding:10px 8px;cursor:pointer;--fill:var(--paper);text-align:center}
+  .C-prise .card input{position:absolute;opacity:0}
+  .C-prise .card b{font-size:var(--fs-small);font-weight:750;line-height:1.1}
+  .C-prise .card span{font-size:var(--fs-caption);line-height:1.15}
+  .C-prise .card .no{display:none;position:absolute;right:-6px;top:-10px;font-family:"Shantell Sans";font-size:var(--fs-caption);font-weight:700;background:var(--corail);border:2px solid var(--ink);border-radius:var(--r-tag);padding:0 6px;transform:rotate(6deg)}
+  .C-prise .card.off{--fill:var(--jaune)}
+  .C-prise .card.off b{text-decoration:line-through 2px}
+  .C-prise .card.off .no{display:block}
+  .C-prise .card.wide{grid-column:span 2;min-height:96px;flex-direction:row;gap:14px}
+  .C-prise .footC{flex:none;display:flex;align-items:center;gap:14px;padding:8px 18px 6px;border-top:var(--stroke) solid var(--ink);background:var(--cream)}
+  .C-prise .footC .hold{--hs:104px}
+  .C-prise .footC .side{flex:1;display:flex;flex-direction:column;gap:6px}
+  .C-prise .footC .btn{min-height:48px}
+</style>
+</head>
+<body>
+<script src="../system/sprite.js"></script>
+
+<div class="page" id="page"></div>
+
+<div class="switcher" role="toolbar" aria-label="Variantes du prototype">
+  <button id="prev" aria-label="Variante précédente">‹</button>
+  <div class="lbl" id="vlabel"></div>
+  <button id="next" aria-label="Variante suivante">›</button>
+</div>
+
+<script>
+/* ===================== données ===================== */
+// q : dose en unités de produit ; forme null = aspect inconnu (silhouette en pointillé)
+const MEDS = [
+  {n:'Atorvastatine 20 mg', q:1, u:'comprimé', f:'p-oval', a:'#FFA6C9'},
+  {n:'Metformine 1000 mg', q:2, u:'comprimé', f:'p-oval', a:'#FFFFFF'},
+  {n:'Ramipril 5 mg', q:.5, u:'comprimé', f:'p-round', a:'#FF8A3D', prod:'Ramipril 10 mg'},
+  {n:'Oméprazole 20 mg', q:1, u:'gélule', f:'p-caps', a:'#FFC93C', b:'#8C95E3'},
+  {n:'Bisoprolol 2,5 mg', q:1, u:'comprimé', f:null, sil:'p-round'},
+  {n:'Kardégic 75 mg', q:1, u:'sachet', f:'p-sachet', a:'#7FE0C2'},
+];
+const MOMENT = 'Midi', PREVUE = '12h30', MAINTENANT = '13:00';
+
+/* ===================== état partagé ===================== */
+const S = { off:new Set(), etat:'attente', heure:null, reporte:false, alarmeOuverte:true, deverrouille:false };
+const reset = () => { S.off.clear(); S.etat = 'attente'; S.heure = null; S.reporte = false; S.alarmeOuverte = true; S.deverrouille = false; render(); };
+
+/* ===================== dessins ===================== */
+const frac = q => q === .5 ? '½' : q === .25 ? '¼' : String(q);
+const plur = (q, u) => q > 1 ? u + 's' : u;
+const qtxt = m => m.prod ? `${frac(m.q)} ${m.u} de ${m.prod}` : `${frac(m.q)} ${plur(m.q, m.u)}`;
+const svgPill = (id, sz, m) => `<svg width="${sz}" height="${sz}" viewBox="0 0 32 32" style="--a:${m.a};--b:${m.b||'#fff'}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const silhouette = sz => `<svg width="${sz}" height="${sz}" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10.5" fill="none" stroke="#16140F" stroke-width="2.2" stroke-dasharray="3 3"/></svg>`;
+function dose(m, sz) {
+  if (!m.f) return `<span class="dose">${silhouette(sz)}</span>`;
+  if (m.q < 1) return `<span class="dose">${svgPill('p-half', sz, m)}</span>`;
+  if (m.q <= 3) return `<span class="dose">${Array.from({length:m.q}, (_, i) => `<span style="margin-left:${i ? -sz*.28 : 0}px">${svgPill(m.f, sz, m)}</span>`).join('')}</span>`;
+  return `<span class="dose">${svgPill(m.f, sz, m)}<span class="x">×${m.q}</span></span>`;
+}
+
+/* ===================== morceaux communs ===================== */
+const statusBar = (h = '13:00', lock = false) => `<div class="status"><span>${h}${lock ? ' <span class="lockbadge"><svg viewBox="0 0 12 14" style="width:10px;height:12px;vertical-align:-1px" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M3.5 6V4.5a2.5 2.5 0 0 1 5 0V6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg> verrouillé</span>' : ''}</span><i class="cam"></i><svg viewBox="0 0 46 12" aria-hidden="true"><path d="M1 10h2v1H1zM5 8h2v3H5zM9 5h2v6H9zM13 2h2v9h-2z" fill="#16140F"/><rect x="24" y="1.5" width="18" height="9" rx="2.5" fill="none" stroke="#16140F" stroke-width="1.5"/><rect x="26" y="3.5" width="11" height="5" rx="1" fill="#16140F"/></svg></div>`;
+const gesture = '<div class="gesture"><i></i></div>';
+const nav = `<nav class="nav"><a href="#" aria-current="page"><svg><use href="#i-today"/></svg><span>Aujourd'hui</span></a><a href="#"><svg><use href="#i-stock"/></svg><span>Stock</span></a><a href="#"><svg><use href="#i-pharma"/></svg><span>Pharmacie</span></a><a href="#"><svg><use href="#i-histo"/></svg><span>Historique</span></a></nav>`;
+const pris = () => MEDS.length - S.off.size;
+const holdLbl = () => S.etat !== 'attente' ? 'Noté !' : S.off.size === MEDS.length ? `Maintiens pour sauter (0/${MEDS.length})` : S.off.size ? `Maintiens (${pris()}/${MEDS.length})` : 'Maintiens';
+const ringCls = () => S.etat === 'faite' ? (S.off.size ? ' done part' : ' done') : S.off.size ? ' part' : '';
+const hold = (size = 150, label = true) => `<div class="holdcol"><button class="hold${ringCls()}" data-hold style="--hs:${size}px" aria-label="Maintenir pour noter la prise"><span class="ink disc"></span><svg class="ring" viewBox="0 0 236 236" aria-hidden="true"><circle cx="118" cy="118" r="112"/></svg><svg class="mascot" viewBox="0 0 160 160" style="--a:var(--corail);--b:#fff" aria-hidden="true"><use href="#m-caps"/><use href="#m-caps-${S.etat === 'attente' ? 'inquiete' : 'contente'}"/></svg></button>${label ? `<div class="hold-lbl">${holdLbl()}</div>` : ''}</div>`;
+const tag = () => S.etat === 'attente' ? '<span class="tag late">+30 min</span>' : S.etat === 'sautee' ? '<span class="tag">sautée</span>' : `<span class="tag done">pris à ${S.heure}</span>`;
+const tile = (m, i, sz = 34) => `<label class="ink tile${S.off.has(i) ? ' off' : ''}${i === MEDS.length - 1 && MEDS.length % 2 ? ' wide' : ''}"><input type="checkbox" ${S.off.has(i) ? '' : 'checked'} data-med="${i}">${dose(m, sz)}<span class="lbls"><b>${m.n}</b><span class="q">${qtxt(m)}</span></span><span class="no">pas pris</span><svg class="barre" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="3" y1="92" x2="97" y2="8" vector-effect="non-scaling-stroke"/></svg></label>`;
+const frise = () => `<div class="ink day daybar"><div class="ok"><i><svg><use href="#i-check"/></svg></i>Matin<small>8h04</small></div><div class="${S.etat === 'attente' ? 'now' : S.etat === 'sautee' ? '' : S.off.size ? 'half' : 'ok'}"><i>${S.etat === 'faite' && !S.off.size ? '<svg><use href="#i-check"/></svg>' : ''}</i>Midi<small>12h30</small></div><div><i></i>Soir<small>19h30</small></div><div><i></i>Coucher<small>22h30</small></div></div>`;
+const phone = (cls, inner) => `<div class="phone ${cls}"><div class="screen">${inner}</div></div>`;
+
+// écran verrouillé « calme » : après validation, après report, ou pour rejouer l'alarme
+function lockIdle(cls = '') {
+  let notif;
+  if (S.etat === 'faite') notif = `<b>mediplanner</b>Prise du midi notée à ${S.heure}${S.off.size ? `, sans ${[...S.off].map(i => MEDS[i].n.split(' ')[0]).join(', ')}` : ''}.`;
+  else if (S.etat === 'sautee') notif = `<b>mediplanner</b>Prise du midi sautée.`;
+  else if (S.reporte) notif = `<b>mediplanner</b>Midi 12h30 : reporté, l'alarme revient à 13h15.`;
+  else notif = `<b>mediplanner</b>Midi 12h30 : 6 médicaments à prendre.`;
+  return phone('lock ' + cls, statusBar('13:00', true) + `<div class="lockidle"><div class="clock">13:00</div><div class="date">mardi 22 décembre</div><div class="notif">${notif}</div>${S.etat === 'attente' ? '<button class="ink btn small replay" data-act="rejouer">Rejouer l\'alarme (prototype)</button>' : ''}</div>` + gesture);
+}
+
+/* ===================== accueil (même base pour A et B) ===================== */
+function accueil(sz) {
+  const body = S.etat === 'attente' ? '' : ' done-body';
+  return phone('jaune', statusBar() + `<div class="body"><div class="pad${body}">
+    <div class="top"><span>Mar. 22 déc.</span><span class="hand">3 prises sur 4 à faire</span></div>
+    <div class="head"><div class="txt"><h2 class="t-display" style="margin:0">${MOMENT}</h2><div class="sub">${PREVUE} · ${tag()}</div></div>${hold()}</div>
+    <div class="tiles" role="group">${MEDS.map((m, i) => tile(m, i, sz)).join('')}</div>
+    <div class="hint">Touche un médicament que tu n'as pas pris.</div>
+    ${frise()}
+  </div></div>` + nav + gesture);
+}
+
+/* ===================== A : l'alarme est un écran à part ===================== */
+function A() {
+  let alarme;
+  if (S.deverrouille) alarme = accueil(34);
+  else if (!S.alarmeOuverte || S.etat !== 'attente') alarme = lockIdle();
+  else alarme = phone('A-alarm', statusBar('13:00', true) + `<div class="body">
+    <div class="clock">${MAINTENANT}</div>
+    <div class="what">${MOMENT} · prévue à ${PREVUE} · <span class="tag" style="background:var(--paper)">+30 min</span></div>
+    <div class="ink strip" data-act="deverrouiller" role="button" tabindex="0" aria-label="Déverrouiller pour choisir ce qui a été pris">${MEDS.map(m => `<div>${dose(m, 40)}<span>${m.n.replace(/ \d.*$/, '')}</span><small>${m.prod ? '½' : frac(m.q)}</small></div>`).join('')}</div>
+    <div class="acts">
+      ${hold(132, false).replace('data-hold', 'data-hold data-tout')}<div class="hold-lbl">Maintiens : tout pris</div>
+      <button class="ink btn small" data-act="reporter">Reporter 15 min</button>
+      <div class="partial">Pas tout pris ? <u data-act="deverrouiller">Déverrouille pour choisir</u></div>
+    </div></div>` + gesture);
+  return [
+    ['Depuis l\'accueil : l\'écran de prise, c\'est l\'accueil', accueil(34)],
+    [S.deverrouille ? 'Après déverrouillage : l\'accueil' : 'L\'alarme : un écran à part, sur l\'écran verrouillé', alarme],
+  ];
+}
+
+/* ===================== B : l'alarme ouvre le même écran ===================== */
+function B() {
+  let alarme;
+  if (!S.alarmeOuverte || S.etat !== 'attente') alarme = lockIdle('');
+  else alarme = phone('jaune B-alarm', statusBar('13:00', true) + `<div class="body"><div class="pad">
+    <div class="ink band"><span><svg><use href="#i-bell"/></svg> Il est ${MAINTENANT.replace(':', 'h')}</span><span class="hand">+30 min</span></div>
+    <div class="head"><div class="txt"><h2 class="t-display" style="margin:0">${MOMENT}</h2><div class="sub">prévue à ${PREVUE}</div></div>${hold(132)}</div>
+    <div class="tiles" role="group">${MEDS.map((m, i) => tile(m, i, 34)).join('')}</div>
+    <div class="hint">Touche un médicament que tu n'as pas pris.</div>
+  </div></div><div class="foot"><button class="ink btn small" data-act="reporter">Reporter 15 min</button></div>` + gesture);
+  return [
+    ['Depuis l\'accueil', accueil(34)],
+    ['L\'alarme : le même écran, sans la frise ni la barre, plus « Reporter »', alarme],
+  ];
+}
+
+/* ===================== C : un écran de prise dédié, partagé avec l'alarme ===================== */
+function ecranPrise(alarme) {
+  const cards = MEDS.map((m, i) => `<label class="ink card${S.off.has(i) ? ' off' : ''}${i === MEDS.length - 1 && MEDS.length % 2 ? ' wide' : ''}"><input type="checkbox" ${S.off.has(i) ? '' : 'checked'} data-med="${i}">${dose(m, 58)}<div><b>${m.n}</b><br><span>${qtxt(m)}</span></div><span class="no">pas pris</span></label>`).join('');
+  const haut = alarme
+    ? `<div class="ink band"><span><svg style="width:18px;height:18px;vertical-align:-4px;filter:url(#wobble)"><use href="#i-bell"/></svg> Il est 13h00 · ${MOMENT} ${PREVUE}</span><span class="hand">+30 min</span></div>`
+    : `<div class="bar"><button class="back" data-act="fermer" aria-label="Retour"><svg><use href="#i-arrow"/></svg></button><h2 class="t-headline">${MOMENT}</h2></div><div class="meta">${PREVUE} · ${tag()}</div>`;
+  const side = alarme
+    ? `<div class="side"><div class="hold-lbl" style="text-align:left">${holdLbl()}</div><button class="ink btn small" data-act="reporter">Reporter 15 min</button></div>`
+    : `<div class="side"><div class="hold-lbl" style="text-align:left">${holdLbl()}</div><div class="hand" style="font-size:var(--fs-small)">Touche ce que tu n'as pas pris.</div></div>`;
+  return phone('C-prise', statusBar('13:00', alarme) + `<div class="body">${haut}<div class="tray${S.etat === 'attente' ? '' : ' done-body'}">${cards}</div></div><div class="footC">${hold(104, false)}${side}</div>` + gesture);
+}
+function C() {
+  const acc = S.cOuvert ? ecranPrise(false) : phone('jaune C-acc', statusBar() + `<div class="body"><div class="pad">
+    <div class="top"><span>Mar. 22 déc.</span><span class="hand">3 prises sur 4 à faire</span></div>
+    <div class="head"><div class="txt"><h2 class="t-display" style="margin:0">${MOMENT}</h2><div class="sub">${PREVUE} · ${tag()}</div></div>${hold()}</div>
+    <div class="tiles" role="group">${MEDS.map((m, i) => tile(m, i, 30)).join('')}</div>
+    <div class="peek"><span class="hand" style="font-size:var(--fs-small)">Vérifier les comprimés en grand</span><button class="linkbtn" data-act="ouvrir">Voir en grand</button></div>
+    ${frise()}
+  </div></div>` + nav + gesture);
+  const alarme = (!S.alarmeOuverte || S.etat !== 'attente') ? lockIdle() : ecranPrise(true);
+  return [
+    [S.cOuvert ? 'Depuis l\'accueil : « Voir en grand » ouvre l\'écran de prise' : 'Depuis l\'accueil (accueil inchangé, plus « Voir en grand »)', acc],
+    ['L\'alarme : ouvre directement l\'écran de prise, sur l\'écran verrouillé', alarme],
+  ];
+}
+
+/* ===================== variantes ===================== */
+const V = {
+  A: { nom:'Deux écrans', f:A, notes:`
+    <ul>
+      <li><b>L'écran de prise reste l'accueil</b> : pastille et tuiles, avec la dose dessinée en vrai (deux comprimés, un demi, la silhouette en pointillé si l'aspect est inconnu). Un médicament non pris garde sa tuile, barrée d'un trait rouge.</li>
+      <li><b>L'alarme est un écran à part</b>, pensé pour l'écran verrouillé : grande heure, tous les dessins pour vérifier d'un coup d'œil, une pastille « tout pris » et « Reporter ».</li>
+      <li><b>Pas tout pris</b> : toucher le cartouche des médicaments, ou le lien du bas, demande de déverrouiller ; on arrive sur l'accueil pour décocher. Même logique que « Pris » dans la notification : tout ou rien sans déverrouiller.</li>
+    </ul>
+    <div class="ink q"><b>À juger</b> : est-ce gênant de devoir déverrouiller pour décocher un médicament ? Les dessins sans possibilité d'agir suffisent-ils pour vérifier ?</div>` },
+  B: { nom:'Le même écran', f:B, notes:`
+    <ul>
+      <li><b>Un seul écran de prise</b> : l'alarme ouvre l'accueil tel quel par-dessus l'écran verrouillé, en retirant la frise et la barre du bas.</li>
+      <li><b>Ajouts de l'alarme</b> : un bandeau corail avec l'heure et le retard, et « Reporter 15 min » en bas.</li>
+      <li><b>On peut décocher sans déverrouiller</b> : une prise partielle se note directement depuis l'alarme.</li>
+      <li>Une seule chose à apprendre : le geste est le même partout.</li>
+    </ul>
+    <div class="ink q"><b>À juger</b> : six tuiles et une pastille, est-ce assez lisible quand on vient d'être réveillé par la sonnerie ? Les dessins sont-ils assez grands pour vérifier ?</div>` },
+  C: { nom:'Écran de prise dédié', f:C, notes:`
+    <ul>
+      <li><b>L'accueil ne change pas</b>, avec un lien « Voir en grand ».</li>
+      <li><b>L'écran de prise</b> montre chaque médicament en grand, dessin d'abord, comme un plateau : c'est là qu'on vérifie qu'on a les bons comprimés dans la main.</li>
+      <li><b>L'alarme ouvre ce même écran</b> sur l'écran verrouillé, avec le bandeau de l'heure et « Reporter » à côté de la pastille.</li>
+      <li>On peut décocher sans déverrouiller.</li>
+    </ul>
+    <div class="ink q"><b>À juger</b> : un écran de plus vaut-il le coup pour voir les comprimés en grand ? Ou faut-il plutôt agrandir les dessins sur l'accueil ?</div>` },
+};
+const KEYS = Object.keys(V);
+let cle = new URLSearchParams(location.search).get('variant');
+if (!V[cle]) cle = 'A';
+
+function render() {
+  const v = V[cle];
+  const phones = v.f().map(([cap, html]) => `<div class="col"><div class="cap">${cap}</div>${html}</div>`).join('');
+  document.getElementById('page').innerHTML = phones + `<aside class="notes"><h1 class="t-headline">${cle} · <span class="hl">${v.nom}</span></h1><p class="hand">Mardi 22 déc., 13h00 : la prise du midi (12h30) en est à l'alarme. Les deux téléphones partagent le même état.</p>${v.notes}<button class="ink btn small reset" data-act="reset">Recommencer</button></aside>`;
+  document.getElementById('vlabel').innerHTML = `${cle} <span>(${v.nom})</span> · ${KEYS.indexOf(cle) + 1}/${KEYS.length}`;
+}
+function go(d) {
+  cle = KEYS[(KEYS.indexOf(cle) + d + KEYS.length) % KEYS.length];
+  const u = new URL(location); u.searchParams.set('variant', cle); history.replaceState(null, '', u);
+  reset();
+}
+document.getElementById('prev').onclick = () => go(-1);
+document.getElementById('next').onclick = () => go(1);
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,[contenteditable]')) return;
+  if (e.key === 'ArrowLeft') go(-1);
+  if (e.key === 'ArrowRight') go(1);
+});
+
+/* ===================== interactions ===================== */
+document.addEventListener('change', e => {
+  const b = e.target.closest('[data-med]'); if (!b || S.etat !== 'attente') return;
+  const i = +b.dataset.med; b.checked ? S.off.delete(i) : S.off.add(i); render();
+});
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  e.preventDefault();
+  ({
+    reset,
+    reporter: () => { S.reporte = true; S.alarmeOuverte = false; render(); },
+    rejouer: () => { if (S.etat !== 'attente') reset(); else { S.reporte = false; S.alarmeOuverte = true; render(); } },
+    deverrouiller: () => { S.deverrouille = true; render(); },
+    ouvrir: () => { S.cOuvert = true; render(); },
+    fermer: () => { S.cOuvert = false; render(); },
+  })[a.dataset.act]?.();
+});
+let t;
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest('[data-hold]'); if (!h || S.etat !== 'attente') return;
+  e.preventDefault(); h.classList.add('holding');
+  const tout = 'tout' in h.dataset;
+  t = setTimeout(() => {
+    if (tout) S.off.clear();
+    S.etat = S.off.size === MEDS.length ? 'sautee' : 'faite'; S.heure = '13h00'; S.cOuvert = false; S.deverrouille = false; render();
+  }, 1100);
+  const stop = () => { clearTimeout(t); h.classList.remove('holding'); };
+  ['pointerup','pointerleave','pointercancel'].forEach(ev => h.addEventListener(ev, stop, {once:true}));
+});
+render();
+</script>
+</body>
+</html>
