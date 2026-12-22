@@ -13,6 +13,9 @@ import app.mediplanner.core.BoiteId
 import app.mediplanner.core.Duree
 import app.mediplanner.core.Effet
 import app.mediplanner.core.Equivalence
+import app.mediplanner.core.HeuresAlternatives
+import app.mediplanner.core.HeuresDesMoments
+import app.mediplanner.core.HeuresReglees
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.LigneOrdonnance
@@ -100,6 +103,13 @@ interface DepotReglages {
     fun enregistrerRappelsStockBas(actifs: Boolean)
 }
 
+/** Les heures des moments réglées dans Réglages. */
+interface DepotHeuresDesMoments {
+    /** Les heures réglées : celles par défaut, sans heures alternatives, tant que rien n'est réglé. */
+    fun lireHeuresReglees(): HeuresReglees
+    fun enregistrer(heures: HeuresReglees)
+}
+
 /** Ce que le rappel de stock bas retient d'une évaluation à l'autre. */
 interface DepotRappelStockBas {
     /** La mémoire enregistrée, vide tant qu'aucune évaluation n'a eu lieu. */
@@ -122,11 +132,12 @@ object IdentifiantsAleatoires : Identifiants {
  * Un produit copie les données de la base médicaments au scan, ou celles saisies par le patient, et ne change plus ; un seul produit par CIP13.
  * Son identifiant est celui du domaine : son CIP13, ou l'identifiant interne d'un produit hors base. Aucune clé vers la base médicaments,
  * le rattachement n'en garde que l'identifiant (ADR 0012). Doses en millièmes (ADR 0009).
- * Une heure forcée par moment, null pour l'heure du moment. Les réglages de l'utilisateur, une valeur par clé.
+ * Une heure forcée par moment, null pour l'heure du moment. Les réglages de l'utilisateur, une valeur par clé, et les heures
+ * des moments, une par jeu et par moment.
  * [nom] null : base en mémoire, pour les tests.
  */
 class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
-    SQLiteOpenHelper(context, nom, null, VERSION), DepotOrdonnances, DepotStock, DepotReglages, DepotRappelStockBas {
+    SQLiteOpenHelper(context, nom, null, VERSION), DepotOrdonnances, DepotStock, DepotReglages, DepotRappelStockBas, DepotHeuresDesMoments {
 
     /**
      * Appelé après chaque écriture qui peut changer le stock bas, une fois la transaction validée : mouvements et changements
@@ -189,6 +200,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         refaireRangeesEntree(db)
         ajouterCauseVide(db)
         creerPropositionsEntree(db)
+        creerHeuresDesMoments(db)
     }
 
     /**
@@ -424,6 +436,59 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 15) ajouterCauseVide(db)
         // version 16 : ordonnance en attente commencée depuis l'entrée de boîtes (ticket #63)
         if (ancienne < 16) creerPropositionsEntree(db)
+        // version 18 : heures des moments réglables, habituelles et alternatives (ticket #96)
+        if (ancienne < 18) creerHeuresDesMoments(db)
+    }
+
+    /**
+     * Les heures des moments réglées, en heure murale (« 08:00 », ADR 0010) : le jeu HABITUELLES, et le jeu ALTERNATIVES
+     * tant que l'interrupteur est activé. Les jours des heures alternatives vont dans les réglages. Aucune ligne : heures
+     * par défaut.
+     */
+    private fun creerHeuresDesMoments(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS heure_moment (jeu TEXT NOT NULL, moment TEXT NOT NULL, heure TEXT NOT NULL, PRIMARY KEY (jeu, moment))")
+    }
+
+    /** Un jeu incomplet ou dans le désordre (base abîmée) vaut celui par défaut, ou pas d'heures alternatives. */
+    override fun lireHeuresReglees(): HeuresReglees {
+        val jeux = readableDatabase.rawQuery("SELECT jeu, moment, heure FROM heure_moment", null).use { c ->
+            buildMap<String, MutableMap<Moment, LocalTime>> {
+                while (c.moveToNext()) getOrPut(c.getString(0)) { mutableMapOf() }[Moment.valueOf(c.getString(1))] = LocalTime.parse(c.getString(2))
+            }
+        }
+        val habituelles = jeux[JEU_HABITUELLES]?.let(HeuresDesMoments::de) ?: HeuresDesMoments.PAR_DEFAUT
+        val alternatives = jeux[JEU_ALTERNATIVES]?.let(HeuresDesMoments::de)?.let { heures ->
+            val jours = lireReglage(REGLAGE_JOURS_ALTERNATIFS)?.split(',')?.filter { it.isNotEmpty() }?.map(DayOfWeek::valueOf)?.toSet()
+            HeuresAlternatives(heures, jours ?: HeuresReglees.JOURS_PAR_DEFAUT)
+        }
+        return HeuresReglees(habituelles, alternatives)
+    }
+
+    override fun enregistrer(heures: HeuresReglees) {
+        enTransaction { db ->
+            db.delete("heure_moment", null, null)
+            ecrireJeu(db, JEU_HABITUELLES, heures.habituelles)
+            val alternatives = heures.alternatives
+            if (alternatives == null) {
+                db.delete("reglage", "cle = ?", arrayOf(REGLAGE_JOURS_ALTERNATIFS))
+            } else {
+                ecrireJeu(db, JEU_ALTERNATIVES, alternatives.heures)
+                ecrireReglage(db, REGLAGE_JOURS_ALTERNATIFS, alternatives.jours.sorted().joinToString(",") { it.name })
+            }
+        }
+        apresChangement?.invoke()
+    }
+
+    private fun ecrireJeu(db: SQLiteDatabase, jeu: String, heures: HeuresDesMoments) = Moment.entries.forEach { moment ->
+        db.insert(
+            "heure_moment",
+            null,
+            ContentValues().apply {
+                put("jeu", jeu)
+                put("moment", moment.name)
+                put("heure", heures.heure(moment).toString())
+            },
+        )
     }
 
     /**
@@ -1003,7 +1068,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 16
+        private const val VERSION = 18
         private const val AFFECTATION_MEMORISEE = "MEMORISEE"
         private const val AFFECTATION_GENERIQUE = "GENERIQUE"
         private const val AFFECTATION_MANUELLE = "MANUELLE"
@@ -1012,6 +1077,9 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         private const val REGLAGE_SEUIL_COUVERTURE = "seuil_couverture"
         private const val REGLAGE_HORIZON_PHARMACIE = "horizon_pharmacie"
         private const val REGLAGE_RAPPELS_STOCK_BAS = "rappels_stock_bas"
+        private const val REGLAGE_JOURS_ALTERNATIFS = "heures_alternatives_jours"
+        private const val JEU_HABITUELLES = "HABITUELLES"
+        private const val JEU_ALTERNATIVES = "ALTERNATIVES"
         private const val MEMOIRE_LIGNES_SIGNALEES = "rappel_stock_bas_lignes"
         private const val MEMOIRE_DERNIERE_NOTIFICATION = "rappel_stock_bas_notification"
         private const val MEMOIRE_DERNIER_PASSAGE = "rappel_stock_bas_passage"

@@ -29,6 +29,7 @@ import app.mediplanner.core.ProduitId
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.ReglementBoite
 import app.mediplanner.core.HeuresDesMoments
+import app.mediplanner.core.HeuresReglees
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
@@ -596,6 +597,39 @@ class BaseUtilisateurTest {
         assertEquals(memoire, base.lireMemoireRappelStockBas())
         base.enregistrer(MemoireRappelStockBas())
         assertEquals(MemoireRappelStockBas(), base.lireMemoireRappelStockBas())
+    }
+
+    @Test
+    fun `les heures des moments valent celles par défaut sans heures alternatives tant qu'elles ne sont pas réglées, puis se relisent`() {
+        val base = BaseUtilisateur(context, nom = null)
+        assertEquals(HeuresReglees(), base.lireHeuresReglees())
+        val reglees = HeuresReglees().avecHabituelle(Moment.MATIN, LocalTime(7, 15))!!
+            .avecAlternatives(true).avecAlternative(Moment.MATIN, LocalTime(9, 45))!!
+            .avecJour(DayOfWeek.SUNDAY, false).avecJour(DayOfWeek.WEDNESDAY, true)
+
+        base.enregistrer(reglees)
+
+        assertEquals(reglees, base.lireHeuresReglees())
+        base.enregistrer(reglees.avecAlternatives(false))
+        assertEquals(reglees.avecAlternatives(false), base.lireHeuresReglees())
+    }
+
+    @Test
+    fun `une base de la version 17 reçoit la table des heures des moments sans perdre ses réglages`() {
+        val nom = "utilisateur-v17.db"
+        context.deleteDatabase(nom)
+        BaseUtilisateur(context, nom).use { v17 ->
+            v17.enregistrer(SeuilCouverture(10))
+            v17.writableDatabase.execSQL("DROP TABLE heure_moment")
+            v17.writableDatabase.version = 17
+        }
+        val base = BaseUtilisateur(context, nom)
+
+        assertEquals(SeuilCouverture(10), base.lireSeuilCouverture())
+        assertEquals(HeuresReglees(), base.lireHeuresReglees())
+        val reglees = HeuresReglees().avecAlternatives(true)
+        base.enregistrer(reglees)
+        assertEquals(reglees, base.lireHeuresReglees())
     }
 
     @Test
