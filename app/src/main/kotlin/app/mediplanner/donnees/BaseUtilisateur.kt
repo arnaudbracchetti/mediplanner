@@ -6,6 +6,14 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import app.mediplanner.core.Affectation
+import app.mediplanner.core.Aspect
+import app.mediplanner.core.Aspects
+import app.mediplanner.core.CleAspect
+import app.mediplanner.core.CorrectionAspect
+import app.mediplanner.core.Forme
+import app.mediplanner.core.Pictogramme
+import app.mediplanner.core.Silhouette
+import app.mediplanner.core.Teinte
 import app.mediplanner.core.Boite
 import app.mediplanner.core.BrouillonEntree
 import app.mediplanner.core.CodeBoite
@@ -85,6 +93,14 @@ interface DepotStock {
     fun terminerEntree(effets: List<Effet>)
 }
 
+/** Lit et écrit les corrections d'aspect de l'utilisateur, par spécialité ou par produit hors base. */
+interface DepotAspects {
+    fun lireAspects(): Aspects
+
+    /** Une correction remplace la précédente de la même spécialité ou du même produit. */
+    fun enregistrer(correction: CorrectionAspect)
+}
+
 /** Lit et enregistre les réglages de l'utilisateur. */
 interface DepotReglages {
     /** Le seuil de couverture réglé, 7 jours tant qu'il ne l'a jamais été. */
@@ -126,7 +142,7 @@ object IdentifiantsAleatoires : Identifiants {
  * [nom] null : base en mémoire, pour les tests.
  */
 class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
-    SQLiteOpenHelper(context, nom, null, VERSION), DepotOrdonnances, DepotStock, DepotReglages, DepotRappelStockBas {
+    SQLiteOpenHelper(context, nom, null, VERSION), DepotOrdonnances, DepotStock, DepotReglages, DepotRappelStockBas, DepotAspects {
 
     /**
      * Appelé après chaque écriture qui peut changer le stock bas, une fois la transaction validée : mouvements et changements
@@ -189,6 +205,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         refaireRangeesEntree(db)
         ajouterCauseVide(db)
         creerPropositionsEntree(db)
+        creerAspects(db)
     }
 
     /**
@@ -424,6 +441,67 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 15) ajouterCauseVide(db)
         // version 16 : ordonnance en attente commencée depuis l'entrée de boîtes (ticket #63)
         if (ancienne < 16) creerPropositionsEntree(db)
+        // version 19 : aspect d'un produit, par spécialité ou par produit hors base (ticket #97)
+        if (ancienne < 19) creerAspects(db)
+    }
+
+    /**
+     * Les corrections d'aspect : cle_type SPECIALITE (cle : le CIS) ou PRODUIT (cle : l'identifiant du produit hors base) ;
+     * la silhouette est le nom d'une forme ou d'un pictogramme, les couleurs des noms de teinte. Pas de clé vers le produit :
+     * une spécialité vaut aussi pour des produits pas encore entrés.
+     */
+    private fun creerAspects(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS aspect (
+                cle_type TEXT NOT NULL,
+                cle TEXT NOT NULL,
+                silhouette TEXT NOT NULL,
+                couleur TEXT NOT NULL,
+                couleur_secondaire TEXT,
+                PRIMARY KEY (cle_type, cle)
+            )
+            """.trimIndent(),
+        )
+    }
+
+    override fun lireAspects(): Aspects = readableDatabase.rawQuery("SELECT * FROM aspect ORDER BY rowid", null).use { c ->
+        Aspects(
+            buildMap {
+                while (c.moveToNext()) {
+                    val cle = when (c.texte("cle_type")) {
+                        ASPECT_SPECIALITE -> CleAspect.DeSpecialite(c.texte("cle"))
+                        else -> CleAspect.DeProduit(ProduitId(c.texte("cle")))
+                    }
+                    val nom = c.texte("silhouette")
+                    val silhouette = Forme.entries.firstOrNull { it.name == nom }?.let { Silhouette.DeForme(it) }
+                        ?: Silhouette.DePictogramme(Pictogramme.valueOf(nom))
+                    put(cle, Aspect(silhouette, Teinte.valueOf(c.texte("couleur")), c.texteOuNull("couleur_secondaire")?.let(Teinte::valueOf)))
+                }
+            },
+        )
+    }
+
+    override fun enregistrer(correction: CorrectionAspect) {
+        val (type, cle) = when (val k = correction.cle) {
+            is CleAspect.DeSpecialite -> ASPECT_SPECIALITE to k.cis
+            is CleAspect.DeProduit -> ASPECT_PRODUIT to k.produit.valeur
+        }
+        val a = correction.aspect
+        val valeurs = ContentValues().apply {
+            put("cle_type", type)
+            put("cle", cle)
+            put(
+                "silhouette",
+                when (val s = a.silhouette) {
+                    is Silhouette.DeForme -> s.forme.name
+                    is Silhouette.DePictogramme -> s.pictogramme.name
+                },
+            )
+            put("couleur", a.couleur.name)
+            put("couleur_secondaire", a.couleurSecondaire?.name)
+        }
+        writableDatabase.insertWithOnConflict("aspect", null, valeurs, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     /**
@@ -1003,7 +1081,9 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 16
+        private const val VERSION = 19
+        private const val ASPECT_SPECIALITE = "SPECIALITE"
+        private const val ASPECT_PRODUIT = "PRODUIT"
         private const val AFFECTATION_MEMORISEE = "MEMORISEE"
         private const val AFFECTATION_GENERIQUE = "GENERIQUE"
         private const val AFFECTATION_MANUELLE = "MANUELLE"

@@ -1,6 +1,14 @@
 package app.mediplanner.donnees
 
 import app.mediplanner.core.Affectation
+import app.mediplanner.core.Aspect
+import app.mediplanner.core.Aspects
+import app.mediplanner.core.CleAspect
+import app.mediplanner.core.CorrectionAspect
+import app.mediplanner.core.Forme
+import app.mediplanner.core.Pictogramme
+import app.mediplanner.core.Silhouette
+import app.mediplanner.core.Teinte
 import app.mediplanner.core.BoiteId
 import app.mediplanner.core.BrouillonEntree
 import app.mediplanner.core.CodeBoite
@@ -1073,5 +1081,40 @@ class BaseUtilisateurTest {
             base.lireStock().produits,
         )
         assertEquals(listOf(inconnu.id, arnica.id), base.lireStock().boites.map { it.produit })
+    }
+
+    private val geluleJauneRouge = CorrectionAspect(CleAspect.DeSpecialite("60001111"), Aspect(Silhouette.DeForme(Forme.GELULE), Teinte.JAUNE, Teinte.ROUGE))
+    private val flaconBleu = CorrectionAspect(CleAspect.DeProduit(ProduitId("hb-1")), Aspect(Silhouette.DePictogramme(Pictogramme.FLACON), Teinte.BLEU))
+
+    @Test
+    fun `les aspects corrigés se relisent par spécialité et par produit hors base, une nouvelle correction remplace l'ancienne`() {
+        val base = BaseUtilisateur(context, nom = null)
+        assertEquals(Aspects(), base.lireAspects())
+
+        base.enregistrer(geluleJauneRouge)
+        base.enregistrer(flaconBleu)
+        val rond = CorrectionAspect(geluleJauneRouge.cle, Aspect(Silhouette.DeForme(Forme.ROND), Teinte.BLANC))
+        base.enregistrer(rond)
+
+        assertEquals(Aspects(mapOf(rond.cle to rond.aspect, flaconBleu.cle to flaconBleu.aspect)), base.lireAspects())
+    }
+
+    @Test
+    fun `une base de la version 18 reçoit la table des aspects sans perdre son stock`() {
+        val nom = "utilisateur-v18.db"
+        context.deleteDatabase(nom)
+        val stock = BaseUtilisateur(context, nom).use { v18 ->
+            val o = ordonnanceAvecRamipril(v18)
+            val entree = v18.lireStock().entrer(BrouillonEntree().ajouter(produit, o.traitement.single().id), o, LocalDateTime(2026, 12, 19, 10, 30), ids)
+            v18.executer(entree.effets)
+            v18.writableDatabase.execSQL("DROP TABLE aspect")
+            v18.writableDatabase.version = 18
+            entree.stock
+        }
+        val base = BaseUtilisateur(context, nom)
+
+        assertEquals(stock, base.lireStock())
+        base.enregistrer(flaconBleu)
+        assertEquals(Aspects(mapOf(flaconBleu.cle to flaconBleu.aspect)), base.lireAspects())
     }
 }

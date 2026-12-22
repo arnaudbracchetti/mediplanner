@@ -1,6 +1,5 @@
 package app.mediplanner.ui.composants
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +28,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,7 +38,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.mediplanner.ui.accueil.TuileEtat
-import app.mediplanner.ui.dessins.comprime
+import app.mediplanner.ui.dessins.DessinAspect
 import app.mediplanner.ui.theme.Couleurs
 import app.mediplanner.ui.theme.Ombre
 import app.mediplanner.ui.theme.Shantell
@@ -72,7 +70,6 @@ fun Tuiles(tuiles: List<TuileEtat>, description: String, actives: Boolean, onBas
 
 @Composable
 private fun Tuile(t: TuileEtat, active: Boolean, onBasculer: () -> Unit, modifier: Modifier, graine: Int) {
-    val dessin = remember(t.apparence) { comprime(t.apparence) }
     // Prise notée : tuiles à 70 %. Couleurs mélangées vers le fond plutôt qu'un calque d'opacité,
     // qui rognerait l'ombre et l'étiquette "pas pris" qui débordent de la tuile.
     val c = { couleur: Color -> if (active) couleur else lerp(couleur, Couleurs.JaunePastille, 0.3f) }
@@ -103,7 +100,7 @@ private fun Tuile(t: TuileEtat, active: Boolean, onBasculer: () -> Unit, modifie
             .semantics { contentDescription = "${t.nom} ${t.dosage}" },
     ) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp).align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
-            Image(rememberVectorPainter(dessin), null, Modifier.size(28.dp).alpha(if (!t.cochee) 0.3f else if (active) 1f else 0.7f))
+            DessinAspect(t.aspect.silhouette, t.aspect, Modifier.size(28.dp).alpha(if (!t.cochee) 0.3f else if (active) 1f else 0.7f))
             Column(Modifier.padding(start = 8.dp)) {
                 Texte(
                     t.nom,

@@ -3,23 +3,13 @@ package app.mediplanner.core
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 
-/** Forme dessinée d'un produit, pour qu'il ressemble au vrai comprimé. */
-enum class Forme { OVALE, ROND, GELULE, DEMI, SACHET }
-
-/** Aspect d'un produit à l'écran : forme et couleurs (ARGB), réglées par produit. */
-data class Apparence(
-    val forme: Forme = Forme.OVALE,
-    val couleur: Long = 0xFFFFFFFF,
-    val couleurSecondaire: Long = 0xFFFFFFFF,
-)
-
 /** Une ligne d'ordonnance à prendre lors d'une prise, avec sa dose en unités de ligne. */
 data class LignePrise(
     val id: String,
     val nom: String,
     val dosage: String,
     val dose: Quantite,
-    val apparence: Apparence = Apparence(),
+    val aspect: Aspect = Aspect(Silhouette.DeForme(Forme.OVALE), Teinte.BLANC),
 )
 
 /**

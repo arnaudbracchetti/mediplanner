@@ -1,8 +1,9 @@
 package app.mediplanner.ui.accueil
 
-import app.mediplanner.core.Apparence
+import app.mediplanner.core.Aspect
 import app.mediplanner.core.EtatFrise
 import app.mediplanner.core.Forme
+import app.mediplanner.core.Silhouette
 import app.mediplanner.core.Journee
 import app.mediplanner.core.Moment
 import app.mediplanner.core.Prise
@@ -37,7 +38,7 @@ data class TuileEtat(
     val nom: String,
     val dosage: String,
     val quantite: String,
-    val apparence: Apparence,
+    val aspect: Aspect,
     val cochee: Boolean,
 )
 
@@ -76,7 +77,7 @@ fun accueilEtat(journee: Journee, decochees: Map<Moment, Set<String>>, maintenan
             else -> Etiquette.Aucune
         },
         tuiles = prise.lignes.map {
-            TuileEtat(it.id, it.nom, it.dosage, quantite(it.dose, it.apparence.forme), it.apparence, it.id !in nonPrises)
+            TuileEtat(it.id, it.nom, it.dosage, quantite(it.dose, it.aspect.silhouette), it.aspect, it.id !in nonPrises)
         },
         descriptionTuiles = "Médicaments du $momentMinuscule",
         pastille = when {
@@ -122,9 +123,9 @@ private fun resume(restantes: Int, total: Int) = when (restantes) {
     else -> "$restantes prises sur $total à faire"
 }
 
-private fun quantite(dose: app.mediplanner.core.Quantite, forme: Forme): String {
+private fun quantite(dose: app.mediplanner.core.Quantite, silhouette: Silhouette): String {
     val texte = dose.affichage()
-    if (forme != Forme.SACHET) return "×$texte"
+    if (silhouette != Silhouette.DeForme(Forme.SACHET)) return "×$texte"
     val pluriel = dose > app.mediplanner.core.Quantite.unites(1)
     return "$texte sachet" + if (pluriel) "s" else ""
 }

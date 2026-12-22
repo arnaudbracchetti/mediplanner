@@ -1,7 +1,9 @@
 package app.mediplanner.ui.accueil
 
-import app.mediplanner.core.Apparence
+import app.mediplanner.core.Aspect
 import app.mediplanner.core.Forme
+import app.mediplanner.core.Silhouette
+import app.mediplanner.core.Teinte
 import app.mediplanner.core.Journee
 import app.mediplanner.core.LignePrise
 import app.mediplanner.core.Moment
@@ -23,11 +25,11 @@ object Demo {
     const val KARDEGIC = "kardegic"
 
     private val midi = listOf(
-        LignePrise(ATORVASTATINE, "Atorvastatine", "20 mg", Quantite.unites(1), Apparence(Forme.OVALE, 0xFFFFA6C9)),
-        LignePrise(METFORMINE, "Metformine", "500 mg", Quantite.unites(1), Apparence(Forme.OVALE, 0xFFFFFFFF)),
-        LignePrise(RAMIPRIL, "Ramipril", "5 mg", Quantite.unites(1), Apparence(Forme.GELULE, 0xFFFFC93C, 0xFFFF8A3D)),
-        LignePrise(BISOPROLOL, "Bisoprolol", "2,5 mg", Quantite.DEMI, Apparence(Forme.DEMI, 0xFFFF8A3D)),
-        LignePrise(KARDEGIC, "Kardégic", "75 mg", Quantite.unites(1), Apparence(Forme.SACHET, 0xFF7FE0C2)),
+        LignePrise(ATORVASTATINE, "Atorvastatine", "20 mg", Quantite.unites(1), Aspect(Silhouette.DeForme(Forme.OVALE), Teinte.ROSE)),
+        LignePrise(METFORMINE, "Metformine", "500 mg", Quantite.unites(1), Aspect(Silhouette.DeForme(Forme.OVALE), Teinte.BLANC)),
+        LignePrise(RAMIPRIL, "Ramipril", "5 mg", Quantite.unites(1), Aspect(Silhouette.DeForme(Forme.GELULE), Teinte.JAUNE, Teinte.ORANGE)),
+        LignePrise(BISOPROLOL, "Bisoprolol", "2,5 mg", Quantite.DEMI, Aspect(Silhouette.DeForme(Forme.ROND), Teinte.ORANGE)),
+        LignePrise(KARDEGIC, "Kardégic", "75 mg", Quantite.unites(1), Aspect(Silhouette.DeForme(Forme.SACHET), Teinte.VERT)),
     )
 
     fun journee(date: LocalDate = LocalDate(2026, 12, 12)): Journee = Journee(
