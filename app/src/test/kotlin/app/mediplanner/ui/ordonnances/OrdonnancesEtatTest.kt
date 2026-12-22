@@ -217,26 +217,14 @@ class RechercheEtatTest {
 }
 
 class PosologieCompleteEtatTest {
-    private val heures = HeuresDesMoments.PAR_DEFAUT
     private val demiMatinEtSoir = BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN).plus(Moment.SOIR)
 
     @Test
-    fun `chaque colonne montre l'heure du moment, modifiable seulement si le moment a une dose`() {
-        val e = posologieEtat(demiMatinEtSoir)
-        assertEquals(listOf("8h00", "12h30", "19h30", "22h30"), e.colonnes.map { it.heure })
-        assertEquals(listOf(true, false, true, false), e.colonnes.map { it.heureModifiable })
-        assertTrue(e.colonnes.none { it.heureForcee })
-    }
-
-    @Test
-    fun `une heure forcée remplace l'heure du moment dans sa colonne et dans le résumé`() {
-        val e = posologieEtat(demiMatinEtSoir.avecHeure(Moment.MATIN, LocalTime(7, 0), heures))
-        val matin = e.colonnes.first()
-        assertEquals("7h00", matin.heure)
-        assertTrue(matin.heureForcee)
-        assertEquals(LocalTime(7, 0), matin.heureActuelle)
-        assertEquals(LocalTime(19, 30), e.colonnes[2].heureActuelle)
-        assertEquals("½ comprimé le matin à 7h00, ½ le soir", e.resume)
+    fun `chaque colonne montre l'heure du moment réglée, et le résumé ne dit pas d'heure`() {
+        val reglees = HeuresDesMoments(Moment.entries.associateWith { HeuresDesMoments.PAR_DEFAUT.heure(it) } + (Moment.MATIN to LocalTime(7, 0)))
+        val e = posologieEtat(demiMatinEtSoir, heures = reglees)
+        assertEquals(listOf("7h00", "12h30", "19h30", "22h30"), e.colonnes.map { it.heure })
+        assertEquals("½ comprimé le matin, ½ le soir", e.resume)
     }
 
     @Test
@@ -265,11 +253,9 @@ class PosologieCompleteEtatTest {
     }
 
     @Test
-    fun `les quarts et les heures forcées s'écrivent aussi sur les lignes de l'en-tête`() {
-        val b = BrouillonOrdonnance.nouvelle(AUJOURDHUI).ajouterLigne(
-            BrouillonLigne.libre("Ramipril 5 mg").choisir(Moment.MATIN, Quantite.QUART).avecHeure(Moment.MATIN, LocalTime(7, 15), heures),
-        )
-        assertEquals("¼ comprimé le matin à 7h15", saisieEtat(b).lignes.single().posologie)
+    fun `les quarts s'écrivent aussi sur les lignes de l'en-tête`() {
+        val b = BrouillonOrdonnance.nouvelle(AUJOURDHUI).ajouterLigne(BrouillonLigne.libre("Ramipril 5 mg").choisir(Moment.MATIN, Quantite.QUART))
+        assertEquals("¼ comprimé le matin", saisieEtat(b).lignes.single().posologie)
     }
 }
 
@@ -531,8 +517,7 @@ class RythmeEtatTest {
 
     @Test
     fun `le résumé manuscrit intègre le rythme`() {
-        val septHeures = certainsJours(ramipril, DayOfWeek.MONDAY).avecHeure(Moment.MATIN, LocalTime(7, 0), HeuresDesMoments.PAR_DEFAUT)
-        assertEquals("½ comprimé le matin à 7h00, ½ le soir · le lundi", posologieEtat(septHeures).resume)
+        assertEquals("½ comprimé le matin, ½ le soir · le lundi", posologieEtat(certainsJours(ramipril, DayOfWeek.MONDAY)).resume)
         assertEquals("½ comprimé le matin, ½ le soir · lun., jeu.", posologieEtat(certainsJours(ramipril, DayOfWeek.MONDAY, DayOfWeek.THURSDAY)).resume)
         val siBesoin = ramipril.avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().plusParPrise()
         assertEquals("1 comprimé par prise · si besoin", posologieEtat(siBesoin).resume)
@@ -603,7 +588,7 @@ class RevueEtRecapitulatifTest {
 
     /** Levothyrox inchangée, Ramipril modifiée, Bisoprolol retirée, Kardégic nouvelle. */
     private fun quatreMentions() = BrouillonModification.de(martin)
-        .modifierLigne(1, BrouillonLigne.depuisLigne(martin.lignes[1]).plus(Moment.SOIR).avecHeure(Moment.SOIR, LocalTime(21, 0), HeuresDesMoments.PAR_DEFAUT))
+        .modifierLigne(1, BrouillonLigne.depuisLigne(martin.lignes[1]).plus(Moment.SOIR))
         .retirerLigne(2)
         .ajouterLigne(BrouillonLigne.libre("Kardégic 75 mg").avecUnite(UniteLigne.SACHET).plus(Moment.MIDI).plus(Moment.MIDI))
 
@@ -613,7 +598,7 @@ class RevueEtRecapitulatifTest {
         assertEquals(
             listOf(
                 LigneRevueEtat("Levothyrox 75", "1 comprimé le matin", "inchangée", null, barree = false),
-                LigneRevueEtat("Ramipril 5 mg", "1 comprimé le soir à 21h00", "modifiée", "soir ½ → 1, soir 19h30 → 21h00", barree = false),
+                LigneRevueEtat("Ramipril 5 mg", "1 comprimé le soir", "modifiée", "soir ½ → 1", barree = false),
                 LigneRevueEtat("Bisoprolol 2,5 mg", "1 comprimé le matin", "retirée", null, barree = true),
                 LigneRevueEtat("Kardégic 75 mg", "1 sachet le midi", "nouvelle", null, barree = false),
             ),
@@ -660,7 +645,7 @@ class RevueEtRecapitulatifTest {
         assertEquals(listOf("Prescripteur : Dr Martin → Dr Durand", "Validité : 12 mois → 6 mois"), r.enTete)
         assertEquals(
             listOf(
-                LigneEtat("Ramipril 5 mg", "modifiée : soir ½ → 1, soir 19h30 → 21h00"),
+                LigneEtat("Ramipril 5 mg", "modifiée : soir ½ → 1"),
                 LigneEtat("Bisoprolol 2,5 mg", "retirée"),
                 LigneEtat("Kardégic 75 mg", "nouvelle : 1 sachet le midi"),
             ),

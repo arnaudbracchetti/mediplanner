@@ -28,7 +28,6 @@ import app.mediplanner.core.Produit
 import app.mediplanner.core.ProduitId
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.core.ReglementBoite
-import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
@@ -46,7 +45,6 @@ import app.mediplanner.core.HorizonPharmacie
 import app.mediplanner.core.MemoireRappelStockBas
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalTime
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -70,9 +68,8 @@ class BaseUtilisateurTest {
     }
 
     @Test
-    fun `une ligne relue garde son unité de ligne, ses quarts et ses heures forcées`() {
+    fun `une ligne relue garde son unité de ligne et ses quarts`() {
         val kardegic = BrouillonLigne.libre("Kardégic 75 mg").avecUnite(UniteLigne.SACHET).plus(Moment.MATIN).plus(Moment.SOIR)
-            .avecHeure(Moment.MATIN, LocalTime(7, 0), HeuresDesMoments.PAR_DEFAUT)
         val ramipril = BrouillonLigne.libre("Ramipril 5 mg").choisir(Moment.SOIR, Quantite.parse("0,75"))
         val brouillon = BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13))
             .avecPrescripteur("Dr Martin")
@@ -139,7 +136,7 @@ class BaseUtilisateurTest {
     }
 
     @Test
-    fun `une base de la version 1 s'ouvre sans perdre ses lignes, sans heure forcée`() {
+    fun `une base de la version 1 s'ouvre sans perdre ses lignes`() {
         val nom = "utilisateur-v1.db"
         context.deleteDatabase(nom)
         context.openOrCreateDatabase(nom, 0, null).use { db ->
@@ -158,7 +155,6 @@ class BaseUtilisateurTest {
 
         assertEquals("Levothyrox 75", ligne.libelle)
         assertEquals(Quantite.unites(1), ligne.posologie.dose(Moment.MATIN))
-        assertEquals(emptyMap(), ligne.heuresForcees)
     }
 
     @Test
@@ -1073,5 +1069,25 @@ class BaseUtilisateurTest {
             base.lireStock().produits,
         )
         assertEquals(listOf(inconnu.id, arnica.id), base.lireStock().boites.map { it.produit })
+    }
+
+    @Test
+    fun `une base de la version 16 perd ses heures forcées sans perdre ses ordonnances`() {
+        val nom = "utilisateur-v16.db"
+        context.deleteDatabase(nom)
+        val ordonnances = BaseUtilisateur(context, nom).use { v16 ->
+            val o = ordonnanceAvecRamipril(v16)
+            // la version 16 gardait une heure forcée par moment sur la ligne
+            val db = v16.writableDatabase
+            listOf("matin", "midi", "soir", "coucher").forEach { db.execSQL("ALTER TABLE ligne ADD COLUMN heure_$it TEXT") }
+            db.execSQL("UPDATE ligne SET heure_matin = '07:00'")
+            db.version = 16
+            o
+        }
+        val base = BaseUtilisateur(context, nom)
+
+        assertEquals(ordonnances, base.lire())
+        val colonnes = base.readableDatabase.rawQuery("PRAGMA table_info(ligne)", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } }
+        assertTrue(colonnes.none { it.startsWith("heure_") }, "Colonnes restantes : $colonnes")
     }
 }

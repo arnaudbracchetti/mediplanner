@@ -47,7 +47,6 @@ import app.mediplanner.core.UniteLigne
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.LocalTime
 import java.util.UUID
 
 /** Lit les ordonnances et exécute les effets rendus par le module métier. */
@@ -122,7 +121,7 @@ object IdentifiantsAleatoires : Identifiants {
  * Un produit copie les données de la base médicaments au scan, ou celles saisies par le patient, et ne change plus ; un seul produit par CIP13.
  * Son identifiant est celui du domaine : son CIP13, ou l'identifiant interne d'un produit hors base. Aucune clé vers la base médicaments,
  * le rattachement n'en garde que l'identifiant (ADR 0012). Doses en millièmes (ADR 0009).
- * Une heure forcée par moment, null pour l'heure du moment. Les réglages de l'utilisateur, une valeur par clé.
+ * Les réglages de l'utilisateur, une valeur par clé.
  * [nom] null : base en mémoire, pour les tests.
  */
 class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
@@ -166,11 +165,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                 dose_soir INTEGER NOT NULL,
                 dose_coucher INTEGER NOT NULL,
                 rythme TEXT NOT NULL,
-                retiree_le TEXT,
-                heure_matin TEXT,
-                heure_midi TEXT,
-                heure_soir TEXT,
-                heure_coucher TEXT
+                retiree_le TEXT
             )
             """.trimIndent(),
         )
@@ -384,8 +379,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, ancienne: Int, nouvelle: Int) {
-        // version 2 : heures forcées (ticket #15)
-        if (ancienne < 2) COLONNES_HEURE.forEach { (_, colonne) -> db.execSQL("ALTER TABLE ligne ADD COLUMN $colonne TEXT") }
+        // version 2 : heures forcées (ticket #15), retirées en version 17
         // version 3 : produits et équivalences (ticket #18)
         if (ancienne < 3) creerProduits(db)
         // version 4 : durée de validité ou de traitement, ordonnance ponctuelle et archivage (ticket #19)
@@ -424,6 +418,15 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 15) ajouterCauseVide(db)
         // version 16 : ordonnance en attente commencée depuis l'entrée de boîtes (ticket #63)
         if (ancienne < 16) creerPropositionsEntree(db)
+        // version 17 : plus d'heure forcée, chaque prescription se prend à l'heure de son moment (ticket #95)
+        if (ancienne < 17) retirerHeuresForcees(db)
+    }
+
+    /** Les colonnes des heures forcées, ajoutées en version 2 ; une base passée de la version 1 à 17 d'un coup ne les a pas. */
+    private fun retirerHeuresForcees(db: SQLiteDatabase) {
+        val colonnes = db.rawQuery("PRAGMA table_info(ligne)", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } }
+        listOf("heure_matin", "heure_midi", "heure_soir", "heure_coucher").filter { it in colonnes }
+            .forEach { db.execSQL("ALTER TABLE ligne DROP COLUMN $it") }
     }
 
     /**
@@ -826,7 +829,6 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         put("reprend_id", l.reprend?.valeur)
         put("seuil_min_valeur", l.seuilMinimum?.valeur)
         put("seuil_min_unite", l.seuilMinimum?.unite?.name)
-        COLONNES_HEURE.forEach { (moment, colonne) -> put(colonne, l.heuresForcees[moment]?.toString()) }
     }
 
     private fun demarrer(db: SQLiteDatabase, id: OrdonnanceId) {
@@ -989,7 +991,6 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         retireeLe = c.texteOuNull("retiree_le")?.let(LocalDate::parse),
         reprend = c.texteOuNull("reprend_id")?.let(::LigneId),
         seuilMinimum = c.texteOuNull("seuil_min_valeur")?.let { SeuilMinimum(it.toInt(), UniteSeuil.valueOf(c.texte("seuil_min_unite"))) },
-        heuresForcees = COLONNES_HEURE.mapNotNull { (moment, colonne) -> c.texteOuNull(colonne)?.let { moment to LocalTime.parse(it) } }.toMap(),
     )
 
     private fun Cursor.texte(colonne: String): String = getString(getColumnIndexOrThrow(colonne))
@@ -1003,7 +1004,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 16
+        private const val VERSION = 17
         private const val AFFECTATION_MEMORISEE = "MEMORISEE"
         private const val AFFECTATION_GENERIQUE = "GENERIQUE"
         private const val AFFECTATION_MANUELLE = "MANUELLE"
@@ -1028,12 +1029,6 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             Moment.MIDI to "dose_midi",
             Moment.SOIR to "dose_soir",
             Moment.COUCHER to "dose_coucher",
-        )
-        private val COLONNES_HEURE = listOf(
-            Moment.MATIN to "heure_matin",
-            Moment.MIDI to "heure_midi",
-            Moment.SOIR to "heure_soir",
-            Moment.COUCHER to "heure_coucher",
         )
     }
 }

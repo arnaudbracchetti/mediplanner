@@ -1,7 +1,6 @@
 package app.mediplanner.core
 
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.LocalTime
 
 /** Le rythme choisi dans la feuille du bas, avant d'être complet (certains jours sans jour coché). */
 enum class ChoixRythme { TOUS_LES_JOURS, CERTAINS_JOURS, SI_BESOIN }
@@ -21,7 +20,6 @@ data class BrouillonLigne(
     val rattachement: Rattachement? = null,
     val produitScanne: Produit? = null,
     private val doses: Map<Moment, Quantite> = emptyMap(),
-    private val heuresForcees: Map<Moment, LocalTime> = emptyMap(),
     val choixRythme: ChoixRythme = ChoixRythme.TOUS_LES_JOURS,
     val jours: Set<DayOfWeek> = emptySet(),
     val parPrise: Quantite = Quantite.ZERO,
@@ -36,7 +34,7 @@ data class BrouillonLigne(
 
     /**
      * Chaque dose déjà saisie est ramenée sur les valeurs de la nouvelle unité (pas de quart de sachet,
-     * pas plus que le maximum). Une dose ramenée à 0 perd son heure forcée. Sans effet si l'unité est fixe.
+     * pas plus que le maximum). Sans effet si l'unité est fixe.
      */
     fun avecUnite(unite: UniteLigne) = if (uniteFixe) this else
         Moment.entries.fold(copy(unite = unite, parPrise = unite.arrondir(parPrise))) { b, m -> b.avecDose(m, unite.arrondir(dose(m))) }
@@ -68,18 +66,6 @@ data class BrouillonLigne(
 
     fun avecUniteSeuil(unite: UniteSeuil) = copy(uniteSeuil = unite)
 
-    fun heureForcee(moment: Moment): LocalTime? = heuresForcees[moment]
-
-    /**
-     * Change l'heure d'un moment actif. Remettre l'heure du moment ([heures]) annule l'heure forcée.
-     * Sans dose à ce moment, rien ne change.
-     */
-    fun avecHeure(moment: Moment, heure: LocalTime, heures: HeuresDesMoments) = when {
-        dose(moment).estZero -> this
-        heure == heures.heure(moment) -> copy(heuresForcees = heuresForcees - moment)
-        else -> copy(heuresForcees = heuresForcees + (moment to heure))
-    }
-
     /** Changer de rythme garde les doses et les jours déjà saisis : revenir en arrière ne perd rien. */
     fun avecRythme(choix: ChoixRythme) = copy(choixRythme = choix)
 
@@ -101,7 +87,7 @@ data class BrouillonLigne(
 
     fun ligne(id: LigneId): LigneOrdonnance {
         check(peutAjouter) { "Ligne sans dose" }
-        // en si besoin, les doses par moment et les heures forcées restent dans le brouillon mais ne s'appliquent pas ; le seuil minimum, l'inverse
+        // en si besoin, les doses par moment restent dans le brouillon mais ne s'appliquent pas ; le seuil minimum, l'inverse
         val siBesoin = choixRythme == ChoixRythme.SI_BESOIN
         return LigneOrdonnance(
             id = id,
@@ -109,7 +95,6 @@ data class BrouillonLigne(
             unite = unite,
             posologie = Posologie(if (siBesoin) emptyMap() else doses.filterValues { !it.estZero }),
             rythme = rythme(),
-            heuresForcees = if (siBesoin) emptyMap() else heuresForcees,
             rattachement = rattachement,
             seuilMinimum = seuilValeur?.takeIf { siBesoin }?.let { SeuilMinimum(it, uniteSeuil) },
         )
@@ -122,11 +107,7 @@ data class BrouillonLigne(
         ChoixRythme.SI_BESOIN -> Rythme.SiBesoin(parPrise)
     }
 
-    /** Une dose ramenée à 0 efface l'heure forcée du moment. */
-    private fun avecDose(moment: Moment, dose: Quantite) = copy(
-        doses = doses + (moment to dose),
-        heuresForcees = if (dose.estZero) heuresForcees - moment else heuresForcees,
-    )
+    private fun avecDose(moment: Moment, dose: Quantite) = copy(doses = doses + (moment to dose))
 
     companion object {
         /** Ligne libre : le texte tapé devient le libellé, sans rattachement. */
@@ -145,7 +126,6 @@ data class BrouillonLigne(
             unite = l.unite,
             rattachement = l.rattachement,
             doses = l.posologie.moments.associateWith(l.posologie::dose),
-            heuresForcees = l.heuresForcees,
             choixRythme = when (l.rythme) {
                 Rythme.TousLesJours -> ChoixRythme.TOUS_LES_JOURS
                 is Rythme.CertainsJours -> ChoixRythme.CERTAINS_JOURS

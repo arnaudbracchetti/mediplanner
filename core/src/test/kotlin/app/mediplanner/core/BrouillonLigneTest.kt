@@ -128,7 +128,6 @@ class BrouillonLigneTest {
     }
 
     private val heures = HeuresDesMoments.PAR_DEFAUT
-    private val septHeures = LocalTime(7, 0)
 
     @Test
     fun `les moments ont leur heure par défaut tant qu'aucun réglage n'existe`() {
@@ -139,43 +138,11 @@ class BrouillonLigneTest {
     }
 
     @Test
-    fun `changer l'heure d'un moment actif la force, pour ce moment seulement`() {
-        val b = BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN).plus(Moment.SOIR)
-            .avecHeure(Moment.MATIN, septHeures, heures)
-        assertEquals(septHeures, b.heureForcee(Moment.MATIN))
-        assertNull(b.heureForcee(Moment.SOIR))
-    }
-
-    @Test
-    fun `un moment sans dose n'a pas d'heure forcée`() {
-        val b = BrouillonLigne.libre("Levothyrox 75").avecHeure(Moment.MATIN, septHeures, heures)
-        assertNull(b.heureForcee(Moment.MATIN))
-    }
-
-    @Test
-    fun `remettre l'heure du moment annule l'heure forcée`() {
-        val b = BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN)
-            .avecHeure(Moment.MATIN, septHeures, heures)
-            .avecHeure(Moment.MATIN, LocalTime(8, 0), heures)
-        assertNull(b.heureForcee(Moment.MATIN))
-    }
-
-    @Test
-    fun `ramener la dose à 0 efface l'heure forcée, par moins comme par le choix fin`() {
-        val force = BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN).avecHeure(Moment.MATIN, septHeures, heures)
-        assertNull(force.moins(Moment.MATIN).plus(Moment.MATIN).heureForcee(Moment.MATIN))
-        assertNull(force.choisir(Moment.MATIN, Quantite.ZERO).plus(Moment.MATIN).heureForcee(Moment.MATIN))
-        assertEquals(septHeures, force.plus(Moment.MATIN).choisir(Moment.MATIN, Quantite.DEMI).heureForcee(Moment.MATIN))
-    }
-
-    @Test
-    fun `la ligne enregistrée garde son unité et ses heures forcées`() {
+    fun `la ligne enregistrée garde son unité`() {
         val ligne = BrouillonLigne.libre("Kardégic 75 mg").avecUnite(UniteLigne.SACHET)
             .plus(Moment.MATIN).plus(Moment.SOIR)
-            .avecHeure(Moment.MATIN, septHeures, heures)
             .ligne(LigneId("l1"))
         assertEquals(UniteLigne.SACHET, ligne.unite)
-        assertEquals(mapOf(Moment.MATIN to septHeures), ligne.heuresForcees)
     }
 
     @Test
@@ -215,13 +182,12 @@ class BrouillonLigneTest {
     }
 
     @Test
-    fun `la ligne si besoin garde sa dose par prise, sans dose par moment ni heure forcée`() {
-        val ligne = BrouillonLigne.libre("Doliprane 1000 mg").plus(Moment.MATIN).avecHeure(Moment.MATIN, septHeures, heures)
+    fun `la ligne si besoin garde sa dose par prise, sans dose par moment`() {
+        val ligne = BrouillonLigne.libre("Doliprane 1000 mg").plus(Moment.MATIN)
             .avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().plusParPrise()
             .ligne(LigneId("l1"))
         assertEquals(Rythme.SiBesoin(Quantite.unites(1)), ligne.rythme)
         assertTrue(ligne.posologie.estVide)
-        assertTrue(ligne.heuresForcees.isEmpty())
     }
 
     @Test
@@ -247,7 +213,7 @@ class BrouillonLigneTest {
     }
 
     @Test
-    fun `une ligne si besoin n'a ni moment ni heure forcée`() {
+    fun `une ligne si besoin n'a pas de moment`() {
         assertFailsWith<IllegalArgumentException> {
             LigneOrdonnance(LigneId("l1"), "Doliprane", UniteLigne.COMPRIME, Posologie.de(Moment.MATIN to Quantite.unites(1)), Rythme.SiBesoin(Quantite.unites(1)))
         }
