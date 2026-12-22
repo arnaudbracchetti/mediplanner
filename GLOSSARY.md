@@ -110,7 +110,7 @@ Quantité, en unités de ligne, qu'un contenant doit contenir pour une ligne d'o
 Transfert d'unités d'une ou plusieurs boîtes vers un contenant.
 
 **Mouvement**:
-Toute variation de stock : entrée de boîte, ouverture, remplissage, prise, prise annulée (les unités retournent dans les boîtes d'où elles venaient, sans dépasser leurs unités initiales), ajustement, réaffectation (une boîte passe d'une ligne d'ordonnance à une autre, sans changer ses unités).
+Toute variation de stock : entrée de boîte, ouverture, remplissage, prise et prise annulée, liés à la prise qui les a causés (une prise annulée rend les unités aux boîtes d'où elles venaient, sans dépasser leurs unités initiales), ajustement, réaffectation (une boîte passe d'une ligne d'ordonnance à une autre, sans changer ses unités).
 _À l'écran_ : l'historique des boîtes ; une réaffectation s'y lit « déplacée ».
 
 **Ajustement**:
@@ -142,7 +142,7 @@ L'heure de chaque moment, valable les jours sans heures alternatives.
 Autre heure pour chacun des quatre moments, qui remplace les heures habituelles certains jours de la semaine choisis par l'utilisateur (ex. le week-end). Un seul jeu, facultatif. L'heure d'une prise dépend du jour de la prise.
 
 **Prise**:
-Occurrence d'un moment un jour donné, avec les lignes à prendre (prise planifiée), ou prise d'une ou plusieurs lignes « si besoin » notée par l'utilisateur au moment où il les prend (prise déclarée). Une prise déclarée n'a pas de rappel, elle est toujours effectuée, et l'annuler la supprime. Statuts d'une prise planifiée : à venir, en retard (15 minutes après l'heure prévue), manquée (2 heures après l'heure prévue, l'appli cesse de la rappeler), effectuée (toutes ses lignes prises), effectuée en partie (au moins une ligne prise et au moins une non prise), sautée (aucune ligne prise, par choix). Une ligne non prise l'est pour de bon : elle ne se rattrape qu'en modifiant la prise. Une prise se valide, se modifie ou s'annule pendant 24 heures après son heure prévue, avec l'heure réelle, même manquée ou avant son heure ; au-delà, elle est figée.
+Occurrence d'un moment un jour donné, avec les lignes à prendre (prise planifiée), ou prise d'une ou plusieurs lignes « si besoin » notée par l'utilisateur au moment où il les prend (prise déclarée). Une prise déclarée n'a pas de rappel, elle est toujours effectuée, et l'annuler la supprime. Statuts d'une prise planifiée : à venir, en retard (15 minutes après l'heure prévue), manquée (2 heures après l'heure prévue, l'appli cesse de la rappeler), effectuée (toutes ses lignes prises), effectuée en partie (au moins une ligne prise et au moins une non prise), sautée (aucune ligne prise, par choix). Une ligne non prise l'est pour de bon : elle ne se rattrape qu'en modifiant la prise. Une prise se valide, se modifie ou s'annule pendant 24 heures après son heure prévue, avec l'heure réelle, même manquée ou avant son heure ; au-delà, elle est figée. Une prise créée après coup, pour des jours où l'appli n'a pas pu la créer à temps (téléphone éteint, appli arrêtée), est manquée d'office et reste modifiable 24 heures après sa création.
 _Avoid_: prise « prise » (dire effectuée), oubliée (dire manquée)
 
 **Escalade**:
