@@ -82,7 +82,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -94,9 +93,7 @@ import app.mediplanner.ui.composants.BoutonValeur
 import app.mediplanner.ui.composants.FeuilleDuBas
 import app.mediplanner.ui.composants.OptionFeuille
 import app.mediplanner.ui.composants.PiluleChoix
-import app.mediplanner.ui.composants.choisirHeure
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.LocalTime
 
 /** Écran secondaire : barre de retour, contenu qui défile, action principale fixe en bas. */
 @Composable
@@ -877,14 +874,12 @@ fun PosologieEcran(
     onPlus: (Moment) -> Unit,
     onMoins: (Moment) -> Unit,
     onChoisir: (Moment, Quantite) -> Unit,
-    onHeure: (Moment, LocalTime) -> Unit,
     rythme: ActionsRythme,
     onAjouter: () -> Unit,
     onRetour: () -> Unit,
     feuilleInitiale: FeuillePosologie? = null,
 ) {
     var feuille by rememberSaveable(stateSaver = SauvegardeFeuille) { mutableStateOf(feuilleInitiale) }
-    val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
         Page(
             etat.libelle,
@@ -918,7 +913,6 @@ fun PosologieEcran(
                             onPlus = { onPlus(colonne.moment) },
                             onMoins = { onMoins(colonne.moment) },
                             onValeur = { feuille = FeuillePosologie.ChoixFin(colonne.moment) },
-                            onHeure = { choisirHeure(context, colonne.heureActuelle) { h -> onHeure(colonne.moment, h) } },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -1030,7 +1024,6 @@ private fun ColonneMoment(
     onPlus: () -> Unit,
     onMoins: () -> Unit,
     onValeur: () -> Unit,
-    onHeure: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val nom = colonne.nom.lowercase()
@@ -1043,27 +1036,12 @@ private fun ColonneMoment(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Texte(colonne.nom, Typo.caption)
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .then(
-                    if (colonne.heureModifiable) Modifier.clickable(role = Role.Button, onClickLabel = "Changer l'heure", onClick = onHeure) else Modifier,
-                )
-                .semantics(mergeDescendants = true) {
-                    contentDescription = "Heure du $nom : ${colonne.heure}" + if (colonne.heureForcee) ", fixe" else ""
-                },
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Texte(
-                colonne.heure,
-                if (colonne.heureForcee) Typo.hand.copy(fontWeight = FontWeight(700))
-                else Typo.hand.copy(color = Couleurs.Encre.copy(alpha = if (colonne.heureModifiable) 1f else .6f)),
-                soulignementHeure(colonne),
-            )
-            if (colonne.heureForcee) Texte("fixe", Typo.handXs.copy(fontWeight = FontWeight(700)))
-        }
+        // l'heure du moment, réglée dans Réglages : elle ne se change pas ici
+        Texte(
+            colonne.heure,
+            Typo.hand.copy(color = Couleurs.Encre.copy(alpha = if (colonne.active) 1f else .6f)),
+            Modifier.semantics { contentDescription = "Heure du $nom : ${colonne.heure}" },
+        )
         BoutonRond(R.drawable.ic_plus, "Plus $nom", colonne.plusActif, onPlus)
         Box(
             Modifier
@@ -1077,19 +1055,4 @@ private fun ColonneMoment(
         }
         BoutonRond(R.drawable.ic_minus, "Moins $nom", colonne.moinsActif, onMoins)
     }
-}
-
-/** L'heure d'un moment actif se souligne de pointillés : elle se touche pour la changer. */
-private fun soulignementHeure(colonne: ColonneDose): Modifier =
-    if (colonne.heureModifiable && !colonne.heureForcee) Modifier.pointilles() else Modifier
-
-private fun Modifier.pointilles(): Modifier = drawBehind {
-    val y = size.height - 1.dp.toPx()
-    drawLine(
-        Couleurs.Encre,
-        Offset(0f, y),
-        Offset(size.width, y),
-        strokeWidth = 1.5.dp.toPx(),
-        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())),
-    )
 }

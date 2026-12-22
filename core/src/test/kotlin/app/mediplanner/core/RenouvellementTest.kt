@@ -2,7 +2,6 @@ package app.mediplanner.core
 
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -134,7 +133,6 @@ class DemarrageImmediatTest {
             .modifierLigne(
                 0,
                 BrouillonLigne.depuisLigne(LEVOTHYROX).avecLibelle("Levothyrox 75 µg").plus(Moment.MATIN)
-                    .avecHeure(Moment.MATIN, LocalTime(7, 0), HeuresDesMoments.PAR_DEFAUT)
                     .avecRythme(ChoixRythme.CERTAINS_JOURS).basculerJour(DayOfWeek.MONDAY),
             )
         val r = ordonnances.renouveler(b, Demarrage.DES_MAINTENANT, aujourdhui, Compteur())
@@ -145,7 +143,6 @@ class DemarrageImmediatTest {
         val levothyrox = lignes[0]
         assertEquals("Levothyrox 75 µg", levothyrox.libelle)
         assertEquals(Quantite.DEMI + Quantite.DEMI, levothyrox.posologie.dose(Moment.MATIN))
-        assertEquals(LocalTime(7, 0), levothyrox.heuresForcees[Moment.MATIN])
         assertEquals(Rythme.CertainsJours(setOf(DayOfWeek.MONDAY)), levothyrox.rythme)
     }
 

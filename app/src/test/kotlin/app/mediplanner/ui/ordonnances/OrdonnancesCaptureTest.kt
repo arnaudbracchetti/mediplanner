@@ -18,7 +18,6 @@ import app.mediplanner.core.Demarrage
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.DenominationCommune
 import app.mediplanner.core.GroupeGenerique
-import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
@@ -32,7 +31,6 @@ import app.mediplanner.ui.theme.Couleurs
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalTime
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,7 +65,7 @@ class OrdonnancesCaptureTest {
         PosologieEcran(
             posologieEtat(ligne, entree),
             { m -> if (m == null) choixFinParPrise(ligne) else choixFin(ligne, m) },
-            {}, {}, {}, {}, { _, _ -> }, { _, _ -> },
+            {}, {}, {}, {}, { _, _ -> },
             ActionsRythme({}, {}, {}, {}, {}, {}, {}),
             {}, {}, feuille,
         )
@@ -89,14 +87,6 @@ class OrdonnancesCaptureTest {
     @Test
     fun posologieCasCourant() = capture("ordonnance-1-posologie") {
         Posologie(BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN).plus(Moment.MATIN))
-    }
-
-    @Test
-    fun posologieHeureForcee() = capture("ordonnance-7-posologie-heure-forcee") {
-        Posologie(
-            BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN).plus(Moment.SOIR)
-                .avecHeure(Moment.MATIN, LocalTime(7, 0), HeuresDesMoments.PAR_DEFAUT),
-        )
     }
 
     @Test

@@ -1,7 +1,6 @@
 package app.mediplanner.core
 
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalTime
 
 /** Une différence entre l'en-tête de l'ordonnance et l'en-tête modifié. [NatureChange] couvre aussi la durée. */
 sealed interface ChangementEnTete {
@@ -14,9 +13,6 @@ sealed interface ChangementEnTete {
 sealed interface Changement {
     data class Libelle(val avant: String, val apres: String) : Changement
     data class Dose(val moment: Moment, val avant: Quantite, val apres: Quantite) : Changement
-
-    /** Heure forcée d'un moment qui a une dose après la modification ; null pour l'heure du moment. */
-    data class Heure(val moment: Moment, val avant: LocalTime?, val apres: LocalTime?) : Changement
     data class RythmeChange(val avant: Rythme, val apres: Rythme) : Changement
     data class SeuilMinimumChange(val avant: SeuilMinimum?, val apres: SeuilMinimum?) : Changement
 }
@@ -74,21 +70,13 @@ sealed interface LigneRevue {
     }
 }
 
-/**
- * Libellé, puis doses et heures forcées dans l'ordre de la journée, puis rythme, puis seuil minimum.
- * Une heure forcée ne compte que pour un moment qui garde une dose.
- */
+/** Libellé, puis doses dans l'ordre de la journée, puis rythme, puis seuil minimum. */
 private fun changements(avant: LigneOrdonnance, apres: LigneOrdonnance): List<Changement> = buildList {
     if (avant.libelle != apres.libelle) add(Changement.Libelle(avant.libelle, apres.libelle))
     Moment.entries.forEach { m ->
         val a = avant.posologie.dose(m)
         val b = apres.posologie.dose(m)
         if (a != b) add(Changement.Dose(m, a, b))
-    }
-    Moment.entries.forEach { m ->
-        val a = avant.heuresForcees[m]
-        val b = apres.heuresForcees[m]
-        if (!apres.posologie.dose(m).estZero && a != b) add(Changement.Heure(m, a, b))
     }
     if (avant.rythme != apres.rythme) add(Changement.RythmeChange(avant.rythme, apres.rythme))
     if (avant.seuilMinimum != apres.seuilMinimum) add(Changement.SeuilMinimumChange(avant.seuilMinimum, apres.seuilMinimum))

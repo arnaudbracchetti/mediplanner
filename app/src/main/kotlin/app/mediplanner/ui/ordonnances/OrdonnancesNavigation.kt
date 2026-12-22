@@ -98,7 +98,7 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
 private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewModel, onEnregistree: (OrdonnanceId) -> Unit, onRetour: () -> Unit) {
     when (s.etape) {
         Etape.EnTete -> SaisieEnTeteEcran(
-            etat = saisieEtat(s, s.heures).let { if (erreur != null) it.copy(aide = erreur) else it },
+            etat = saisieEtat(s).let { if (erreur != null) it.copy(aide = erreur) else it },
             date = s.brouillon.date,
             onDate = { d -> vm.modifier { it.avecDate(d) } },
             onPrescripteur = { t -> vm.modifier { it.avecPrescripteur(t) } },
@@ -122,7 +122,7 @@ private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewMode
             ),
         )
         Etape.Recapitulatif -> s.renouvellement?.let { r ->
-            RecapitulatifEcran(recapitulatifEtat(r, s.heures), erreur, { d -> vm.valider(onEnregistree, d) }, onRetour)
+            RecapitulatifEcran(recapitulatifEtat(r), erreur, { d -> vm.valider(onEnregistree, d) }, onRetour)
         }
         else -> Box(Modifier.fillMaxSize()) {
             val etape = s.etape
@@ -148,7 +148,7 @@ private fun Saisie(s: SaisieOrdonnance, erreur: String?, vm: OrdonnancesViewMode
 private fun Modification(m: ModificationOrdonnance, erreur: String?, aujourdhui: LocalDate, vm: OrdonnancesViewModel, onRetour: () -> Unit) {
     when (val etape = m.etape) {
         Etape.EnTete -> RevueEcran(
-            etat = revueEtat(m.brouillon, m.heures),
+            etat = revueEtat(m.brouillon),
             date = m.brouillon.enTete.date,
             enTete = ActionsEnTete(
                 onDate = { d -> vm.reviser { it.avecDate(d) } },
@@ -166,7 +166,7 @@ private fun Modification(m: ModificationOrdonnance, erreur: String?, aujourdhui:
             onContinuer = { vm.reviser { it.ouvrirRecapitulatif() } },
             onRetour = onRetour,
         )
-        Etape.Recapitulatif -> RecapitulatifEcran(recapitulatifEtat(m.brouillon, aujourdhui, m.heures), erreur, { vm.validerModification() }, onRetour)
+        Etape.Recapitulatif -> RecapitulatifEcran(recapitulatifEtat(m.brouillon, aujourdhui), erreur, { vm.validerModification() }, onRetour)
         else -> Box(Modifier.fillMaxSize()) {
             EtapeLigne(etape, m.heures, vm::reviser, vm::codeLu, vm::ajouterLigne, onRetour)
             if (etape is Etape.Posologie && etape.proposition != null) {
@@ -232,7 +232,6 @@ private fun <P : ParcoursLigne<P>> EtapeLigne(
             onPlus = { m -> modifier { it.plus(m) } },
             onMoins = { m -> modifier { it.moins(m) } },
             onChoisir = { m, q -> modifier { it.choisir(m, q) } },
-            onHeure = { m, h -> modifier { it.avecHeure(m, h) } },
             rythme = ActionsRythme(
                 onRythme = { r -> modifier { it.avecRythme(r) } },
                 onJour = { j -> modifier { it.basculerJour(j) } },

@@ -2,7 +2,6 @@ package app.mediplanner.core
 
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalTime
 
 @JvmInline
 value class LigneId(val valeur: String)
@@ -91,7 +90,6 @@ data class SeuilMinimum(val valeur: Int, val unite: UniteSeuil) {
 
 /**
  * Un médicament tel qu'écrit sur l'ordonnance, avec sa posologie et son rythme.
- * [heuresForcees] : heure propre à la ligne pour certains moments, à la place de l'heure du moment.
  * [reprend] : pour une ligne reprise, la ligne de l'ordonnance remplacée qu'elle reprend (ADR 0014).
  * [seuilMinimum] : seulement pour une ligne « si besoin ».
  */
@@ -101,14 +99,13 @@ data class LigneOrdonnance(
     val unite: UniteLigne,
     val posologie: Posologie,
     val rythme: Rythme = Rythme.TousLesJours,
-    val heuresForcees: Map<Moment, LocalTime> = emptyMap(),
     val rattachement: Rattachement? = null,
     val retireeLe: LocalDate? = null,
     val reprend: LigneId? = null,
     val seuilMinimum: SeuilMinimum? = null,
 ) {
     init {
-        require(rythme !is Rythme.SiBesoin || (posologie.estVide && heuresForcees.isEmpty())) { "Ligne si besoin avec des moments" }
+        require(rythme !is Rythme.SiBesoin || posologie.estVide) { "Ligne si besoin avec des moments" }
         require(seuilMinimum == null || rythme is Rythme.SiBesoin) { "Seuil minimum hors si besoin" }
     }
 

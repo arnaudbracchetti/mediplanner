@@ -7,7 +7,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.LocalTime
 
 private val LE_13 = LocalDate(2026, 12, 13)
 
@@ -63,17 +62,15 @@ class MentionsTest {
     }
 
     @Test
-    fun `le libellé, l'heure forcée et le rythme se modifient`() {
+    fun `le libellé et le rythme se modifient`() {
         val b = BrouillonLigne.depuisLigne(LEVOTHYROX)
             .avecLibelle("Levothyrox 75 µg")
-            .avecHeure(Moment.MATIN, LocalTime(7, 0), HeuresDesMoments.PAR_DEFAUT)
             .avecRythme(ChoixRythme.CERTAINS_JOURS).basculerJour(DayOfWeek.MONDAY)
         val m = ouverte.modifierLigne(0, b)
         assertEquals(
             Mention.Modifiee(
                 listOf(
                     Changement.Libelle("Levothyrox 75", "Levothyrox 75 µg"),
-                    Changement.Heure(Moment.MATIN, null, LocalTime(7, 0)),
                     Changement.RythmeChange(Rythme.TousLesJours, Rythme.CertainsJours(setOf(DayOfWeek.MONDAY))),
                 ),
             ),
