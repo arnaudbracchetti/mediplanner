@@ -126,14 +126,25 @@ class AccueilViewModel(
         }
     }
 
+    /** « OK » sur l'annonce des prises créées après coup : déjà comptée comme faite en base, elle quitte l'écran. */
+    fun fermerAnnonce() {
+        val l = lecture.value ?: return
+        lecture.value = l.copy(prises = l.prises.annonceFaite().prises)
+    }
+
     /** « Modifier » de la snackbar : la feuille « Modifier » viendra avec le ticket « Modifier ou annuler une prise ». */
     fun modifier() {
         masquage?.cancel()
         _confirmation.value = null
     }
 
+    /**
+     * Les prises créées après coup ne s'annoncent qu'une fois : l'annonce est faite en base dès la lecture, et l'écran la
+     * garde jusqu'à « OK » ou jusqu'à la relecture suivante.
+     */
     private fun lire(a: LocalDateTime): Lecture {
         val p = prises.genererPrises(a)
+        if (p.aAnnoncer > 0) prises.executerPrises(p.annonceFaite().effets)
         val o = ordonnances.lire()
         val s = stock.lireStock()
         val connus = AspectsConnus(stock.lireAspects(), specialites(s))

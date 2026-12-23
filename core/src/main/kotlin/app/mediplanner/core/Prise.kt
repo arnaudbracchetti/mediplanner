@@ -86,6 +86,15 @@ data class Prise(
         }
     }
 
+    /**
+     * Jusqu'où elle se modifie : 24 h après son heure prévue, ou après sa création pour une prise créée après coup, pour
+     * qu'on puisse noter ce qu'on a pris pendant que le téléphone était éteint (ADR 0011). Au-delà, elle est figée.
+     */
+    val modifiableJusqua: LocalDateTime
+        get() = (creeeApresCoupLe ?: prevue).let { LocalDateTime(it.date.plus(UN_JOUR), it.time) }
+
+    fun estModifiable(maintenant: LocalDateTime): Boolean = maintenant < modifiableJusqua
+
     /** Ni réglée ni manquée : elle attend d'être notée. */
     fun enAttente(maintenant: LocalDateTime): Boolean = statut(maintenant).let { it == StatutPrise.A_VENIR || it == StatutPrise.EN_RETARD }
 
@@ -95,6 +104,8 @@ data class Prise(
 
         /** La prise est manquée 2 h après l'heure prévue. */
         const val MANQUEE_MIN = 120
+
+        private val UN_JOUR = DatePeriod(days = 1)
     }
 }
 
@@ -102,10 +113,11 @@ data class Prise(
 data class ResultatPrises(val prises: Prises, val effets: List<Effet>)
 
 /**
- * Les prises de l'utilisateur, et le jour de leur [derniereGeneration] (null avant la première). Valeur immuable sur le
- * modèle d'[Ordonnances] : chaque commande prend l'heure courante en paramètre et rend un [ResultatPrises].
+ * Les prises de l'utilisateur, le jour de leur [derniereGeneration] (null avant la première) et le nombre de prises créées
+ * après coup que l'accueil n'a pas encore annoncées ([aAnnoncer]). Valeur immuable sur le modèle d'[Ordonnances] : chaque
+ * commande prend l'heure courante en paramètre et rend un [ResultatPrises].
  */
-data class Prises(val liste: List<Prise> = emptyList(), val derniereGeneration: LocalDate? = null) {
+data class Prises(val liste: List<Prise> = emptyList(), val derniereGeneration: LocalDate? = null, val aAnnoncer: Int = 0) {
 
     fun prise(id: PriseId): Prise? = liste.firstOrNull { it.id == id }
 
@@ -122,7 +134,7 @@ data class Prises(val liste: List<Prise> = emptyList(), val derniereGeneration: 
      * - Les autres sont recalculées : une prise sans prescription disparaît.
      * - Une prise manquante dont l'heure est passée n'est pas créée (une nouvelle prescription commence à la prochaine prise
      *   non passée), sauf pour un jour que la génération précédente n'avait pas couvert : elle est alors créée après coup,
-     *   manquée d'office. La première génération ne rattrape rien.
+     *   manquée d'office, et compte dans [aAnnoncer]. La première génération ne rattrape rien.
      */
     fun generer(ordonnances: Ordonnances, heures: HeuresReglees, maintenant: LocalDateTime, identifiants: IdentifiantsDePrises): ResultatPrises {
         val aujourdhui = maintenant.date
@@ -167,9 +179,15 @@ data class Prises(val liste: List<Prise> = emptyList(), val derniereGeneration: 
             }
             jour = jour.plus(UN_JOUR)
         }
+        val rattrapees = effets.count { it is Effet.PriseCreee && it.prise.creeeApresCoupLe != null }
         if (derniereGeneration != aujourdhui) effets += Effet.PrisesGenerees(aujourdhui)
-        return ResultatPrises(Prises(liste, aujourdhui), effets)
+        if (rattrapees > 0) effets += Effet.PrisesAAnnoncer(aAnnoncer + rattrapees)
+        return ResultatPrises(Prises(liste, aujourdhui, aAnnoncer + rattrapees), effets)
     }
+
+    /** L'accueil a annoncé les prises créées après coup : il ne les annonce qu'une fois. */
+    fun annonceFaite(): ResultatPrises =
+        if (aAnnoncer == 0) ResultatPrises(this, emptyList()) else ResultatPrises(copy(aAnnoncer = 0), listOf(Effet.PrisesAAnnoncer(0)))
 
     /**
      * La prise à montrer sur l'accueil :

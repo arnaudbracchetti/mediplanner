@@ -99,6 +99,9 @@ sealed interface Effet {
     /** Les prises sont générées jusqu'au lendemain de [le] : les jours suivants seront rattrapés à partir de là. */
     data class PrisesGenerees(val le: LocalDate) : Effet
 
+    /** Le [nombre] de prises créées après coup que l'accueil n'a pas encore annoncées. */
+    data class PrisesAAnnoncer(val nombre: Int) : Effet
+
     /** Une boîte entre en stock, affectée à sa ligne (ADR 0017). Toujours accompagnée de son mouvement d'entrée. */
     data class BoiteEntree(val boite: Boite) : Effet
 

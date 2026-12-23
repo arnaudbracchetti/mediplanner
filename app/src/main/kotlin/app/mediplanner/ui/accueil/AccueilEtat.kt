@@ -17,7 +17,10 @@ import app.mediplanner.ui.heure
 import app.mediplanner.ui.stock.DessinPrescription
 import kotlinx.datetime.LocalDateTime
 
-/** Tout ce que l'écran Aujourd'hui affiche, déjà mis en mots. [prise] : la prise affichée, que la pastille note. */
+/**
+ * Tout ce que l'écran Aujourd'hui affiche, déjà mis en mots. [prise] : la prise affichée, que la pastille note. [annonce] :
+ * les prises créées après coup pas encore annoncées (« 3 prises manquées pendant que le téléphone était éteint »), null sinon.
+ */
 data class AccueilEtat(
     val prise: PriseId,
     val date: String,
@@ -32,6 +35,7 @@ data class AccueilEtat(
     val libellePastille: String,
     val descriptionPastille: String,
     val frise: List<MomentFrise>,
+    val annonce: String? = null,
 )
 
 sealed interface Etiquette {
@@ -118,6 +122,7 @@ fun accueilEtat(
         libellePastille = allure.libellePastille,
         descriptionPastille = if (nbPris == 0) "Maintenir pour sauter la prise du $momentMinuscule" else "Maintenir pour noter la prise du $momentMinuscule",
         frise = duJour.map { p -> momentFrise(p, p.id == prise.id, lignes, maintenant) },
+        annonce = annonce(prises.aAnnoncer),
     )
 }
 
@@ -177,6 +182,12 @@ fun messageConfirmation(prise: Prise, ordonnances: Ordonnances): String {
         nonPrises.isEmpty() -> "${prise.moment.libelle} pris à ${heure(heureReelle.time)}"
         else -> "${prise.moment.libelle} pris à ${heure(heureReelle.time)}, sans ${nonPrises.joinToString(", ") { lignes[it]?.libelle.orEmpty() }}"
     }
+}
+
+private fun annonce(rattrapees: Int) = when (rattrapees) {
+    0 -> null
+    1 -> "1 prise manquée pendant que le téléphone était éteint"
+    else -> "$rattrapees prises manquées pendant que le téléphone était éteint"
 }
 
 private fun retardTexte(minutes: Int) =

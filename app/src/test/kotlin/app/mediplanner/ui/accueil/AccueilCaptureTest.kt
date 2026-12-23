@@ -67,6 +67,12 @@ class AccueilCaptureTest {
         }
     }
 
+    /** Retour après deux jours téléphone éteint : l'annonce des prises créées après coup, au-dessus du moment. */
+    @Test
+    fun prisesRattrapees() = capture("accueil-5-prises-rattrapees") {
+        Ecran(ExemplePrises.etat(ExemplePrises.matinNote.copy(aAnnoncer = 3), a1300))
+    }
+
     @Test
     fun priseSautee() {
         val toutes = ExemplePrises.journee.prise(midi)!!.prescriptions.map { it.ligne }.toSet()
