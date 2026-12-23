@@ -27,6 +27,16 @@ private fun ordonnance(vararg lignes: LigneOrdonnance, statut: StatutOrdonnance 
 
 private val UN = Quantite.unites(1)
 
+/** Noter sans boîte en stock : rien à décompter, seul l'état de la prise compte ici (le décompte : [DecompteDesPrisesTest]). */
+private fun Prises.noter(id: PriseId, nonPrises: Set<LigneId>, maintenant: LocalDateTime) =
+    noter(id, nonPrises, Stock(emptyList(), emptyList(), emptyList()), maintenant, object : Identifiants {
+        override fun ordonnance() = error("inutile")
+        override fun ligne() = error("inutile")
+        override fun boite() = error("inutile")
+        override fun mouvement() = error("aucune boîte à décompter")
+        override fun produit() = error("inutile")
+    })
+
 /** Les prises par jour et par moment, avec leur heure et leurs lignes et doses, pour comparer d'un coup d'œil. */
 private fun Prises.resume() = liste.sortedWith(compareBy({ it.date }, { it.moment })).map { p ->
     "${p.date.dayOfMonth} ${p.moment.libelle} ${p.heurePrevue} " + p.prescriptions.joinToString(",") { "${it.ligne.valeur}×${it.dose.affichage()}" }

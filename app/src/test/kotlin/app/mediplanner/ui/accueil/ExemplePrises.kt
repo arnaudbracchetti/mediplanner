@@ -4,6 +4,7 @@ import app.mediplanner.core.Aspect
 import app.mediplanner.core.Duree
 import app.mediplanner.core.Forme
 import app.mediplanner.core.HeuresReglees
+import app.mediplanner.core.Identifiants
 import app.mediplanner.core.IdentifiantsDePrises
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.LigneOrdonnance
@@ -17,6 +18,7 @@ import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Silhouette
+import app.mediplanner.core.Stock
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.Teinte
 import app.mediplanner.core.UniteDuree
@@ -25,6 +27,16 @@ import app.mediplanner.ui.stock.DessinPrescription
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+
+/** Noter sans boîte en stock : l'accueil ne lit que l'état de la prise. */
+fun Prises.noter(id: PriseId, nonPrises: Set<LigneId>, maintenant: LocalDateTime) =
+    noter(id, nonPrises, Stock(emptyList(), emptyList(), emptyList()), maintenant, object : Identifiants {
+        override fun ordonnance() = error("inutile")
+        override fun ligne() = error("inutile")
+        override fun boite() = error("inutile")
+        override fun mouvement() = error("aucune boîte à décompter")
+        override fun produit() = error("inutile")
+    })
 
 /**
  * Exemple du prototype de l'écran de prise : mardi 22 décembre, six médicaments au midi (12h30), deux au matin, un au soir

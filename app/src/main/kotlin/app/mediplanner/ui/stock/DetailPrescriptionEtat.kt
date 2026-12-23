@@ -6,10 +6,13 @@ import app.mediplanner.core.BoiteId
 import app.mediplanner.core.Effet
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.LigneOrdonnance
+import app.mediplanner.core.Moment
 import app.mediplanner.core.Mouvement
 import app.mediplanner.core.NOTE_PAS_CE_MEDICAMENT
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.PrescriptionARattacher
+import app.mediplanner.core.Prise
+import app.mediplanner.core.PriseId
 import app.mediplanner.core.Produit
 import app.mediplanner.core.ProduitId
 import app.mediplanner.core.Quantite
@@ -189,7 +192,8 @@ private const val DERNIERS_MOUVEMENTS = 4
  * tous les mouvements, sinon les 4 derniers. [ajustement] : « Ajuster » ouvert sur une boîte ; [videsDepliees] : les boîtes
  * vides montrées ; [ratioEdite] : « Modifier le ratio » ouvert ; [pasCeMedicament] : le produit sur lequel « Ce n'est pas ce
  * médicament » est ouvert ; [prescrits] : les produits qui sont le médicament prescrit lui-même, absents des
- * produits équivalents (leurs boîtes se corrigent par « Ajuster ») ; [aspects] : le dessin de chaque produit en stock. Null quand la prescription n'est plus dans le traitement.
+ * produits équivalents (leurs boîtes se corrigent par « Ajuster ») ; [aspects] : le dessin de chaque produit en stock ;
+ * [prises] : les prises qui ont causé des mouvements du journal. Null quand la prescription n'est plus dans le traitement.
  */
 fun detailPrescription(
     ligne: LigneId,
@@ -205,6 +209,7 @@ fun detailPrescription(
     pasCeMedicament: ProduitId? = null,
     prescrits: Set<ProduitId> = emptySet(),
     aspects: AspectsConnus? = null,
+    prises: List<Prise> = emptyList(),
 ): DetailPrescriptionEtat? {
     val s = stock.situations(ordonnances, aujourdhui, seuil).firstOrNull { it.ligne.id == ligne } ?: return null
     val l = s.ligne
@@ -235,6 +240,7 @@ fun detailPrescription(
         )
     }
     val vides = stock.boites.filter { it.ligne == ligne && it.statut == StatutBoite.VIDE }.sortedByDescending { it.videeLe ?: it.entreeLe }
+    val prisesParId = prises.associateBy { it.id }
     val recents = journal.asReversed().filter { it.ligne == ligne || it.vers == ligne }
     val montres = if (journalDeplie) recents else recents.take(DERNIERS_MOUVEMENTS)
     return DetailPrescriptionEtat(
@@ -249,7 +255,7 @@ fun detailPrescription(
         produits = produits,
         aucuneBoite = "Aucune boîte. Pour en ajouter, scanne-la depuis l'onglet Stock.".takeIf { produits.isEmpty() },
         mouvements = montres.groupBy { jour(it.le.date, aujourdhui) }.map { (jour, ms) ->
-            JourMouvements(jour, ms.map { ligneJournal(it, ligne, stock, ordonnances) })
+            JourMouvements(jour, ms.map { ligneJournal(it, ligne, stock, ordonnances, prisesParId) })
         },
         journalVide = "Rien encore : aucune boîte n'est entrée pour ce médicament.".takeIf { recents.isEmpty() },
         lienJournal = when {
@@ -418,10 +424,15 @@ private fun carteBoite(b: Boite, unite: UniteLigne) = CarteBoite(
     detail = listOfNotNull("entrée le ${jourCourt(b.entreeLe)}", b.peremption?.let { "périme le ${dateAvecAnnee(it)}" }).joinToString(" · "),
 )
 
-/** Une rangée du journal de la prescription [ligne] ; un rattachement dit d'où vient la boîte, ou où elle est partie. */
-private fun ligneJournal(m: Mouvement, ligne: LigneId, stock: Stock, ordonnances: Ordonnances): LigneJournal {
+/**
+ * Une rangée du journal de la prescription [ligne] ; un rattachement dit d'où vient la boîte, ou où elle est partie ; une
+ * prise, et l'ouverture d'office qu'elle a causée, la prise qui l'a causée (« Prise du matin, 22 déc. »).
+ */
+private fun ligneJournal(m: Mouvement, ligne: LigneId, stock: Stock, ordonnances: Ordonnances, prises: Map<PriseId, Prise>): LigneJournal {
     val produit = stock.boites.firstOrNull { it.id == m.boite }?.let { stock.nomProduit(it.produit) }.orEmpty()
+    val cause = m.prise?.let { prises[it] }
     val precision = when {
+        cause != null -> "Prise ${DU_MOMENT.getValue(cause.moment)}, ${jourCourt(cause.date)}"
         m.type == TypeMouvement.REAFFECTATION && m.vers == ligne -> "depuis " + nomPrescription(m.ligne, ordonnances)
         m.type == TypeMouvement.REAFFECTATION -> "vers " + nomPrescription(checkNotNull(m.vers), ordonnances)
         else -> m.raison?.let { r -> listOfNotNull(LIBELLES_RAISON.getValue(r), m.note).joinToString(", ") }
@@ -439,6 +450,9 @@ private fun ligneJournal(m: Mouvement, ligne: LigneId, stock: Stock, ordonnances
         variation = if (m.type == TypeMouvement.REAFFECTATION || m.type == TypeMouvement.OUVERTURE) "" else variation(m.variation),
     )
 }
+
+/** « Prise du matin » : le moment après « Prise ». */
+private val DU_MOMENT = mapOf(Moment.MATIN to "du matin", Moment.MIDI to "du midi", Moment.SOIR to "du soir", Moment.COUCHER to "du coucher")
 
 /** « +30 », « -1½ ». */
 private fun variation(q: Quantite): String = if (q > Quantite.ZERO) "+" + q.affichage() else q.affichage()

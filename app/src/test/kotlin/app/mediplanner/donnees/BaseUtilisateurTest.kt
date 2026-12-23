@@ -60,6 +60,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import app.mediplanner.core.PrescriptionDePrise
 import app.mediplanner.core.StatutPrise
+import app.mediplanner.core.TypeMouvement
 import org.robolectric.RuntimeEnvironment
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -1186,7 +1187,7 @@ class BaseUtilisateurTest {
         val premiere = generees.aAfficher(mardi)!!
         assertEquals(listOf(PrescriptionDePrise(ligne.id, ligne.posologie.dose(premiere.moment))), premiere.prescriptions)
 
-        val notee = generees.noter(premiere.id, setOf(ligne.id), LocalDateTime(premiere.date, premiere.heurePrevue))
+        val notee = generees.noter(premiere.id, setOf(ligne.id), base.lireStock(), LocalDateTime(premiere.date, premiere.heurePrevue), ids)
         base.executerPrises(notee.effets)
         assertEquals(notee.prises.prise(premiere.id), base.lirePrises(LocalDate(2026, 12, 21)).prise(premiere.id))
         assertEquals(StatutPrise.SAUTEE, base.genererPrises(mardi).prise(premiere.id)!!.statut(mardi))
@@ -1220,5 +1221,47 @@ class BaseUtilisateurTest {
 
         assertEquals(ordonnances, base.lire())
         assertEquals(2, base.genererPrises(LocalDateTime(2026, 12, 22, 7, 0)).liste.size)
+    }
+
+    @Test
+    fun `une prise notée décompte sa boîte, boîte et mouvement lié à la prise se relisent, et le stock bas est réévalué`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val ordonnances = ordonnanceAvecRamipril(base)
+        val ligne = ordonnances.traitement.single().id
+        base.executer(base.lireStock().entrer(BrouillonEntree().ajouter(produit, ligne).avecUnitesParBoite(0, 28), ordonnances, LocalDateTime(2026, 12, 19, 10, 30), ids).effets)
+        val mardi = LocalDateTime(2026, 12, 22, 7, 0)
+        val prises = base.genererPrises(mardi)
+        val premiere = prises.aAfficher(mardi)!!
+        var changements = 0
+        base.apresChangement = { changements++ }
+
+        val notee = prises.noter(premiere.id, emptySet(), base.lireStock(), mardi, ids)
+        base.executerPrises(notee.effets)
+
+        assertEquals(notee.stock, base.lireStock())
+        val prise = base.mouvements(ligne).last()
+        assertEquals(TypeMouvement.PRISE, prise.type)
+        assertEquals(premiere.id, prise.prise)
+        assertEquals(listOf(notee.prises.prise(premiere.id)), base.prisesDuJournal(ligne))
+        assertEquals(1, changements)
+    }
+
+    @Test
+    fun `une base de la version 20 reçoit le lien des mouvements vers leur prise sans perdre son journal`() {
+        val nom = "utilisateur-v20.db"
+        context.deleteDatabase(nom)
+        val journal = BaseUtilisateur(context, nom).use { v20 ->
+            val o = ordonnanceAvecRamipril(v20)
+            v20.executer(v20.lireStock().entrer(BrouillonEntree().ajouter(produit, o.traitement.single().id), o, LocalDateTime(2026, 12, 19, 10, 30), ids).effets)
+            val journal = v20.mouvements()
+            v20.writableDatabase.execSQL("DROP INDEX mouvement_prise")
+            v20.writableDatabase.execSQL("ALTER TABLE mouvement DROP COLUMN prise_id")
+            v20.writableDatabase.version = 20
+            journal
+        }
+        val base = BaseUtilisateur(context, nom)
+
+        assertEquals(journal, base.mouvements())
+        assertEquals(null, base.mouvements().single().prise)
     }
 }

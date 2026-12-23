@@ -98,8 +98,8 @@ data class Prise(
     }
 }
 
-/** Nouvel état des prises et effets à exécuter. */
-data class ResultatPrises(val prises: Prises, val effets: List<Effet>)
+/** Nouvel état des prises et effets à exécuter ; [stock], le nouvel état du stock quand la commande l'a décompté. */
+data class ResultatPrises(val prises: Prises, val effets: List<Effet>, val stock: Stock? = null)
 
 /**
  * Les prises de l'utilisateur, et le jour de leur [derniereGeneration] (null avant la première). Valeur immuable sur le
@@ -193,8 +193,10 @@ data class Prises(val liste: List<Prise> = emptyList(), val derniereGeneration: 
     /**
      * Note la prise [id] à l'heure [maintenant] : les prescriptions des lignes [nonPrises] ne sont pas prises, les autres
      * le sont. Tout décoché, la prise est sautée. Seule une prise en attente (à venir ou en retard) se note ainsi.
+     * Chaque prescription prise décompte sa dose du [stock] par [Stock.prendre], avec le lien vers la prise ; une prise
+     * n'est jamais bloquée : sans boîte, ou boîtes vides, elle est notée quand même et le stock reste à 0.
      */
-    fun noter(id: PriseId, nonPrises: Set<LigneId>, maintenant: LocalDateTime): ResultatPrises {
+    fun noter(id: PriseId, nonPrises: Set<LigneId>, stock: Stock, maintenant: LocalDateTime, identifiants: Identifiants): ResultatPrises {
         val prise = checkNotNull(prise(id)) { "Prise inconnue : ${id.valeur}" }
         check(prise.enAttente(maintenant)) { "Seule une prise en attente se note" }
         val notee = prise.copy(
@@ -203,7 +205,14 @@ data class Prises(val liste: List<Prise> = emptyList(), val derniereGeneration: 
                 it.copy(etat = if (it.ligne in nonPrises) EtatPrescription.NON_PRISE else EtatPrescription.PRISE)
             },
         )
-        return ResultatPrises(copy(liste = liste.map { if (it.id == id) notee else it }), listOf(Effet.PriseModifiee(notee)))
+        var apres = stock
+        val effets = mutableListOf<Effet>(Effet.PriseModifiee(notee))
+        notee.prescriptions.filter { it.etat == EtatPrescription.PRISE }.forEach { p ->
+            val r = apres.prendre(p.ligne, p.dose, maintenant, identifiants, notee.id)
+            apres = r.stock
+            effets += r.effets
+        }
+        return ResultatPrises(copy(liste = liste.map { if (it.id == id) notee else it }), effets, apres)
     }
 
     private companion object {

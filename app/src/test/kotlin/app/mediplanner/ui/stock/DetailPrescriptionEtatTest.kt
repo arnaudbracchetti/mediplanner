@@ -14,6 +14,8 @@ import app.mediplanner.core.Ordonnance
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
+import app.mediplanner.core.Prise
+import app.mediplanner.core.PriseId
 import app.mediplanner.core.Produit
 import app.mediplanner.core.ProduitId
 import app.mediplanner.core.RaisonAjustement
@@ -30,6 +32,7 @@ import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.UniteSeuil
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -287,6 +290,26 @@ class DetailPrescriptionEtatTest {
 
         assertEquals(
             listOf(LigneJournal("correction", "Ramipril Biogaran 5 mg · autre, retrouvée", "+1½"), LigneJournal("correction", "Ramipril Biogaran 5 mg · perte", "-2")),
+            aujourdhui.mouvements,
+        )
+    }
+
+    @Test
+    fun `une prise se lit dans le journal avec son moment et son jour, même notée après minuit`() {
+        val matin = Prise(PriseId("p-matin"), AUJOURDHUI, Moment.MATIN, LocalTime(8, 0), emptyList())
+        val soirVeille = Prise(PriseId("p-soir"), LocalDate(2026, 12, 18), Moment.SOIR, LocalTime(19, 30), emptyList())
+        val tard = Mouvement(MouvementId("m9"), BoiteId("b2"), RAMIPRIL.id, LocalDateTime(2026, 12, 19, 0, 40), TypeMouvement.PRISE, Quantite.parse("-1"), prise = soirVeille.id)
+        val ceMatin = tard.copy(id = MouvementId("m10"), le = LocalDateTime(2026, 12, 19, 8, 4), prise = matin.id)
+
+        val aujourdhui = checkNotNull(
+            detailPrescription(RAMIPRIL.id, ORDONNANCES, STOCK, listOf(tard, ceMatin), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT, false, prises = listOf(matin, soirVeille)),
+        ).mouvements.single()
+
+        assertEquals(
+            listOf(
+                LigneJournal("prise", "Ramipril Biogaran 5 mg · Prise du matin, 19 déc.", "-1"),
+                LigneJournal("prise", "Ramipril Biogaran 5 mg · Prise du soir, 18 déc.", "-1"),
+            ),
             aujourdhui.mouvements,
         )
     }

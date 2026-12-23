@@ -13,6 +13,7 @@ import app.mediplanner.core.Stock
 import app.mediplanner.donnees.DepotOrdonnances
 import app.mediplanner.donnees.DepotPrises
 import app.mediplanner.donnees.DepotStock
+import app.mediplanner.donnees.IdentifiantsAleatoires
 import app.mediplanner.ui.stock.AspectsConnus
 import app.mediplanner.ui.stock.DessinPrescription
 import app.mediplanner.ui.stock.dessinBoiteDecomptee
@@ -33,12 +34,24 @@ import kotlinx.datetime.LocalDateTime
 /** Durée d'affichage du message de confirmation, avec « Modifier ». */
 const val DUREE_CONFIRMATION_MS = 5_000L
 
-/** Ce que l'accueil lit en base : les prises, les ordonnances pour les libellés, et le dessin de chaque prescription. */
+/**
+ * Ce que l'accueil lit en base : les prises, les ordonnances pour les libellés, le stock que décompte une prise, et le
+ * dessin de chaque prescription (celui de la boîte qui serait décomptée, d'après les aspects [connus]).
+ */
 private data class Lecture(
     val prises: Prises,
     val ordonnances: Ordonnances,
+    val stock: Stock,
+    val connus: AspectsConnus,
     val dessins: Map<LigneId, DessinPrescription>,
 )
+
+/** Le dessin de chaque prescription des [prises] : celui de la boîte qui serait décomptée dans le [stock]. */
+private fun dessins(prises: Prises, ordonnances: Ordonnances, stock: Stock, connus: AspectsConnus): Map<LigneId, DessinPrescription> {
+    val lignes = prises.liste.flatMap { it.prescriptions }.map { it.ligne }.toSet()
+    return ordonnances.liste.flatMap { it.lignes }.filter { it.id in lignes }
+        .mapNotNull { ligne -> dessinBoiteDecomptee(stock, ligne, connus)?.let { ligne.id to it } }.toMap()
+}
 
 /**
  * Tient les prises lues en base, les prescriptions décochées et l'heure courante. [horloge] donne l'heure locale du
@@ -101,14 +114,18 @@ class AccueilViewModel(
         decochees.value += prise to (if (ligne in lignes) lignes - ligne else lignes + ligne)
     }
 
-    /** Note la prise affichée à l'heure actuelle, sans les prescriptions décochées ; tout décoché, elle est sautée. */
+    /**
+     * Note la prise affichée à l'heure actuelle, sans les prescriptions décochées ; tout décoché, elle est sautée. Chaque
+     * prescription prise décompte sa dose dans ses boîtes, sans rien demander ; la prise n'est jamais bloquée.
+     */
     fun noter() {
         val l = lecture.value ?: return
         val id = etat.value?.takeIf { it.pastille.active }?.prise ?: return
         val a = horloge()
         if (l.prises.prise(id)?.enAttente(a) != true) return
-        val r = l.prises.noter(id, decochees.value[id].orEmpty(), a)
-        lecture.value = l.copy(prises = r.prises)
+        val r = l.prises.noter(id, decochees.value[id].orEmpty(), l.stock, a, IdentifiantsAleatoires)
+        val stockApres = r.stock ?: l.stock
+        lecture.value = l.copy(prises = r.prises, stock = stockApres, dessins = dessins(r.prises, l.ordonnances, stockApres, l.connus))
         decochees.value -= id
         maintenant.value = a
         _confirmation.value = messageConfirmation(r.prises.prise(id)!!, l.ordonnances)
@@ -137,10 +154,7 @@ class AccueilViewModel(
         val o = ordonnances.lire()
         val s = stock.lireStock()
         val connus = AspectsConnus(stock.lireAspects(), specialites(s))
-        val lignes = p.liste.flatMap { it.prescriptions }.map { it.ligne }.toSet()
-        val dessins = o.liste.flatMap { it.lignes }.filter { it.id in lignes }
-            .mapNotNull { ligne -> dessinBoiteDecomptee(s, ligne, connus)?.let { ligne.id to it } }.toMap()
-        return Lecture(p, o, dessins)
+        return Lecture(p, o, s, connus, dessins(p, o, s, connus))
     }
 
     private fun specialites(s: Stock): SpecialitesDesProduits = try {

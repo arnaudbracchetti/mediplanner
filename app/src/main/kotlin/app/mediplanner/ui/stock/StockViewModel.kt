@@ -23,6 +23,7 @@ import app.mediplanner.core.LectureBoite
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.PrescriptionARattacher
 import app.mediplanner.core.Produit
+import app.mediplanner.core.Prise
 import app.mediplanner.core.ProduitId
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.RaisonAjustement
@@ -90,7 +91,8 @@ data class EntreeEnCours(
 /**
  * Le détail ouvert de la prescription [ligne] : son [journal], dans l'ordre où il a été écrit, et [journalDeplie] pour « Tout
  * le journal » ; [ajustement] : « Ajuster » ou « Remettre en stock » ouvert sur une boîte ; [videsDepliees] : « Boîtes vides » ;
- * [prescrits] : les produits qui sont le médicament prescrit, lus dans la base médicaments avec le journal.
+ * [prescrits] : les produits qui sont le médicament prescrit, lus dans la base médicaments avec le journal ; [prises] : celles
+ * qui ont causé des mouvements du journal.
  */
 data class DetailOuvert(
     val ligne: LigneId,
@@ -103,6 +105,7 @@ data class DetailOuvert(
     val pasCeMedicament: ProduitId? = null,
     val prescrits: Set<ProduitId> = emptySet(),
     val aspect: AspectOuvert? = null,
+    val prises: List<Prise> = emptyList(),
 )
 
 /** « Choisir son aspect » ouvert sur ce [produit], tel que touché. */
@@ -591,11 +594,15 @@ class StockViewModel(
         val ligne = _detail.value?.ligne ?: return
         val stock = _stock.value
         val l = _ordonnances.value?.traitement?.firstOrNull { it.id == ligne }
-        val (journal, prescrits) = withContext(Dispatchers.IO) {
+        val (journal, prescrits, prises) = withContext(Dispatchers.IO) {
             val produits = stock?.equivalences.orEmpty().filter { it.ligne == ligne }.mapNotNull { stock?.produit(it.produit) }
-            stockDepot.mouvements(ligne) to produits.filter { p -> l != null && base.estLeMedicamentPrescrit(p, l) }.map { it.id }.toSet()
+            Triple(
+                stockDepot.mouvements(ligne),
+                produits.filter { p -> l != null && base.estLeMedicamentPrescrit(p, l) }.map { it.id }.toSet(),
+                stockDepot.prisesDuJournal(ligne),
+            )
         }
-        _detail.update { d -> d?.takeIf { it.ligne == ligne }?.copy(journal = journal, prescrits = prescrits) }
+        _detail.update { d -> d?.takeIf { it.ligne == ligne }?.copy(journal = journal, prescrits = prescrits, prises = prises) }
     }
 
     /**

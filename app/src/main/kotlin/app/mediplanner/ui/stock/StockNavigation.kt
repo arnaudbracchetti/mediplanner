@@ -50,7 +50,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
     val o = ordonnances ?: Ordonnances(emptyList())
     val s = stock ?: Stock(emptyList(), emptyList(), emptyList())
     val d = detail
-    val etatDetail = d?.let { detailPrescription(it.ligne, o, s, it.journal, aujourdhui, seuil, it.journalDeplie, it.ajustement, it.videsDepliees, it.ratioEdite, it.pasCeMedicament, it.prescrits, aspects) }
+    val etatDetail = d?.let { detailPrescription(it.ligne, o, s, it.journal, aujourdhui, seuil, it.journalDeplie, it.ajustement, it.videsDepliees, it.ratioEdite, it.pasCeMedicament, it.prescrits, aspects, it.prises) }
     // une prescription retirée ou archivée ailleurs n'a plus de détail : retour à l'onglet
     LaunchedEffect(d?.ligne, etatDetail == null, ordonnances != null) {
         if (d != null && etatDetail == null && ordonnances != null) vm.fermerDetail()

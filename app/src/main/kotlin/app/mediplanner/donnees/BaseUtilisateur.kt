@@ -93,6 +93,9 @@ interface DepotStock : DepotAspects {
 
     /** Les mouvements de la [ligne], dans l'ordre où ils ont été ajoutés au journal. */
     fun mouvements(ligne: LigneId): List<Mouvement>
+
+    /** Les prises qui ont causé des mouvements de la [ligne], pour dire au journal laquelle ; une prise disparue n'y est plus. */
+    fun prisesDuJournal(ligne: LigneId): List<Prise>
     fun executer(effets: List<Effet>)
 
     /** L'entrée de boîtes laissée en cours, pour la reprendre après une interruption ; null s'il n'y en a pas. */
@@ -239,6 +242,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         creerHeuresDesMoments(db)
         creerAspects(db)
         creerPrises(db)
+        ajouterPriseDesMouvements(db)
     }
 
     /**
@@ -481,6 +485,19 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 19) creerAspects(db)
         // version 20 : prises du jour (ticket #98)
         if (ancienne < 20) creerPrises(db)
+        // version 21 : la prise qui a causé un mouvement (ticket #99)
+        if (ancienne < 21) ajouterPriseDesMouvements(db)
+    }
+
+    /**
+     * La prise qui a causé un mouvement « prise », ou l'ouverture d'office qui l'accompagne ; null pour les autres. Sans clé
+     * étrangère : le journal ne se réécrit jamais, il garde le lien même quand la prise disparaît. Sans effet sur une base
+     * qui l'a déjà.
+     */
+    private fun ajouterPriseDesMouvements(db: SQLiteDatabase) {
+        val colonnes = db.rawQuery("PRAGMA table_info(mouvement)", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } }
+        if ("prise_id" !in colonnes) db.execSQL("ALTER TABLE mouvement ADD COLUMN prise_id TEXT")
+        db.execSQL("CREATE INDEX IF NOT EXISTS mouvement_prise ON mouvement(prise_id)")
     }
 
     /**
@@ -532,18 +549,29 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
     }
 
     /**
-     * Pas d'[apresChangement] : une prise ne change pas encore le stock. Sous le même verrou que la génération, pour qu'une
-     * génération qui a lu avant ne réécrive pas une prise qu'on vient de noter.
+     * Sous le même verrou que la génération, pour qu'une génération qui a lu avant ne réécrive pas une prise qu'on vient de
+     * noter. Une prise qui a décompté le stock appelle ensuite [apresChangement] : le stock bas est réévalué.
      */
-    @Synchronized
-    override fun executerPrises(effets: List<Effet>) = enTransaction { db -> executer(db, effets) }
+    override fun executerPrises(effets: List<Effet>) {
+        synchronized(this) { enTransaction { db -> executer(db, effets) } }
+        if (effets.any { it is Effet.MouvementAjoute }) apresChangement?.invoke()
+    }
 
     /** Les prises planifiées depuis le jour [depuis], et le jour de la dernière génération. */
-    internal fun lirePrises(depuis: LocalDate): Prises {
+    internal fun lirePrises(depuis: LocalDate): Prises =
+        Prises(lirePrises("p.nature = ? AND p.date >= ?", arrayOf(NATURE_PRISE_PLANIFIEE, depuis.toString())), lireReglage(REGLAGE_DERNIERE_GENERATION)?.let(LocalDate::parse))
+
+    override fun prisesDuJournal(ligne: LigneId): List<Prise> = lirePrises(
+        "p.id IN (SELECT prise_id FROM mouvement WHERE prise_id IS NOT NULL AND (ligne_id = ? OR vers_ligne_id = ?))",
+        arrayOf(ligne.valeur, ligne.valeur),
+    )
+
+    /** Les prises qui remplissent la [condition] sur la table prise, alias p, avec leurs prescriptions. */
+    private fun lirePrises(condition: String, arguments: Array<String>): List<Prise> {
         val db = readableDatabase
         val prescriptions = db.rawQuery(
-            "SELECT pp.* FROM prescription_prise pp JOIN prise p ON p.id = pp.prise_id WHERE p.date >= ? ORDER BY pp.prise_id, pp.position",
-            arrayOf(depuis.toString()),
+            "SELECT pp.* FROM prescription_prise pp JOIN prise p ON p.id = pp.prise_id WHERE $condition ORDER BY pp.prise_id, pp.position",
+            arguments,
         ).use { c ->
             buildList {
                 while (c.moveToNext()) {
@@ -556,10 +584,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                 }
             }
         }.groupBy({ it.first }, { it.second })
-        val prises = db.rawQuery(
-            "SELECT * FROM prise WHERE nature = ? AND date >= ? ORDER BY date, moment",
-            arrayOf(NATURE_PRISE_PLANIFIEE, depuis.toString()),
-        ).use { c ->
+        return db.rawQuery("SELECT p.* FROM prise p WHERE $condition ORDER BY p.date, p.moment", arguments).use { c ->
             buildList {
                 while (c.moveToNext()) {
                     val id = c.texte("id")
@@ -577,7 +602,6 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                 }
             }
         }
-        return Prises(prises, lireReglage(REGLAGE_DERNIERE_GENERATION)?.let(LocalDate::parse))
     }
 
     private fun inserer(db: SQLiteDatabase, p: Prise) {
@@ -877,6 +901,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                             raison = c.texteOuNull("raison")?.let(RaisonAjustement::valueOf),
                             note = c.texteOuNull("note"),
                             vers = c.texteOuNull("vers_ligne_id")?.let(::LigneId),
+                            prise = c.texteOuNull("prise_id")?.let(::PriseId),
                         ),
                     )
                 }
@@ -1252,6 +1277,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             put("raison", m.raison?.name)
             put("note", m.note)
             put("vers_ligne_id", m.vers?.valeur)
+            put("prise_id", m.prise?.valeur)
         }
         db.insertOrThrow("mouvement", null, valeurs)
     }
@@ -1311,7 +1337,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 20
+        private const val VERSION = 21
         private const val NATURE_PRISE_PLANIFIEE = "PLANIFIEE"
         private const val REGLAGE_DERNIERE_GENERATION = "prises_derniere_generation"
         private const val ASPECT_SPECIALITE = "SPECIALITE"

@@ -60,7 +60,7 @@ enum class SaisieAjustement { COMPTE_REEL, EN_MOINS, AUCUNE }
 /**
  * Une variation de stock d'une [boite], en unités de produit, pour la [ligne] à laquelle elle est affectée (ADR 0001).
  * Un ajustement porte sa [raison], et une [note] facultative. Une réaffectation part de [ligne] et arrive sur [vers],
- * avec une variation nulle.
+ * avec une variation nulle. Une prise, et l'ouverture d'office qu'elle a causée, portent la [prise] notée.
  */
 data class Mouvement(
     val id: MouvementId,
@@ -72,6 +72,7 @@ data class Mouvement(
     val raison: RaisonAjustement? = null,
     val note: String? = null,
     val vers: LigneId? = null,
+    val prise: PriseId? = null,
 )
 
 /** Ce que devient une boîte d'un produit qui n'est « pas ce médicament » pour sa ligne. */
@@ -392,8 +393,10 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
      * Une prise : la [dose], en unités de ligne, se décompte en unités de produit (dose ÷ ratio) dans les boîtes de la [ligne],
      * dans l'ordre de [boiteSource]. Une boîte fermée s'ouvre d'office, avec un mouvement « ouverture » ; une boîte qui ne
      * suffit pas passe en vide et le reste se prend dans la suivante, avec un mouvement « prise » par boîte touchée.
+     * Sans boîte en stock, ou quand toutes se vident, le reste n'est pas décompté : le stock ne devient jamais négatif et
+     * rien ne le note. Les mouvements portent la [prise] qui les a causés.
      */
-    fun prendre(ligne: LigneId, dose: Quantite, maintenant: LocalDateTime, identifiants: Identifiants): ResultatStock {
+    fun prendre(ligne: LigneId, dose: Quantite, maintenant: LocalDateTime, identifiants: Identifiants, prise: PriseId? = null): ResultatStock {
         var stock = this
         val effets = mutableListOf<Effet>()
         var resteEnUnitesDeLigne = dose
@@ -412,7 +415,7 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
                 avant.copy(unitesRestantes = restantes, statut = StatutBoite.ENTAMEE)
             }
             fun mouvement(type: TypeMouvement, variation: Quantite) =
-                Effet.MouvementAjoute(Mouvement(identifiants.mouvement(), avant.id, ligne, maintenant, type, variation))
+                Effet.MouvementAjoute(Mouvement(identifiants.mouvement(), avant.id, ligne, maintenant, type, variation, prise = prise))
             effets += Effet.BoiteModifiee(apres)
             if (avant.statut == StatutBoite.FERMEE) effets += mouvement(TypeMouvement.OUVERTURE, Quantite.ZERO)
             effets += mouvement(TypeMouvement.PRISE, restantes - avant.unitesRestantes)
