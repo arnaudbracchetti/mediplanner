@@ -11,6 +11,9 @@ enum class Moment(val libelle: String) {
     SOIR("Soir"),
     COUCHER("Coucher");
 
+    /** « du matin », « du coucher » : après « Prise » ou « Médicaments ». */
+    val duMoment: String get() = "du " + libelle.lowercase()
+
     /** Le moment d'avant dans la journée, null pour le matin. */
     val precedent: Moment? get() = entries.getOrNull(ordinal - 1)
 

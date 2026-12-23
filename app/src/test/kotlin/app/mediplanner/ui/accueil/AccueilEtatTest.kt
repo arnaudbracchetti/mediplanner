@@ -25,15 +25,19 @@ class AccueilEtatTest {
     /** « Midi 12h30 +30 min MAINTENANT affichée » : un rond de la frise d'un coup d'œil. */
     private fun resume(m: MomentFrise) = "${m.nom} ${m.heure} ${m.detail} ${m.rond}" + if (m.affichee) " affichée" else ""
 
-    private fun etat(prises: app.mediplanner.core.Prises = matinNote, maintenant: kotlinx.datetime.LocalDateTime = a(13), decochees: Set<app.mediplanner.core.LigneId> = emptySet()) =
+    private fun ecran(prises: app.mediplanner.core.Prises = matinNote, maintenant: kotlinx.datetime.LocalDateTime = a(13), decochees: Set<app.mediplanner.core.LigneId> = emptySet()) =
         requireNotNull(ExemplePrises.etat(prises, maintenant, mapOf(midi to decochees)))
+
+    /** La prise affichée sur l'écran. */
+    private fun etat(prises: app.mediplanner.core.Prises = matinNote, maintenant: kotlinx.datetime.LocalDateTime = a(13), decochees: Set<app.mediplanner.core.LigneId> = emptySet()) =
+        requireNotNull(ecran(prises, maintenant, decochees).prise)
 
     @Test
     fun `à 13h00, l'écran montre le midi en retard de 30 minutes`() {
+        assertEquals("Mar. 22 déc.", ecran().date)
+        assertEquals("3 prises sur 4 à faire", ecran().resume)
         val e = etat()
-        assertEquals(midi, e.prise)
-        assertEquals("Mar. 22 déc.", e.date)
-        assertEquals("3 prises sur 4 à faire", e.resume)
+        assertEquals(midi, e.id)
         assertEquals("Midi", e.moment)
         assertEquals("12h30", e.heure)
         assertEquals(Etiquette.Retard("+30 min"), e.etiquette)
@@ -67,7 +71,7 @@ class AccueilEtatTest {
         assertNull(tuiles.single { it.id == BISOPROLOL }.aspect)
         assertEquals(Silhouette.DeForme(Forme.ROND), tuiles.single { it.id == BISOPROLOL }.silhouette)
 
-        val sansDessin = requireNotNull(accueilEtat(matinNote, ordonnances, { null }, emptyMap(), a(13))).tuiles
+        val sansDessin = requireNotNull(accueilEtat(matinNote, ordonnances, { null }, emptyMap(), a(13))?.prise).tuiles
         assertEquals(Silhouette.DeForme(Forme.SACHET), sansDessin.single { it.id == KARDEGIC }.silhouette)
         assertNull(sansDessin.single { it.id == KARDEGIC }.aspect)
         assertEquals(Silhouette.DePictogramme(Pictogramme.FLACON), app.mediplanner.core.silhouetteDe(UniteLigne.ML))
@@ -98,7 +102,7 @@ class AccueilEtatTest {
         assertEquals(false, e.pastille.active)
         assertEquals(Humeur.CONTENTE, e.humeur)
         assertEquals("Pris !", e.libellePastille)
-        assertEquals("2 prises sur 4 à faire", e.resume)
+        assertEquals("2 prises sur 4 à faire", ecran(notee, a(13, 1)).resume)
         assertEquals(false, e.tuiles.single { it.id == RAMIPRIL }.cochee)
     }
 
@@ -132,29 +136,29 @@ class AccueilEtatTest {
                 "Soir 19h30 à venir A_VENIR",
                 "Coucher 22h30 à venir A_VENIR",
             ),
-            etat().frise.moments.map(::resume),
+            ecran().frise.moments.map(::resume),
         )
     }
 
     @Test
     fun `dans la frise, une prise en partie nomme ce qui manque, une prise sautée ou manquée le dit`() {
         val r = journee.noter(midi, setOf(RAMIPRIL), a(13)).prises
-        val frise = etat(r, a(13, 1)).frise.moments
+        val frise = ecran(r, a(13, 1)).frise.moments
         assertEquals("Matin 8h00 manquée MANQUEE", resume(frise[0]))
         assertEquals("Midi 12h30 à 13h00, sans Ramipril 5 mg EN_PARTIE affichée", resume(frise[1]))
         val soirSaute = r.noter(prise(Moment.SOIR), setOf(METFORMINE), a(15)).prises
-        assertEquals(RondFrise.SAUTEE, etat(soirSaute, a(15, 1)).frise.moments[2].rond)
+        assertEquals(RondFrise.SAUTEE, ecran(soirSaute, a(15, 1)).frise.moments[2].rond)
     }
 
     @Test
     fun `à l'heure prévue, le rond passe au corail avant même le retard`() {
-        assertEquals("Matin 8h00 à l'heure MAINTENANT affichée", resume(etat(journee, a(8, 5)).frise.moments[0]))
+        assertEquals("Matin 8h00 à l'heure MAINTENANT affichée", resume(ecran(journee, a(8, 5)).frise.moments[0]))
     }
 
     @Test
     fun `un moment sans prise ce jour-là n'a pas de rond`() {
         val sansCoucher = app.mediplanner.core.Prises(journee.liste.filter { it.moment != Moment.COUCHER })
-        assertEquals(listOf("Matin", "Midi", "Soir"), etat(sansCoucher, a(7)).frise.moments.map { it.nom })
+        assertEquals(listOf("Matin", "Midi", "Soir"), ecran(sansCoucher, a(7)).frise.moments.map { it.nom })
     }
 
     @Test
@@ -167,9 +171,9 @@ class AccueilEtatTest {
 
     @Test
     fun `les prises créées après coup s'annoncent, au singulier comme au pluriel, et rien quand il n'y en a pas`() {
-        assertNull(etat().annonce)
-        assertEquals("3 prises manquées pendant que le téléphone était éteint", etat(matinNote.copy(aAnnoncer = 3)).annonce)
-        assertEquals("1 prise manquée pendant que le téléphone était éteint", etat(matinNote.copy(aAnnoncer = 1)).annonce)
+        assertNull(ecran().annonce)
+        assertEquals("3 prises manquées pendant que le téléphone était éteint", ecran(matinNote.copy(aAnnoncer = 3)).annonce)
+        assertEquals("1 prise manquée pendant que le téléphone était éteint", ecran(matinNote.copy(aAnnoncer = 1)).annonce)
     }
 
     @Test
@@ -189,12 +193,12 @@ class AccueilEtatTest {
 
     @Test
     fun `toucher une prise à venir l'affiche, avec le temps qui reste et l'avertissement avant l'heure`() {
-        val e = requireNotNull(ExemplePrises.etat(matinNote, a(13), choisie = prise(Moment.COUCHER)))
+        val e = requireNotNull(ExemplePrises.etat(matinNote, a(13), choisie = prise(Moment.COUCHER))?.prise)
         assertEquals("Coucher", e.moment)
         assertEquals(Etiquette.Avance("dans 9 h 30"), e.etiquette)
         assertEquals(true, e.avantLHeure)
         assertEquals(EtatPastille.A_NOTER, e.pastille)
-        val soir = requireNotNull(ExemplePrises.etat(matinNote, a(19, 15), choisie = prise(Moment.SOIR)))
+        val soir = requireNotNull(ExemplePrises.etat(matinNote, a(19, 15), choisie = prise(Moment.SOIR))?.prise)
         assertEquals(Etiquette.Avance("dans 15 min"), soir.etiquette)
     }
 
@@ -210,7 +214,7 @@ class AccueilEtatTest {
         val e = etat(ExemplePrises.soireeRapprochee, a(21, 40))
         assertEquals("Soir", e.moment)
         assertEquals(Puis(prise(Moment.COUCHER), "Coucher 21h30"), e.puis)
-        val coucher = requireNotNull(ExemplePrises.etat(ExemplePrises.soireeRapprochee, a(21, 40), choisie = prise(Moment.COUCHER)))
+        val coucher = requireNotNull(ExemplePrises.etat(ExemplePrises.soireeRapprochee, a(21, 40), choisie = prise(Moment.COUCHER))?.prise)
         assertEquals("Coucher", coucher.moment)
         assertEquals(Puis(prise(Moment.SOIR), "Soir 20h00"), coucher.puis)
     }
@@ -223,28 +227,38 @@ class AccueilEtatTest {
 
     @Test
     fun `une prise à venir choisie propose de revenir à celle qui attend`() {
-        val e = requireNotNull(ExemplePrises.etat(matinNote, a(13), choisie = prise(Moment.COUCHER)))
+        val e = requireNotNull(ExemplePrises.etat(matinNote, a(13), choisie = prise(Moment.COUCHER))?.prise)
         assertEquals(Puis(midi, "Midi 12h30"), e.puis)
     }
 
     @Test
     fun `dans la frise, seule une prise qui attend se touche pour l'afficher`() {
-        val frise = etat().frise.moments
+        val frise = ecran().frise.moments
         assertEquals(listOf(false, true, true, true), frise.map { it.choisissable })
         assertEquals(prise(Moment.SOIR), frise[2].prise)
     }
 
     @Test
     fun `une prise manquée quitte l'accueil et reste dans la frise`() {
-        val e = etat(journee, a(14, 40))
-        assertEquals("Soir", e.moment)
+        val e = ecran(journee, a(14, 40))
+        assertEquals("Soir", e.prise?.moment)
         assertEquals(listOf(RondFrise.MANQUEE, RondFrise.MANQUEE), e.frise.moments.take(2).map { it.rond })
         assertEquals(false, e.frise.moments[0].choisissable)
     }
 
     @Test
+    fun `quand il ne reste que des prises manquées, l'écran n'affiche aucune prise mais garde la frise`() {
+        val sansCoucher = app.mediplanner.core.Prises(journee.liste.filter { it.moment != Moment.COUCHER })
+        val e = ecran(sansCoucher, a(22))
+        assertNull(e.prise)
+        assertEquals("Plus rien à faire aujourd'hui", e.resume)
+        assertEquals(List(3) { RondFrise.MANQUEE }, e.frise.moments.map { it.rond })
+        assert(e.frise.moments.none { it.affichee })
+    }
+
+    @Test
     fun `la frise d'aujourd'hui propose « Hier » et place l'heure actuelle sur la piste de 6h à minuit`() {
-        val f = etat().frise
+        val f = ecran().frise
         assertEquals(false, f.hier)
         assertNull(f.titre)
         assertEquals("Hier", f.lien)
@@ -253,8 +267,8 @@ class AccueilEtatTest {
 
     @Test
     fun `hier, la frise montre les prises de la veille, figées après 24 h, et propose « Aujourd'hui »`() {
-        val e = requireNotNull(ExemplePrises.etat(ExemplePrises.avecHier, a(12, 20), hier = true))
-        assertEquals("Matin", e.moment)
+        val e = requireNotNull(ExemplePrises.etat(ExemplePrises.avecHier, a(12, 20), jourFrise = ExemplePrises.LUNDI))
+        assertEquals("Matin", e.prise?.moment)
         val f = e.frise
         assertEquals(true, f.hier)
         assertEquals("hier, lundi 21", f.titre)
@@ -268,5 +282,13 @@ class AccueilEtatTest {
         assertEquals(RondFrise.EFFECTUEE, f.moments[0].rond)
         assert(f.moments.none { it.choisissable || it.affichee })
     }
-}
 
+    @Test
+    fun `après minuit, la frise basculée sur la veille revient à aujourd'hui au lieu de glisser d'un jour`() {
+        val mercredi = kotlinx.datetime.LocalDateTime(2026, 12, 23, 0, 10)
+        val f = requireNotNull(ExemplePrises.etat(ExemplePrises.avecHier, mercredi, jourFrise = ExemplePrises.LUNDI)).frise
+        assertEquals(false, f.hier)
+        assertEquals(mercredi.date, f.jour)
+        assertEquals("Hier", f.lien)
+    }
+}

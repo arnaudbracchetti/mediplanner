@@ -65,6 +65,9 @@ data class Prise(
     /** L'heure prévue est arrivée. */
     fun estArrivee(maintenant: LocalDateTime): Boolean = prevue <= maintenant
 
+    /** Minutes jusqu'à l'heure prévue, négatives une fois l'heure passée. */
+    fun minutesAvant(maintenant: LocalDateTime): Int = (minutes(prevue) - minutes(maintenant)).toInt()
+
     /** Minutes écoulées depuis l'heure prévue, 0 avant. */
     fun retardMinutes(maintenant: LocalDateTime): Int = (minutes(maintenant) - minutes(prevue)).coerceAtLeast(0).toInt()
 
@@ -195,7 +198,8 @@ data class Prises(val liste: List<Prise> = emptyList(), val derniereGeneration: 
      * 1. la plus ancienne dont l'heure est arrivée, ni réglée ni manquée ;
      * 2. sinon la dernière réglée du jour, jusqu'à l'heure de la suivante ;
      * 3. sinon la prochaine du jour à venir ;
-     * 4. sinon la dernière réglée du jour, sinon la première du jour. Null sans prise aujourd'hui.
+     * 4. sinon la dernière réglée du jour. Jamais une prise manquée : null quand il ne reste que des prises manquées, ou
+     *    sans prise aujourd'hui.
      */
     fun aAfficher(maintenant: LocalDateTime, choisie: PriseId? = null): Prise? {
         choisie?.let(::prise)?.takeIf { it.enAttente(maintenant) }?.let { return it }
@@ -207,7 +211,7 @@ data class Prises(val liste: List<Prise> = emptyList(), val derniereGeneration: 
             val suivante = duJour.firstOrNull { it.prevue > reglee.prevue }
             if (suivante == null || !suivante.estArrivee(maintenant)) return reglee
         }
-        return duJour.firstOrNull { !it.estReglee && !it.estArrivee(maintenant) } ?: reglee ?: duJour.firstOrNull()
+        return duJour.firstOrNull { !it.estReglee && !it.estArrivee(maintenant) } ?: reglee
     }
 
     /**

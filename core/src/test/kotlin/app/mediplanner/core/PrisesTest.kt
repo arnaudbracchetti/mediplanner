@@ -223,6 +223,12 @@ class StatutTest {
     }
 
     @Test
+    fun `les minutes avant l'heure prévue se comptent par-dessus minuit`() {
+        assertEquals(150, midi.minutesAvant(mardi(10)))
+        assertEquals(510, prise("matin", Moment.MATIN, 8, date = MERCREDI).minutesAvant(mardi(23, 30)))
+    }
+
+    @Test
     fun `une prise créée après coup est manquée d'office`() {
         assertEquals(StatutPrise.MANQUEE, midi.copy(creeeApresCoupLe = mardi(9)).statut(mardi(10)))
     }
@@ -286,6 +292,12 @@ class PriseAAfficherTest {
     fun `une prise manquée quitte l'accueil, qui passe à la suivante`() {
         assertEquals("midi", jour.affichee(mardi(14, 0)))
         assertEquals("soir", jour.affichee(mardi(15, 0)))
+    }
+
+    @Test
+    fun `quand toutes les prises du jour sont manquées, l'accueil n'en affiche aucune`() {
+        assertEquals(null, jour.affichee(mardi(22)))
+        assertEquals(null, Prises(listOf(matin)).affichee(mardi(11)))
     }
 
     @Test

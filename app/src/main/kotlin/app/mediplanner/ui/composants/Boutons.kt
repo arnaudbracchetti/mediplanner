@@ -34,7 +34,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
 import app.mediplanner.ui.theme.Coins
@@ -101,11 +100,10 @@ fun BoutonLien(
     modifier: Modifier = Modifier,
     description: String = texte,
     style: TextStyle = Typo.action,
-    hauteurMin: Dp = 48.dp,
 ) {
     Box(
         modifier
-            .heightIn(min = hauteurMin)
+            .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.CenterStart,

@@ -29,7 +29,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.minus
 
 /** Durée d'affichage du message de confirmation, avec « Modifier ». */
 const val DUREE_CONFIRMATION_MS = 5_000L
@@ -70,15 +73,17 @@ class AccueilViewModel(
     private val decochees = MutableStateFlow(emptyMap<PriseId, Set<LigneId>>())
     private val maintenant = MutableStateFlow(horloge())
     private val choisie = MutableStateFlow<PriseId?>(null)
-    private val hier = MutableStateFlow(false)
+    /** Le jour choisi pour la frise : la veille, ou null pour aujourd'hui. Passé minuit, ce n'est plus la veille : retour à aujourd'hui. */
+    private val jourFrise = MutableStateFlow<LocalDate?>(null)
     private val _confirmation = MutableStateFlow<String?>(null)
     private var masquage: Job? = null
     private var chargement: Job? = null
+    private var annonceEnBase: Job? = null
 
     val confirmation: StateFlow<String?> = _confirmation.asStateFlow()
 
-    val etat: StateFlow<AccueilEtat?> = combine(lecture, decochees, maintenant, choisie, hier) { l, d, m, c, h ->
-        l?.let { accueilEtat(it.prises, it.ordonnances, { ligne -> it.dessins[ligne.id] }, d, m, c, h) }
+    val etat: StateFlow<AccueilEtat?> = combine(lecture, decochees, maintenant, choisie, jourFrise) { l, d, m, c, j ->
+        l?.let { accueilEtat(it.prises, it.ordonnances, { ligne -> it.dessins[ligne.id] }, d, m, c, j) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Vrai une fois la première lecture faite : avant, l'écran ne dit pas encore « aucune prise ». */
@@ -96,22 +101,42 @@ class AccueilViewModel(
         }
     }
 
-    /** Régénère et relit les prises : à chaque retour sur l'accueil (ouverture de l'appli, fin d'une saisie ailleurs). */
+    /**
+     * Régénère et relit les prises : à chaque retour sur l'accueil (ouverture de l'appli, fin d'une saisie ailleurs).
+     *
+     * Les prises créées après coup ne s'annoncent qu'une fois. Une lecture remplacée par une autre avant d'avoir rendu son
+     * résultat ne touche à rien ; une fois le résultat publié, l'annonce passe au view model, qui la garde jusqu'à « OK »,
+     * et n'est comptée comme faite en base qu'à ce moment. La lecture suivante attend que ce soit écrit, pour ne pas
+     * l'annoncer deux fois.
+     */
     fun rafraichir() {
         chargement?.cancel()
         chargement = viewModelScope.launch {
             val a = horloge()
             try {
-                lecture.value = withContext(Dispatchers.IO) { lire(a) }
+                annonceEnBase?.join()
+                val l = withContext(Dispatchers.IO) { lire(a) }
+                val nouvelles = l.prises.aAnnoncer
+                val aMontrer = (lecture.value?.prises?.aAnnoncer ?: 0) + nouvelles
+                lecture.value = l.copy(prises = l.prises.copy(aAnnoncer = aMontrer))
                 maintenant.value = a
+                if (nouvelles > 0) annonceEnBase = viewModelScope.launch(Dispatchers.IO) { faireAnnonce(l.prises) }
             } catch (e: SQLException) {
                 // rien de perdu : la prochaine ouverture relira les prises
             }
         }
     }
 
+    private fun faireAnnonce(lues: Prises) {
+        try {
+            prises.executerPrises(lues.annonceFaite().effets)
+        } catch (e: SQLException) {
+            // l'annonce reviendra à la prochaine ouverture : mieux vaut deux fois que jamais
+        }
+    }
+
     fun basculer(ligne: LigneId) {
-        val prise = etat.value?.takeIf { it.pastille.active }?.prise ?: return
+        val prise = etat.value?.prise?.takeIf { it.pastille.active }?.id ?: return
         val lignes = decochees.value[prise].orEmpty()
         decochees.value += prise to (if (ligne in lignes) lignes - ligne else lignes + ligne)
     }
@@ -127,7 +152,9 @@ class AccueilViewModel(
 
     /** Bascule la frise sur la veille, ou revient à aujourd'hui. */
     fun basculerJour() {
-        hier.value = !hier.value
+        maintenant.value = horloge()
+        val veille = maintenant.value.date.minus(DatePeriod(days = 1))
+        jourFrise.value = if (jourFrise.value == veille) null else veille
     }
 
     /**
@@ -136,7 +163,7 @@ class AccueilViewModel(
      */
     fun noter() {
         val l = lecture.value ?: return
-        val id = etat.value?.takeIf { it.pastille.active }?.prise ?: return
+        val id = etat.value?.prise?.takeIf { it.pastille.active }?.id ?: return
         val a = horloge()
         if (l.prises.prise(id)?.enAttente(a) != true) return
         val r = l.prises.noter(id, decochees.value[id].orEmpty(), l.stock, a, IdentifiantsAleatoires)
@@ -160,7 +187,7 @@ class AccueilViewModel(
         }
     }
 
-    /** « OK » sur l'annonce des prises créées après coup : déjà comptée comme faite en base, elle quitte l'écran. */
+    /** « OK » sur l'annonce des prises créées après coup : comptée comme faite en base dès son affichage, elle quitte l'écran. */
     fun fermerAnnonce() {
         val l = lecture.value ?: return
         lecture.value = l.copy(prises = l.prises.annonceFaite().prises)
@@ -172,13 +199,8 @@ class AccueilViewModel(
         _confirmation.value = null
     }
 
-    /**
-     * Les prises créées après coup ne s'annoncent qu'une fois : l'annonce est faite en base dès la lecture, et l'écran la
-     * garde jusqu'à « OK » ou jusqu'à la relecture suivante.
-     */
     private fun lire(a: LocalDateTime): Lecture {
         val p = prises.genererPrises(a)
-        if (p.aAnnoncer > 0) prises.executerPrises(p.annonceFaite().effets)
         val o = ordonnances.lire()
         val s = stock.lireStock()
         val connus = AspectsConnus(stock.lireAspects(), specialites(s))

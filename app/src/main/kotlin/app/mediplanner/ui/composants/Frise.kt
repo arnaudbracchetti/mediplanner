@@ -64,7 +64,7 @@ fun Frise(frise: FriseEtat, onChoisir: (PriseId) -> Unit, onBasculerJour: () -> 
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Piste(frise, Modifier.weight(1f).padding(horizontal = 6.dp))
-            BoutonLien(frise.lien, onBasculerJour, Modifier.padding(horizontal = 4.dp), style = Typo.caption, hauteurMin = 40.dp)
+            BoutonLien(frise.lien, onBasculerJour, Modifier.padding(horizontal = 4.dp), style = Typo.caption)
         }
     }
 }

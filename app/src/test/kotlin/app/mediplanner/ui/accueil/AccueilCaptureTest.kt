@@ -97,7 +97,13 @@ class AccueilCaptureTest {
     /** La frise basculée sur lundi 21, fond blanc, matin figé. */
     @Test
     fun hier() = capture("accueil-8-hier") {
-        Ecran(ExemplePrises.etat(ExemplePrises.avecHier, ExemplePrises.a(12, 20), hier = true))
+        Ecran(ExemplePrises.etat(ExemplePrises.avecHier, ExemplePrises.a(12, 20), jourFrise = ExemplePrises.LUNDI))
+    }
+
+    /** À 22h00, matin, midi et soir oubliés, pas de coucher : plus rien à afficher, la frise garde les prises manquées. */
+    @Test
+    fun toutManque() = capture("accueil-9-tout-manque") {
+        val sansCoucher = app.mediplanner.core.Prises(ExemplePrises.journee.liste.filter { it.moment != Moment.COUCHER })
+        Ecran(ExemplePrises.etat(sansCoucher, ExemplePrises.a(22)))
     }
 }
-

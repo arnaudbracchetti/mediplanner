@@ -128,6 +128,6 @@ object ExemplePrises {
         maintenant: LocalDateTime,
         decochees: Map<PriseId, Set<LigneId>> = emptyMap(),
         choisie: PriseId? = null,
-        hier: Boolean = false,
-    ) = accueilEtat(prises, ordonnances, { dessins[it.id] }, decochees, maintenant, choisie, hier)
+        jourFrise: LocalDate? = null,
+    ) = accueilEtat(prises, ordonnances, { dessins[it.id] }, decochees, maintenant, choisie, jourFrise)
 }

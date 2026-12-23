@@ -6,7 +6,6 @@ import app.mediplanner.core.BoiteId
 import app.mediplanner.core.Effet
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.LigneOrdonnance
-import app.mediplanner.core.Moment
 import app.mediplanner.core.Mouvement
 import app.mediplanner.core.NOTE_PAS_CE_MEDICAMENT
 import app.mediplanner.core.Ordonnances
@@ -432,7 +431,7 @@ private fun ligneJournal(m: Mouvement, ligne: LigneId, stock: Stock, ordonnances
     val produit = stock.boites.firstOrNull { it.id == m.boite }?.let { stock.nomProduit(it.produit) }.orEmpty()
     val cause = m.prise?.let { prises[it] }
     val precision = when {
-        cause != null -> "Prise ${DU_MOMENT.getValue(cause.moment)}, ${jourCourt(cause.date)}"
+        cause != null -> "Prise ${cause.moment.duMoment}, ${jourCourt(cause.date)}"
         m.type == TypeMouvement.REAFFECTATION && m.vers == ligne -> "depuis " + nomPrescription(m.ligne, ordonnances)
         m.type == TypeMouvement.REAFFECTATION -> "vers " + nomPrescription(checkNotNull(m.vers), ordonnances)
         else -> m.raison?.let { r -> listOfNotNull(LIBELLES_RAISON.getValue(r), m.note).joinToString(", ") }
@@ -450,9 +449,6 @@ private fun ligneJournal(m: Mouvement, ligne: LigneId, stock: Stock, ordonnances
         variation = if (m.type == TypeMouvement.REAFFECTATION || m.type == TypeMouvement.OUVERTURE) "" else variation(m.variation),
     )
 }
-
-/** « Prise du matin » : le moment après « Prise ». */
-private val DU_MOMENT = mapOf(Moment.MATIN to "du matin", Moment.MIDI to "du midi", Moment.SOIR to "du soir", Moment.COUCHER to "du coucher")
 
 /** « +30 », « -1½ ». */
 private fun variation(q: Quantite): String = if (q > Quantite.ZERO) "+" + q.affichage() else q.affichage()

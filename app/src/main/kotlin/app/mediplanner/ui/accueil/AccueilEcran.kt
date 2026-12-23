@@ -19,10 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +74,7 @@ fun AccueilEcran(
         if (!pret) {
             // première lecture des prises en cours : rien plutôt qu'un « aucune prise » qui clignote
         } else if (etat == null) {
+            // aucune prise aujourd'hui
             Column(Modifier.align(Alignment.Center).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Texte("Aucune prise prévue aujourd'hui.", Typo.hand.copy(textAlign = TextAlign.Center))
                 LienOrdonnances(onOrdonnances, Modifier.padding(top = 16.dp))
@@ -107,7 +106,8 @@ private fun Contenu(
     onReglages: () -> Unit,
     onFermerAnnonce: () -> Unit,
 ) {
-    val actives = etat.pastille.active
+    val prise = etat.prise
+    val actives = prise?.pastille?.active == true
     Column(
         Modifier
             .fillMaxSize()
@@ -122,31 +122,12 @@ private fun Contenu(
             AccesReglages(onReglages, Modifier.offset(x = 12.dp))
         }
         etat.annonce?.let { Annonce(it, onFermerAnnonce, Modifier.padding(top = 6.dp)) }
-        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Texte(etat.moment, Typo.display, Modifier.semantics { heading() })
-                FlowRow(Modifier.padding(top = 6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    Texte("${etat.heure} · ", Typo.hand)
-                    EtiquetteEtat(etat.etiquette)
-                }
-                etat.puis?.let { puis ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Texte("puis ", Typo.handSm)
-                        BoutonLien(puis.texte, { onChoisir(puis.prise) }, description = "puis ${puis.texte}, afficher", style = Typo.handSm, hauteurMin = 40.dp)
-                    }
-                }
-                if (etat.avantLHeure) AvantLHeure(Modifier.padding(top = 6.dp))
-            }
-            Pastille(
-                etat = etat.pastille,
-                humeur = etat.humeur,
-                libelle = etat.libellePastille,
-                description = etat.descriptionPastille,
-                onNoter = onNoter,
-                taille = 126.dp,
-            )
+        if (prise != null) {
+            BlocPrise(prise, onBasculer, onNoter, onChoisir)
+        } else {
+            // il ne reste que des prises manquées : elles sont dans la frise
+            Texte("Rien à prendre pour l'instant.", Typo.hand, Modifier.padding(top = 24.dp, bottom = 12.dp))
         }
-        Tuiles(etat.tuiles, etat.descriptionTuiles, actives = actives, onBasculer = onBasculer, modifier = Modifier.padding(top = 12.dp))
         // la consigne tient sur une ligne juste au-dessus de la frise ; elle laisse sa place même quand elle ne sert plus
         Texte(
             if (actives) "Touche ce que tu n'as pas pris." else "",
@@ -159,6 +140,36 @@ private fun Contenu(
         // place pour la snackbar quand elle recouvre le bas
         Spacer(Modifier.height(72.dp))
     }
+}
+
+/** La prise affichée : son moment, son heure, la pastille qui la note et ses médicaments en tuiles. */
+@Composable
+private fun BlocPrise(prise: PriseAffichee, onBasculer: (LigneId) -> Unit, onNoter: () -> Unit, onChoisir: (PriseId) -> Unit) {
+    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Texte(prise.moment, Typo.display, Modifier.semantics { heading() })
+            FlowRow(Modifier.padding(top = 6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Texte("${prise.heure} · ", Typo.hand)
+                EtiquetteEtat(prise.etiquette)
+            }
+            prise.puis?.let { puis ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Texte("puis ", Typo.handSm)
+                    BoutonLien(puis.texte, { onChoisir(puis.prise) }, description = "puis ${puis.texte}, afficher", style = Typo.handSm)
+                }
+            }
+            if (prise.avantLHeure) AvantLHeure(Modifier.padding(top = 6.dp))
+        }
+        Pastille(
+            etat = prise.pastille,
+            humeur = prise.humeur,
+            libelle = prise.libellePastille,
+            description = prise.descriptionPastille,
+            onNoter = onNoter,
+            taille = 126.dp,
+        )
+    }
+    Tuiles(prise.tuiles, prise.descriptionTuiles, actives = prise.pastille.active, onBasculer = onBasculer, modifier = Modifier.padding(top = 12.dp))
 }
 
 /** Sous l'heure d'une prise choisie avant l'heure : la noter maintenant coupe ses rappels. Cadre en pointillé, comme le prototype. */
@@ -193,15 +204,7 @@ private fun Annonce(texte: String, onFermer: () -> Unit, modifier: Modifier = Mo
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Texte(texte, Typo.small, Modifier.weight(1f))
-        Box(
-            Modifier
-                .heightIn(min = 48.dp)
-                .clickable(role = Role.Button, onClick = onFermer)
-                .padding(horizontal = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Texte("OK", Typo.small.copy(fontWeight = FontWeight(800)))
-        }
+        BoutonLien("OK", onFermer, Modifier.widthIn(min = 48.dp), description = "OK, fermer l'annonce", style = Typo.small.copy(fontWeight = FontWeight(800)))
     }
 }
 
