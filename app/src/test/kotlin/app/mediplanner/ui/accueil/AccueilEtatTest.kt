@@ -1,35 +1,39 @@
 package app.mediplanner.ui.accueil
 
-import app.mediplanner.core.EtatFrise
-import app.mediplanner.core.Journee
-import app.mediplanner.core.LignePrise
+import app.mediplanner.core.Forme
+import app.mediplanner.core.Moment
 import app.mediplanner.core.Pictogramme
-import app.mediplanner.core.Prise
-import app.mediplanner.core.Quantite
 import app.mediplanner.core.Silhouette
 import app.mediplanner.core.UniteLigne
-import app.mediplanner.core.Moment
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.LocalTime
+import app.mediplanner.ui.accueil.ExemplePrises.BISOPROLOL
+import app.mediplanner.ui.accueil.ExemplePrises.KARDEGIC
+import app.mediplanner.ui.accueil.ExemplePrises.METFORMINE
+import app.mediplanner.ui.accueil.ExemplePrises.RAMIPRIL
+import app.mediplanner.ui.accueil.ExemplePrises.a
+import app.mediplanner.ui.accueil.ExemplePrises.journee
+import app.mediplanner.ui.accueil.ExemplePrises.matinNote
+import app.mediplanner.ui.accueil.ExemplePrises.ordonnances
+import app.mediplanner.ui.accueil.ExemplePrises.prise
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** Exemple de la maquette docs/design/maquettes/accueil.html : samedi 12 décembre, 12h41. */
+/** Exemple du prototype de l'écran de prise : mardi 22 décembre, matin noté à 8h04, midi (12h30) à faire. */
 class AccueilEtatTest {
-    private val jour = Demo.journee() // matin pris à 8h04, midi à faire
-    private fun a(h: Int, m: Int) = LocalDateTime(jour.date, LocalTime(h, m))
-    private fun etat(j: app.mediplanner.core.Journee, decochees: Set<String>, maintenant: LocalDateTime) =
-        requireNotNull(accueilEtat(j, mapOf(Moment.MIDI to decochees), maintenant))
+    private val midi = prise(Moment.MIDI)
+
+    private fun etat(prises: app.mediplanner.core.Prises = matinNote, maintenant: kotlinx.datetime.LocalDateTime = a(13), decochees: Set<app.mediplanner.core.LigneId> = emptySet()) =
+        requireNotNull(ExemplePrises.etat(prises, maintenant, mapOf(midi to decochees)))
 
     @Test
-    fun `à 12h41, l'écran montre le midi en retard de 11 minutes`() {
-        val e = etat(jour, emptySet(), a(12, 41))
-        assertEquals("Sam. 12 déc.", e.date)
+    fun `à 13h00, l'écran montre le midi en retard de 30 minutes`() {
+        val e = etat()
+        assertEquals(midi, e.prise)
+        assertEquals("Mar. 22 déc.", e.date)
         assertEquals("3 prises sur 4 à faire", e.resume)
         assertEquals("Midi", e.moment)
         assertEquals("12h30", e.heure)
-        assertEquals(Etiquette.Retard("+11 min"), e.etiquette)
+        assertEquals(Etiquette.Retard("+30 min"), e.etiquette)
         assertEquals(EtatPastille.A_NOTER, e.pastille)
         assertEquals(Humeur.INQUIETE, e.humeur)
         assertEquals("Maintiens", e.libellePastille)
@@ -37,91 +41,139 @@ class AccueilEtatTest {
     }
 
     @Test
-    fun `les tuiles reprennent le nom de la ligne, le dosage et la quantité manuscrite`() {
-        val tuiles = etat(jour, emptySet(), a(12, 41)).tuiles
-        assertEquals(listOf("Atorvastatine", "Metformine", "Ramipril", "Bisoprolol", "Kardégic"), tuiles.map { it.nom })
-        assertEquals("2,5 mg", tuiles[3].dosage)
-        assertEquals("×½", tuiles[3].quantite)
-        assertEquals("1 sachet", tuiles[4].quantite)
+    fun `les tuiles reprennent le libellé de la prescription, la dose en mots et le dessin du produit`() {
+        val tuiles = etat().tuiles
+        assertEquals(
+            listOf(
+                "Atorvastatine 20 mg · 1 comprimé",
+                "Metformine 1000 mg · 2 comprimés",
+                "Ramipril 5 mg · ½ comprimé",
+                "Oméprazole 20 mg · 1 gélule",
+                "Bisoprolol 2,5 mg · 1 comprimé",
+                "Kardégic 75 mg · 1 sachet",
+            ),
+            tuiles.map { "${it.nom} · ${it.quantite}" },
+        )
+        assertEquals(Silhouette.DeForme(Forme.GELULE), tuiles[3].silhouette)
         assert(tuiles.all { it.cochee })
     }
 
     @Test
-    fun `sans aspect connu, la tuile porte la silhouette en pointillé de l'unité`() {
-        val sansAspect = Journee(jour.date, listOf(Prise(Moment.MIDI, LocalTime(12, 30), listOf(LignePrise("l1", "Sirop", "", Quantite.unites(5), unite = UniteLigne.ML)))))
+    fun `sans aspect connu, la tuile porte la silhouette en pointillé du produit, et sans boîte celle de l'unité`() {
+        val tuiles = etat().tuiles
+        assertNull(tuiles.single { it.id == BISOPROLOL }.aspect)
+        assertEquals(Silhouette.DeForme(Forme.ROND), tuiles.single { it.id == BISOPROLOL }.silhouette)
 
-        val tuile = etat(sansAspect, emptySet(), a(12, 41)).tuiles.single()
-
-        assertNull(tuile.aspect)
-        assertEquals(Silhouette.DePictogramme(Pictogramme.FLACON), tuile.silhouette)
+        val sansDessin = requireNotNull(accueilEtat(matinNote, ordonnances, { null }, emptyMap(), a(13))).tuiles
+        assertEquals(Silhouette.DeForme(Forme.SACHET), sansDessin.single { it.id == KARDEGIC }.silhouette)
+        assertNull(sansDessin.single { it.id == KARDEGIC }.aspect)
+        assertEquals(Silhouette.DePictogramme(Pictogramme.FLACON), app.mediplanner.core.silhouetteDe(UniteLigne.ML))
     }
 
     @Test
-    fun `décocher une ligne la marque pas prise et passe la pastille en partiel`() {
-        val e = etat(jour, setOf(Demo.RAMIPRIL), a(12, 41))
-        assertEquals(false, e.tuiles.single { it.nom == "Ramipril" }.cochee)
+    fun `décocher une prescription la marque non prise et passe la pastille en partiel`() {
+        val e = etat(decochees = setOf(RAMIPRIL))
+        assertEquals(false, e.tuiles.single { it.id == RAMIPRIL }.cochee)
         assertEquals(EtatPastille.PARTIELLE, e.pastille)
-        assertEquals("Maintiens (4/5)", e.libellePastille)
+        assertEquals("Maintiens (5/6)", e.libellePastille)
     }
 
     @Test
-    fun `une fois notée, la prise affiche l'heure réelle et la mascotte est contente`() {
-        val notee = jour.valider(Moment.MIDI, setOf(Demo.RAMIPRIL), a(12, 41))
-        val e = etat(notee, emptySet(), a(12, 42))
-        assertEquals(Etiquette.Pris("pris à 12h41"), e.etiquette)
+    fun `tout décoché, la pastille propose de sauter la prise`() {
+        val tout = etat().tuiles.map { it.id }.toSet()
+        val e = etat(decochees = tout)
+        assertEquals("Maintiens pour sauter (0/6)", e.libellePastille)
+        assertEquals("Maintenir pour sauter la prise du midi", e.descriptionPastille)
+    }
+
+    @Test
+    fun `une fois notée, la prise affiche l'heure réelle, la mascotte est contente et la pastille ne se note plus`() {
+        val notee = matinNote.noter(midi, setOf(RAMIPRIL), a(13)).prises
+        val e = etat(notee, a(13, 1))
+        assertEquals(Etiquette.Pris("pris à 13h00"), e.etiquette)
         assertEquals(EtatPastille.NOTEE_EN_PARTIE, e.pastille)
+        assertEquals(false, e.pastille.active)
         assertEquals(Humeur.CONTENTE, e.humeur)
-        assertEquals("Noté !", e.libellePastille)
+        assertEquals("Pris !", e.libellePastille)
         assertEquals("2 prises sur 4 à faire", e.resume)
-        assertEquals(false, e.tuiles.single { it.nom == "Ramipril" }.cochee)
+        assertEquals(false, e.tuiles.single { it.id == RAMIPRIL }.cochee)
     }
 
     @Test
-    fun `une ligne décochée au midi ne reste pas décochée au soir`() {
-        val notee = jour.valider(Moment.MIDI, emptySet(), a(12, 41))
-        val e = requireNotNull(accueilEtat(notee, mapOf(Moment.MIDI to setOf(Demo.METFORMINE)), a(19, 35)))
+    fun `une prise sautée le dit, sur l'étiquette et sous la pastille`() {
+        val toutes = journee.du(ExemplePrises.MARDI).single { it.id == midi }.prescriptions.map { it.ligne }.toSet()
+        val e = etat(matinNote.noter(midi, toutes, a(13)).prises, a(13, 1))
+        assertEquals(Etiquette.Neutre("sautée"), e.etiquette)
+        assertEquals("Sautée", e.libellePastille)
+    }
+
+    @Test
+    fun `une prescription décochée au midi ne reste pas décochée au soir`() {
+        val notee = matinNote.noter(midi, emptySet(), a(13)).prises
+        val e = etat(notee, a(19, 35), setOf(METFORMINE))
         assertEquals("Soir", e.moment)
         assert(e.tuiles.all { it.cochee })
     }
 
     @Test
     fun `le groupe de tuiles nomme le moment pour les lecteurs d'écran`() {
-        assertEquals("Médicaments du midi", etat(jour, emptySet(), a(12, 41)).descriptionTuiles)
+        assertEquals("Médicaments du midi", etat().descriptionTuiles)
     }
 
     @Test
-    fun `une prise notée complète a la pastille notée`() {
-        val notee = jour.valider(Moment.MIDI, emptySet(), a(12, 41))
-        assertEquals(EtatPastille.NOTEE, etat(notee, emptySet(), a(12, 42)).pastille)
-    }
-
-    @Test
-    fun `la frise donne les 4 moments, avec l'heure réelle pour une prise notée`() {
-        val frise = etat(jour, emptySet(), a(12, 41)).frise
+    fun `la frise donne un rond par prise du jour, ce qui s'est passé, et entoure la prise affichée`() {
         assertEquals(
             listOf(
-                MomentFrise("Matin", "8h04", EtatFrise.PRIS),
-                MomentFrise("Midi", "12h30", EtatFrise.MAINTENANT),
-                MomentFrise("Soir", "19h30", EtatFrise.A_VENIR),
-                MomentFrise("Coucher", "22h30", EtatFrise.A_VENIR),
+                MomentFrise("Matin", "8h00", "à 8h04", RondFrise.EFFECTUEE, affichee = false),
+                MomentFrise("Midi", "12h30", "+30 min", RondFrise.MAINTENANT, affichee = true),
+                MomentFrise("Soir", "19h30", "à venir", RondFrise.A_VENIR, affichee = false),
+                MomentFrise("Coucher", "22h30", "à venir", RondFrise.A_VENIR, affichee = false),
             ),
-            frise,
+            etat().frise,
         )
     }
 
     @Test
+    fun `dans la frise, une prise en partie nomme ce qui manque, une prise sautée ou manquée le dit`() {
+        val r = journee.noter(midi, setOf(RAMIPRIL), a(13)).prises
+        val frise = etat(r, a(13, 1)).frise
+        assertEquals(MomentFrise("Matin", "8h00", "manquée", RondFrise.MANQUEE, affichee = false), frise[0])
+        assertEquals(MomentFrise("Midi", "12h30", "à 13h00, sans Ramipril 5 mg", RondFrise.EN_PARTIE, affichee = true), frise[1])
+        val soirSaute = r.noter(prise(Moment.SOIR), setOf(METFORMINE), a(15)).prises
+        assertEquals(RondFrise.SAUTEE, etat(soirSaute, a(15, 1)).frise[2].rond)
+    }
+
+    @Test
+    fun `à l'heure prévue, le rond passe au corail avant même le retard`() {
+        assertEquals(MomentFrise("Matin", "8h00", "à l'heure", RondFrise.MAINTENANT, affichee = true), etat(journee, a(8, 5)).frise[0])
+    }
+
+    @Test
+    fun `un moment sans prise ce jour-là n'a pas de rond`() {
+        val sansCoucher = app.mediplanner.core.Prises(journee.liste.filter { it.moment != Moment.COUCHER })
+        assertEquals(listOf("Matin", "Midi", "Soir"), etat(sansCoucher, a(7)).frise.map { it.nom })
+    }
+
+    @Test
     fun `avant l'heure, la mascotte attend et il n'y a pas d'étiquette`() {
-        val e = etat(jour.annuler(Moment.MATIN), emptySet(), a(7, 50))
+        val e = etat(journee, a(7, 50))
         assertEquals("Matin", e.moment)
         assertEquals(Etiquette.Aucune, e.etiquette)
         assertEquals(Humeur.ATTENTE, e.humeur)
     }
 
     @Test
-    fun `le message de confirmation nomme ce qui manque`() {
-        val complete = jour.valider(Moment.MIDI, emptySet(), a(12, 41)).prise(Moment.MIDI)!!
-        assertEquals("Prise du midi notée à 12h41", messageConfirmation(complete))
-        val partielle = jour.valider(Moment.MIDI, setOf(Demo.RAMIPRIL, Demo.KARDEGIC), a(12, 41)).prise(Moment.MIDI)!!
-        assertEquals("Midi noté, sans Ramipril, Kardégic", messageConfirmation(partielle))
+    fun `sans prise aujourd'hui, il n'y a rien à afficher`() {
+        assertNull(accueilEtat(app.mediplanner.core.Prises(), ordonnances, { null }, emptyMap(), a(9)))
+    }
+
+    @Test
+    fun `le message de confirmation dit l'heure, ce qui manque, ou que la prise est sautée`() {
+        val complete = matinNote.noter(midi, emptySet(), a(13)).prises.prise(midi)!!
+        assertEquals("Midi pris à 13h00", messageConfirmation(complete, ordonnances))
+        val partielle = matinNote.noter(midi, setOf(RAMIPRIL), a(13)).prises.prise(midi)!!
+        assertEquals("Midi pris à 13h00, sans Ramipril 5 mg", messageConfirmation(partielle, ordonnances))
+        val toutes = complete.prescriptions.map { it.ligne }.toSet()
+        assertEquals("Midi sauté", messageConfirmation(matinNote.noter(midi, toutes, a(13)).prises.prise(midi)!!, ordonnances))
     }
 }

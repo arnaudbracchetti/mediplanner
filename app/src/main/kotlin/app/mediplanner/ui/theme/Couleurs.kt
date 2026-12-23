@@ -10,7 +10,7 @@ object Couleurs {
     val Papier = Color(0xFFFFF8EA)
     /** Cartes de contenu, cases, tuiles, disque de la pastille. */
     val Blanc = Color(0xFFFFFFFF)
-    /** Fond de l'écran Aujourd'hui, tuiles "pas pris". */
+    /** Fond de l'écran Aujourd'hui. */
     val JaunePastille = Color(0xFFFFC93C)
     /** Choisi ou actif : onglet actif, bouton principal. */
     val Citron = Color(0xFFDFF34A)
@@ -24,4 +24,6 @@ object Couleurs {
     val Rose = Color(0xFFFFA6C9)
     /** Pris, fait, tout va bien. */
     val Menthe = Color(0xFF7FE0C2)
+    /** Seulement le trait à main levée qui barre un médicament non pris. */
+    val Rouge = Color(0xFFE5322D)
 }

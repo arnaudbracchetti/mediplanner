@@ -68,7 +68,7 @@ data class CarteStock(
     val jauge: Jauge,
     val mentions: List<MentionStock> = emptyList(),
     /** Le dessin de la boîte décomptée, ou la silhouette en pointillé d'un produit en stock sans aspect ; null sans boîte. */
-    val dessin: DessinCarte? = null,
+    val dessin: DessinPrescription? = null,
 )
 
 /** Les mentions d'une prescription en stock bas, avec leur texte. */

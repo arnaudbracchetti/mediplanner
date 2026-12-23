@@ -90,7 +90,7 @@ fun Pastille(
     }
 
     fun commencer() {
-        if (notee || appuiEnCours[0]?.isActive == true) return
+        if (!etat.active || appuiEnCours[0]?.isActive == true) return
         appuiEnCours[0] = scope.launch {
             // L'anneau suit l'échelle d'animation du système (instantané si les animations sont coupées),
             // la durée de l'appui, elle, reste de 1,1 s : c'est elle qui évite les validations par erreur.
@@ -127,7 +127,7 @@ fun Pastille(
                 .semantics {
                     contentDescription = description
                     role = Role.Button
-                    onLongClick("Noter la prise") { noter(); true }
+                    if (etat.active) onLongClick("Noter la prise") { noter(); true }
                 }
                 .onKeyEvent { e ->
                     if (e.key != Key.Enter && e.key != Key.Spacebar && e.key != Key.NumPadEnter) return@onKeyEvent false
@@ -138,7 +138,7 @@ fun Pastille(
                     true
                 }
                 .focusable(interactionSource = interactions)
-                .pointerInput(notee) {
+                .pointerInput(etat.active) {
                     detectTapGestures(onPress = {
                         commencer()
                         tryAwaitRelease()

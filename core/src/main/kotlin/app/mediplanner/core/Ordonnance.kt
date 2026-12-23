@@ -87,6 +87,18 @@ sealed interface Effet {
     data class CiblesAReporter(val de: LigneId, val vers: LigneId) : Effet
     data object PrisesARecalculer : Effet
 
+    /** Une prise est créée, avec ses prescriptions. */
+    data class PriseCreee(val prise: Prise) : Effet
+
+    /** L'heure, l'heure réelle et les prescriptions d'une prise sont remplacées. */
+    data class PriseModifiee(val prise: Prise) : Effet
+
+    /** La prise disparaît avec ses prescriptions. */
+    data class PriseSupprimee(val prise: PriseId) : Effet
+
+    /** Les prises sont générées jusqu'au lendemain de [le] : les jours suivants seront rattrapés à partir de là. */
+    data class PrisesGenerees(val le: LocalDate) : Effet
+
     /** Une boîte entre en stock, affectée à sa ligne (ADR 0017). Toujours accompagnée de son mouvement d'entrée. */
     data class BoiteEntree(val boite: Boite) : Effet
 

@@ -13,8 +13,6 @@ import app.mediplanner.ui.composants.BarreNavigation
 import app.mediplanner.ui.composants.Onglet
 import app.mediplanner.ui.theme.Couleurs
 import com.github.takahirom.roborazzi.captureRoboImage
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.LocalTime
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,8 +30,8 @@ import org.robolectric.annotation.GraphicsMode
 class AccueilCaptureTest {
     @get:Rule val compose = createComposeRule()
 
-    private val jour = Demo.journee()
-    private val a1241 = LocalDateTime(jour.date, LocalTime(12, 41))
+    private val midi = ExemplePrises.prise(Moment.MIDI)
+    private val a1300 = ExemplePrises.a(13)
 
     @Composable
     private fun Ecran(etat: AccueilEtat?, confirmation: String? = null) {
@@ -50,21 +48,31 @@ class AccueilCaptureTest {
         compose.onRoot().captureRoboImage("src/test/captures/$nom.png")
     }
 
+    /** Six médicaments tiennent sans défiler, au-dessus de la frise. */
     @Test
     fun midiEnRetard() = capture("accueil-1-midi-en-retard") {
-        Ecran(accueilEtat(jour, emptyMap(), a1241))
+        Ecran(ExemplePrises.etat(ExemplePrises.matinNote, a1300))
     }
 
     @Test
     fun ramiprilDecoche() = capture("accueil-2-ramipril-decoche") {
-        Ecran(accueilEtat(jour, mapOf(Moment.MIDI to setOf(Demo.RAMIPRIL)), a1241))
+        Ecran(ExemplePrises.etat(ExemplePrises.matinNote, a1300, mapOf(midi to setOf(ExemplePrises.RAMIPRIL, ExemplePrises.KARDEGIC))))
     }
 
     @Test
     fun priseNotee() {
-        val notee = jour.valider(Moment.MIDI, setOf(Demo.RAMIPRIL), a1241)
+        val notee = ExemplePrises.matinNote.noter(midi, setOf(ExemplePrises.RAMIPRIL), a1300).prises
         capture("accueil-3-prise-notee") {
-            Ecran(accueilEtat(notee, emptyMap(), a1241), messageConfirmation(notee.prise(Moment.MIDI)!!))
+            Ecran(ExemplePrises.etat(notee, a1300), messageConfirmation(notee.prise(midi)!!, ExemplePrises.ordonnances))
+        }
+    }
+
+    @Test
+    fun priseSautee() {
+        val toutes = ExemplePrises.journee.prise(midi)!!.prescriptions.map { it.ligne }.toSet()
+        val sautee = ExemplePrises.matinNote.noter(midi, toutes, a1300).prises
+        capture("accueil-4-prise-sautee") {
+            Ecran(ExemplePrises.etat(sautee, a1300), messageConfirmation(sautee.prise(midi)!!, ExemplePrises.ordonnances))
         }
     }
 }

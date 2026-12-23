@@ -19,6 +19,12 @@ import app.mediplanner.core.BrouillonEntree
 import app.mediplanner.core.CodeBoite
 import app.mediplanner.core.BoiteId
 import app.mediplanner.core.Duree
+import app.mediplanner.core.EtatPrescription
+import app.mediplanner.core.IdentifiantsDePrises
+import app.mediplanner.core.PrescriptionDePrise
+import app.mediplanner.core.Prise
+import app.mediplanner.core.PriseId
+import app.mediplanner.core.Prises
 import app.mediplanner.core.Effet
 import app.mediplanner.core.Equivalence
 import app.mediplanner.core.HeuresAlternatives
@@ -55,10 +61,13 @@ import app.mediplanner.core.Stock
 import app.mediplanner.core.TypeMouvement
 import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import java.util.UUID
 
 /** Lit les ordonnances et exécute les effets rendus par le module métier. */
@@ -69,8 +78,7 @@ interface DepotOrdonnances {
 
 /**
  * Lit les ordonnances après avoir archivé les ordonnances ponctuelles dont la durée est écoulée.
- * À appeler aux mêmes occasions que la régénération des prises (ADR 0011). Pour l'instant seule l'ouverture de l'appli
- * l'appelle : minuit et le démarrage du téléphone viendront avec la génération des prises.
+ * À appeler aux mêmes occasions que la régénération des prises (ADR 0011) : [DepotPrises.genererPrises] commence par là.
  */
 fun DepotOrdonnances.lireAJour(aujourdhui: LocalDate): Ordonnances {
     val resultat = lire().archiverEnFinDeDuree(aujourdhui)
@@ -127,6 +135,19 @@ interface DepotHeuresDesMoments {
     fun enregistrer(heures: HeuresReglees)
 }
 
+/** Les prises du jour, générées d'après les ordonnances et les heures des moments (ADR 0011). */
+interface DepotPrises {
+    /**
+     * Archive les ordonnances ponctuelles dont la durée est écoulée, régénère les prises d'aujourd'hui et de demain, et rend
+     * les prises depuis la veille : assez pour la prise à afficher et pour la génération. À l'ouverture de l'appli, à minuit,
+     * au démarrage du téléphone et après tout changement d'ordonnance, de posologie ou d'heure.
+     */
+    fun genererPrises(maintenant: LocalDateTime): Prises
+
+    /** Écrit les effets d'une commande sur les prises (noter...). */
+    fun executerPrises(effets: List<Effet>)
+}
+
 /** Ce que le rappel de stock bas retient d'une évaluation à l'autre. */
 interface DepotRappelStockBas {
     /** La mémoire enregistrée, vide tant qu'aucune évaluation n'a eu lieu. */
@@ -135,12 +156,13 @@ interface DepotRappelStockBas {
 }
 
 /** Identifiants uniques, pour que l'export et l'import ne mélangent jamais deux lignes. */
-object IdentifiantsAleatoires : Identifiants {
+object IdentifiantsAleatoires : Identifiants, IdentifiantsDePrises {
     override fun ordonnance() = OrdonnanceId(UUID.randomUUID().toString())
     override fun ligne() = LigneId(UUID.randomUUID().toString())
     override fun boite() = BoiteId(UUID.randomUUID().toString())
     override fun mouvement() = MouvementId(UUID.randomUUID().toString())
     override fun produit() = ProduitId(UUID.randomUUID().toString())
+    override fun prise() = PriseId(UUID.randomUUID().toString())
 }
 
 /**
@@ -150,14 +172,16 @@ object IdentifiantsAleatoires : Identifiants {
  * Son identifiant est celui du domaine : son CIP13, ou l'identifiant interne d'un produit hors base. Aucune clé vers la base médicaments,
  * le rattachement n'en garde que l'identifiant (ADR 0012). Doses en millièmes (ADR 0009).
  * Les réglages de l'utilisateur, une valeur par clé, et les heures des moments, une par jeu et par moment.
+ * Les prises et leurs prescriptions, gardées indéfiniment.
  * [nom] null : base en mémoire, pour les tests.
  */
 class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
-    SQLiteOpenHelper(context, nom, null, VERSION), DepotOrdonnances, DepotStock, DepotReglages, DepotRappelStockBas, DepotHeuresDesMoments {
+    SQLiteOpenHelper(context, nom, null, VERSION), DepotOrdonnances, DepotStock, DepotReglages, DepotRappelStockBas, DepotHeuresDesMoments, DepotPrises {
 
     /**
      * Appelé après chaque écriture qui peut changer le stock bas, une fois la transaction validée : mouvements et changements
-     * d'ordonnance (effets exécutés), et chaque réglage enregistré. L'appli y réévalue le rappel de stock bas.
+     * d'ordonnance (effets exécutés), et chaque réglage enregistré. L'appli y régénère les prises (ADR 0011) et réévalue le rappel
+     * de stock bas.
      */
     @Volatile var apresChangement: (() -> Unit)? = null
 
@@ -214,6 +238,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         creerPropositionsEntree(db)
         creerHeuresDesMoments(db)
         creerAspects(db)
+        creerPrises(db)
     }
 
     /**
@@ -454,6 +479,140 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 18) creerHeuresDesMoments(db)
         // version 19 : aspect d'un produit, par spécialité ou par produit hors base (ticket #97)
         if (ancienne < 19) creerAspects(db)
+        // version 20 : prises du jour (ticket #98)
+        if (ancienne < 20) creerPrises(db)
+    }
+
+    /**
+     * Les prises (ADR 0011). [nature] PLANIFIEE (date, moment, heure prévue, uniques par date et moment) ; les prises
+     * déclarées viendront avec les « si besoin ». Heures locales (ADR 0010) ; creee_apres_coup_le pour une prise rattrapée.
+     * Les prescriptions d'une prise : la ligne, la dose copiée en millièmes (ADR 0009), l'état PRISE ou NON_PRISE, null
+     * tant que la prise n'est pas réglée.
+     */
+    private fun creerPrises(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS prise (
+                id TEXT PRIMARY KEY,
+                nature TEXT NOT NULL,
+                date TEXT,
+                moment TEXT,
+                heure_prevue TEXT,
+                heure_reelle TEXT,
+                creee_apres_coup_le TEXT
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS prise_planifiee ON prise(date, moment) WHERE nature = '$NATURE_PRISE_PLANIFIEE'")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS prescription_prise (
+                prise_id TEXT NOT NULL REFERENCES prise(id) ON DELETE CASCADE,
+                ligne_id TEXT NOT NULL REFERENCES ligne(id),
+                position INTEGER NOT NULL,
+                dose INTEGER NOT NULL,
+                etat TEXT,
+                PRIMARY KEY (prise_id, ligne_id)
+            )
+            """.trimIndent(),
+        )
+    }
+
+    /** Sous verrou : l'activité, l'accueil et le récepteur peuvent générer en même temps, une prise ne doit pas naître deux fois. */
+    @Synchronized
+    override fun genererPrises(maintenant: LocalDateTime): Prises {
+        val ordonnances = lireAJour(maintenant.date)
+        // depuis la veille, et depuis le lendemain de la dernière génération si l'horloge a reculé : la génération doit voir
+        // toutes les prises qu'elle pourrait recréer, sinon l'index unique bloquerait chaque génération suivante
+        val hier = maintenant.date.minus(DatePeriod(days = 1))
+        val derniere = lireReglage(REGLAGE_DERNIERE_GENERATION)?.let(LocalDate::parse)?.plus(DatePeriod(days = 1))
+        val r = lirePrises(if (derniere != null && derniere < hier) derniere else hier).generer(ordonnances, lireHeuresReglees(), maintenant, IdentifiantsAleatoires)
+        if (r.effets.isNotEmpty()) executerPrises(r.effets)
+        return r.prises
+    }
+
+    /**
+     * Pas d'[apresChangement] : une prise ne change pas encore le stock. Sous le même verrou que la génération, pour qu'une
+     * génération qui a lu avant ne réécrive pas une prise qu'on vient de noter.
+     */
+    @Synchronized
+    override fun executerPrises(effets: List<Effet>) = enTransaction { db -> executer(db, effets) }
+
+    /** Les prises planifiées depuis le jour [depuis], et le jour de la dernière génération. */
+    internal fun lirePrises(depuis: LocalDate): Prises {
+        val db = readableDatabase
+        val prescriptions = db.rawQuery(
+            "SELECT pp.* FROM prescription_prise pp JOIN prise p ON p.id = pp.prise_id WHERE p.date >= ? ORDER BY pp.prise_id, pp.position",
+            arrayOf(depuis.toString()),
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val p = PrescriptionDePrise(
+                        LigneId(c.texte("ligne_id")),
+                        Quantite.milliemes(c.getLong(c.getColumnIndexOrThrow("dose"))),
+                        c.texteOuNull("etat")?.let(EtatPrescription::valueOf),
+                    )
+                    add(c.texte("prise_id") to p)
+                }
+            }
+        }.groupBy({ it.first }, { it.second })
+        val prises = db.rawQuery(
+            "SELECT * FROM prise WHERE nature = ? AND date >= ? ORDER BY date, moment",
+            arrayOf(NATURE_PRISE_PLANIFIEE, depuis.toString()),
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val id = c.texte("id")
+                    add(
+                        Prise(
+                            id = PriseId(id),
+                            date = LocalDate.parse(c.texte("date")),
+                            moment = Moment.valueOf(c.texte("moment")),
+                            heurePrevue = LocalTime.parse(c.texte("heure_prevue")),
+                            prescriptions = prescriptions[id].orEmpty(),
+                            heureReelle = c.texteOuNull("heure_reelle")?.let(LocalDateTime::parse),
+                            creeeApresCoupLe = c.texteOuNull("creee_apres_coup_le")?.let(LocalDateTime::parse),
+                        ),
+                    )
+                }
+            }
+        }
+        return Prises(prises, lireReglage(REGLAGE_DERNIERE_GENERATION)?.let(LocalDate::parse))
+    }
+
+    private fun inserer(db: SQLiteDatabase, p: Prise) {
+        db.insertOrThrow("prise", null, valeurs(p).apply { put("id", p.id.valeur) })
+        inserer(db, p.id, p.prescriptions)
+    }
+
+    private fun modifier(db: SQLiteDatabase, p: Prise) {
+        db.update("prise", valeurs(p), "id = ?", arrayOf(p.id.valeur))
+        db.delete("prescription_prise", "prise_id = ?", arrayOf(p.id.valeur))
+        inserer(db, p.id, p.prescriptions)
+    }
+
+    private fun inserer(db: SQLiteDatabase, prise: PriseId, prescriptions: List<PrescriptionDePrise>) =
+        prescriptions.forEachIndexed { position, pp ->
+            db.insertOrThrow(
+                "prescription_prise",
+                null,
+                ContentValues().apply {
+                    put("prise_id", prise.valeur)
+                    put("ligne_id", pp.ligne.valeur)
+                    put("position", position)
+                    put("dose", pp.dose.milliemes)
+                    put("etat", pp.etat?.name)
+                },
+            )
+        }
+
+    private fun valeurs(p: Prise) = ContentValues().apply {
+        put("nature", NATURE_PRISE_PLANIFIEE)
+        put("date", p.date.toString())
+        put("moment", p.moment.name)
+        put("heure_prevue", p.heurePrevue.toString())
+        put("heure_reelle", p.heureReelle?.toString())
+        put("creee_apres_coup_le", p.creeeApresCoupLe?.toString())
     }
 
     /** Les colonnes des heures forcées, ajoutées en version 2 ; une base passée de la version 1 à 17 d'un coup ne les a pas. */
@@ -896,8 +1055,12 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                 is Effet.EquivalencesRecopiees -> recopier(db, effet)
                 // les contenants n'existent pas encore : aucune cible à reporter
                 is Effet.CiblesAReporter -> Unit
-                // la génération des prises n'existe pas encore (ADR 0011) : rien à recalculer
+                // la régénération suit l'écriture, par apresChangement (ADR 0011)
                 Effet.PrisesARecalculer -> Unit
+                is Effet.PriseCreee -> inserer(db, effet.prise)
+                is Effet.PriseModifiee -> modifier(db, effet.prise)
+                is Effet.PriseSupprimee -> db.delete("prise", "id = ?", arrayOf(effet.prise.valeur))
+                is Effet.PrisesGenerees -> ecrireReglage(db, REGLAGE_DERNIERE_GENERATION, effet.le.toString())
                 is Effet.BoiteEntree -> inserer(db, effet.boite)
                 is Effet.BoiteModifiee -> modifier(db, effet.boite)
                 is Effet.MouvementAjoute -> inserer(db, effet.mouvement)
@@ -1148,7 +1311,9 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 19
+        private const val VERSION = 20
+        private const val NATURE_PRISE_PLANIFIEE = "PLANIFIEE"
+        private const val REGLAGE_DERNIERE_GENERATION = "prises_derniere_generation"
         private const val ASPECT_SPECIALITE = "SPECIALITE"
         private const val ASPECT_PRODUIT = "PRODUIT"
         private const val AFFECTATION_MEMORISEE = "MEMORISEE"

@@ -50,6 +50,7 @@ fun EtiquetteEtat(etiquette: Etiquette, modifier: Modifier = Modifier) {
         Etiquette.Aucune -> return
         is Etiquette.Retard -> etiquette.texte to Couleurs.Corail
         is Etiquette.Pris -> etiquette.texte to Couleurs.Menthe
+        is Etiquette.Neutre -> etiquette.texte to Couleurs.Papier
     }
     Texte(
         texte,
@@ -80,27 +81,6 @@ fun AutocollantOrdonnance(titre: String, texte: String, modifier: Modifier = Mod
             Texte(titre, Typo.small.copy(fontWeight = FontWeight(750)))
             Texte(texte, Typo.small)
         }
-    }
-}
-
-/** Sélecteur de contenant : pilule blanche avec chevron. Ouvrira la liste des contenants. */
-@Composable
-fun SelecteurContenant(nom: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val interactions = remember { MutableInteractionSource() }
-    val appuye by interactions.collectIsPressedAsState()
-    val focus by interactions.collectIsFocusedAsState()
-    Row(
-        modifier
-            .heightIn(min = 44.dp)
-            .anneauFocus(focus, Coins.Pilule)
-            .encre(Couleurs.Blanc, Coins.Pilule, Ombre.Petite, graine = 5, enfoncement = { if (appuye) 1f else 0f })
-            .clickable(interactions, indication = null, role = Role.Button, onClickLabel = "Choisir le contenant", onClick = onClick)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Texte(nom, Typo.small.copy(fontWeight = FontWeight(650)))
-        Image(painterResource(R.drawable.ic_chev), null, Modifier.size(16.dp))
     }
 }
 

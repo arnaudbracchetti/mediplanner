@@ -18,12 +18,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
 import app.mediplanner.donnees.MiseAJourBaseMedicaments
 import app.mediplanner.donnees.TacheMiseAJourBaseMedicaments
-import app.mediplanner.donnees.BaseUtilisateur
-import app.mediplanner.donnees.lireAJour
+import app.mediplanner.rappels.GenerationPrises
 import app.mediplanner.rappels.RappelsStockBas
 import app.mediplanner.ui.MediplannerApp
 import app.mediplanner.ui.composants.Onglet
-import app.mediplanner.ui.heureDuTelephone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -60,8 +58,8 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Ouverture de l'appli : la base médicaments embarquée est installée si besoin, hors du fil principal (la première
-     * recherche l'attendrait sinon), sa mise à jour hebdomadaire est planifiée, et les ordonnances ponctuelles
-     * dont la durée est écoulée sont archivées (ADR 0011). Le rappel de stock bas est réévalué à la même occasion.
+     * recherche l'attendrait sinon), sa mise à jour hebdomadaire est planifiée, les ordonnances ponctuelles
+     * dont la durée est écoulée sont archivées et les prises régénérées (ADR 0011). Le rappel de stock bas est réévalué à la même occasion.
      */
     override fun onStart() {
         super.onStart()
@@ -74,10 +72,9 @@ class MainActivity : ComponentActivity() {
                 // rien de perdu : l'installation sera retentée à la première lecture de la base
             }
         }
-        val base = BaseUtilisateur.de(this)
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                base.lireAJour(heureDuTelephone().date)
+                GenerationPrises.regenerer(context)
                 RappelsStockBas.reevaluer(context)
             } catch (e: SQLException) {
                 // rien de perdu : la vérification reprendra à la prochaine ouverture

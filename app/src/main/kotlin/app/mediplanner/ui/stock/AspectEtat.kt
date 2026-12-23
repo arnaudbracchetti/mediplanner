@@ -25,19 +25,30 @@ data class AspectsConnus(val aspects: Aspects = Aspects(), val specialites: Spec
  */
 data class DessinProduit(val produit: ProduitId, val silhouette: Silhouette, val aspect: Aspect?, val action: String)
 
-/** Le dessin de la vignette d'une prescription : la [silhouette], en pointillé quand l'[aspect] manque. */
-data class DessinCarte(val silhouette: Silhouette, val aspect: Aspect?)
+/**
+ * Le dessin d'une prescription, sur la vignette du stock et sur la tuile de l'accueil : la [silhouette], en pointillé quand
+ * l'[aspect] manque.
+ */
+data class DessinPrescription(val silhouette: Silhouette, val aspect: Aspect?)
 
 /**
  * Le dessin de la vignette : la silhouette en pointillé du premier produit en stock sans aspect, pour signaler ce qui reste à
- * régler ; sinon l'aspect du produit de la boîte qui sera décomptée (§8.5) ; rien sans boîte.
+ * régler ; sinon celui de la boîte qui sera décomptée ([dessinBoiteDecomptee]).
  */
-internal fun dessinCarte(stock: Stock, ligne: LigneOrdonnance, aspects: AspectsConnus): DessinCarte? {
+internal fun dessinCarte(stock: Stock, ligne: LigneOrdonnance, aspects: AspectsConnus): DessinPrescription? {
     aspects.aspects.sansAspect(stock, ligne.id, aspects.specialites).firstOrNull()
-        ?.let { return DessinCarte(silhouetteDe(uniteProduit(stock, it.id, ligne)), null) }
+        ?.let { return DessinPrescription(silhouetteDe(uniteProduit(stock, it.id, ligne)), null) }
+    return dessinBoiteDecomptee(stock, ligne, aspects)
+}
+
+/**
+ * Le dessin du produit de la boîte qui serait décomptée (§8.5) : son aspect, ou la silhouette de son unité en pointillé tant
+ * qu'il n'est pas connu ; null sans boîte en stock.
+ */
+internal fun dessinBoiteDecomptee(stock: Stock, ligne: LigneOrdonnance, aspects: AspectsConnus): DessinPrescription? {
     val produit = stock.boiteSource(ligne.id)?.let { stock.produit(it.produit) } ?: return null
-    val aspect = aspects.de(produit) ?: return DessinCarte(silhouetteDe(uniteProduit(stock, produit.id, ligne)), null)
-    return DessinCarte(aspect.silhouette, aspect)
+    return aspects.de(produit)?.let { DessinPrescription(it.silhouette, it) }
+        ?: DessinPrescription(silhouetteDe(uniteProduit(stock, produit.id, ligne)), null)
 }
 
 internal fun dessinProduit(stock: Stock, produit: ProduitId, ligne: LigneOrdonnance, aspects: AspectsConnus): DessinProduit? {

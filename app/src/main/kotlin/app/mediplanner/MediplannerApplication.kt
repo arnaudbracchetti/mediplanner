@@ -3,14 +3,24 @@ package app.mediplanner
 import android.app.Application
 import android.util.Log
 import app.mediplanner.donnees.BaseUtilisateur
+import app.mediplanner.rappels.GenerationPrises
 import app.mediplanner.rappels.RappelsStockBas
 
-/** Branche la réévaluation du rappel de stock bas sur chaque écriture de la base utilisateur qui peut changer le stock bas. */
+/**
+ * Branche sur chaque écriture de la base utilisateur qui peut changer le stock bas ou les prises (ordonnance, posologie,
+ * heures des moments, ADR 0011) la régénération des prises et la réévaluation du rappel de stock bas.
+ */
 class MediplannerApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         val context = applicationContext
         BaseUtilisateur.de(context).apresChangement = {
+            try {
+                GenerationPrises.regenerer(context)
+            } catch (e: RuntimeException) {
+                // l'écriture est faite : les prises seront régénérées à la prochaine occasion
+                Log.e("GenerationPrises", "Génération des prises impossible", e)
+            }
             try {
                 RappelsStockBas.reevaluer(context)
             } catch (e: RuntimeException) {

@@ -24,13 +24,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
+import app.mediplanner.core.LigneId
 import app.mediplanner.ui.composants.BoutonIcone
 import app.mediplanner.ui.composants.BoutonPetit
 import app.mediplanner.ui.composants.Confirmation
 import app.mediplanner.ui.composants.EtiquetteEtat
 import app.mediplanner.ui.composants.Frise
 import app.mediplanner.ui.composants.Pastille
-import app.mediplanner.ui.composants.SelecteurContenant
 import app.mediplanner.ui.composants.Texte
 import app.mediplanner.ui.composants.Tuiles
 import app.mediplanner.ui.theme.Typo
@@ -43,15 +43,18 @@ import app.mediplanner.ui.theme.Typo
 fun AccueilEcran(
     etat: AccueilEtat?,
     confirmation: String?,
-    onBasculer: (String) -> Unit,
+    onBasculer: (LigneId) -> Unit,
     onNoter: () -> Unit,
-    onAnnuler: () -> Unit,
+    onModifier: () -> Unit,
     onOrdonnances: () -> Unit,
     onReglages: () -> Unit,
     modifier: Modifier = Modifier,
+    pret: Boolean = true,
 ) {
     Box(modifier.fillMaxSize()) {
-        if (etat == null) {
+        if (!pret) {
+            // première lecture des prises en cours : rien plutôt qu'un « aucune prise » qui clignote
+        } else if (etat == null) {
             Column(Modifier.align(Alignment.Center).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Texte("Aucune prise prévue aujourd'hui.", Typo.hand.copy(textAlign = TextAlign.Center))
                 LienOrdonnances(onOrdonnances, Modifier.padding(top = 16.dp))
@@ -65,8 +68,9 @@ fun AccueilEcran(
         }
         Confirmation(
             confirmation,
-            onAnnuler,
+            onModifier,
             Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 12.dp),
+            action = "Modifier",
         )
     }
 }
@@ -74,12 +78,12 @@ fun AccueilEcran(
 @Composable
 private fun Contenu(
     etat: AccueilEtat,
-    onBasculer: (String) -> Unit,
+    onBasculer: (LigneId) -> Unit,
     onNoter: () -> Unit,
     onOrdonnances: () -> Unit,
     onReglages: () -> Unit,
 ) {
-    val notee = etat.pastille.notee
+    val actives = etat.pastille.active
     Column(
         Modifier
             .fillMaxSize()
@@ -93,14 +97,13 @@ private fun Contenu(
             // l'icône est centrée dans sa cible de 48 dp : on la décale pour l'aligner sur la marge
             AccesReglages(onReglages, Modifier.offset(x = 12.dp))
         }
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Texte(etat.moment, Typo.display, Modifier.semantics { heading() })
                 FlowRow(Modifier.padding(top = 6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Texte("${etat.heure} · ", Typo.hand)
                     EtiquetteEtat(etat.etiquette)
                 }
-                SelecteurContenant("Pilulier maison", onClick = {}, Modifier.padding(top = 10.dp))
             }
             Pastille(
                 etat = etat.pastille,
@@ -108,15 +111,18 @@ private fun Contenu(
                 libelle = etat.libellePastille,
                 description = etat.descriptionPastille,
                 onNoter = onNoter,
+                taille = 126.dp,
             )
         }
-        Tuiles(etat.tuiles, etat.descriptionTuiles, actives = !notee, onBasculer = onBasculer, modifier = Modifier.padding(top = 16.dp))
+        Tuiles(etat.tuiles, etat.descriptionTuiles, actives = actives, onBasculer = onBasculer, modifier = Modifier.padding(top = 12.dp))
+        // la consigne tient sur une ligne juste au-dessus de la frise ; elle laisse sa place même quand elle ne sert plus
         Texte(
-            "Touche un médicament que tu n'as pas pris.",
-            Typo.handSm.copy(textAlign = TextAlign.Center),
-            Modifier.fillMaxWidth().padding(top = 12.dp),
+            if (actives) "Touche ce que tu n'as pas pris." else "",
+            Typo.handSm,
+            Modifier.fillMaxWidth().padding(top = 10.dp),
+            maxLignes = 1,
         )
-        Frise(etat.frise, Modifier.padding(top = 18.dp))
+        Frise(etat.frise, Modifier.padding(top = 6.dp))
         LienOrdonnances(onOrdonnances, Modifier.align(Alignment.CenterHorizontally).padding(top = 20.dp))
         // place pour la snackbar quand elle recouvre le bas
         Spacer(Modifier.height(72.dp))

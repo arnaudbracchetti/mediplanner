@@ -336,7 +336,6 @@ Tout est dessiné à main levée : contour de 2,5 dp couleur encre qui ondule l�
 - **États :** enfoncé = glisse sur l'ombre ; focus = anneau d'encre de 3 dp décalé de 3 dp ; désactivé = encre à 40 %.
 
 ### Chips
-- **Sélecteur de contenant :** pilule blanche, ombre petite, nom du contenant et chevron. Ouvre la liste des contenants.
 - **Étiquettes d'état :** manuscrites, bordure 2 dp, fond selon le rôle : corail (retard), menthe (pris), orange (stock).
 
 ### Cards / Containers
@@ -348,7 +347,7 @@ Tout est dessiné à main levée : contour de 2,5 dp couleur encre qui ondule l�
 
 ### Inputs / Fields
 - **Case à cocher :** carré de 30 dp aux coins irréguliers, fond blanc, coche dessinée qui apparaît en tournant. Décochée, le nom à côté est barré et atténué.
-- **Tuile médicament :** comprimé dessiné, nom (750), dosage et quantité manuscrite. Cochée = blanche. Décochée = fond jaune pastille, nom barré, étiquette corail "pas pris" en biais dans le coin.
+- **Tuile médicament :** 62 dp de haut au moins, 10 dp d'écart, sur deux colonnes : comprimé dessiné, libellé de la prescription (750) et dose en mots manuscrite ("½ comprimé"). Non prise, elle garde son fond, son texte et son dessin, et se barre d'un trait rouge (#E5322D, seul usage de ce rouge) à main levée, du coin bas gauche au coin haut droit, qui déborde un peu de la tuile.
 - **Champs texte :** pas encore dessinés. Même contour et même ombre petite que le sélecteur, fond blanc, libellé au-dessus en Label.
 - **Panneau de champs :** pour un formulaire court (en-tête d'ordonnance), les champs se regroupent dans une seule carte blanche, ombre petite. Une rangée de 48 dp par champ, libellé en Label à gauche, valeur à droite, filet d'encre léger entre deux rangées. Une rangée de date se touche en entier et finit par un chevron.
 - **Liste dans une carte :** les lignes d'une même liste (lignes d'ordonnance en saisie) partagent une carte blanche, séparées par le même filet, plutôt qu'une carte chacune.
@@ -359,13 +358,13 @@ Tout est dessiné à main levée : contour de 2,5 dp couleur encre qui ondule l�
 - **Onglet Stock en alerte** (une ligne sous le seuil de couverture, 7 jours par défaut) : icône "boîte !", tache orange, libellé "Stock bas" en gras, compteur corail du nombre de lignes concernées. L'icône remue deux fois à l'ouverture, puis reste immobile. Libellé d'accessibilité : "Stock : 1 médicament bientôt épuisé".
 
 ### Snackbar
-- Fond encre, texte papier, action "Annuler" en citron, visible 5 secondes. Elle confirme une prise en nommant ce qui manque ("Midi noté, sans Ramipril").
+- Fond encre, texte papier, action en citron, visible 5 secondes. Elle confirme une prise avec l'heure et ce qui manque ("Midi pris à 13h00, sans Ramipril", "Midi sauté"), avec "Modifier".
 
 ### La pastille (signature)
-Le bouton de validation d'une prise. Disque blanc irrégulier avec une mascotte, ombre grande. Un appui long de 1,1 s remplit un anneau d'encre tremblé autour du disque, puis la prise est notée : l'anneau passe en menthe et la mascotte saute, contente. S'il manque un médicament, l'anneau est orange et le libellé dit "Maintiens (4/5)". Au clavier, Entrée maintenue. L'appui long évite les validations par erreur ; l'annulation reste possible depuis la snackbar.
+Le bouton de validation d'une prise. Disque blanc irrégulier avec une mascotte, ombre grande. Un appui long de 1,1 s remplit un anneau d'encre tremblé autour du disque, puis la prise est notée : l'anneau passe en menthe et la mascotte saute, contente. S'il manque un médicament, l'anneau est orange et le libellé dit "Maintiens (4/5)". Au clavier, Entrée maintenue. L'appui long évite les validations par erreur ; on corrige ou annule par "Modifier", dans la snackbar ou depuis la frise, pendant 24 heures.
 
 ### Frise de la journée
-Les 4 moments en ronds de 28 dp avec nom et heure manuscrite. Menthe + coche = pris, moitié menthe moitié orange = pris en partie, corail = maintenant, encre pleine = manquée, blanc = à venir.
+Un rond de 28 dp par prise du jour, dans l'ordre des moments, avec le moment, l'heure prévue et dessous ce qui s'est passé ("à 8h04", "+30 min", "à venir", "sautée", "à 12h52, sans Ramipril"). Menthe + coche = effectuée, moitié menthe moitié orange = effectuée en partie, corail = à l'heure ou en retard, encre pleine + "!" = manquée, papier en pointillé + croix = sautée, blanc = à venir. La prise affichée sur l'accueil est entourée d'un anneau citron cerclé d'encre. Un moment sans prise ce jour-là n'a pas de rond : un rond vide se lirait "à venir".
 
 ### Mascottes et illustrations
 - Deux personnages : la gélule (corail et blanc) et le comprimé (pervenche). Trois humeurs : attente, inquiète (retard), contente (prise notée). Elles réagissent à une action, elles ne décorent pas. Chaque mascotte est un corps (`m-caps`, `m-tab`) plus un visage par humeur (`m-caps-inquiete`, etc.) : changer d'humeur, c'est changer de visage, jamais redessiner le corps.
@@ -383,7 +382,8 @@ Les 4 moments en ronds de 28 dp avec nom et heure manuscrite. Menthe + coche = p
 - **Do** donner à chaque écran une seule action principale, en haut, d'au moins 56 dp.
 - **Do** doubler chaque statut d'un mot ou d'une icône : "+11 min", "pas pris", "Stock bas".
 - **Do** garder les contrôles Android habituels (barre de navigation en bas, feuille du bas, snackbar) et ne changer que leur dessin.
-- **Do** proposer d'annuler après chaque action qui écrit quelque chose (prise, remplissage, ajustement).
+- **Do** proposer d'annuler après chaque action qui écrit quelque chose (ajustement, entrée en stock) ; pour une prise, c'est "Modifier", qui permet aussi de l'annuler.
+- **Do** dire "pris" pour le geste du patient ("Pris !", "Midi pris à 13h00", "Soir pris à 21h30") et "effectuée" pour le statut d'une prise (frise, lecteurs d'écran, feuille "Modifier"). Le sujet du message est le moment, d'où "Midi sauté" au masculin.
 
 ### Don't:
 - **Don't** utiliser de gris, de dégradé, d'ombre floue ou d'effet verre.

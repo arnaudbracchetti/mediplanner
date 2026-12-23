@@ -1,18 +1,25 @@
 package app.mediplanner.ui.accueil
 
 import app.mediplanner.core.Aspect
-import app.mediplanner.core.EtatFrise
-import app.mediplanner.core.Forme
-import app.mediplanner.core.Silhouette
-import app.mediplanner.core.Journee
-import app.mediplanner.core.Moment
+import app.mediplanner.core.LigneId
+import app.mediplanner.core.LigneOrdonnance
+import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Prise
+import app.mediplanner.core.PriseId
+import app.mediplanner.core.Prises
+import app.mediplanner.core.Quantite
+import app.mediplanner.core.Silhouette
+import app.mediplanner.core.StatutPrise
+import app.mediplanner.core.UniteLigne
+import app.mediplanner.core.silhouetteDe
 import app.mediplanner.ui.dateCourte
 import app.mediplanner.ui.heure
+import app.mediplanner.ui.stock.DessinPrescription
 import kotlinx.datetime.LocalDateTime
 
-/** Tout ce que l'écran Aujourd'hui affiche, déjà mis en mots. */
+/** Tout ce que l'écran Aujourd'hui affiche, déjà mis en mots. [prise] : la prise affichée, que la pastille note. */
 data class AccueilEtat(
+    val prise: PriseId,
     val date: String,
     val resume: String,
     val moment: String,
@@ -31,88 +38,144 @@ sealed interface Etiquette {
     data object Aucune : Etiquette
     data class Retard(val texte: String) : Etiquette
     data class Pris(val texte: String) : Etiquette
+
+    /** Sautée ou manquée : ni retard à rattraper, ni prise effectuée. */
+    data class Neutre(val texte: String) : Etiquette
 }
 
+/**
+ * Une prescription de la prise : son [nom] (le libellé de la prescription) et sa [quantite] (« 1 comprimé »). Le dessin
+ * du produit : son [aspect], ou la [silhouette] en pointillé tant qu'il n'est pas connu. [cochee] : prise ; décochée, la
+ * tuile est barrée.
+ */
 data class TuileEtat(
-    val id: String,
+    val id: LigneId,
     val nom: String,
-    val dosage: String,
     val quantite: String,
-    /** Le dessin du produit : son [aspect], ou la [silhouette] en pointillé tant qu'il n'est pas connu. */
     val silhouette: Silhouette,
     val aspect: Aspect?,
     val cochee: Boolean,
 )
 
 enum class EtatPastille {
-    A_NOTER, PARTIELLE, NOTEE, NOTEE_EN_PARTIE;
+    A_NOTER, PARTIELLE, NOTEE, NOTEE_EN_PARTIE,
+
+    /** Prise manquée affichée faute d'autre : elle se note depuis « Modifier », pas depuis la pastille. */
+    INACTIVE;
 
     val notee: Boolean get() = this == NOTEE || this == NOTEE_EN_PARTIE
+
+    /** L'appui long note la prise. */
+    val active: Boolean get() = this == A_NOTER || this == PARTIELLE
 
     /** L'anneau est orange dès qu'il manque une ligne, avant comme après la validation. */
     val enPartie: Boolean get() = this == PARTIELLE || this == NOTEE_EN_PARTIE
 }
 enum class Humeur { ATTENTE, INQUIETE, CONTENTE }
 
-data class MomentFrise(val nom: String, val heure: String, val etat: EtatFrise)
+/** Le rond d'une prise dans la frise (spec #93, La frise). */
+enum class RondFrise { EFFECTUEE, EN_PARTIE, MAINTENANT, MANQUEE, SAUTEE, A_VENIR }
+
+/** Une prise dans la frise : son moment, son heure prévue, ce qui s'est passé ([detail]) ; [affichee] : entourée de citron. */
+data class MomentFrise(val nom: String, val heure: String, val detail: String, val rond: RondFrise, val affichee: Boolean)
 
 /**
- * Construit l'état de l'écran Aujourd'hui.
- * [decochees] : par moment, les lignes décochées avant de noter la prise. Rangées par moment
- * pour qu'une ligne décochée au midi ne le reste pas quand l'écran passe au soir.
+ * Construit l'état de l'écran Aujourd'hui : la prise à afficher ([Prises.aAfficher]), null s'il n'y en a pas aujourd'hui.
+ * [ordonnances] : toutes, archivées comprises, pour relire le libellé d'une prescription sortie du traitement.
+ * [dessins] : le dessin de chaque prescription. [decochees] : par prise, les prescriptions décochées avant de la noter,
+ * rangées par prise pour qu'une prescription décochée au midi ne le reste pas quand l'écran passe au soir.
  */
-fun accueilEtat(journee: Journee, decochees: Map<Moment, Set<String>>, maintenant: LocalDateTime): AccueilEtat? {
-    val prise = journee.priseCourante(maintenant) ?: return null
-    val validation = prise.validation
-    val nonPrises = validation?.lignesNonPrises ?: decochees[prise.moment].orEmpty()
+fun accueilEtat(
+    prises: Prises,
+    ordonnances: Ordonnances,
+    dessins: (LigneOrdonnance) -> DessinPrescription?,
+    decochees: Map<PriseId, Set<LigneId>>,
+    maintenant: LocalDateTime,
+): AccueilEtat? {
+    val prise = prises.aAfficher(maintenant) ?: return null
+    val lignes = ordonnances.liste.flatMap { it.lignes }.associateBy { it.id }
+    val nonPrises = if (prise.estReglee) prise.nonPrises else decochees[prise.id].orEmpty()
     val momentMinuscule = prise.moment.libelle.lowercase()
-    val retard = journee.retardMinutes(prise, maintenant)
-    val nbPris = prise.lignes.count { it.id !in nonPrises }
+    val nbPris = prise.prescriptions.count { it.ligne !in nonPrises }
+    val allure = allure(prise, nonPrises, maintenant)
+    val duJour = prises.du(prise.date)
     return AccueilEtat(
-        date = dateCourte(journee.date),
-        resume = resume(journee.restantesAFaire(), journee.prises.size),
+        prise = prise.id,
+        date = dateCourte(maintenant.date),
+        resume = resume(duJour.count { it.enAttente(maintenant) }, duJour.size),
         moment = prise.moment.libelle,
         heure = heure(prise.heurePrevue),
-        etiquette = when {
-            validation != null -> Etiquette.Pris("pris à ${heure(validation.heure.time)}")
-            retard > 0 -> Etiquette.Retard("+${retardTexte(retard)}")
-            else -> Etiquette.Aucune
-        },
-        tuiles = prise.lignes.map {
-            TuileEtat(it.id, it.nom, it.dosage, quantite(it.dose, it.silhouette), it.silhouette, it.aspect, it.id !in nonPrises)
+        etiquette = allure.etiquette,
+        tuiles = prise.prescriptions.map { pp ->
+            val ligne = lignes[pp.ligne]
+            val unite = ligne?.unite ?: UniteLigne.AUTRE
+            val dessin = ligne?.let(dessins) ?: DessinPrescription(silhouetteDe(unite), null)
+            TuileEtat(pp.ligne, ligne?.libelle.orEmpty(), quantite(pp.dose, unite), dessin.silhouette, dessin.aspect, pp.ligne !in nonPrises)
         },
         descriptionTuiles = "Médicaments du $momentMinuscule",
-        pastille = when {
-            validation?.enPartie == true -> EtatPastille.NOTEE_EN_PARTIE
-            validation != null -> EtatPastille.NOTEE
-            nonPrises.isNotEmpty() -> EtatPastille.PARTIELLE
-            else -> EtatPastille.A_NOTER
-        },
-        humeur = when {
-            validation != null -> Humeur.CONTENTE
-            retard > 0 -> Humeur.INQUIETE
-            else -> Humeur.ATTENTE
-        },
-        libellePastille = when {
-            validation != null -> "Noté !"
-            nonPrises.isNotEmpty() -> "Maintiens ($nbPris/${prise.lignes.size})"
-            else -> "Maintiens"
-        },
-        descriptionPastille = "Maintenir pour noter la prise du $momentMinuscule",
-        frise = journee.prises.map {
-            MomentFrise(it.moment.libelle, heure(it.validation?.heure?.time ?: it.heurePrevue), journee.etatFrise(it, maintenant))
-        },
+        pastille = allure.pastille,
+        humeur = allure.humeur,
+        libellePastille = allure.libellePastille,
+        descriptionPastille = if (nbPris == 0) "Maintenir pour sauter la prise du $momentMinuscule" else "Maintenir pour noter la prise du $momentMinuscule",
+        frise = duJour.map { p -> momentFrise(p, p.id == prise.id, lignes, maintenant) },
     )
 }
 
-/** Texte de la snackbar après avoir noté une prise. */
-fun messageConfirmation(prise: Prise): String {
-    val validation = requireNotNull(prise.validation) { "La prise n'est pas notée" }
-    val manquants = prise.lignes.filter { it.id in validation.lignesNonPrises }
-    return if (manquants.isEmpty()) {
-        "Prise du ${prise.moment.libelle.lowercase()} notée à ${heure(validation.heure.time)}"
-    } else {
-        "${prise.moment.libelle} noté, sans ${manquants.joinToString(", ") { it.nom }}"
+/** Ce que le statut de la prise affichée décide sur l'écran : l'étiquette près de l'heure, et la pastille. */
+private data class Allure(val etiquette: Etiquette, val pastille: EtatPastille, val humeur: Humeur, val libellePastille: String)
+
+/** Un seul `when` sur le statut : un statut ajouté ne s'oublie nulle part. [nonPrises] : décochées, ou non prises une fois réglée. */
+private fun allure(prise: Prise, nonPrises: Set<LigneId>, maintenant: LocalDateTime): Allure = when (val statut = prise.statut(maintenant)) {
+    StatutPrise.EFFECTUEE -> Allure(Etiquette.Pris("pris à ${heure(prise.heureReelle!!.time)}"), EtatPastille.NOTEE, Humeur.CONTENTE, "Pris !")
+    StatutPrise.EFFECTUEE_EN_PARTIE ->
+        Allure(Etiquette.Pris("pris à ${heure(prise.heureReelle!!.time)}"), EtatPastille.NOTEE_EN_PARTIE, Humeur.CONTENTE, "Pris !")
+    StatutPrise.SAUTEE -> Allure(Etiquette.Neutre("sautée"), EtatPastille.NOTEE_EN_PARTIE, Humeur.CONTENTE, "Sautée")
+    StatutPrise.MANQUEE -> Allure(Etiquette.Neutre("manquée"), EtatPastille.INACTIVE, Humeur.INQUIETE, "Manquée")
+    StatutPrise.A_VENIR, StatutPrise.EN_RETARD -> {
+        val retard = prise.retardMinutes(maintenant)
+        val total = prise.prescriptions.size
+        val nbPris = total - nonPrises.size
+        Allure(
+            etiquette = if (retard > 0) Etiquette.Retard("+${retardTexte(retard)}") else Etiquette.Aucune,
+            pastille = if (nonPrises.isEmpty()) EtatPastille.A_NOTER else EtatPastille.PARTIELLE,
+            humeur = if (statut == StatutPrise.EN_RETARD) Humeur.INQUIETE else Humeur.ATTENTE,
+            libellePastille = when {
+                nbPris == 0 -> "Maintiens pour sauter (0/$total)"
+                nonPrises.isNotEmpty() -> "Maintiens ($nbPris/$total)"
+                else -> "Maintiens"
+            },
+        )
+    }
+}
+
+/**
+ * Une prise du jour dans la frise. Un moment sans prise ce jour-là n'a pas de rond : la frise ne montre que les prises du
+ * jour, pour qu'un rond vide ne se lise pas « à venir ».
+ */
+private fun momentFrise(p: Prise, affichee: Boolean, lignes: Map<LigneId, LigneOrdonnance>, maintenant: LocalDateTime): MomentFrise {
+    val reelle = p.heureReelle?.let { "à ${heure(it.time)}" }
+    val (rond, detail) = when (p.statut(maintenant)) {
+        StatutPrise.EFFECTUEE -> RondFrise.EFFECTUEE to reelle!!
+        StatutPrise.EFFECTUEE_EN_PARTIE ->
+            RondFrise.EN_PARTIE to "$reelle, sans ${p.nonPrises.joinToString(", ") { lignes[it]?.libelle.orEmpty() }}"
+        StatutPrise.SAUTEE -> RondFrise.SAUTEE to "sautée"
+        StatutPrise.MANQUEE -> RondFrise.MANQUEE to "manquée"
+        StatutPrise.EN_RETARD -> RondFrise.MAINTENANT to "+${retardTexte(p.retardMinutes(maintenant))}"
+        StatutPrise.A_VENIR ->
+            if (p.estArrivee(maintenant)) RondFrise.MAINTENANT to "à l'heure" else RondFrise.A_VENIR to "à venir"
+    }
+    return MomentFrise(p.moment.libelle, heure(p.heurePrevue), detail, rond, affichee)
+}
+
+/** Texte de la snackbar après avoir noté une [prise] : « Midi pris à 13h00 », « …, sans Ramipril » ou « Midi sauté ». */
+fun messageConfirmation(prise: Prise, ordonnances: Ordonnances): String {
+    val heureReelle = requireNotNull(prise.heureReelle) { "La prise n'est pas notée" }
+    val lignes = ordonnances.liste.flatMap { it.lignes }.associateBy { it.id }
+    val nonPrises = prise.nonPrises
+    return when {
+        nonPrises.size == prise.prescriptions.size -> "${prise.moment.libelle} sauté"
+        nonPrises.isEmpty() -> "${prise.moment.libelle} pris à ${heure(heureReelle.time)}"
+        else -> "${prise.moment.libelle} pris à ${heure(heureReelle.time)}, sans ${nonPrises.joinToString(", ") { lignes[it]?.libelle.orEmpty() }}"
     }
 }
 
@@ -125,9 +188,10 @@ private fun resume(restantes: Int, total: Int) = when (restantes) {
     else -> "$restantes prises sur $total à faire"
 }
 
-private fun quantite(dose: app.mediplanner.core.Quantite, silhouette: Silhouette): String {
+/** « 1 comprimé », « ½ comprimé », « 2 gélules », « 5 ml » ; « ×2 » pour une unité « autre ». */
+private fun quantite(dose: Quantite, unite: UniteLigne): String {
     val texte = dose.affichage()
-    if (silhouette != Silhouette.DeForme(Forme.SACHET)) return "×$texte"
-    val pluriel = dose > app.mediplanner.core.Quantite.unites(1)
-    return "$texte sachet" + if (pluriel) "s" else ""
+    if (unite == UniteLigne.AUTRE) return "×$texte"
+    val pluriel = dose > Quantite.unites(1) && unite != UniteLigne.ML
+    return "$texte ${unite.libelle}" + if (pluriel) "s" else ""
 }

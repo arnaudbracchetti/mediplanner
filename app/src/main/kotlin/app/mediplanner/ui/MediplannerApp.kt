@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.mediplanner.donnees.MiseAJourBaseMedicaments
@@ -29,7 +30,6 @@ import app.mediplanner.ui.accueil.AccueilEcran
 import app.mediplanner.ui.ordonnances.OrdonnancesNavigation
 import app.mediplanner.ui.ordonnances.OrdonnancesViewModel
 import app.mediplanner.ui.accueil.AccueilViewModel
-import app.mediplanner.ui.accueil.Demo
 import app.mediplanner.ui.composants.BarreNavigation
 import app.mediplanner.ui.composants.Onglet
 import app.mediplanner.ui.composants.Texte
@@ -157,10 +157,20 @@ private fun Pharmacie(stock: StockViewModel) {
 
 @Composable
 private fun Accueil(onOrdonnances: () -> Unit, onReglages: () -> Unit) {
-    val vm = viewModel { AccueilViewModel(::heureDuTelephone, Demo.journee(heureDuTelephone().date)) }
+    val context = LocalContext.current.applicationContext
+    val vm = viewModel {
+        val base = BaseUtilisateur.de(context)
+        AccueilViewModel(base, base, base, BaseMedicamentsSqlite.de(context), ::heureDuTelephone)
+    }
+    // à chaque retour sur l'accueil : ouverture de l'appli, fin d'une saisie d'ordonnance ou d'un réglage d'heure
+    LifecycleResumeEffect(vm) {
+        vm.rafraichir()
+        onPauseOrDispose { }
+    }
     val etat by vm.etat.collectAsStateWithLifecycle()
+    val pret by vm.pret.collectAsStateWithLifecycle()
     val confirmation by vm.confirmation.collectAsStateWithLifecycle()
-    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::annuler, onOrdonnances, onReglages)
+    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::modifier, onOrdonnances, onReglages, pret = pret)
 }
 
 @Composable

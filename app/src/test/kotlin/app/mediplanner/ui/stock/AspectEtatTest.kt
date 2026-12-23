@@ -76,12 +76,12 @@ class AspectEtatTest {
 
     @Test
     fun `la vignette porte la silhouette en pointillé tant qu'un produit en stock n'a pas d'aspect, puis le dessin de la boîte décomptée`() {
-        assertEquals(DessinCarte(Silhouette.DeForme(Forme.OVALE), null), carte(Aspects(), RAMIPRIL.id).dessin)
-        assertEquals(DessinCarte(Silhouette.DePictogramme(Pictogramme.FLACON), null), carte(Aspects(), SIROP.id).dessin)
+        assertEquals(DessinPrescription(Silhouette.DeForme(Forme.OVALE), null), carte(Aspects(), RAMIPRIL.id).dessin)
+        assertEquals(DessinPrescription(Silhouette.DePictogramme(Pictogramme.FLACON), null), carte(Aspects(), SIROP.id).dessin)
 
         // réglé sur l'autre conditionnement de la même spécialité
         val regle = Aspects().corriger(BIOGARAN_90, ROSE, SPECIALITES).aspects
-        assertEquals(DessinCarte(Silhouette.DeForme(Forme.ROND), ROSE), carte(regle, RAMIPRIL.id).dessin)
+        assertEquals(DessinPrescription(Silhouette.DeForme(Forme.ROND), ROSE), carte(regle, RAMIPRIL.id).dessin)
     }
 
     @Test
@@ -100,7 +100,7 @@ class AspectEtatTest {
 
         val carte = ongletStock(ORDONNANCES, stock, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT, AspectsConnus(aspects, specialites))
             .let { it.reste + it.alerte?.cartes.orEmpty() }.single { it.ligne == RAMIPRIL.id }
-        assertEquals(DessinCarte(Silhouette.DeForme(Forme.OVALE), jaune), carte.dessin)
+        assertEquals(DessinPrescription(Silhouette.DeForme(Forme.OVALE), jaune), carte.dessin)
     }
 
     @Test

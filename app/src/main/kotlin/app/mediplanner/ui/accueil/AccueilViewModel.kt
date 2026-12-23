@@ -1,9 +1,22 @@
 package app.mediplanner.ui.accueil
 
+import android.database.SQLException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.mediplanner.core.Journee
-import app.mediplanner.core.Moment
+import app.mediplanner.core.BaseMedicaments
+import app.mediplanner.core.LigneId
+import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.PriseId
+import app.mediplanner.core.Prises
+import app.mediplanner.core.SpecialitesDesProduits
+import app.mediplanner.core.Stock
+import app.mediplanner.donnees.DepotOrdonnances
+import app.mediplanner.donnees.DepotPrises
+import app.mediplanner.donnees.DepotStock
+import app.mediplanner.ui.stock.AspectsConnus
+import app.mediplanner.ui.stock.DessinPrescription
+import app.mediplanner.ui.stock.dessinBoiteDecomptee
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,74 +24,128 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDateTime
 
-/** Durée d'affichage du message de confirmation, avec "Annuler". */
+/** Durée d'affichage du message de confirmation, avec « Modifier ». */
 const val DUREE_CONFIRMATION_MS = 5_000L
 
+/** Ce que l'accueil lit en base : les prises, les ordonnances pour les libellés, et le dessin de chaque prescription. */
+private data class Lecture(
+    val prises: Prises,
+    val ordonnances: Ordonnances,
+    val dessins: Map<LigneId, DessinPrescription>,
+)
+
 /**
- * Tient la journée en mémoire (pas encore de base), les lignes décochées et l'heure courante.
- * [horloge] donne l'heure locale du téléphone (ADR 0010).
+ * Tient les prises lues en base, les prescriptions décochées et l'heure courante. [horloge] donne l'heure locale du
+ * téléphone (ADR 0010). [base] : la base médicaments, pour retrouver la spécialité d'un produit et son aspect ; null si
+ * elle est illisible (les produits gardent leur silhouette).
  */
 class AccueilViewModel(
+    private val prises: DepotPrises,
+    private val ordonnances: DepotOrdonnances,
+    private val stock: DepotStock,
+    private val base: BaseMedicaments?,
     private val horloge: () -> LocalDateTime,
-    journeeInitiale: Journee,
 ) : ViewModel() {
 
-    private val journee = MutableStateFlow(journeeInitiale)
-    private val decochees = MutableStateFlow(emptyMap<Moment, Set<String>>())
+    private val lecture = MutableStateFlow<Lecture?>(null)
+    private val decochees = MutableStateFlow(emptyMap<PriseId, Set<LigneId>>())
     private val maintenant = MutableStateFlow(horloge())
     private val _confirmation = MutableStateFlow<String?>(null)
-    private var momentNote: Moment? = null
     private var masquage: Job? = null
+    private var chargement: Job? = null
 
     val confirmation: StateFlow<String?> = _confirmation.asStateFlow()
 
-    val etat: StateFlow<AccueilEtat?> = combine(journee, decochees, maintenant, ::accueilEtat)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, accueilEtat(journeeInitiale, emptyMap(), maintenant.value))
+    val etat: StateFlow<AccueilEtat?> = combine(lecture, decochees, maintenant) { l, d, m ->
+        l?.let { accueilEtat(it.prises, it.ordonnances, { ligne -> it.dessins[ligne.id] }, d, m) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Vrai une fois la première lecture faite : avant, l'écran ne dit pas encore « aucune prise ». */
+    val pret: StateFlow<Boolean> = lecture.map { it != null }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     init {
         viewModelScope.launch {
             while (true) {
                 delay(30_000)
+                val avant = maintenant.value
                 maintenant.value = horloge()
+                // minuit passé, l'appli ouverte : la fenêtre glisse d'un jour (ADR 0011)
+                if (maintenant.value.date != avant.date) rafraichir()
             }
         }
     }
 
-    fun basculer(ligne: String) {
-        val moment = journee.value.priseCourante(maintenant.value)?.moment ?: return
-        val lignes = decochees.value[moment].orEmpty()
-        decochees.value += moment to (if (ligne in lignes) lignes - ligne else lignes + ligne)
+    /** Régénère et relit les prises : à chaque retour sur l'accueil (ouverture de l'appli, fin d'une saisie ailleurs). */
+    fun rafraichir() {
+        chargement?.cancel()
+        chargement = viewModelScope.launch {
+            val a = horloge()
+            try {
+                lecture.value = withContext(Dispatchers.IO) { lire(a) }
+                maintenant.value = a
+            } catch (e: SQLException) {
+                // rien de perdu : la prochaine ouverture relira les prises
+            }
+        }
     }
 
+    fun basculer(ligne: LigneId) {
+        val prise = etat.value?.takeIf { it.pastille.active }?.prise ?: return
+        val lignes = decochees.value[prise].orEmpty()
+        decochees.value += prise to (if (ligne in lignes) lignes - ligne else lignes + ligne)
+    }
+
+    /** Note la prise affichée à l'heure actuelle, sans les prescriptions décochées ; tout décoché, elle est sautée. */
     fun noter() {
+        val l = lecture.value ?: return
+        val id = etat.value?.takeIf { it.pastille.active }?.prise ?: return
         val a = horloge()
+        if (l.prises.prise(id)?.enAttente(a) != true) return
+        val r = l.prises.noter(id, decochees.value[id].orEmpty(), a)
+        lecture.value = l.copy(prises = r.prises)
+        decochees.value -= id
         maintenant.value = a
-        val prise = journee.value.priseCourante(a) ?: return
-        if (prise.estNotee) return
-        val notee = journee.value.valider(prise.moment, decochees.value[prise.moment].orEmpty(), a)
-        journee.value = notee
-        decochees.value -= prise.moment
-        momentNote = prise.moment
-        _confirmation.value = messageConfirmation(notee.prise(prise.moment)!!)
+        _confirmation.value = messageConfirmation(r.prises.prise(id)!!, l.ordonnances)
         masquage?.cancel()
         masquage = viewModelScope.launch {
             delay(DUREE_CONFIRMATION_MS)
             _confirmation.value = null
         }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                prises.executerPrises(r.effets)
+            } catch (e: SQLException) {
+                // la prise reste notée à l'écran ; la relecture suivante dira ce que la base a gardé
+            }
+        }
     }
 
-    /** Annule la dernière prise notée et remet les lignes décochées comme avant. */
-    fun annuler() {
-        val moment = momentNote ?: return
-        val validation = journee.value.prise(moment)?.validation
-        journee.value = journee.value.annuler(moment)
-        decochees.value += moment to validation?.lignesNonPrises.orEmpty()
-        momentNote = null
+    /** « Modifier » de la snackbar : la feuille « Modifier » viendra avec le ticket « Modifier ou annuler une prise ». */
+    fun modifier() {
         masquage?.cancel()
         _confirmation.value = null
+    }
+
+    private fun lire(a: LocalDateTime): Lecture {
+        val p = prises.genererPrises(a)
+        val o = ordonnances.lire()
+        val s = stock.lireStock()
+        val connus = AspectsConnus(stock.lireAspects(), specialites(s))
+        val lignes = p.liste.flatMap { it.prescriptions }.map { it.ligne }.toSet()
+        val dessins = o.liste.flatMap { it.lignes }.filter { it.id in lignes }
+            .mapNotNull { ligne -> dessinBoiteDecomptee(s, ligne, connus)?.let { ligne.id to it } }.toMap()
+        return Lecture(p, o, dessins)
+    }
+
+    private fun specialites(s: Stock): SpecialitesDesProduits = try {
+        SpecialitesDesProduits(s.produits.mapNotNull { p -> p.cip13?.let { base?.presentation(it) }?.let { p.id to it.cis } }.toMap())
+    } catch (e: SQLException) {
+        SpecialitesDesProduits()
     }
 }

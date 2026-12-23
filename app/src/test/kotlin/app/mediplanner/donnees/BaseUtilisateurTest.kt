@@ -58,6 +58,8 @@ import kotlinx.datetime.LocalTime
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import app.mediplanner.core.PrescriptionDePrise
+import app.mediplanner.core.StatutPrise
 import org.robolectric.RuntimeEnvironment
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -1167,5 +1169,56 @@ class BaseUtilisateurTest {
         assertEquals(ordonnances, base.lire())
         val colonnes = base.readableDatabase.rawQuery("PRAGMA table_info(ligne)", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } }
         assertTrue(colonnes.none { it.startsWith("heure_") }, "Colonnes restantes : $colonnes")
+    }
+
+    @Test
+    fun `les prises générées se relisent avec leurs prescriptions, une prise notée aussi, et une seconde génération ne les double pas`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val ordonnances = ordonnanceAvecRamipril(base)
+        val ligne = ordonnances.traitement.single()
+        val mardi = LocalDateTime(2026, 12, 22, 7, 0)
+
+        val generees = base.genererPrises(mardi)
+
+        assertEquals(LocalDate(2026, 12, 22), generees.derniereGeneration)
+        assertEquals(2, generees.liste.size)
+        assertEquals(generees, base.lirePrises(LocalDate(2026, 12, 21)))
+        val premiere = generees.aAfficher(mardi)!!
+        assertEquals(listOf(PrescriptionDePrise(ligne.id, ligne.posologie.dose(premiere.moment))), premiere.prescriptions)
+
+        val notee = generees.noter(premiere.id, setOf(ligne.id), LocalDateTime(premiere.date, premiere.heurePrevue))
+        base.executerPrises(notee.effets)
+        assertEquals(notee.prises.prise(premiere.id), base.lirePrises(LocalDate(2026, 12, 21)).prise(premiere.id))
+        assertEquals(StatutPrise.SAUTEE, base.genererPrises(mardi).prise(premiere.id)!!.statut(mardi))
+        assertEquals(2, base.genererPrises(mardi).liste.size)
+    }
+
+    @Test
+    fun `une ordonnance archivée retire ses prises à venir à la génération suivante`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val ordonnances = ordonnanceAvecRamipril(base)
+        val mardi = LocalDateTime(2026, 12, 22, 7, 0)
+        base.genererPrises(mardi)
+
+        base.executer(ordonnances.archiver(ordonnances.liste.single().id, mardi.date).effets)
+
+        assertEquals(emptyList(), base.genererPrises(mardi).liste)
+    }
+
+    @Test
+    fun `une base de la version 19 reçoit les tables des prises sans perdre ses ordonnances`() {
+        val nom = "utilisateur-v19.db"
+        context.deleteDatabase(nom)
+        val ordonnances = BaseUtilisateur(context, nom).use { v19 ->
+            val o = ordonnanceAvecRamipril(v19)
+            v19.writableDatabase.execSQL("DROP TABLE prescription_prise")
+            v19.writableDatabase.execSQL("DROP TABLE prise")
+            v19.writableDatabase.version = 19
+            o
+        }
+        val base = BaseUtilisateur(context, nom)
+
+        assertEquals(ordonnances, base.lire())
+        assertEquals(2, base.genererPrises(LocalDateTime(2026, 12, 22, 7, 0)).liste.size)
     }
 }
