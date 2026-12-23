@@ -257,22 +257,31 @@ class AccueilEtatTest {
     }
 
     @Test
-    fun `la frise d'aujourd'hui propose « Hier » et place l'heure actuelle sur la piste de 6h à minuit`() {
+    fun `la frise d'aujourd'hui place l'heure actuelle sur la piste de 6h à minuit, sans lien quand la veille n'a rien de modifiable`() {
         val f = ecran().frise
-        assertEquals(false, f.hier)
+        assertEquals(false, f.passe)
         assertNull(f.titre)
-        assertEquals("Hier", f.lien)
+        assertNull(f.precedent)
+        assertNull(f.aujourdhui)
         assertEquals(7f / 18f, f.maintenant!!, 0.001f)
     }
 
     @Test
+    fun `la frise d'aujourd'hui propose « Hier » quand la veille a encore une prise modifiable`() {
+        val f = requireNotNull(ExemplePrises.etat(ExemplePrises.avecHier, a(12, 20))).frise
+        assertEquals("Hier", f.precedent)
+        assertNull(f.aujourdhui)
+    }
+
+    @Test
     fun `hier, la frise montre les prises de la veille, figées après 24 h, et propose « Aujourd'hui »`() {
-        val e = requireNotNull(ExemplePrises.etat(ExemplePrises.avecHier, a(12, 20), jourFrise = ExemplePrises.LUNDI))
+        val e = requireNotNull(ExemplePrises.etat(ExemplePrises.avecHier, a(12, 20), jourFrise = JourFrise(ExemplePrises.LUNDI, ExemplePrises.MARDI)))
         assertEquals("Matin", e.prise?.moment)
         val f = e.frise
-        assertEquals(true, f.hier)
+        assertEquals(true, f.passe)
         assertEquals("hier, lundi 21", f.titre)
-        assertEquals("Aujourd'hui", f.lien)
+        assertEquals("Aujourd'hui", f.aujourdhui)
+        assertNull(f.precedent, "dimanche n'a aucune prise")
         assertNull(f.maintenant)
         assertEquals(
             listOf("Matin 8h00 figée", "Midi 12h30 à 12h45, sans Ramipril 5 mg", "Soir 19h30 manquée", "Coucher 22h30 manquée"),
@@ -286,9 +295,30 @@ class AccueilEtatTest {
     @Test
     fun `après minuit, la frise basculée sur la veille revient à aujourd'hui au lieu de glisser d'un jour`() {
         val mercredi = kotlinx.datetime.LocalDateTime(2026, 12, 23, 0, 10)
-        val f = requireNotNull(ExemplePrises.etat(ExemplePrises.avecHier, mercredi, jourFrise = ExemplePrises.LUNDI)).frise
-        assertEquals(false, f.hier)
+        val f = requireNotNull(ExemplePrises.etat(ExemplePrises.avecHier, mercredi, jourFrise = JourFrise(ExemplePrises.LUNDI, ExemplePrises.MARDI))).frise
+        assertEquals(false, f.passe)
         assertEquals(mercredi.date, f.jour)
-        assertEquals("Hier", f.lien)
+        assertEquals("Hier", f.precedent)
+    }
+
+    @Test
+    fun `après un rattrapage, « Jour précédent » remonte jour après jour tant que le jour d'avant a une prise modifiable`() {
+        val prises = ExemplePrises.apresRattrapage
+        val maintenant = ExemplePrises.a(9, 5)
+        val jours = generateSequence(jourPrecedent(prises, null, maintenant)) { jourPrecedent(prises, it, maintenant).takeIf { s -> s != it } }
+            .map { it.jour.day }.toList()
+        assertEquals(listOf(21, 20, 19), jours, "vendredi 18, généré à temps, est figé")
+
+        fun frise(jour: Int) = requireNotNull(ExemplePrises.etat(prises, maintenant, jourFrise = JourFrise(kotlinx.datetime.LocalDate(2026, 12, jour), ExemplePrises.MARDI))).frise
+        assertEquals(listOf("hier, lundi 21", "dimanche 20", "samedi 19"), listOf(21, 20, 19).map { frise(it).titre })
+        assertEquals(listOf("Jour précédent", "Jour précédent", null), listOf(21, 20, 19).map { frise(it).precedent })
+        assert(listOf(21, 20, 19).all { frise(it).passe && frise(it).aujourdhui == "Aujourd'hui" })
+    }
+
+    @Test
+    fun `sans prise modifiable le jour d'avant, « Jour précédent » ne bouge pas`() {
+        assertNull(jourPrecedent(ExemplePrises.matinNote, null, a(13)))
+        val lundi = JourFrise(ExemplePrises.LUNDI, ExemplePrises.MARDI)
+        assertEquals(lundi, jourPrecedent(ExemplePrises.avecHier, lundi, a(12, 20)))
     }
 }

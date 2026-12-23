@@ -36,7 +36,7 @@ class AccueilCaptureTest {
     @Composable
     private fun Ecran(etat: AccueilEtat?, confirmation: String? = null) {
         Column(Modifier.fillMaxSize().background(Couleurs.JaunePastille)) {
-            Box(Modifier.weight(1f)) { AccueilEcran(etat, confirmation, {}, {}, {}, {}, {}, {}, {}) }
+            Box(Modifier.weight(1f)) { AccueilEcran(etat, confirmation, {}, {}, {}, {}, {}, {}, {}, {}) }
             BarreNavigation(Onglet.AUJOURDHUI, Couleurs.JaunePastille, lignesEnStockBas = 1, onChoisir = {})
         }
     }
@@ -94,10 +94,10 @@ class AccueilCaptureTest {
         Ecran(ExemplePrises.etat(ExemplePrises.matinNote, ExemplePrises.a(15), choisie = ExemplePrises.prise(Moment.SOIR)))
     }
 
-    /** La frise basculée sur lundi 21, fond blanc, matin figé. */
+    /** La frise basculée sur lundi 21, fond blanc, matin figé ; dimanche n'a rien de modifiable : seulement « Aujourd'hui ». */
     @Test
     fun hier() = capture("accueil-8-hier") {
-        Ecran(ExemplePrises.etat(ExemplePrises.avecHier, ExemplePrises.a(12, 20), jourFrise = ExemplePrises.LUNDI))
+        Ecran(ExemplePrises.etat(ExemplePrises.avecHier, ExemplePrises.a(12, 20), jourFrise = JourFrise(ExemplePrises.LUNDI, ExemplePrises.MARDI)))
     }
 
     /** À 22h00, matin, midi et soir oubliés, pas de coucher : plus rien à afficher, la frise garde les prises manquées. */
@@ -105,5 +105,15 @@ class AccueilCaptureTest {
     fun toutManque() = capture("accueil-9-tout-manque") {
         val sansCoucher = app.mediplanner.core.Prises(ExemplePrises.journee.liste.filter { it.moment != Moment.COUCHER })
         Ecran(ExemplePrises.etat(sansCoucher, ExemplePrises.a(22)))
+    }
+
+    /**
+     * Après un rattrapage de samedi à mardi matin, la frise remontée jusqu'à dimanche 20 : prises manquées encore
+     * modifiables, « Jour précédent » vers samedi et « Aujourd'hui ».
+     */
+    @Test
+    fun jourPrecedent() = capture("accueil-10-jour-precedent") {
+        val dimanche = JourFrise(kotlinx.datetime.LocalDate(2026, 12, 20), ExemplePrises.MARDI)
+        Ecran(ExemplePrises.etat(ExemplePrises.apresRattrapage, ExemplePrises.a(9, 5), jourFrise = dimanche))
     }
 }

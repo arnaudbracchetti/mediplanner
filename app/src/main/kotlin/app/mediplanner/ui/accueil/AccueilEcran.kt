@@ -63,7 +63,8 @@ fun AccueilEcran(
     onNoter: () -> Unit,
     onModifier: () -> Unit,
     onChoisir: (PriseId) -> Unit,
-    onBasculerJour: () -> Unit,
+    onJourPrecedent: () -> Unit,
+    onAujourdhui: () -> Unit,
     onOrdonnances: () -> Unit,
     onReglages: () -> Unit,
     modifier: Modifier = Modifier,
@@ -84,7 +85,7 @@ fun AccueilEcran(
                 Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 6.dp, end = 8.dp),
             )
         } else {
-            Contenu(etat, onBasculer, onNoter, onChoisir, onBasculerJour, onOrdonnances, onReglages, onFermerAnnonce)
+            Contenu(etat, onBasculer, onNoter, onChoisir, onJourPrecedent, onAujourdhui, onOrdonnances, onReglages, onFermerAnnonce)
         }
         Confirmation(
             confirmation,
@@ -101,7 +102,8 @@ private fun Contenu(
     onBasculer: (LigneId) -> Unit,
     onNoter: () -> Unit,
     onChoisir: (PriseId) -> Unit,
-    onBasculerJour: () -> Unit,
+    onJourPrecedent: () -> Unit,
+    onAujourdhui: () -> Unit,
     onOrdonnances: () -> Unit,
     onReglages: () -> Unit,
     onFermerAnnonce: () -> Unit,
@@ -135,7 +137,7 @@ private fun Contenu(
             Modifier.fillMaxWidth().padding(top = 10.dp),
             maxLignes = 1,
         )
-        Frise(etat.frise, onChoisir, onBasculerJour, Modifier.padding(top = 6.dp))
+        Frise(etat.frise, onChoisir, onJourPrecedent, onAujourdhui, Modifier.padding(top = 6.dp))
         LienOrdonnances(onOrdonnances, Modifier.align(Alignment.CenterHorizontally).padding(top = 20.dp))
         // place pour la snackbar quand elle recouvre le bas
         Spacer(Modifier.height(72.dp))

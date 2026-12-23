@@ -114,6 +114,18 @@ object ExemplePrises {
     }
 
     /**
+     * Le téléphone éteint de jeudi 17 après la génération de 6h jusqu'à mardi 22 à 9h : jeudi et vendredi avaient été
+     * générés à temps ; samedi, dimanche, lundi et le matin de mardi sont créés après coup à 9h, manqués, et l'annonce est
+     * faite. Ils restent modifiables jusqu'à mercredi 9h.
+     */
+    val apresRattrapage: Prises = run {
+        var n = 0
+        val ids = IdentifiantsDePrises { PriseId("r${++n}") }
+        Prises().generer(ordonnances, HeuresReglees(), LocalDateTime(LocalDate(2026, 12, 17), LocalTime(6, 0)), ids).prises
+            .generer(ordonnances, HeuresReglees(), a(9), ids).prises.annonceFaite().prises
+    }
+
+    /**
      * Mardi, matin et midi notés, soir à 20h00 et coucher à 21h30 (comme dans le prototype de la frise) : à 21h40, les
      * deux attendent.
      */
@@ -128,6 +140,6 @@ object ExemplePrises {
         maintenant: LocalDateTime,
         decochees: Map<PriseId, Set<LigneId>> = emptyMap(),
         choisie: PriseId? = null,
-        jourFrise: LocalDate? = null,
+        jourFrise: JourFrise? = null,
     ) = accueilEtat(prises, ordonnances, { dessins[it.id] }, decochees, maintenant, choisie, jourFrise)
 }

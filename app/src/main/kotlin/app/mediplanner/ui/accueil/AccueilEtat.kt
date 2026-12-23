@@ -116,18 +116,42 @@ data class MomentFrise(
 )
 
 /**
- * La frise du [jour], aujourd'hui ou la veille ([hier]) : ses [moments], le [titre] de la piste (« hier, lundi 21 », null
- * aujourd'hui), le [lien] qui bascule d'un jour à l'autre (« Hier », « Aujourd'hui ») et la place de l'heure actuelle sur la
- * piste de 6h à minuit, de 0 à 1 ([maintenant], null hier).
+ * La frise du [jour], aujourd'hui ou un jour [passe] (fond blanc) : ses [moments], le [titre] de la piste (« hier, lundi 21 »,
+ * « samedi 19 », null aujourd'hui), le lien [precedent] vers le jour d'avant (« Hier » depuis aujourd'hui, « Jour
+ * précédent » depuis un jour passé, null quand le jour d'avant n'a plus de prise modifiable), le lien [aujourdhui] qui
+ * ramène au jour courant (null aujourd'hui) et la place de l'heure actuelle sur la piste de 6h à minuit, de 0 à 1
+ * ([maintenant], null un jour passé).
  */
 data class FriseEtat(
     val moments: List<MomentFrise>,
     val jour: LocalDate,
-    val hier: Boolean,
+    val passe: Boolean,
     val titre: String?,
-    val lien: String,
+    val precedent: String?,
+    val aujourdhui: String?,
     val maintenant: Float?,
 )
+
+/**
+ * Le [jour] choisi pour la frise, et le jour où il a été choisi ([choisiLe]) : passé minuit, le choix ne tient plus et la
+ * frise revient à aujourd'hui, au lieu de glisser d'un jour.
+ */
+data class JourFrise(val jour: LocalDate, val choisiLe: LocalDate)
+
+/** Le jour que montre la frise : celui [choisi] aujourd'hui, sinon aujourd'hui. */
+private fun jourAffiche(choisi: JourFrise?, maintenant: LocalDateTime): LocalDate =
+    choisi?.takeIf { it.choisiLe == maintenant.date && it.jour < maintenant.date }?.jour ?: maintenant.date
+
+/**
+ * Le jour où mène le lien « Hier » ou « Jour précédent » depuis le jour [choisi] : celui d'avant, s'il a au moins une prise
+ * encore modifiable ([Prises.aUnePriseModifiableLe]) ; sinon le lien n'est pas affiché et le choix ne change pas.
+ */
+fun jourPrecedent(prises: Prises, choisi: JourFrise?, maintenant: LocalDateTime): JourFrise? {
+    val avant = jourAffiche(choisi, maintenant).minus(UN_JOUR)
+    return if (prises.aUnePriseModifiableLe(avant, maintenant)) JourFrise(avant, maintenant.date) else choisi
+}
+
+private val UN_JOUR = DatePeriod(days = 1)
 
 /**
  * Construit l'état de l'écran Aujourd'hui : la prise à afficher ([Prises.aAfficher]) et la frise ; null s'il n'y a rien à
@@ -135,8 +159,8 @@ data class FriseEtat(
  * [ordonnances] : toutes, archivées comprises, pour relire le libellé d'une prescription sortie du traitement.
  * [dessins] : le dessin de chaque prescription. [decochees] : par prise, les prescriptions décochées avant de la noter,
  * rangées par prise pour qu'une prescription décochée au midi ne le reste pas quand l'écran passe au soir.
- * [choisie] : la prise touchée dans la frise, affichée tant qu'elle attend. [jourFrise] : le jour choisi pour la frise ;
- * seule la veille compte, tout autre jour (la veille d'avant minuit) ramène la frise à aujourd'hui.
+ * [choisie] : la prise touchée dans la frise, affichée tant qu'elle attend. [jourFrise] : le jour choisi pour la frise,
+ * aujourd'hui s'il est null ou choisi avant minuit.
  */
 fun accueilEtat(
     prises: Prises,
@@ -145,18 +169,17 @@ fun accueilEtat(
     decochees: Map<PriseId, Set<LigneId>>,
     maintenant: LocalDateTime,
     choisie: PriseId? = null,
-    jourFrise: LocalDate? = null,
+    jourFrise: JourFrise? = null,
 ): AccueilEtat? {
     val prise = prises.aAfficher(maintenant, choisie)
     val duJour = prises.du(maintenant.date)
     if (prise == null && duJour.isEmpty()) return null
     val lignes = ordonnances.liste.flatMap { it.lignes }.associateBy { it.id }
-    val veille = maintenant.date.minus(DatePeriod(days = 1))
     return AccueilEtat(
         date = dateCourte(maintenant.date),
         resume = resume(duJour.count { it.enAttente(maintenant) }, duJour.size),
         prise = prise?.let { priseAffichee(prises, it, lignes, dessins, decochees, maintenant, choisie) },
-        frise = frise(prises, prise?.id, jourFrise?.takeIf { it == veille } ?: maintenant.date, lignes, maintenant),
+        frise = frise(prises, prise?.id, jourAffiche(jourFrise, maintenant), lignes, maintenant),
         annonce = annonce(prises.aAnnoncer),
     )
 }
@@ -194,17 +217,23 @@ private fun priseAffichee(
     )
 }
 
-/** La frise du [jour] : aujourd'hui, ou la veille. */
+/** La frise du [jour] : aujourd'hui, ou un jour passé. */
 private fun frise(prises: Prises, affichee: PriseId?, jour: LocalDate, lignes: Map<LigneId, LigneOrdonnance>, maintenant: LocalDateTime): FriseEtat {
-    val hier = jour != maintenant.date
+    val passe = jour != maintenant.date
+    val hier = jour == maintenant.date.minus(UN_JOUR)
     val minutes = maintenant.hour * 60 + maintenant.minute
     return FriseEtat(
         moments = prises.du(jour).map { p -> momentFrise(p, p.id == affichee, lignes, maintenant) },
         jour = jour,
-        hier = hier,
-        titre = if (hier) "hier, ${jourDeLaSemaine(jour)} ${jour.day}" else null,
-        lien = if (hier) "Aujourd'hui" else "Hier",
-        maintenant = if (hier) null else ((minutes - DEBUT_PISTE_MIN).toFloat() / (24 * 60 - DEBUT_PISTE_MIN)).coerceIn(0f, 1f),
+        passe = passe,
+        titre = when {
+            !passe -> null
+            hier -> "hier, ${jourDeLaSemaine(jour)} ${jour.day}"
+            else -> "${jourDeLaSemaine(jour)} ${jour.day}"
+        },
+        precedent = if (!prises.aUnePriseModifiableLe(jour.minus(UN_JOUR), maintenant)) null else if (passe) "Jour précédent" else "Hier",
+        aujourdhui = if (passe) "Aujourd'hui" else null,
+        maintenant = if (passe) null else ((minutes - DEBUT_PISTE_MIN).toFloat() / (24 * 60 - DEBUT_PISTE_MIN)).coerceIn(0f, 1f),
     )
 }
 

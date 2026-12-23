@@ -45,15 +45,16 @@ import app.mediplanner.ui.theme.encre
  * sans prise ce jour-là n'a pas de rond ; une prise figée est atténuée. Chaque état est aussi dit en mots aux lecteurs d'écran.
  *
  * Toucher une prise qui attend l'affiche sur l'accueil ([onChoisir]). Sous les ronds, la piste en pointillé de 6h à minuit
- * porte un trait corail à l'heure actuelle, et à son bout le lien qui bascule sur la veille et revient ([onBasculerJour]).
- * Hier, la frise passe sur fond blanc et la piste dit le jour.
+ * porte un trait corail à l'heure actuelle, et à son bout le lien vers le jour d'avant, « Hier » puis « Jour précédent »,
+ * quand ce jour a encore une prise modifiable ([onJourPrecedent]). Un jour passé, la frise passe sur fond blanc, la piste
+ * dit le jour et « Aujourd'hui » ramène au jour courant ([onAujourdhui]).
  */
 @Composable
-fun Frise(frise: FriseEtat, onChoisir: (PriseId) -> Unit, onBasculerJour: () -> Unit, modifier: Modifier = Modifier) {
+fun Frise(frise: FriseEtat, onChoisir: (PriseId) -> Unit, onJourPrecedent: () -> Unit, onAujourdhui: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier
             .fillMaxWidth()
-            .encre(if (frise.hier) Couleurs.Blanc else Couleurs.Papier, ombre = Ombre(4.dp, 5.dp), graine = 11)
+            .encre(if (frise.passe) Couleurs.Blanc else Couleurs.Papier, ombre = Ombre(4.dp, 5.dp), graine = 11)
             .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -64,7 +65,8 @@ fun Frise(frise: FriseEtat, onChoisir: (PriseId) -> Unit, onBasculerJour: () -> 
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Piste(frise, Modifier.weight(1f).padding(horizontal = 6.dp))
-            BoutonLien(frise.lien, onBasculerJour, Modifier.padding(horizontal = 4.dp), style = Typo.caption)
+            frise.precedent?.let { BoutonLien(it, onJourPrecedent, Modifier.padding(horizontal = 4.dp), style = Typo.caption) }
+            frise.aujourdhui?.let { BoutonLien(it, onAujourdhui, Modifier.padding(horizontal = 4.dp), style = Typo.caption) }
         }
     }
 }
@@ -89,7 +91,7 @@ private fun Moment(m: MomentFrise, onChoisir: (PriseId) -> Unit, modifier: Modif
     }
 }
 
-/** Piste en pointillé de 6h à minuit : le jour affiché (hier) ou le trait corail de l'heure actuelle. */
+/** Piste en pointillé de 6h à minuit : le jour affiché (un jour passé) ou le trait corail de l'heure actuelle. */
 @Composable
 private fun Piste(frise: FriseEtat, modifier: Modifier) {
     Box(modifier.height(30.dp)) {

@@ -29,10 +29,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.DatePeriod
-import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.minus
 
 /** Durée d'affichage du message de confirmation, avec « Modifier ». */
 const val DUREE_CONFIRMATION_MS = 5_000L
@@ -73,8 +70,8 @@ class AccueilViewModel(
     private val decochees = MutableStateFlow(emptyMap<PriseId, Set<LigneId>>())
     private val maintenant = MutableStateFlow(horloge())
     private val choisie = MutableStateFlow<PriseId?>(null)
-    /** Le jour choisi pour la frise : la veille, ou null pour aujourd'hui. Passé minuit, ce n'est plus la veille : retour à aujourd'hui. */
-    private val jourFrise = MutableStateFlow<LocalDate?>(null)
+    /** Le jour choisi pour la frise, ou null pour aujourd'hui. Passé minuit, le choix ne tient plus : retour à aujourd'hui. */
+    private val jourFrise = MutableStateFlow<JourFrise?>(null)
     private val _confirmation = MutableStateFlow<String?>(null)
     private var masquage: Job? = null
     private var chargement: Job? = null
@@ -150,11 +147,17 @@ class AccueilViewModel(
         choisie.value = prise
     }
 
-    /** Bascule la frise sur la veille, ou revient à aujourd'hui. */
-    fun basculerJour() {
+    /** « Hier » ou « Jour précédent » : la frise passe au jour d'avant, s'il a encore une prise modifiable. */
+    fun jourPrecedent() {
+        val l = lecture.value ?: return
         maintenant.value = horloge()
-        val veille = maintenant.value.date.minus(DatePeriod(days = 1))
-        jourFrise.value = if (jourFrise.value == veille) null else veille
+        jourFrise.value = app.mediplanner.ui.accueil.jourPrecedent(l.prises, jourFrise.value, maintenant.value)
+    }
+
+    /** « Aujourd'hui » : la frise revient au jour courant. */
+    fun aujourdhui() {
+        maintenant.value = horloge()
+        jourFrise.value = null
     }
 
     /**

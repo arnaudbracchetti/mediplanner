@@ -128,6 +128,12 @@ data class Prises(val liste: List<Prise> = emptyList(), val derniereGeneration: 
     fun du(date: LocalDate): List<Prise> = liste.filter { it.date == date }.sortedBy { it.moment }
 
     /**
+     * Le jour [date] a au moins une prise encore modifiable : la frise n'y mène que dans ce cas. En temps normal, seuls
+     * aujourd'hui et la veille en ont ; après un rattrapage, les jours rattrapés aussi, 24 h durant.
+     */
+    fun aUnePriseModifiableLe(date: LocalDate, maintenant: LocalDateTime): Boolean = du(date).any { it.estModifiable(maintenant) }
+
+    /**
      * Génère les prises d'aujourd'hui et de demain (ADR 0011) : une par moment qui a au moins une prescription du traitement
      * (ordonnances actives, lignes non retirées), hors « si besoin », selon le rythme et l'heure du moment ce jour-là.
      * À l'ouverture de l'appli, à minuit, au démarrage du téléphone et après tout changement d'ordonnance, de posologie ou d'heure.

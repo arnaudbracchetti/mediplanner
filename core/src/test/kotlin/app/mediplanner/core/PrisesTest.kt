@@ -402,3 +402,35 @@ class RattrapageTest {
         assertEquals(emptyList(), annoncee.prises.annonceFaite().effets)
     }
 }
+
+class JourModifiableTest {
+    private val heures = HeuresReglees()
+    private val ramiprilMatinEtSoir = Ordonnances(listOf(ordonnance(ligne("ramipril", Moment.MATIN to UN, Moment.SOIR to UN))))
+    private val lundi = LocalDate(2026, 12, 21)
+    private val vendredi = LocalDate(2026, 12, 25)
+
+    @Test
+    fun `la veille a une prise modifiable tant que sa dernière prise n'a pas 24 h, puis elle est figée`() {
+        val prises = Prises().generer(ramiprilMatinEtSoir, heures, le(lundi, 7), identifiants()).prises
+        // lundi soir 19h30 : modifiable jusqu'à mardi 19h30
+        assertEquals(true, prises.aUnePriseModifiableLe(lundi, mardi(19, 29)))
+        assertEquals(false, prises.aUnePriseModifiableLe(lundi, mardi(19, 30)))
+    }
+
+    @Test
+    fun `un jour sans prise n'a pas de prise modifiable`() {
+        val prises = Prises().generer(ramiprilMatinEtSoir, heures, mardi(7), identifiants()).prises
+        assertEquals(false, prises.aUnePriseModifiableLe(lundi, mardi(7)))
+    }
+
+    @Test
+    fun `après un rattrapage sur plusieurs jours, les jours rattrapés restent modifiables, pas ceux d'avant`() {
+        // générées lundi pour lundi et mardi, téléphone éteint jusqu'à vendredi 9h : mercredi et jeudi sont rattrapés
+        val prises = Prises().generer(ramiprilMatinEtSoir, heures, le(lundi, 7), identifiants()).prises
+            .generer(ramiprilMatinEtSoir, heures, le(vendredi, 9), identifiants()).prises
+        val maintenant = le(vendredi, 9, 5)
+        assertEquals(true, prises.aUnePriseModifiableLe(LocalDate(2026, 12, 24), maintenant))
+        assertEquals(true, prises.aUnePriseModifiableLe(MERCREDI, maintenant))
+        assertEquals(false, prises.aUnePriseModifiableLe(MARDI, maintenant))
+    }
+}
