@@ -67,6 +67,12 @@ class AccueilCaptureTest {
         }
     }
 
+    /** Retour après deux jours téléphone éteint : l'annonce des prises créées après coup, au-dessus du moment. */
+    @Test
+    fun prisesRattrapees() = capture("accueil-5-prises-rattrapees") {
+        Ecran(ExemplePrises.etat(ExemplePrises.matinNote.copy(aAnnoncer = 3), a1300))
+    }
+
     @Test
     fun priseSautee() {
         val toutes = ExemplePrises.journee.prise(midi)!!.prescriptions.map { it.ligne }.toSet()
@@ -78,19 +84,19 @@ class AccueilCaptureTest {
 
     /** Soir et coucher attendent tous deux : « puis Coucher 21h30 » sous l'heure. */
     @Test
-    fun priseSuivante() = capture("accueil-5-prise-suivante") {
+    fun priseSuivante() = capture("accueil-6-prise-suivante") {
         Ecran(ExemplePrises.etat(ExemplePrises.soireeRapprochee, ExemplePrises.a(21, 40)))
     }
 
     /** Le soir touché dans la frise à 15h00 : « dans 4 h 30 » et l'avertissement avant l'heure. */
     @Test
-    fun avantLHeure() = capture("accueil-6-avant-l-heure") {
+    fun avantLHeure() = capture("accueil-7-avant-l-heure") {
         Ecran(ExemplePrises.etat(ExemplePrises.matinNote, ExemplePrises.a(15), choisie = ExemplePrises.prise(Moment.SOIR)))
     }
 
     /** La frise basculée sur lundi 21, fond blanc, matin figé. */
     @Test
-    fun hier() = capture("accueil-7-hier") {
+    fun hier() = capture("accueil-8-hier") {
         Ecran(ExemplePrises.etat(ExemplePrises.avecHier, ExemplePrises.a(12, 20), hier = true))
     }
 }

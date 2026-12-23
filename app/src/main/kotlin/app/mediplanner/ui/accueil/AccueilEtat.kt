@@ -21,7 +21,10 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.minus
 import kotlinx.datetime.daysUntil
 
-/** Tout ce que l'écran Aujourd'hui affiche, déjà mis en mots. [prise] : la prise affichée, que la pastille note. */
+/**
+ * Tout ce que l'écran Aujourd'hui affiche, déjà mis en mots. [prise] : la prise affichée, que la pastille note. [annonce] :
+ * les prises créées après coup pas encore annoncées (« 3 prises manquées pendant que le téléphone était éteint »), null sinon.
+ */
 data class AccueilEtat(
     val prise: PriseId,
     val date: String,
@@ -40,6 +43,7 @@ data class AccueilEtat(
     val libellePastille: String,
     val descriptionPastille: String,
     val frise: FriseEtat,
+    val annonce: String? = null,
 )
 
 /** L'autre prise en attente, sous l'heure : son [texte] (« Coucher 21h30 ») ; la toucher affiche la [prise]. */
@@ -162,6 +166,7 @@ fun accueilEtat(
         libellePastille = allure.libellePastille,
         descriptionPastille = if (nbPris == 0) "Maintenir pour sauter la prise du $momentMinuscule" else "Maintenir pour noter la prise du $momentMinuscule",
         frise = frise(prises, prise.id, hier, lignes, maintenant),
+        annonce = annonce(prises.aAnnoncer),
     )
 }
 
@@ -227,7 +232,7 @@ private fun momentFrise(p: Prise, affichee: Boolean, lignes: Map<LigneId, LigneO
         StatutPrise.A_VENIR ->
             if (p.estArrivee(maintenant)) RondFrise.MAINTENANT to "à l'heure" else RondFrise.A_VENIR to "à venir"
     }
-    val figee = p.estFigee(maintenant)
+    val figee = !p.estModifiable(maintenant)
     return MomentFrise(
         nom = p.moment.libelle,
         heure = heure(p.heurePrevue),
@@ -261,6 +266,12 @@ private fun minutesAvant(prise: Prise, maintenant: LocalDateTime): Int {
 /** « 45 min », « 2 h », « 4 h 30 », « 1 h 05 ». */
 private fun ecart(minutes: Int) =
     if (minutes < 60) "$minutes min" else "${minutes / 60} h" + if (minutes % 60 == 0) "" else " " + (minutes % 60).toString().padStart(2, '0')
+
+private fun annonce(rattrapees: Int) = when (rattrapees) {
+    0 -> null
+    1 -> "1 prise manquée pendant que le téléphone était éteint"
+    else -> "$rattrapees prises manquées pendant que le téléphone était éteint"
+}
 
 private fun retardTexte(minutes: Int) =
     if (minutes < 60) "$minutes min" else "${minutes / 60}h" + (minutes % 60).toString().padStart(2, '0')

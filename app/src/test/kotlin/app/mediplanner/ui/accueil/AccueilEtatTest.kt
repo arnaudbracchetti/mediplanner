@@ -166,6 +166,13 @@ class AccueilEtatTest {
     }
 
     @Test
+    fun `les prises créées après coup s'annoncent, au singulier comme au pluriel, et rien quand il n'y en a pas`() {
+        assertNull(etat().annonce)
+        assertEquals("3 prises manquées pendant que le téléphone était éteint", etat(matinNote.copy(aAnnoncer = 3)).annonce)
+        assertEquals("1 prise manquée pendant que le téléphone était éteint", etat(matinNote.copy(aAnnoncer = 1)).annonce)
+    }
+
+    @Test
     fun `sans prise aujourd'hui, il n'y a rien à afficher`() {
         assertNull(accueilEtat(app.mediplanner.core.Prises(), ordonnances, { null }, emptyMap(), a(9)))
     }

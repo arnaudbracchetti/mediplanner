@@ -170,7 +170,7 @@ private fun Accueil(onOrdonnances: () -> Unit, onReglages: () -> Unit) {
     val etat by vm.etat.collectAsStateWithLifecycle()
     val pret by vm.pret.collectAsStateWithLifecycle()
     val confirmation by vm.confirmation.collectAsStateWithLifecycle()
-    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::modifier, vm::choisir, vm::basculerJour, onOrdonnances, onReglages, pret = pret)
+    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::modifier, vm::choisir, vm::basculerJour, onOrdonnances, onReglages, pret = pret, onFermerAnnonce = vm::fermerAnnonce)
 }
 
 @Composable

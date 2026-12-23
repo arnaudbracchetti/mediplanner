@@ -19,7 +19,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.font.FontWeight
+import app.mediplanner.ui.theme.Coins
+import app.mediplanner.ui.theme.Couleurs
+import app.mediplanner.ui.theme.Ombre
+import app.mediplanner.ui.theme.encre
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -28,7 +38,6 @@ import app.mediplanner.core.LigneId
 import app.mediplanner.core.PriseId
 import app.mediplanner.ui.composants.BoutonLien
 import app.mediplanner.ui.composants.FormeEtiquette
-import app.mediplanner.ui.theme.Couleurs
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -61,6 +70,7 @@ fun AccueilEcran(
     onReglages: () -> Unit,
     modifier: Modifier = Modifier,
     pret: Boolean = true,
+    onFermerAnnonce: () -> Unit = {},
 ) {
     Box(modifier.fillMaxSize()) {
         if (!pret) {
@@ -75,7 +85,7 @@ fun AccueilEcran(
                 Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 6.dp, end = 8.dp),
             )
         } else {
-            Contenu(etat, onBasculer, onNoter, onChoisir, onBasculerJour, onOrdonnances, onReglages)
+            Contenu(etat, onBasculer, onNoter, onChoisir, onBasculerJour, onOrdonnances, onReglages, onFermerAnnonce)
         }
         Confirmation(
             confirmation,
@@ -95,6 +105,7 @@ private fun Contenu(
     onBasculerJour: () -> Unit,
     onOrdonnances: () -> Unit,
     onReglages: () -> Unit,
+    onFermerAnnonce: () -> Unit,
 ) {
     val actives = etat.pastille.active
     Column(
@@ -110,6 +121,7 @@ private fun Contenu(
             // l'icône est centrée dans sa cible de 48 dp : on la décale pour l'aligner sur la marge
             AccesReglages(onReglages, Modifier.offset(x = 12.dp))
         }
+        etat.annonce?.let { Annonce(it, onFermerAnnonce, Modifier.padding(top = 6.dp)) }
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Texte(etat.moment, Typo.display, Modifier.semantics { heading() })
@@ -166,6 +178,31 @@ private fun AvantLHeure(modifier: Modifier = Modifier) {
             }
             .padding(horizontal = 8.dp, vertical = 2.dp),
     )
+}
+
+/** Bandeau d'information pervenche : les prises créées après coup, annoncées une fois, jusqu'à « OK ». */
+@Composable
+private fun Annonce(texte: String, onFermer: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .encre(Couleurs.Pervenche, Coins.Carte, Ombre.Petite, graine = 17)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Texte(texte, Typo.small, Modifier.weight(1f))
+        Box(
+            Modifier
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClick = onFermer)
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Texte("OK", Typo.small.copy(fontWeight = FontWeight(800)))
+        }
+    }
 }
 
 /** Accès aux réglages, discret, au bout de l'en-tête. */
