@@ -13,6 +13,11 @@ private val MOIS = listOf("janv.", "févr.", "mars", "avr.", "mai", "juin", "jui
 /** "Sam. 12 déc." */
 internal fun dateCourte(d: LocalDate) = "${JOURS[d.dayOfWeek.ordinal]} ${jour(d)} ${MOIS[d.month.ordinal]}"
 
+private val JOURS_LONGS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+
+/** "lundi" */
+internal fun jourDeLaSemaine(d: LocalDate) = JOURS_LONGS[d.dayOfWeek.ordinal]
+
 /** "12 déc. 2026" */
 internal fun dateAvecAnnee(d: LocalDate) = "${jour(d)} ${MOIS[d.month.ordinal]} ${d.year}"
 

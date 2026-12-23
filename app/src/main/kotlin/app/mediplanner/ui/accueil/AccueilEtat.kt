@@ -15,7 +15,11 @@ import app.mediplanner.core.silhouetteDe
 import app.mediplanner.ui.dateCourte
 import app.mediplanner.ui.heure
 import app.mediplanner.ui.stock.DessinPrescription
+import app.mediplanner.ui.jourDeLaSemaine
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.minus
+import kotlinx.datetime.daysUntil
 
 /** Tout ce que l'écran Aujourd'hui affiche, déjà mis en mots. [prise] : la prise affichée, que la pastille note. */
 data class AccueilEtat(
@@ -25,19 +29,29 @@ data class AccueilEtat(
     val moment: String,
     val heure: String,
     val etiquette: Etiquette,
+    /** La prise, choisie dans la frise, est notée avant l'heure : « Avant l'heure : pas de rappel pour celle-ci. » */
+    val avantLHeure: Boolean,
+    /** Une autre prise attend : « puis Coucher 21h30 », qui passe à elle. */
+    val puis: Puis?,
     val tuiles: List<TuileEtat>,
     val descriptionTuiles: String,
     val pastille: EtatPastille,
     val humeur: Humeur,
     val libellePastille: String,
     val descriptionPastille: String,
-    val frise: List<MomentFrise>,
+    val frise: FriseEtat,
 )
+
+/** L'autre prise en attente, sous l'heure : son [texte] (« Coucher 21h30 ») ; la toucher affiche la [prise]. */
+data class Puis(val prise: PriseId, val texte: String)
 
 sealed interface Etiquette {
     data object Aucune : Etiquette
     data class Retard(val texte: String) : Etiquette
     data class Pris(val texte: String) : Etiquette
+
+    /** Avant l'heure : « dans 4 h 30 ». */
+    data class Avance(val texte: String) : Etiquette
 
     /** Sautée ou manquée : ni retard à rattraper, ni prise effectuée. */
     data class Neutre(val texte: String) : Etiquette
@@ -76,14 +90,40 @@ enum class Humeur { ATTENTE, INQUIETE, CONTENTE }
 /** Le rond d'une prise dans la frise (spec #93, La frise). */
 enum class RondFrise { EFFECTUEE, EN_PARTIE, MAINTENANT, MANQUEE, SAUTEE, A_VENIR }
 
-/** Une prise dans la frise : son moment, son heure prévue, ce qui s'est passé ([detail]) ; [affichee] : entourée de citron. */
-data class MomentFrise(val nom: String, val heure: String, val detail: String, val rond: RondFrise, val affichee: Boolean)
+/**
+ * Une [prise] dans la frise : son moment, son heure prévue, ce qui s'est passé ([detail]) ; [affichee] : entourée de
+ * citron. [choisissable] : elle attend d'être notée, la toucher l'affiche sur l'accueil. [figee] : plus de 24 h, atténuée.
+ */
+data class MomentFrise(
+    val nom: String,
+    val heure: String,
+    val detail: String,
+    val rond: RondFrise,
+    val affichee: Boolean,
+    val prise: PriseId,
+    val choisissable: Boolean,
+    val figee: Boolean,
+)
+
+/**
+ * La frise d'aujourd'hui ou d'[hier] : ses [moments], le [titre] de la piste (« hier, lundi 21 », null aujourd'hui), le
+ * [lien] qui bascule d'un jour à l'autre (« Hier », « Aujourd'hui ») et la place de l'heure actuelle sur la piste de 6h à
+ * minuit, de 0 à 1 ([maintenant], null hier).
+ */
+data class FriseEtat(
+    val moments: List<MomentFrise>,
+    val hier: Boolean,
+    val titre: String?,
+    val lien: String,
+    val maintenant: Float?,
+)
 
 /**
  * Construit l'état de l'écran Aujourd'hui : la prise à afficher ([Prises.aAfficher]), null s'il n'y en a pas aujourd'hui.
  * [ordonnances] : toutes, archivées comprises, pour relire le libellé d'une prescription sortie du traitement.
  * [dessins] : le dessin de chaque prescription. [decochees] : par prise, les prescriptions décochées avant de la noter,
  * rangées par prise pour qu'une prescription décochée au midi ne le reste pas quand l'écran passe au soir.
+ * [choisie] : la prise touchée dans la frise, affichée tant qu'elle attend. [hier] : la frise montre la veille.
  */
 fun accueilEtat(
     prises: Prises,
@@ -91,14 +131,16 @@ fun accueilEtat(
     dessins: (LigneOrdonnance) -> DessinPrescription?,
     decochees: Map<PriseId, Set<LigneId>>,
     maintenant: LocalDateTime,
+    choisie: PriseId? = null,
+    hier: Boolean = false,
 ): AccueilEtat? {
-    val prise = prises.aAfficher(maintenant) ?: return null
+    val prise = prises.aAfficher(maintenant, choisie) ?: return null
     val lignes = ordonnances.liste.flatMap { it.lignes }.associateBy { it.id }
     val nonPrises = if (prise.estReglee) prise.nonPrises else decochees[prise.id].orEmpty()
     val momentMinuscule = prise.moment.libelle.lowercase()
     val nbPris = prise.prescriptions.count { it.ligne !in nonPrises }
     val allure = allure(prise, nonPrises, maintenant)
-    val duJour = prises.du(prise.date)
+    val duJour = prises.du(maintenant.date)
     return AccueilEtat(
         prise = prise.id,
         date = dateCourte(maintenant.date),
@@ -106,6 +148,8 @@ fun accueilEtat(
         moment = prise.moment.libelle,
         heure = heure(prise.heurePrevue),
         etiquette = allure.etiquette,
+        avantLHeure = prise.id == choisie && !prise.estArrivee(maintenant),
+        puis = prises.suivanteEnAttente(prise.id, maintenant)?.let { Puis(it.id, "${it.moment.libelle} ${heure(it.heurePrevue)}") },
         tuiles = prise.prescriptions.map { pp ->
             val ligne = lignes[pp.ligne]
             val unite = ligne?.unite ?: UniteLigne.AUTRE
@@ -117,9 +161,24 @@ fun accueilEtat(
         humeur = allure.humeur,
         libellePastille = allure.libellePastille,
         descriptionPastille = if (nbPris == 0) "Maintenir pour sauter la prise du $momentMinuscule" else "Maintenir pour noter la prise du $momentMinuscule",
-        frise = duJour.map { p -> momentFrise(p, p.id == prise.id, lignes, maintenant) },
+        frise = frise(prises, prise.id, hier, lignes, maintenant),
     )
 }
+
+private fun frise(prises: Prises, affichee: PriseId, hier: Boolean, lignes: Map<LigneId, LigneOrdonnance>, maintenant: LocalDateTime): FriseEtat {
+    val jour = if (hier) maintenant.date.minus(DatePeriod(days = 1)) else maintenant.date
+    val minutes = maintenant.hour * 60 + maintenant.minute
+    return FriseEtat(
+        moments = prises.du(jour).map { p -> momentFrise(p, p.id == affichee, lignes, maintenant) },
+        hier = hier,
+        titre = if (hier) "hier, ${jourDeLaSemaine(jour)} ${jour.day}" else null,
+        lien = if (hier) "Aujourd'hui" else "Hier",
+        maintenant = if (hier) null else ((minutes - DEBUT_PISTE_MIN).toFloat() / (24 * 60 - DEBUT_PISTE_MIN)).coerceIn(0f, 1f),
+    )
+}
+
+/** La piste de la frise commence à 6h. */
+private const val DEBUT_PISTE_MIN = 6 * 60
 
 /** Ce que le statut de la prise affichée décide sur l'écran : l'étiquette près de l'heure, et la pastille. */
 private data class Allure(val etiquette: Etiquette, val pastille: EtatPastille, val humeur: Humeur, val libellePastille: String)
@@ -136,7 +195,11 @@ private fun allure(prise: Prise, nonPrises: Set<LigneId>, maintenant: LocalDateT
         val total = prise.prescriptions.size
         val nbPris = total - nonPrises.size
         Allure(
-            etiquette = if (retard > 0) Etiquette.Retard("+${retardTexte(retard)}") else Etiquette.Aucune,
+            etiquette = when {
+                !prise.estArrivee(maintenant) -> Etiquette.Avance("dans ${ecart(minutesAvant(prise, maintenant))}")
+                retard > 0 -> Etiquette.Retard("+${retardTexte(retard)}")
+                else -> Etiquette.Aucune
+            },
             pastille = if (nonPrises.isEmpty()) EtatPastille.A_NOTER else EtatPastille.PARTIELLE,
             humeur = if (statut == StatutPrise.EN_RETARD) Humeur.INQUIETE else Humeur.ATTENTE,
             libellePastille = when {
@@ -164,7 +227,17 @@ private fun momentFrise(p: Prise, affichee: Boolean, lignes: Map<LigneId, LigneO
         StatutPrise.A_VENIR ->
             if (p.estArrivee(maintenant)) RondFrise.MAINTENANT to "à l'heure" else RondFrise.A_VENIR to "à venir"
     }
-    return MomentFrise(p.moment.libelle, heure(p.heurePrevue), detail, rond, affichee)
+    val figee = p.estFigee(maintenant)
+    return MomentFrise(
+        nom = p.moment.libelle,
+        heure = heure(p.heurePrevue),
+        detail = if (figee) "figée" else detail,
+        rond = rond,
+        affichee = affichee,
+        prise = p.id,
+        choisissable = p.enAttente(maintenant),
+        figee = figee,
+    )
 }
 
 /** Texte de la snackbar après avoir noté une [prise] : « Midi pris à 13h00 », « …, sans Ramipril » ou « Midi sauté ». */
@@ -178,6 +251,16 @@ fun messageConfirmation(prise: Prise, ordonnances: Ordonnances): String {
         else -> "${prise.moment.libelle} pris à ${heure(heureReelle.time)}, sans ${nonPrises.joinToString(", ") { lignes[it]?.libelle.orEmpty() }}"
     }
 }
+
+/** Minutes jusqu'à l'heure prévue d'une prise à venir. */
+private fun minutesAvant(prise: Prise, maintenant: LocalDateTime): Int {
+    val jours = maintenant.date.daysUntil(prise.date)
+    return jours * 24 * 60 + prise.heurePrevue.toSecondOfDay() / 60 - maintenant.time.toSecondOfDay() / 60
+}
+
+/** « 45 min », « 2 h », « 4 h 30 », « 1 h 05 ». */
+private fun ecart(minutes: Int) =
+    if (minutes < 60) "$minutes min" else "${minutes / 60} h" + if (minutes % 60 == 0) "" else " " + (minutes % 60).toString().padStart(2, '0')
 
 private fun retardTexte(minutes: Int) =
     if (minutes < 60) "$minutes min" else "${minutes / 60}h" + (minutes % 60).toString().padStart(2, '0')

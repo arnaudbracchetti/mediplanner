@@ -36,7 +36,7 @@ class AccueilCaptureTest {
     @Composable
     private fun Ecran(etat: AccueilEtat?, confirmation: String? = null) {
         Column(Modifier.fillMaxSize().background(Couleurs.JaunePastille)) {
-            Box(Modifier.weight(1f)) { AccueilEcran(etat, confirmation, {}, {}, {}, {}, {}) }
+            Box(Modifier.weight(1f)) { AccueilEcran(etat, confirmation, {}, {}, {}, {}, {}, {}, {}) }
             BarreNavigation(Onglet.AUJOURDHUI, Couleurs.JaunePastille, lignesEnStockBas = 1, onChoisir = {})
         }
     }
@@ -75,4 +75,23 @@ class AccueilCaptureTest {
             Ecran(ExemplePrises.etat(sautee, a1300), messageConfirmation(sautee.prise(midi)!!, ExemplePrises.ordonnances))
         }
     }
+
+    /** Soir et coucher attendent tous deux : « puis Coucher 21h30 » sous l'heure. */
+    @Test
+    fun priseSuivante() = capture("accueil-5-prise-suivante") {
+        Ecran(ExemplePrises.etat(ExemplePrises.soireeRapprochee, ExemplePrises.a(21, 40)))
+    }
+
+    /** Le soir touché dans la frise à 15h00 : « dans 4 h 30 » et l'avertissement avant l'heure. */
+    @Test
+    fun avantLHeure() = capture("accueil-6-avant-l-heure") {
+        Ecran(ExemplePrises.etat(ExemplePrises.matinNote, ExemplePrises.a(15), choisie = ExemplePrises.prise(Moment.SOIR)))
+    }
+
+    /** La frise basculée sur lundi 21, fond blanc, matin figé. */
+    @Test
+    fun hier() = capture("accueil-7-hier") {
+        Ecran(ExemplePrises.etat(ExemplePrises.avecHier, ExemplePrises.a(12, 20), hier = true))
+    }
 }
+

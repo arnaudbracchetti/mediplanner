@@ -84,6 +84,38 @@ object ExemplePrises {
     /** Le matin noté à 8h04, sans rien décocher. */
     val matinNote: Prises = journee.noter(prise(Moment.MATIN), emptySet(), a(8, 4)).prises
 
-    fun etat(prises: Prises, maintenant: LocalDateTime, decochees: Map<PriseId, Set<LigneId>> = emptyMap()) =
-        accueilEtat(prises, ordonnances, { dessins[it.id] }, decochees, maintenant)
+    val LUNDI = LocalDate(2026, 12, 21)
+
+    /**
+     * Lundi 21 puis mardi 22 : lundi, matin noté à 8h10, midi à 12h45 sans Ramipril, soir et coucher oubliés ; mardi,
+     * matin noté à 8h04.
+     */
+    val avecHier: Prises = run {
+        var n = 0
+        val ids = IdentifiantsDePrises { PriseId("h${++n}") }
+        val lundi = Prises().generer(ordonnances, HeuresReglees(), LocalDateTime(LUNDI, LocalTime(6, 0)), ids).prises
+        fun duLundi(p: Prises, m: Moment) = p.du(LUNDI).single { it.moment == m }.id
+        val notes = lundi.noter(duLundi(lundi, Moment.MATIN), emptySet(), LocalDateTime(LUNDI, LocalTime(8, 10))).prises
+            .let { it.noter(duLundi(it, Moment.MIDI), setOf(RAMIPRIL), LocalDateTime(LUNDI, LocalTime(12, 45))).prises }
+        val mardi = notes.generer(ordonnances, HeuresReglees(), a(6), ids).prises
+        mardi.noter(mardi.du(MARDI).single { it.moment == Moment.MATIN }.id, emptySet(), a(8, 4)).prises
+    }
+
+    /**
+     * Mardi, matin et midi notés, soir à 20h00 et coucher à 21h30 (comme dans le prototype de la frise) : à 21h40, les
+     * deux attendent.
+     */
+    val soireeRapprochee: Prises = run {
+        val heures = mapOf(Moment.SOIR to LocalTime(20, 0), Moment.COUCHER to LocalTime(21, 30))
+        val avancees = Prises(journee.liste.map { p -> heures[p.moment]?.takeIf { p.date == MARDI }?.let { p.copy(heurePrevue = it) } ?: p })
+        avancees.noter(prise(Moment.MATIN), emptySet(), a(8, 4)).prises.noter(prise(Moment.MIDI), emptySet(), a(12, 52)).prises
+    }
+
+    fun etat(
+        prises: Prises,
+        maintenant: LocalDateTime,
+        decochees: Map<PriseId, Set<LigneId>> = emptyMap(),
+        choisie: PriseId? = null,
+        hier: Boolean = false,
+    ) = accueilEtat(prises, ordonnances, { dessins[it.id] }, decochees, maintenant, choisie, hier)
 }

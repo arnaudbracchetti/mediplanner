@@ -227,6 +227,24 @@ class StatutTest {
     }
 }
 
+class FigeeTest {
+    private val midi = prise("midi", Moment.MIDI, 12, 30)
+
+    @Test
+    fun `une prise planifiée se modifie jusqu'à 24 h après son heure prévue, puis elle est figée`() {
+        assertEquals(le(MERCREDI, 12, 30), midi.modifiableJusqua)
+        assertEquals(false, midi.estFigee(le(MERCREDI, 12, 30)))
+        assertEquals(true, midi.estFigee(le(MERCREDI, 12, 31)))
+    }
+
+    @Test
+    fun `une prise créée après coup se modifie jusqu'à 24 h après sa création`() {
+        val rattrapee = midi.copy(creeeApresCoupLe = le(MERCREDI, 9))
+        assertEquals(false, rattrapee.estFigee(le(MERCREDI, 20)))
+        assertEquals(true, rattrapee.estFigee(le(LocalDate(2026, 12, 24), 9, 1)))
+    }
+}
+
 class NoterTest {
     @Test
     fun `noter garde l'heure actuelle et l'état de chaque prescription, et rend la prise modifiée`() {
@@ -300,4 +318,23 @@ class PriseAAfficherTest {
         assertEquals("coucher-hier", Prises(listOf(coucherHier, matin, demain)).affichee(mardi(0, 20)))
         assertEquals(null, Prises(listOf(demain)).affichee(mardi(9)))
     }
+
+    @Test
+    fun `une prise choisie dans la frise s'affiche tant qu'elle attend, même avant l'heure, sinon l'accueil reprend son ordre`() {
+        assertEquals("soir", jour.aAfficher(mardi(13), choisie = soir.id)?.id?.valeur)
+        assertEquals("matin", jour.aAfficher(mardi(9), choisie = matin.id)?.id?.valeur)
+        val soirNote = jour.noter(soir.id, emptySet(), mardi(13)).prises
+        assertEquals("midi", soirNote.aAfficher(mardi(13), choisie = soir.id)?.id?.valeur)
+        assertEquals("midi", jour.aAfficher(mardi(14), choisie = matin.id)?.id?.valeur)
+    }
+
+    @Test
+    fun `la suivante en attente est la plus ancienne autre prise arrivée ni réglée ni manquée, jamais une prise à venir`() {
+        val rapprochees = Prises(listOf(matin, prise("midi-tot", Moment.MIDI, 9), soir))
+        assertEquals("midi-tot", rapprochees.suivanteEnAttente(matin.id, mardi(9, 30))?.id?.valeur)
+        assertEquals("matin", rapprochees.suivanteEnAttente(soir.id, mardi(9, 30))?.id?.valeur)
+        assertEquals(null, jour.suivanteEnAttente(matin.id, mardi(8, 10)))
+        assertEquals(null, jour.suivanteEnAttente(midi.id, mardi(10, 30)))
+    }
 }
+

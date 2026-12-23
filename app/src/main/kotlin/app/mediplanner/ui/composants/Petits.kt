@@ -51,6 +51,7 @@ fun EtiquetteEtat(etiquette: Etiquette, modifier: Modifier = Modifier) {
         is Etiquette.Retard -> etiquette.texte to Couleurs.Corail
         is Etiquette.Pris -> etiquette.texte to Couleurs.Menthe
         is Etiquette.Neutre -> etiquette.texte to Couleurs.Papier
+        is Etiquette.Avance -> etiquette.texte to Couleurs.Blanc
     }
     Texte(
         texte,

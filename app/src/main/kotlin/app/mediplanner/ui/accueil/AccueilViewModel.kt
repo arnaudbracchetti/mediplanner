@@ -56,14 +56,16 @@ class AccueilViewModel(
     private val lecture = MutableStateFlow<Lecture?>(null)
     private val decochees = MutableStateFlow(emptyMap<PriseId, Set<LigneId>>())
     private val maintenant = MutableStateFlow(horloge())
+    private val choisie = MutableStateFlow<PriseId?>(null)
+    private val hier = MutableStateFlow(false)
     private val _confirmation = MutableStateFlow<String?>(null)
     private var masquage: Job? = null
     private var chargement: Job? = null
 
     val confirmation: StateFlow<String?> = _confirmation.asStateFlow()
 
-    val etat: StateFlow<AccueilEtat?> = combine(lecture, decochees, maintenant) { l, d, m ->
-        l?.let { accueilEtat(it.prises, it.ordonnances, { ligne -> it.dessins[ligne.id] }, d, m) }
+    val etat: StateFlow<AccueilEtat?> = combine(lecture, decochees, maintenant, choisie, hier) { l, d, m, c, h ->
+        l?.let { accueilEtat(it.prises, it.ordonnances, { ligne -> it.dessins[ligne.id] }, d, m, c, h) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Vrai une fois la première lecture faite : avant, l'écran ne dit pas encore « aucune prise ». */
@@ -101,6 +103,20 @@ class AccueilViewModel(
         decochees.value += prise to (if (ligne in lignes) lignes - ligne else lignes + ligne)
     }
 
+    /**
+     * Affiche la prise touchée dans la frise ou par « puis » : elle reste affichée tant qu'elle attend. Une prise réglée
+     * ou manquée ne se choisit pas : sa feuille « Modifier » viendra avec le ticket « Modifier ou annuler une prise ».
+     */
+    fun choisir(prise: PriseId) {
+        maintenant.value = horloge()
+        choisie.value = prise
+    }
+
+    /** Bascule la frise sur la veille, ou revient à aujourd'hui. */
+    fun basculerJour() {
+        hier.value = !hier.value
+    }
+
     /** Note la prise affichée à l'heure actuelle, sans les prescriptions décochées ; tout décoché, elle est sautée. */
     fun noter() {
         val l = lecture.value ?: return
@@ -110,6 +126,7 @@ class AccueilViewModel(
         val r = l.prises.noter(id, decochees.value[id].orEmpty(), a)
         lecture.value = l.copy(prises = r.prises)
         decochees.value -= id
+        choisie.value = null
         maintenant.value = a
         _confirmation.value = messageConfirmation(r.prises.prise(id)!!, l.ordonnances)
         masquage?.cancel()
