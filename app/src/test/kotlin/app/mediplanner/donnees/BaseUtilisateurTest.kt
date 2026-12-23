@@ -1195,6 +1195,26 @@ class BaseUtilisateurTest {
     }
 
     @Test
+    fun `les jours rattrapés se relisent en prises créées après coup, avec la dernière génération et le nombre à annoncer, remis à zéro une fois annoncé`() {
+        val base = BaseUtilisateur(context, nom = null)
+        ordonnanceAvecRamipril(base)
+        base.genererPrises(LocalDateTime(2026, 12, 22, 7, 0))
+
+        // le téléphone revient jeudi à 21h : mardi et mercredi étaient couverts, le soir de jeudi est rattrapé
+        val jeudi = LocalDateTime(2026, 12, 24, 21, 0)
+        val generees = base.genererPrises(jeudi)
+
+        val relues = base.lirePrises(LocalDate(2026, 12, 22))
+        assertEquals(LocalDate(2026, 12, 24), relues.derniereGeneration)
+        assertEquals(1, relues.aAnnoncer)
+        assertEquals(listOf(jeudi), relues.liste.mapNotNull { it.creeeApresCoupLe })
+        assertEquals(generees, base.lirePrises(LocalDate(2026, 12, 23)))
+
+        base.executerPrises(relues.annonceFaite().effets)
+        assertEquals(0, base.genererPrises(jeudi).aAnnoncer)
+    }
+
+    @Test
     fun `une ordonnance archivée retire ses prises à venir à la génération suivante`() {
         val base = BaseUtilisateur(context, nom = null)
         val ordonnances = ordonnanceAvecRamipril(base)

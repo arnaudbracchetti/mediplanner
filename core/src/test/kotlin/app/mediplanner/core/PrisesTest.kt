@@ -311,3 +311,64 @@ class PriseAAfficherTest {
         assertEquals(null, Prises(listOf(demain)).affichee(mardi(9)))
     }
 }
+
+class FenetreDeModificationTest {
+    private val midi = prise("midi", Moment.MIDI, 12, 30)
+
+    @Test
+    fun `une prise planifiée reste modifiable jusqu'à 24 h après son heure prévue, puis elle est figée`() {
+        assertEquals(le(MERCREDI, 12, 30), midi.modifiableJusqua)
+        assertEquals(true, midi.estModifiable(le(MERCREDI, 12, 29)))
+        assertEquals(false, midi.estModifiable(le(MERCREDI, 12, 30)))
+    }
+
+    @Test
+    fun `une prise créée après coup reste modifiable 24 h après sa création, et non après son heure prévue`() {
+        val rattrapee = midi.copy(creeeApresCoupLe = le(MERCREDI, 9))
+        assertEquals(le(LocalDate(2026, 12, 24), 9), rattrapee.modifiableJusqua)
+        assertEquals(true, rattrapee.estModifiable(le(LocalDate(2026, 12, 24), 8, 59)))
+        assertEquals(false, rattrapee.estModifiable(le(LocalDate(2026, 12, 24), 9)))
+    }
+}
+
+class RattrapageTest {
+    private val heures = HeuresReglees()
+    private val ramiprilMatinEtSoir = Ordonnances(listOf(ordonnance(ligne("ramipril", Moment.MATIN to UN, Moment.SOIR to UN))))
+    private val lundi = LocalDate(2026, 12, 21)
+
+    /** Générées lundi à 7h, pour lundi et mardi ; puis le téléphone s'éteint. */
+    private fun genereesLundi() = Prises().generer(ramiprilMatinEtSoir, heures, le(lundi, 7), identifiants()).prises
+
+    @Test
+    fun `un jour sans génération est rattrapé, ses prises passées sont créées après coup, manquées et à annoncer`() {
+        val r = genereesLundi().generer(ramiprilMatinEtSoir, heures, le(MERCREDI, 9), identifiants())
+        val rattrapees = r.prises.liste.filter { it.creeeApresCoupLe != null }
+        assertEquals(listOf("23 Matin"), rattrapees.map { "${it.date.dayOfMonth} ${it.moment.libelle}" })
+        assertEquals(StatutPrise.MANQUEE, rattrapees.single().statut(le(MERCREDI, 9)))
+        assertEquals(1, r.prises.aAnnoncer)
+        assertEquals(true, Effet.PrisesAAnnoncer(1) in r.effets)
+    }
+
+    @Test
+    fun `une prise créée à temps dont l'heure passe pendant que le téléphone est éteint n'est pas créée après coup`() {
+        val r = genereesLundi().generer(ramiprilMatinEtSoir, heures, le(MARDI, 21), identifiants())
+        val matinMardi = r.prises.du(MARDI).single { it.moment == Moment.MATIN }
+        assertEquals(null, matinMardi.creeeApresCoupLe)
+        assertEquals(StatutPrise.MANQUEE, matinMardi.statut(le(MARDI, 21)))
+        assertEquals(0, r.prises.aAnnoncer)
+        assertEquals(false, r.effets.any { it is Effet.PrisesAAnnoncer })
+    }
+
+    @Test
+    fun `les prises rattrapées s'ajoutent à celles pas encore annoncées, et l'annonce faite les remet à zéro`() {
+        val mercredi = genereesLundi().generer(ramiprilMatinEtSoir, heures, le(MERCREDI, 9), identifiants()).prises
+        // l'accueil n'a pas annoncé mercredi ; le téléphone se rallume vendredi à 9h : jeudi était couvert, vendredi matin est rattrapé
+        val vendredi = mercredi.generer(ramiprilMatinEtSoir, heures, le(LocalDate(2026, 12, 25), 9), identifiants())
+        assertEquals(2, vendredi.prises.aAnnoncer)
+        assertEquals(true, Effet.PrisesAAnnoncer(2) in vendredi.effets)
+        val annoncee = vendredi.prises.annonceFaite()
+        assertEquals(0, annoncee.prises.aAnnoncer)
+        assertEquals(listOf<Effet>(Effet.PrisesAAnnoncer(0)), annoncee.effets)
+        assertEquals(emptyList(), annoncee.prises.annonceFaite().effets)
+    }
+}

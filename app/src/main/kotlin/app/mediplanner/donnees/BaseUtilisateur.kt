@@ -557,9 +557,12 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (effets.any { it is Effet.MouvementAjoute }) apresChangement?.invoke()
     }
 
-    /** Les prises planifiées depuis le jour [depuis], et le jour de la dernière génération. */
-    internal fun lirePrises(depuis: LocalDate): Prises =
-        Prises(lirePrises("p.nature = ? AND p.date >= ?", arrayOf(NATURE_PRISE_PLANIFIEE, depuis.toString())), lireReglage(REGLAGE_DERNIERE_GENERATION)?.let(LocalDate::parse))
+    /** Les prises planifiées depuis le jour [depuis], le jour de la dernière génération et le nombre de prises rattrapées à annoncer. */
+    internal fun lirePrises(depuis: LocalDate): Prises = Prises(
+        lirePrises("p.nature = ? AND p.date >= ?", arrayOf(NATURE_PRISE_PLANIFIEE, depuis.toString())),
+        lireReglage(REGLAGE_DERNIERE_GENERATION)?.let(LocalDate::parse),
+        lireReglage(REGLAGE_PRISES_A_ANNONCER)?.toInt() ?: 0,
+    )
 
     override fun prisesDuJournal(ligne: LigneId): List<Prise> = lirePrises(
         "p.id IN (SELECT prise_id FROM mouvement WHERE prise_id IS NOT NULL AND (ligne_id = ? OR vers_ligne_id = ?))",
@@ -1086,6 +1089,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                 is Effet.PriseModifiee -> modifier(db, effet.prise)
                 is Effet.PriseSupprimee -> db.delete("prise", "id = ?", arrayOf(effet.prise.valeur))
                 is Effet.PrisesGenerees -> ecrireReglage(db, REGLAGE_DERNIERE_GENERATION, effet.le.toString())
+                is Effet.PrisesAAnnoncer -> ecrireReglage(db, REGLAGE_PRISES_A_ANNONCER, effet.nombre.toString())
                 is Effet.BoiteEntree -> inserer(db, effet.boite)
                 is Effet.BoiteModifiee -> modifier(db, effet.boite)
                 is Effet.MouvementAjoute -> inserer(db, effet.mouvement)
@@ -1340,6 +1344,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         private const val VERSION = 21
         private const val NATURE_PRISE_PLANIFIEE = "PLANIFIEE"
         private const val REGLAGE_DERNIERE_GENERATION = "prises_derniere_generation"
+        private const val REGLAGE_PRISES_A_ANNONCER = "prises_a_annoncer"
         private const val ASPECT_SPECIALITE = "SPECIALITE"
         private const val ASPECT_PRODUIT = "PRODUIT"
         private const val AFFECTATION_MEMORISEE = "MEMORISEE"
