@@ -34,6 +34,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
 import app.mediplanner.ui.theme.Coins
@@ -94,17 +95,24 @@ private fun Bouton(
  * [description] remplace le texte pour la lecture d'écran, pour nommer ce sur quoi porte l'action.
  */
 @Composable
-fun BoutonLien(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, description: String = texte) {
+fun BoutonLien(
+    texte: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    description: String = texte,
+    style: TextStyle = Typo.action,
+    hauteurMin: Dp = 48.dp,
+) {
     Box(
         modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = hauteurMin)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.CenterStart,
     ) {
         Texte(
             texte,
-            Typo.action,
+            style,
             Modifier.drawBehind {
                 val y = size.height + 1.dp.toPx()
                 drawLine(Couleurs.Encre, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx())

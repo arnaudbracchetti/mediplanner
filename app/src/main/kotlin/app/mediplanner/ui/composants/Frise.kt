@@ -2,6 +2,11 @@ package app.mediplanner.ui.composants
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +29,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
+import app.mediplanner.core.PriseId
+import app.mediplanner.ui.accueil.FriseEtat
 import app.mediplanner.ui.accueil.MomentFrise
 import app.mediplanner.ui.accueil.RondFrise
 import app.mediplanner.ui.theme.Couleurs
@@ -32,34 +39,72 @@ import app.mediplanner.ui.theme.Typo
 import app.mediplanner.ui.theme.encre
 
 /**
- * Frise de la journée : un rond par prise du jour, dans l'ordre des moments, avec le moment, l'heure prévue et ce qui s'est
+ * Frise de la journée (prototype frise-modification, variante A) : un rond par prise du jour, dans l'ordre des moments, avec le moment, l'heure prévue et ce qui s'est
  * passé. Menthe + coche = effectuée, moitié menthe moitié orange = en partie, corail = à l'heure ou en retard, encre + « ! »
  * = manquée, pointillé + croix = sautée, blanc = à venir. La prise affichée sur l'accueil est entourée de citron. Un moment
- * sans prise ce jour-là n'a pas de rond. Chaque état est aussi dit en mots aux lecteurs d'écran.
+ * sans prise ce jour-là n'a pas de rond ; une prise figée est atténuée. Chaque état est aussi dit en mots aux lecteurs d'écran.
+ *
+ * Toucher une prise qui attend l'affiche sur l'accueil ([onChoisir]). Sous les ronds, la piste en pointillé de 6h à minuit
+ * porte un trait corail à l'heure actuelle, et à son bout le lien qui bascule sur la veille et revient ([onBasculerJour]).
+ * Hier, la frise passe sur fond blanc et la piste dit le jour.
  */
 @Composable
-fun Frise(moments: List<MomentFrise>, modifier: Modifier = Modifier) {
-    Row(
+fun Frise(frise: FriseEtat, onChoisir: (PriseId) -> Unit, onBasculerJour: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
         modifier
             .fillMaxWidth()
-            .encre(Couleurs.Papier, ombre = Ombre(4.dp, 5.dp), graine = 11)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .encre(if (frise.hier) Couleurs.Blanc else Couleurs.Papier, ombre = Ombre(4.dp, 5.dp), graine = 11)
+            .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
     ) {
-        moments.forEach { m ->
-            Column(
-                Modifier.weight(1f).clearAndSetSemantics {
-                    contentDescription = "${m.nom} ${m.heure}, ${enMots(m.rond)}, ${m.detail}" + if (m.affichee) ", affichée" else ""
-                },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Rond(m.rond, m.affichee)
-                Texte(m.nom, Typo.caption.copy(fontWeight = FontWeight(700)))
-                Texte(m.heure, Typo.handXs)
-                Texte(m.detail, Typo.handXs.copy(textAlign = TextAlign.Center), maxLignes = 2)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (frise.moments.isEmpty()) {
+                Texte("Aucune prise ce jour-là.", Typo.handSm, Modifier.padding(horizontal = 6.dp, vertical = 8.dp))
+            }
+            frise.moments.forEach { m -> Moment(m, onChoisir, Modifier.weight(1f)) }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Piste(frise, Modifier.weight(1f).padding(horizontal = 6.dp))
+            BoutonLien(frise.lien, onBasculerJour, Modifier.padding(horizontal = 4.dp), style = Typo.caption, hauteurMin = 40.dp)
+        }
+    }
+}
+
+@Composable
+private fun Moment(m: MomentFrise, onChoisir: (PriseId) -> Unit, modifier: Modifier) {
+    Column(
+        modifier
+            .then(if (m.choisissable) Modifier.clickable(role = Role.Button, onClickLabel = "afficher") { onChoisir(m.prise) } else Modifier)
+            .clearAndSetSemantics {
+                contentDescription = "${m.nom} ${m.heure}, ${enMots(m.rond)}, ${m.detail}" + if (m.affichee) ", affichée" else ""
+                if (m.choisissable) onClick("afficher") { onChoisir(m.prise); true }
+            }
+            .alpha(if (m.figee) 0.45f else 1f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Rond(m.rond, m.affichee)
+        Texte(m.nom, Typo.caption.copy(fontWeight = FontWeight(700)))
+        Texte(m.heure, Typo.handXs)
+        Texte(m.detail, Typo.handXs.copy(textAlign = TextAlign.Center), maxLignes = 2)
+    }
+}
+
+/** Piste en pointillé de 6h à minuit : le jour affiché (hier) ou le trait corail de l'heure actuelle. */
+@Composable
+private fun Piste(frise: FriseEtat, modifier: Modifier) {
+    Box(modifier.height(30.dp)) {
+        Canvas(Modifier.matchParentSize()) {
+            val y = 11.dp.toPx()
+            drawLine(
+                Couleurs.Encre.copy(alpha = 0.45f), Offset(0f, y), Offset(size.width, y), 2.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
+            )
+            frise.maintenant?.let { f ->
+                val x = f * size.width
+                drawLine(Couleurs.Corail, Offset(x, 0f), Offset(x, 22.dp.toPx()), 2.5.dp.toPx())
             }
         }
+        frise.titre?.let { Texte(it, Typo.handXs, Modifier.padding(top = 15.dp).alpha(0.78f), maxLignes = 1) }
     }
 }
 

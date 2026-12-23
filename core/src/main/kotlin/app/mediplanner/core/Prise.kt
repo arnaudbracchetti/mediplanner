@@ -191,12 +191,14 @@ data class Prises(val liste: List<Prise> = emptyList(), val derniereGeneration: 
 
     /**
      * La prise à montrer sur l'accueil :
+     * 0. la prise [choisie] dans la frise, tant qu'elle attend d'être notée (avant l'heure comprise) ;
      * 1. la plus ancienne dont l'heure est arrivée, ni réglée ni manquée ;
      * 2. sinon la dernière réglée du jour, jusqu'à l'heure de la suivante ;
      * 3. sinon la prochaine du jour à venir ;
      * 4. sinon la dernière réglée du jour, sinon la première du jour. Null sans prise aujourd'hui.
      */
-    fun aAfficher(maintenant: LocalDateTime): Prise? {
+    fun aAfficher(maintenant: LocalDateTime, choisie: PriseId? = null): Prise? {
+        choisie?.let(::prise)?.takeIf { it.enAttente(maintenant) }?.let { return it }
         val triees = liste.sortedBy { it.prevue }
         triees.firstOrNull { it.estArrivee(maintenant) && it.enAttente(maintenant) }?.let { return it }
         val duJour = triees.filter { it.date == maintenant.date }
@@ -207,6 +209,13 @@ data class Prises(val liste: List<Prise> = emptyList(), val derniereGeneration: 
         }
         return duJour.firstOrNull { !it.estReglee && !it.estArrivee(maintenant) } ?: reglee ?: duJour.firstOrNull()
     }
+
+    /**
+     * L'autre prise qui attend, après la prise [affichee] sur l'accueil : la plus ancienne dont l'heure est arrivée, ni
+     * réglée ni manquée (« puis Coucher 22h30 »). Une prise à venir n'attend pas encore : null s'il n'y en a pas d'autre.
+     */
+    fun suivanteEnAttente(affichee: PriseId, maintenant: LocalDateTime): Prise? =
+        liste.sortedBy { it.prevue }.firstOrNull { it.id != affichee && it.estArrivee(maintenant) && it.enAttente(maintenant) }
 
     /**
      * Note la prise [id] à l'heure [maintenant] : les prescriptions des lignes [nonPrises] ne sont pas prises, les autres

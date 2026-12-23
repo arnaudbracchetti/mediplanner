@@ -35,6 +35,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
 import app.mediplanner.core.LigneId
+import app.mediplanner.core.PriseId
+import app.mediplanner.ui.composants.BoutonLien
+import app.mediplanner.ui.composants.FormeEtiquette
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import app.mediplanner.ui.composants.BoutonIcone
 import app.mediplanner.ui.composants.BoutonPetit
 import app.mediplanner.ui.composants.Confirmation
@@ -56,6 +64,8 @@ fun AccueilEcran(
     onBasculer: (LigneId) -> Unit,
     onNoter: () -> Unit,
     onModifier: () -> Unit,
+    onChoisir: (PriseId) -> Unit,
+    onBasculerJour: () -> Unit,
     onOrdonnances: () -> Unit,
     onReglages: () -> Unit,
     modifier: Modifier = Modifier,
@@ -75,7 +85,7 @@ fun AccueilEcran(
                 Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 6.dp, end = 8.dp),
             )
         } else {
-            Contenu(etat, onBasculer, onNoter, onOrdonnances, onReglages, onFermerAnnonce)
+            Contenu(etat, onBasculer, onNoter, onChoisir, onBasculerJour, onOrdonnances, onReglages, onFermerAnnonce)
         }
         Confirmation(
             confirmation,
@@ -91,6 +101,8 @@ private fun Contenu(
     etat: AccueilEtat,
     onBasculer: (LigneId) -> Unit,
     onNoter: () -> Unit,
+    onChoisir: (PriseId) -> Unit,
+    onBasculerJour: () -> Unit,
     onOrdonnances: () -> Unit,
     onReglages: () -> Unit,
     onFermerAnnonce: () -> Unit,
@@ -117,6 +129,13 @@ private fun Contenu(
                     Texte("${etat.heure} · ", Typo.hand)
                     EtiquetteEtat(etat.etiquette)
                 }
+                etat.puis?.let { puis ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Texte("puis ", Typo.handSm)
+                        BoutonLien(puis.texte, { onChoisir(puis.prise) }, description = "puis ${puis.texte}, afficher", style = Typo.handSm, hauteurMin = 40.dp)
+                    }
+                }
+                if (etat.avantLHeure) AvantLHeure(Modifier.padding(top = 6.dp))
             }
             Pastille(
                 etat = etat.pastille,
@@ -135,11 +154,30 @@ private fun Contenu(
             Modifier.fillMaxWidth().padding(top = 10.dp),
             maxLignes = 1,
         )
-        Frise(etat.frise, Modifier.padding(top = 6.dp))
+        Frise(etat.frise, onChoisir, onBasculerJour, Modifier.padding(top = 6.dp))
         LienOrdonnances(onOrdonnances, Modifier.align(Alignment.CenterHorizontally).padding(top = 20.dp))
         // place pour la snackbar quand elle recouvre le bas
         Spacer(Modifier.height(72.dp))
     }
+}
+
+/** Sous l'heure d'une prise choisie avant l'heure : la noter maintenant coupe ses rappels. Cadre en pointillé, comme le prototype. */
+@Composable
+private fun AvantLHeure(modifier: Modifier = Modifier) {
+    Texte(
+        "Avant l'heure : pas de rappel pour celle-ci.",
+        Typo.handSm,
+        modifier
+            .background(Couleurs.Papier, FormeEtiquette)
+            .drawBehind {
+                drawRoundRect(
+                    Couleurs.Encre,
+                    cornerRadius = CornerRadius(8.dp.toPx()),
+                    style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx()))),
+                )
+            }
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
 }
 
 /** Bandeau d'information pervenche : les prises créées après coup, annoncées une fois, jusqu'à « OK ». */
