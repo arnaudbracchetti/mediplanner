@@ -40,7 +40,7 @@ import app.mediplanner.ui.theme.Typo
 import app.mediplanner.ui.theme.encre
 
 /**
- * Écran Réglages, ouvert depuis l'en-tête d'Aujourd'hui. Une section par réglage : « Heures des moments » ([heures], null
+ * Écran Réglages, ouvert depuis l'en-tête d'Aujourd'hui. Une section par réglage : « Heures des prises » ([heures], null
  * tant qu'elles ne sont pas lues, gestes dans [actionsHeures]), « Stock », puis « Base médicaments ».
  * Sans état : tout vient de [etat] (null tant que les réglages ne sont pas lus) ; [onMettreAJour] lance une vérification
  * de la base, [onMoinsSeuil] et [onPlusSeuil] changent le seuil de couverture, [onMoinsHorizon] et [onPlusHorizon] l'horizon de

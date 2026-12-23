@@ -12,7 +12,7 @@ import kotlinx.datetime.LocalTime
 data class HeureMoment(val moment: Moment, val libelle: String, val heure: String, val valeur: LocalTime)
 
 /**
- * La section « Heures des moments » : les heures [habituelles], l'interrupteur « Autres heures certains jours » et ce qu'il
+ * La section « Heures des prises » : les heures [habituelles], l'interrupteur « Autres heures certains jours » et ce qu'il
  * fait ; activé, les [jours] à cocher et les heures [alternatives] (listes vides sinon). [message] : pourquoi la dernière
  * heure choisie a été refusée, null sinon.
  */
@@ -28,7 +28,7 @@ data class SectionHeures(
 /** La dernière heure choisie pour le [moment], refusée parce qu'elle cassait l'ordre des moments ; [alternative] : dans le jeu alternatif. */
 data class RefusHeure(val moment: Moment, val alternative: Boolean)
 
-/** La section « Heures des moments » depuis les [heures] réglées, et le [refus] de la dernière heure choisie s'il y en a un. */
+/** La section « Heures des prises » depuis les [heures] réglées, et le [refus] de la dernière heure choisie s'il y en a un. */
 fun sectionHeures(heures: HeuresReglees, refus: RefusHeure? = null): SectionHeures {
     val alternatives = heures.alternatives
     return SectionHeures(

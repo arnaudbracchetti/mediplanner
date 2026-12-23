@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Capture de l'écran Réglages, de sa section « Heures des moments » et de sa section « Base médicaments ».
+ * Capture de l'écran Réglages, de sa section « Heures des prises » et de sa section « Base médicaments ».
  * Enregistrer : ./gradlew :app:recordRoborazziDebug ; vérifier : ./gradlew :app:verifyRoborazziDebug
  */
 @RunWith(RobolectricTestRunner::class)

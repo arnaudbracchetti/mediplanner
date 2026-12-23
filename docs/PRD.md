@@ -203,7 +203,7 @@ Hors V1 (voir §10).
 
 ### 7.8 Réglages et données
 
-- **REG-1** Heures des moments (heures habituelles, et heures alternatives certains jours), seuils d'alerte, horizon de la liste pharmacie. Les délais d'escalade ne se règlent pas en V1.
+- **REG-1** Heures des prises (heures habituelles, et heures alternatives certains jours), seuils d'alerte, horizon de la liste pharmacie. Les délais d'escalade ne se règlent pas en V1.
 - **REG-2** Verrouillage de l'appli par empreinte ou code, en option, désactivé par défaut.
 - **REG-3** Export et import manuels de toutes les données dans un fichier.
 - **REG-4** Sauvegarde automatique Android (compte Google de l'utilisateur) activée.

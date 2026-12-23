@@ -25,9 +25,20 @@ data class AspectsConnus(val aspects: Aspects = Aspects(), val specialites: Spec
  */
 data class DessinProduit(val produit: ProduitId, val silhouette: Silhouette, val aspect: Aspect?, val action: String)
 
-/** La silhouette en pointillé de la vignette : celle du premier produit en stock de la prescription sans aspect, null sinon. */
-internal fun silhouetteSansAspect(stock: Stock, ligne: LigneOrdonnance, aspects: AspectsConnus): Silhouette? =
-    aspects.aspects.sansAspect(stock, ligne.id, aspects.specialites).firstOrNull()?.let { silhouetteDe(uniteProduit(stock, it.id, ligne)) }
+/** Le dessin de la vignette d'une prescription : la [silhouette], en pointillé quand l'[aspect] manque. */
+data class DessinCarte(val silhouette: Silhouette, val aspect: Aspect?)
+
+/**
+ * Le dessin de la vignette : la silhouette en pointillé du premier produit en stock sans aspect, pour signaler ce qui reste à
+ * régler ; sinon l'aspect du produit de la boîte qui sera décomptée (§8.5) ; rien sans boîte.
+ */
+internal fun dessinCarte(stock: Stock, ligne: LigneOrdonnance, aspects: AspectsConnus): DessinCarte? {
+    aspects.aspects.sansAspect(stock, ligne.id, aspects.specialites).firstOrNull()
+        ?.let { return DessinCarte(silhouetteDe(uniteProduit(stock, it.id, ligne)), null) }
+    val produit = stock.boiteSource(ligne.id)?.let { stock.produit(it.produit) } ?: return null
+    val aspect = aspects.de(produit) ?: return DessinCarte(silhouetteDe(uniteProduit(stock, produit.id, ligne)), null)
+    return DessinCarte(aspect.silhouette, aspect)
+}
 
 internal fun dessinProduit(stock: Stock, produit: ProduitId, ligne: LigneOrdonnance, aspects: AspectsConnus): DessinProduit? {
     val p = stock.produit(produit) ?: return null

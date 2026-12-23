@@ -10,7 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** La section « Heures des moments » des réglages, mise en mots depuis les heures réglées. */
+/** La section « Heures des prises » des réglages, mise en mots depuis les heures réglées. */
 class HeuresDesMomentsEtatTest {
     @Test
     fun `sans réglage, quatre moments à leur heure par défaut, et pas d'autres heures`() {

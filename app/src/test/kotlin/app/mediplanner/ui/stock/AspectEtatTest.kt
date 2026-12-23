@@ -75,13 +75,40 @@ class AspectEtatTest {
             .let { it.reste + it.alerte?.cartes.orEmpty() }.single { it.ligne == ligne }
 
     @Test
-    fun `la vignette porte la silhouette en pointillé du produit en stock sans aspect, plus rien une fois l'aspect réglé`() {
-        assertEquals(Silhouette.DeForme(Forme.OVALE), carte(Aspects(), RAMIPRIL.id).sansAspect)
-        assertEquals(Silhouette.DePictogramme(Pictogramme.FLACON), carte(Aspects(), SIROP.id).sansAspect)
+    fun `la vignette porte la silhouette en pointillé tant qu'un produit en stock n'a pas d'aspect, puis le dessin de la boîte décomptée`() {
+        assertEquals(DessinCarte(Silhouette.DeForme(Forme.OVALE), null), carte(Aspects(), RAMIPRIL.id).dessin)
+        assertEquals(DessinCarte(Silhouette.DePictogramme(Pictogramme.FLACON), null), carte(Aspects(), SIROP.id).dessin)
 
         // réglé sur l'autre conditionnement de la même spécialité
         val regle = Aspects().corriger(BIOGARAN_90, ROSE, SPECIALITES).aspects
-        assertNull(carte(regle, RAMIPRIL.id).sansAspect)
+        assertEquals(DessinCarte(Silhouette.DeForme(Forme.ROND), ROSE), carte(regle, RAMIPRIL.id).dessin)
+    }
+
+    @Test
+    fun `quand tous les produits ont un aspect, la vignette dessine celui de la boîte qui sera décomptée`() {
+        val triatec = Produit("3400930000052", "Triatec 5 mg", "plaquette(s) de 30 comprimé(s)", 30)
+        val jaune = Aspect(Silhouette.DeForme(Forme.OVALE), Teinte.JAUNE)
+        // l'entamée passe avant la fermée entrée plus tôt (§8.5)
+        val entamee = Boite(BoiteId("b3"), triatec.id, RAMIPRIL.id, Quantite.unites(30), Quantite.unites(12), StatutBoite.ENTAMEE, LocalDate(2026, 12, 10))
+        val stock = STOCK.copy(
+            produits = STOCK.produits + triatec,
+            equivalences = STOCK.equivalences + Equivalence(triatec.id, RAMIPRIL.id, Quantite.unites(1)),
+            boites = STOCK.boites + entamee,
+        )
+        val specialites = SpecialitesDesProduits(SPECIALITES.cis + (triatec.id to "60002222"))
+        val aspects = Aspects().corriger(BIOGARAN_30, ROSE, specialites).aspects.corriger(triatec, jaune, specialites).aspects
+
+        val carte = ongletStock(ORDONNANCES, stock, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT, AspectsConnus(aspects, specialites))
+            .let { it.reste + it.alerte?.cartes.orEmpty() }.single { it.ligne == RAMIPRIL.id }
+        assertEquals(DessinCarte(Silhouette.DeForme(Forme.OVALE), jaune), carte.dessin)
+    }
+
+    @Test
+    fun `une prescription sans boîte n'a pas de dessin sur sa vignette`() {
+        val vide = STOCK.copy(boites = emptyList())
+        val carte = ongletStock(ORDONNANCES, vide, AUJOURDHUI, SeuilCouverture.PAR_DEFAUT, AspectsConnus(Aspects(), SPECIALITES))
+            .let { it.reste + it.alerte?.cartes.orEmpty() }.single { it.ligne == RAMIPRIL.id }
+        assertNull(carte.dessin)
     }
 
     @Test

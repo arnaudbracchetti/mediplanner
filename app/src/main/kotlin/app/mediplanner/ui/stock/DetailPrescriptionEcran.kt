@@ -116,8 +116,8 @@ fun DetailPrescriptionEcran(
                 etat.aucuneBoite?.let { Texte(it, Typo.hand, Modifier.padding(bottom = 12.dp)) }
                 etat.produits.forEachIndexed { p, groupe ->
                     Row(Modifier.padding(top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        groupe.dessin?.let { DessinDuProduit(it, groupe.nom, gestes.onAspect) }
-                        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
+                        groupe.dessin?.let { DessinDuProduit(it, groupe.nom, p, gestes.onAspect) }
+                        Column(Modifier.weight(1f).padding(start = if (groupe.dessin != null) 12.dp else 0.dp).semantics(mergeDescendants = true) { heading() }) {
                             Texte(groupe.nom, Typo.item)
                             groupe.ratio?.let { Texte(it, Typo.label, Modifier.padding(top = 2.dp)) }
                         }
@@ -143,17 +143,23 @@ fun DetailPrescriptionEcran(
     }
 }
 
-/** Le dessin du produit, ou sa silhouette en pointillé ; le toucher ouvre « Choisir son aspect ». */
+/**
+ * Le dessin du produit, ou sa silhouette en pointillé, dans un petit cadre qui s'enfonce sous le doigt, comme les cartes :
+ * le toucher ouvre « Choisir son aspect ».
+ */
 @Composable
-private fun DessinDuProduit(d: DessinProduit, nom: String, onAspect: (ProduitId) -> Unit) {
+private fun DessinDuProduit(d: DessinProduit, nom: String, graine: Int, onAspect: (ProduitId) -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
+    val appuye by interactions.collectIsPressedAsState()
     Box(
         Modifier
-            .size(48.dp)
-            .clickable(role = Role.Button) { onAspect(d.produit) }
+            .size(60.dp)
+            .encre(Couleurs.Blanc, Coins.Etiquette, Ombre.Petite, graine = graine + 40, enfoncement = { if (appuye) 1f else 0f })
+            .clickable(interactions, indication = null, role = Role.Button) { onAspect(d.produit) }
             .semantics { contentDescription = "${d.action} : $nom" },
         contentAlignment = Alignment.Center,
     ) {
-        DessinAspect(d.silhouette, d.aspect, Modifier.size(34.dp))
+        DessinAspect(d.silhouette, d.aspect, Modifier.size(42.dp))
     }
 }
 

@@ -14,7 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.fail
 
-/** La section « Heures des moments » lit les heures réglées à l'ouverture et enregistre chaque heure permise. */
+/** La section « Heures des prises » lit les heures réglées à l'ouverture et enregistre chaque heure permise. */
 @RunWith(RobolectricTestRunner::class)
 class HeuresDesMomentsViewModelTest {
     private val depot = object : DepotHeuresDesMoments {

@@ -425,7 +425,7 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
     private fun imprecision(besoin: Quantite) = Quantite.milliemes(besoin.milliemes / 1000 + 1)
 
     /** La boîte où se fait la prise (§8.5) : l'entamée qui contient le moins d'unités ; sinon la fermée entrée en premier. */
-    private fun boiteSource(ligne: LigneId): Boite? {
+    fun boiteSource(ligne: LigneId): Boite? {
         val enStock = boitesEnStock(ligne)
         return enStock.filter { it.statut == StatutBoite.ENTAMEE }.minByOrNull { it.unitesRestantes }
             ?: enStock.filter { it.statut == StatutBoite.FERMEE }.minByOrNull { it.entreeLe }

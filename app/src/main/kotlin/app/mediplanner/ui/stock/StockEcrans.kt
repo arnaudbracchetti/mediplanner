@@ -154,8 +154,11 @@ private fun Carte(carte: CarteStock, graine: Int, modifier: Modifier = Modifier,
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // un produit en stock sans aspect : sa silhouette en pointillé, sans badge ni compteur
-            carte.sansAspect?.let { DessinAspect(it, null, Modifier.padding(bottom = 2.dp).size(22.dp).semantics { contentDescription = "aspect à régler" }) }
+            // le comprimé de la boîte décomptée ; en pointillé tant qu'un produit en stock n'a pas d'aspect, sans badge ni compteur
+            carte.dessin?.let { d ->
+                val decrit = if (d.aspect == null) Modifier.semantics { contentDescription = "aspect à régler" } else Modifier
+                DessinAspect(d.silhouette, d.aspect, Modifier.padding(bottom = 2.dp).size(22.dp).then(decrit))
+            }
             Texte(carte.libelle, Typo.item, Modifier.weight(1f))
             Texte(carte.couverture, Typo.handLg.copy(fontSize = Typo.title.fontSize))
             Texte(carte.unite, Typo.handSm, Modifier.padding(bottom = 2.dp))

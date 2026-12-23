@@ -37,7 +37,7 @@ import app.mediplanner.ui.theme.encre
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalTime
 
-/** Les gestes de la section « Heures des moments ». Par défaut, aucun (captures). */
+/** Les gestes de la section « Heures des prises ». Par défaut, aucun (captures). */
 class ActionsHeures(
     /** L'heure choisie au sélecteur pour un moment, habituelle ou alternative. */
     val onHeure: (moment: Moment, alternative: Boolean, heure: LocalTime) -> Unit = { _, _, _ -> },
@@ -46,13 +46,13 @@ class ActionsHeures(
 )
 
 /**
- * La section « Heures des moments » : une carte des heures habituelles, un rang par moment qui ouvre le sélecteur
+ * La section « Heures des prises » : une carte des heures habituelles, un rang par moment qui ouvre le sélecteur
  * d'heure ; le message d'une heure refusée ; l'interrupteur « Autres heures certains jours » et, activé, les jours à cocher
  * et la carte des heures alternatives.
  */
 @Composable
 internal fun SectionHeuresDesMoments(section: SectionHeures, actions: ActionsHeures) {
-    Texte("Heures des moments", Typo.title, Modifier.padding(bottom = 10.dp).semantics { heading() })
+    Texte("Heures des prises", Typo.title, Modifier.padding(bottom = 10.dp).semantics { heading() })
     CarteHeures(section.habituelles, alternative = false, actions, graine = 17)
     Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
         if (section.message != null) {
