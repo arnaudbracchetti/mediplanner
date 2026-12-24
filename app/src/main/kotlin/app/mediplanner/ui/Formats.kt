@@ -46,6 +46,11 @@ internal fun quantiteUnite(q: Quantite, unite: UniteLigne): String {
     return "${q.affichage()} ${unite.libelle}" + if (pluriel) "s" else ""
 }
 
+/** « de Ramipril 10 mg », « d'Oméprazole 40 mg ». */
+internal fun deNom(nom: String): String = if (nom.firstOrNull()?.lowercaseChar() in VOYELLES) "d'$nom" else "de $nom"
+
+private val VOYELLES = "aàâeéèêiîïoôuyh".toSet()
+
 /** L'unité d'une ligne au pluriel, sans nombre : "comprimés", "ml". */
 internal fun uniteAuPluriel(unite: UniteLigne): String = quantiteUnite(Quantite.unites(2), unite).substringAfter(' ')
 

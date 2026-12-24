@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -39,7 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.mediplanner.core.LigneId
 import app.mediplanner.ui.accueil.TuileEtat
-import app.mediplanner.ui.dessins.DessinAspect
+import app.mediplanner.ui.dessins.DessinDeLaDose
 import app.mediplanner.ui.theme.Couleurs
 import app.mediplanner.ui.theme.Ombre
 import app.mediplanner.ui.theme.Shantell
@@ -115,7 +114,7 @@ private fun Tuile(t: TuileEtat, active: Boolean, onBasculer: () -> Unit, modifie
             .semantics { contentDescription = "${t.nom}, ${t.quantite}" },
     ) {
         Row(Modifier.padding(horizontal = if (compacte) 8.dp else 10.dp, vertical = if (compacte) 4.dp else 8.dp).align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
-            DessinAspect(t.silhouette, t.aspect, Modifier.size(if (compacte) 24.dp else 28.dp).alpha(if (active) 1f else 0.7f))
+            DessinDeLaDose(t.silhouette, t.aspect, t.dessin, if (compacte) 24.dp else 28.dp, Modifier.alpha(if (active) 1f else 0.7f))
             Column(Modifier.padding(start = 8.dp)) {
                 Texte(
                     t.nom,

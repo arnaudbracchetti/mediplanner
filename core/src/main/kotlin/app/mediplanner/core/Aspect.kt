@@ -106,6 +106,37 @@ fun silhouetteDe(unite: UniteLigne): Silhouette = when (unite) {
     UniteLigne.APPLICATION -> Silhouette.DePictogramme(Pictogramme.TUBE)
 }
 
+/** Ce qui reste d'une forme coupée, en quarts. */
+enum class Morceau { QUART, DEMI, TROIS_QUARTS }
+
+/**
+ * Ce que la dose dessine : [entiers] formes, puis un [morceau]. [fois] : le nombre écrit à côté d'une seule forme (« ×4 »),
+ * quand la dose ne se dessine pas.
+ */
+data class DessinDose(val entiers: Int, val morceau: Morceau? = null, val fois: Quantite? = null)
+
+/** Au-delà, une seule forme et « ×N ». */
+private val MAX_DESSINE = Quantite.unites(3)
+
+/**
+ * Le dessin d'une [dose] de cette [silhouette] : autant de formes jusqu'à 3, la dernière coupée au quart près ; au-delà, ou
+ * pour une dose qui ne se compte pas en quarts, une seule forme et le nombre. Un pictogramme désigne le contenant, pas
+ * l'unité : il reste entier et seul.
+ */
+fun dessinDose(dose: Quantite, silhouette: Silhouette): DessinDose {
+    if (silhouette is Silhouette.DePictogramme) return DessinDose(1)
+    val reste = dose.milliemes % 1000
+    val morceau = when (reste) {
+        0L -> null
+        250L -> Morceau.QUART
+        500L -> Morceau.DEMI
+        750L -> Morceau.TROIS_QUARTS
+        else -> return DessinDose(1, fois = dose)
+    }
+    if (dose.estZero || dose > MAX_DESSINE) return DessinDose(1, fois = dose)
+    return DessinDose((dose.milliemes / 1000).toInt(), morceau)
+}
+
 /**
  * « Choisir son aspect » en cours : la [silhouette] et les teintes touchées. [formes] : les quatre formes, aucune pour un
  * pictogramme fixe ; [deuxiemeCouleur] : la gélule seulement. [aspect] : ce qui s'enregistre, null tant qu'aucune teinte n'est

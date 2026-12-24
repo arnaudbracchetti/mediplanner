@@ -110,4 +110,25 @@ class RendreUnePriseTest {
         val perdue = pris.stock.ajuster(BoiteId("a"), RaisonAjustement.PERTE, Quantite.unites(9), null, A_9H, ids).stock
         assertEquals(listOf(boite("a", "1")), perdue.rendre(MIDI, pris.journal, A_9H, ids).stock.boites)
     }
+
+    @Test
+    fun `une prise notée garde sa première boîte, même vidée, et suit une correction`() {
+        val pris = stock(boite("a", "1"), boite("b", "30", StatutBoite.FERMEE)).prendre(L1, Quantite.unites(3), A_9H, ids, MIDI)
+        assertEquals(BoiteId("a"), pris.stock.boiteDecomptee(MIDI, L1, pris.journal)?.id)
+
+        val rendu = pris.stock.rendre(MIDI, pris.journal, A_9H, ids)
+        assertEquals(null, rendu.stock.boiteDecomptee(MIDI, L1, pris.journal + rendu.journal))
+
+        // « a » est jetée entre-temps : la prise renotée sort de « b »
+        val jetee = rendu.stock.ajuster(BoiteId("a"), RaisonAjustement.JETE, null, null, A_9H, ids).stock
+        val repris = jetee.prendre(L1, Quantite.unites(1), A_9H, ids, MIDI)
+        assertEquals(BoiteId("b"), repris.stock.boiteDecomptee(MIDI, L1, pris.journal + rendu.journal + repris.journal)?.id)
+    }
+
+    @Test
+    fun `la boîte décomptée ne se confond ni avec une autre prescription ni avec une autre prise`() {
+        val pris = stock(boite("a", "10")).prendre(L1, Quantite.unites(1), A_9H, ids, MIDI)
+        assertEquals(null, pris.stock.boiteDecomptee(MIDI, L2, pris.journal))
+        assertEquals(null, pris.stock.boiteDecomptee(PriseId("soir"), L1, pris.journal))
+    }
 }

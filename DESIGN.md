@@ -284,7 +284,7 @@ Dix tailles, toujours les mêmes, de 12 à 40 sp. Une maquette n'utilise que les
 ### Named Rules
 **The Écrit À La Main Rule.** Shantell Sans sert à ce qu'on écrirait au feutre : une heure, une quantité, un encouragement, une consigne. Jamais pour un titre ni pour un bouton.
 
-**The Nom D'Ordonnance Rule.** Le nom affiché est celui de la ligne d'ordonnance ("Atorvastatine 20 mg"), jamais celui de la boîte.
+**The Nom D'Ordonnance Rule.** Le nom affiché est celui de la ligne d'ordonnance ("Atorvastatine 20 mg"), jamais celui de la boîte. Seule exception : dans la dose d'une tuile, le produit d'un autre dosage ("½ comprimé de Ramipril 10 mg"), sous le nom de la prescription.
 
 **The Prescription Rule.** Le mot "ligne" n'apparaît jamais à l'écran : c'est un mot de la spec et du code. On nomme le médicament prescrit ("Ramipril 5 mg"), avec le médecin quand il faut lever un doute ("Ramipril 5 mg (Dr Bernard)"). Quand il faut un nom commun, on dit "prescription" ("Pour quelle prescription est cette boîte ?").
 
@@ -353,7 +353,7 @@ Tout est dessiné à main levée : contour de 2,5 dp couleur encre qui ondule l�
 
 ### Inputs / Fields
 - **Case à cocher :** carré de 30 dp aux coins irréguliers, fond blanc, coche dessinée qui apparaît en tournant. Décochée, le nom à côté est barré et atténué.
-- **Tuile médicament :** 62 dp de haut au moins, 10 dp d'écart, sur deux colonnes : comprimé dessiné, libellé de la prescription (750) et dose en mots manuscrite ("½ comprimé"). Non prise, elle garde son fond, son texte et son dessin, et se barre d'un trait rouge (#E5322D, seul usage de ce rouge) à main levée, du coin bas gauche au coin haut droit, qui déborde un peu de la tuile. Dans la feuille "Modifier", les tuiles sont compactes : 52 dp de haut.
+- **Tuile médicament :** 62 dp de haut au moins, 10 dp d'écart, sur deux colonnes : comprimé dessiné, libellé de la prescription (750) et dose en mots manuscrite ("½ comprimé"). Le dessin montre ce qu'il faut sortir de la boîte, avec l'aspect du produit décompté : un morceau de la forme pour ¼, ½ et ¾, une à trois formes en quinconce jusqu'à 3 (1½ : une entière et une moitié), au-delà une seule et "×4" dessous. Un pictogramme (flacon, goutte, spray, tube) reste entier et seul. Sans aspect connu, la silhouette de l'unité de la prescription en pointillé, sans couleur. Quand la boîte est d'un autre dosage, la tuile garde le nom de la prescription et la dose se compte en unités de produit ("½ comprimé de Ramipril 10 mg"). Une prise notée garde le produit qu'elle a décompté. Non prise, elle garde son fond, son texte et son dessin, et se barre d'un trait rouge (#E5322D, seul usage de ce rouge) à main levée, du coin bas gauche au coin haut droit, qui déborde un peu de la tuile. Dans la feuille "Modifier", les tuiles sont compactes : 52 dp de haut.
 - **Champs texte :** pas encore dessinés. Même contour et même ombre petite que le sélecteur, fond blanc, libellé au-dessus en Label.
 - **Panneau de champs :** pour un formulaire court (en-tête d'ordonnance), les champs se regroupent dans une seule carte blanche, ombre petite. Une rangée de 48 dp par champ, libellé en Label à gauche, valeur à droite, filet d'encre léger entre deux rangées. Une rangée de date se touche en entier et finit par un chevron.
 - **Liste dans une carte :** les lignes d'une même liste (lignes d'ordonnance en saisie) partagent une carte blanche, séparées par le même filet, plutôt qu'une carte chacune.

@@ -65,7 +65,7 @@ Médicament réellement délivré (nom commercial, ex. "Aspirine Biogaran 75 mg"
 _Avoid_: générique, boîte
 
 **Aspect**:
-Forme et couleurs dessinées d'un produit, pour qu'il ressemble au vrai comprimé : ovale, rond, gélule (deux couleurs, tête et corps) ou sachet ; les autres unités ont un pictogramme fixe dont seule la couleur se choisit. La base médicaments le propose quand elle le connaît ; une correction de l'utilisateur l'emporte toujours, survit aux mises à jour de la base et vaut pour toute la spécialité du produit. Une prise montre l'aspect du produit de la boîte qui sera décomptée, découpé selon la dose (demi, quart, plusieurs) ; sans aspect connu, une silhouette en pointillé. Une ligne d'ordonnance n'a pas d'aspect.
+Forme et couleurs dessinées d'un produit, pour qu'il ressemble au vrai comprimé : ovale, rond, gélule (deux couleurs, tête et corps) ou sachet ; les autres unités ont un pictogramme fixe dont seule la couleur se choisit. La base médicaments le propose quand elle le connaît ; une correction de l'utilisateur l'emporte toujours, survit aux mises à jour de la base et vaut pour toute la spécialité du produit. Une prise montre l'aspect du produit de la boîte qui sera décomptée (une fois notée, de celle qui l'a été), découpé selon la dose (demi, quart, plusieurs) ; sans aspect connu, une silhouette en pointillé. Une ligne d'ordonnance n'a pas d'aspect.
 _Avoid_: apparence, représentation
 
 **Équivalence**:

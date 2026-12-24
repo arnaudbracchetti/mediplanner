@@ -7,8 +7,10 @@ import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.BrouillonPrise
 import app.mediplanner.core.Effet
 import app.mediplanner.core.LigneId
+import app.mediplanner.core.LigneOrdonnance
 import app.mediplanner.core.Mouvement
 import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.Prise
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
 import app.mediplanner.core.ResultatPrises
@@ -19,8 +21,6 @@ import app.mediplanner.donnees.DepotPrises
 import app.mediplanner.donnees.DepotStock
 import app.mediplanner.donnees.IdentifiantsAleatoires
 import app.mediplanner.ui.stock.AspectsConnus
-import app.mediplanner.ui.stock.DessinPrescription
-import app.mediplanner.ui.stock.dessinBoiteDecomptee
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -40,22 +40,17 @@ import kotlinx.datetime.LocalDateTime
 const val DUREE_CONFIRMATION_MS = 5_000L
 
 /**
- * Ce que l'accueil lit en base : les prises, les ordonnances pour les libellés, le stock que décompte une prise, et le
- * dessin de chaque prescription (celui de la boîte qui serait décomptée, d'après les aspects [connus]).
+ * Ce que l'accueil lit en base : les prises, les ordonnances pour les libellés, le stock que décompte une prise, les aspects
+ * [connus], et les [mouvements] des prises notées encore modifiables, pour montrer ce qui est vraiment sorti des boîtes.
  */
 private data class Lecture(
     val prises: Prises,
     val ordonnances: Ordonnances,
     val stock: Stock,
     val connus: AspectsConnus,
-    val dessins: Map<LigneId, DessinPrescription>,
-)
-
-/** Le dessin de chaque prescription des [prises] : celui de la boîte qui serait décomptée dans le [stock]. */
-private fun dessins(prises: Prises, ordonnances: Ordonnances, stock: Stock, connus: AspectsConnus): Map<LigneId, DessinPrescription> {
-    val lignes = prises.liste.flatMap { it.prescriptions }.map { it.ligne }.toSet()
-    return ordonnances.liste.flatMap { it.lignes }.filter { it.id in lignes }
-        .mapNotNull { ligne -> dessinBoiteDecomptee(stock, ligne, connus)?.let { ligne.id to it } }.toMap()
+    val mouvements: List<Mouvement>,
+) {
+    fun produit(prise: Prise, ligne: LigneOrdonnance): ProduitDecompte? = produitDecompte(prise, ligne, stock, mouvements, connus)
 }
 
 /**
@@ -90,12 +85,12 @@ class AccueilViewModel(
     val confirmation: StateFlow<String?> = _confirmation.asStateFlow()
 
     val etat: StateFlow<AccueilEtat?> = combine(lecture, decochees, maintenant, choisie, jourFrise) { l, d, m, c, j ->
-        l?.let { accueilEtat(it.prises, it.ordonnances, { ligne -> it.dessins[ligne.id] }, d, m, c, j) }
+        l?.let { accueilEtat(it.prises, it.ordonnances, it::produit, d, m, c, j) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** La feuille « Modifier » ouverte par-dessus l'accueil, null sinon. */
     val modification: StateFlow<ModificationEtat?> = combine(lecture, brouillon, maintenant) { l, b, m ->
-        if (l == null || b == null) null else modificationEtat(b, l.ordonnances, { ligne -> l.dessins[ligne.id] }, m)
+        if (l == null || b == null) null else modificationEtat(b, l.ordonnances, l::produit, m)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Vrai une fois la première lecture faite : avant, l'écran ne dit pas encore « aucune prise ». */
@@ -201,8 +196,8 @@ class AccueilViewModel(
     }
 
     private fun publier(l: Lecture, r: ResultatPrises) {
-        val stockApres = r.stock ?: l.stock
-        lecture.value = l.copy(prises = r.prises, stock = stockApres, dessins = dessins(r.prises, l.ordonnances, stockApres, l.connus))
+        val ajoutes = r.effets.filterIsInstance<Effet.MouvementAjoute>().map { it.mouvement }
+        lecture.value = l.copy(prises = r.prises, stock = r.stock ?: l.stock, mouvements = l.mouvements + ajoutes)
     }
 
     /** Écrit ces [effets] après les écritures déjà lancées. */
@@ -302,7 +297,8 @@ class AccueilViewModel(
         val o = ordonnances.lire()
         val s = stock.lireStock()
         val connus = AspectsConnus(stock.lireAspects(), specialites(s))
-        return Lecture(p, o, s, connus, dessins(p, o, s, connus))
+        val mouvements = p.liste.filter { it.estReglee && it.estModifiable(a) }.flatMap { stock.mouvementsDeLaPrise(it.id) }
+        return Lecture(p, o, s, connus, mouvements)
     }
 
     private fun specialites(s: Stock): SpecialitesDesProduits = try {

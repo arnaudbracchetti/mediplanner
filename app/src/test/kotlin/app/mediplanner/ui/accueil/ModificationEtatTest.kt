@@ -18,7 +18,7 @@ class ModificationEtatTest {
     private fun feuille(prises: Prises, a: LocalDateTime, moment: Moment = Moment.MIDI, jour: LocalDate = ExemplePrises.MARDI): ModificationEtat =
         etat(BrouillonPrise.de(prises.du(jour).single { it.moment == moment }, a), a)
 
-    private fun etat(b: BrouillonPrise, a: LocalDateTime) = modificationEtat(b, ExemplePrises.ordonnances, { ExemplePrises.dessins[it.id] }, a)
+    private fun etat(b: BrouillonPrise, a: LocalDateTime) = modificationEtat(b, ExemplePrises.ordonnances, { _, ligne -> ExemplePrises.produits[ligne.id] }, a)
 
     @Test
     fun `une prise effectuée dit son heure et jusqu'à quand elle se modifie, tuiles cochées comme elle a été prise`() {

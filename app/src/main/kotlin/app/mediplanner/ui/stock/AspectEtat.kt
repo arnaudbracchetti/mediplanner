@@ -26,8 +26,7 @@ data class AspectsConnus(val aspects: Aspects = Aspects(), val specialites: Spec
 data class DessinProduit(val produit: ProduitId, val silhouette: Silhouette, val aspect: Aspect?, val action: String)
 
 /**
- * Le dessin d'une prescription, sur la vignette du stock et sur la tuile de l'accueil : la [silhouette], en pointillé quand
- * l'[aspect] manque.
+ * Le dessin d'une prescription sur la vignette du stock : la [silhouette], en pointillé quand l'[aspect] manque.
  */
 data class DessinPrescription(val silhouette: Silhouette, val aspect: Aspect?)
 
@@ -45,7 +44,7 @@ internal fun dessinCarte(stock: Stock, ligne: LigneOrdonnance, aspects: AspectsC
  * Le dessin du produit de la boîte qui serait décomptée (§8.5) : son aspect, ou la silhouette de son unité en pointillé tant
  * qu'il n'est pas connu ; null sans boîte en stock.
  */
-internal fun dessinBoiteDecomptee(stock: Stock, ligne: LigneOrdonnance, aspects: AspectsConnus): DessinPrescription? {
+private fun dessinBoiteDecomptee(stock: Stock, ligne: LigneOrdonnance, aspects: AspectsConnus): DessinPrescription? {
     val produit = stock.boiteSource(ligne.id)?.let { stock.produit(it.produit) } ?: return null
     return aspects.de(produit)?.let { DessinPrescription(it.silhouette, it) }
         ?: DessinPrescription(silhouetteDe(uniteProduit(stock, produit.id, ligne)), null)

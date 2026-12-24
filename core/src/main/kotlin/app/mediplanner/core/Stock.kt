@@ -75,6 +75,18 @@ data class Mouvement(
     val prise: PriseId? = null,
 )
 
+/**
+ * Une [dose] en unités de ligne, en unités du produit de ce [ratio], pour l'afficher. Un ratio arrondi au millième (ADR 0009)
+ * donnerait « 3,003 » ou « 1,499 » : quand cet arrondi suffit à l'expliquer, c'est le quart le plus proche qui est dit.
+ */
+fun doseEnUnitesDeProduit(dose: Quantite, ratio: Quantite): Quantite {
+    val brute = dose.divisePar(ratio)
+    val quart = Quantite.milliemes((brute.milliemes + 125) / 250 * 250)
+    // dose ÷ quart tombe à moins d'un millième du ratio
+    val ecart = kotlin.math.abs(dose.milliemes * 1000 - quart.milliemes * ratio.milliemes)
+    return if (ecart < quart.milliemes) quart else brute
+}
+
 /** Ce que devient une boîte d'un produit qui n'est « pas ce médicament » pour sa ligne. */
 sealed interface ReglementBoite {
     /** Elle passe sur la ligne de l'[affectation], comme par « Pour quelle prescription est cette boîte ? ». */
@@ -466,6 +478,16 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
         return enStock.filter { it.statut == StatutBoite.ENTAMEE }.minByOrNull { it.unitesRestantes }
             ?: enStock.filter { it.statut == StatutBoite.FERMEE }.minByOrNull { it.entreeLe }
     }
+
+    /**
+     * La première boîte que la [prise] notée a décomptée pour la [ligne], d'après ses [mouvements] dans l'ordre du journal ;
+     * null si elle n'a rien décompté, ou si tout a été rendu depuis ([rendre]).
+     */
+    fun boiteDecomptee(prise: PriseId, ligne: LigneId, mouvements: List<Mouvement>): Boite? = mouvements
+        .filter { it.prise == prise }
+        .takeLastWhile { it.type != TypeMouvement.PRISE_ANNULEE }
+        .firstOrNull { it.type == TypeMouvement.PRISE && it.ligne == ligne }
+        ?.let { m -> boites.firstOrNull { it.id == m.boite } }
 
     /** La même équivalence, quel que soit son ratio : même produit, même ligne. */
     private fun Equivalence.meme(autre: Equivalence) = produit == autre.produit && ligne == autre.ligne

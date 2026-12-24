@@ -12,6 +12,7 @@ import app.mediplanner.core.BrouillonPrise
 import app.mediplanner.core.Moment
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
+import app.mediplanner.core.Quantite
 import app.mediplanner.ui.composants.BarreNavigation
 import app.mediplanner.ui.composants.Onglet
 import app.mediplanner.ui.theme.Couleurs
@@ -138,7 +139,7 @@ class AccueilCaptureTest {
         val b = regler(BrouillonPrise.de(prises.prise(id)!!, a))
         capture(nom) {
             Ecran(ExemplePrises.etat(prises, a, jourFrise = jourFrise))
-            ModificationFeuille(modificationEtat(b, ExemplePrises.ordonnances, { ExemplePrises.dessins[it.id] }, a), GestesModification({}, {}, {}, {}, {}, {}))
+            ModificationFeuille(modificationEtat(b, ExemplePrises.ordonnances, { _, ligne -> ExemplePrises.produits[ligne.id] }, a), GestesModification({}, {}, {}, {}, {}, {}))
         }
     }
 
@@ -160,4 +161,46 @@ class AccueilCaptureTest {
         "accueil-16-modifier-figee", ExemplePrises.avecHier,
         ExemplePrises.avecHier.du(ExemplePrises.LUNDI).first().id, ExemplePrises.a(12, 20), JourFrise(ExemplePrises.LUNDI, ExemplePrises.MARDI),
     )
+
+    /** Doses ¼, ½, 2, 3 et ×4, aspect inconnu coupé, et une boîte de Ramipril 10 mg pour une prescription de 5 mg. */
+    private val dosesVariees = ExemplePrises.avecDosesDuMidi(
+        ExemplePrises.ATORVASTATINE to Quantite.QUART,
+        ExemplePrises.RAMIPRIL to Quantite.unites(1),
+        ExemplePrises.OMEPRAZOLE to Quantite.unites(4),
+        ExemplePrises.BISOPROLOL to Quantite.DEMI,
+        ExemplePrises.KARDEGIC to Quantite.unites(3),
+    )
+
+    @Test
+    fun doses() = capture("accueil-17-doses") {
+        Ecran(ExemplePrises.etat(dosesVariees, a1300, produits = ExemplePrises.produitsRamipril10))
+    }
+
+    /** Un comprimé et demi, trois quarts, trois et demi, trois ronds, une demi-gélule qu'impose un autre dosage. */
+    @Test
+    fun dosesCoupees() = capture("accueil-18-doses-coupees") {
+        val prises = ExemplePrises.avecDosesDuMidi(
+            ExemplePrises.ATORVASTATINE to Quantite.parse("1,5"),
+            ExemplePrises.METFORMINE to Quantite.parse("0,75"),
+            ExemplePrises.RAMIPRIL to Quantite.unites(3),
+            ExemplePrises.OMEPRAZOLE to Quantite.DEMI,
+            ExemplePrises.BISOPROLOL to Quantite.parse("3,5"),
+            ExemplePrises.KARDEGIC to Quantite.DEMI,
+        )
+        Ecran(ExemplePrises.etat(prises, a1300))
+    }
+
+    /** Les mêmes dessins, plus petits, dans la feuille « Modifier ». */
+    @Test
+    fun modifierDoses() {
+        val a14h = ExemplePrises.a(14)
+        val notee = dosesVariees.noter(midi, emptySet(), a1300).prises
+        capture("accueil-19-modifier-doses") {
+            Ecran(ExemplePrises.etat(notee, a14h, produits = ExemplePrises.produitsRamipril10))
+            ModificationFeuille(
+                modificationEtat(BrouillonPrise.de(notee.prise(midi)!!, a14h), ExemplePrises.ordonnances, { _, ligne -> ExemplePrises.produitsRamipril10[ligne.id] }, a14h),
+                GestesModification({}, {}, {}, {}, {}, {}),
+            )
+        }
+    }
 }

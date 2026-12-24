@@ -1,14 +1,18 @@
 package app.mediplanner.ui.accueil
 
+import app.mediplanner.core.DessinDose
 import app.mediplanner.core.Forme
 import app.mediplanner.core.Moment
+import app.mediplanner.core.Morceau
 import app.mediplanner.core.Pictogramme
+import app.mediplanner.core.Quantite
 import app.mediplanner.core.Silhouette
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.ui.accueil.ExemplePrises.BISOPROLOL
 import app.mediplanner.ui.accueil.ExemplePrises.KARDEGIC
 import app.mediplanner.ui.accueil.ExemplePrises.METFORMINE
+import app.mediplanner.ui.accueil.ExemplePrises.OMEPRAZOLE
 import app.mediplanner.ui.accueil.ExemplePrises.RAMIPRIL
 import app.mediplanner.ui.accueil.ExemplePrises.a
 import app.mediplanner.ui.accueil.ExemplePrises.journee
@@ -67,15 +71,42 @@ class AccueilEtatTest {
     }
 
     @Test
-    fun `sans aspect connu, la tuile porte la silhouette en pointillé du produit, et sans boîte celle de l'unité`() {
-        val tuiles = etat().tuiles
-        assertNull(tuiles.single { it.id == BISOPROLOL }.aspect)
-        assertEquals(Silhouette.DeForme(Forme.ROND), tuiles.single { it.id == BISOPROLOL }.silhouette)
+    fun `sans aspect connu ou sans boîte, la tuile porte la silhouette de l'unité de la prescription, sans couleur`() {
+        val bisoprolol = etat().tuiles.single { it.id == BISOPROLOL }
+        assertNull(bisoprolol.aspect)
+        assertEquals(Silhouette.DeForme(Forme.OVALE), bisoprolol.silhouette)
 
-        val sansDessin = requireNotNull(accueilEtat(matinNote, ordonnances, { null }, emptyMap(), a(13))?.prise).tuiles
-        assertEquals(Silhouette.DeForme(Forme.SACHET), sansDessin.single { it.id == KARDEGIC }.silhouette)
-        assertNull(sansDessin.single { it.id == KARDEGIC }.aspect)
+        val sansBoite = requireNotNull(ExemplePrises.etat(matinNote, a(13), produits = emptyMap())?.prise).tuiles
+        assertEquals(Silhouette.DeForme(Forme.SACHET), sansBoite.single { it.id == KARDEGIC }.silhouette)
+        assertNull(sansBoite.single { it.id == KARDEGIC }.aspect)
+        assertEquals("½ comprimé", sansBoite.single { it.id == RAMIPRIL }.quantite)
         assertEquals(Silhouette.DePictogramme(Pictogramme.FLACON), app.mediplanner.core.silhouetteDe(UniteLigne.ML))
+    }
+
+    @Test
+    fun `chaque tuile dessine sa dose`() {
+        val prises = ExemplePrises.avecDosesDuMidi(BISOPROLOL to Quantite.QUART, OMEPRAZOLE to Quantite.unites(4))
+        val doses = etat(prises).tuiles.associate { it.id to it.dessin }
+        assertEquals(DessinDose(2), doses[METFORMINE])
+        assertEquals(DessinDose(0, Morceau.DEMI), doses[RAMIPRIL])
+        assertEquals(DessinDose(0, Morceau.QUART), doses[BISOPROLOL])
+        assertEquals(DessinDose(1, fois = Quantite.unites(4)), doses[OMEPRAZOLE])
+    }
+
+    @Test
+    fun `quand la boîte est d'un autre dosage, la tuile garde le nom de la prescription et compte en unités de produit`() {
+        val prises = ExemplePrises.avecDosesDuMidi(RAMIPRIL to Quantite.unites(1))
+        val ramipril = requireNotNull(ExemplePrises.etat(prises, a(13), produits = ExemplePrises.produitsRamipril10)?.prise).tuiles.single { it.id == RAMIPRIL }
+        assertEquals("Ramipril 5 mg", ramipril.nom)
+        assertEquals("½ comprimé de Ramipril 10 mg", ramipril.quantite)
+        assertEquals(DessinDose(0, Morceau.DEMI), ramipril.dessin)
+    }
+
+    @Test
+    fun `devant une voyelle, « de » s'élide`() {
+        val omeprazole = ProduitDecompte("Oméprazole 40 mg", UniteLigne.GELULE, Quantite.unites(2), null)
+        val tuiles = requireNotNull(ExemplePrises.etat(matinNote, a(13), produits = mapOf(OMEPRAZOLE to omeprazole))?.prise).tuiles
+        assertEquals("½ gélule d'Oméprazole 40 mg", tuiles.single { it.id == OMEPRAZOLE }.quantite)
     }
 
     @Test
@@ -179,7 +210,7 @@ class AccueilEtatTest {
 
     @Test
     fun `sans prise aujourd'hui, il n'y a rien à afficher`() {
-        assertNull(accueilEtat(app.mediplanner.core.Prises(), ordonnances, { null }, emptyMap(), a(9)))
+        assertNull(accueilEtat(app.mediplanner.core.Prises(), ordonnances, { _, _ -> null }, emptyMap(), a(9)))
     }
 
     @Test

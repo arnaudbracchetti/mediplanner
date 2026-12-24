@@ -17,6 +17,7 @@ import app.mediplanner.core.MouvementId
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.ProduitId
+import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.donnees.BaseUtilisateur
 import app.mediplanner.donnees.DepotStock
 import kotlinx.datetime.LocalDate
@@ -133,6 +134,33 @@ class AccueilViewModelTest {
             listOf(TypeMouvement.ENTREE_DE_BOITE, TypeMouvement.OUVERTURE, TypeMouvement.PRISE, TypeMouvement.PRISE_ANNULEE),
             base.mouvements().map { it.type },
         )
+    }
+
+    @Test
+    fun `une prise notée garde le produit qu'elle a décompté, même quand la suivante sortira d'une autre boîte`() {
+        accueilDuSoir()
+        val ramipril = base.lire().traitement.single().id
+        val dix = Produit("3400930000052", "Ramipril 10 mg", "plaquette de 30 comprimés", 30)
+        base.executer(listOf(Effet.ProduitCree(dix), Effet.EquivalenceCreee(Equivalence(dix.id, ramipril, Quantite.unites(2)))))
+        base.executer(base.lireStock().entrer(BrouillonEntree().ajouter(dix, ramipril), base.lire(), maintenant, ids).effets)
+        // le 10 mg n'a plus qu'un quart de comprimé : entamé, il passe d'abord, et la prise du soir le vide
+        val boite = base.lireStock().boites.single { it.produit == dix.id }.id
+        base.executer(base.lireStock().ajuster(boite, RaisonAjustement.INVENTAIRE, Quantite.QUART, null, maintenant, ids).effets)
+        val vm = accueil().also { it.rafraichir() }
+        fun quantite() = vm.etat.value?.prise?.tuiles?.single()?.quantite
+        attendre { vm.etat.value?.prise != null }
+        assertEquals("¼ comprimé de Ramipril 10 mg", quantite())
+
+        vm.noter()
+        assertEquals("¼ comprimé de Ramipril 10 mg", quantite())
+        vm.ouvrirModificationNotee()
+        assertEquals("¼ comprimé de Ramipril 10 mg", vm.modification.value!!.saisie!!.tuiles.single().quantite)
+
+        // relu en base : pareil
+        attendre { base.lireStock().boites.single { it.id == boite }.unitesRestantes.estZero }
+        val relu = accueil().also { it.rafraichir() }
+        attendre { relu.etat.value?.prise != null }
+        assertEquals("¼ comprimé de Ramipril 10 mg", relu.etat.value?.prise?.tuiles?.single()?.quantite)
     }
 
     @Test

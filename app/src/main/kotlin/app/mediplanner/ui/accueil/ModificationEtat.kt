@@ -7,7 +7,6 @@ import app.mediplanner.core.Prise
 import app.mediplanner.core.StatutPrise
 import app.mediplanner.ui.heure
 import app.mediplanner.ui.jourDeLaSemaine
-import app.mediplanner.ui.stock.DessinPrescription
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -35,11 +34,11 @@ data class SaisieModification(
     val annulable: Boolean,
 )
 
-/** L'état de la feuille « Modifier » pour ce [brouillon]. [ordonnances] et [dessins] : comme pour [accueilEtat]. */
+/** L'état de la feuille « Modifier » pour ce [brouillon]. [ordonnances] et [produits] : comme pour [accueilEtat]. */
 fun modificationEtat(
     brouillon: BrouillonPrise,
     ordonnances: Ordonnances,
-    dessins: (LigneOrdonnance) -> DessinPrescription?,
+    produits: (Prise, LigneOrdonnance) -> ProduitDecompte?,
     maintenant: LocalDateTime,
 ): ModificationEtat {
     val prise = brouillon.prise
@@ -60,7 +59,7 @@ fun modificationEtat(
             },
             peutPlusTot = brouillon.peutPlusTot,
             peutPlusTard = brouillon.peutPlusTard(maintenant),
-            tuiles = tuiles(prise, brouillon.nonPrises, lignes, dessins),
+            tuiles = tuiles(prise, brouillon.nonPrises, lignes, produits),
             descriptionTuiles = "Médicaments ${prise.moment.duMoment}",
             annulable = prise.estReglee,
         ),

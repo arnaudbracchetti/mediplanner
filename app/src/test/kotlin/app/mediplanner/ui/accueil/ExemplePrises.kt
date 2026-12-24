@@ -24,7 +24,6 @@ import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.Teinte
 import app.mediplanner.core.UniteDuree
 import app.mediplanner.core.UniteLigne
-import app.mediplanner.ui.stock.DessinPrescription
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -83,16 +82,33 @@ object ExemplePrises {
         ),
     )
 
-    val dessins: Map<LigneId, DessinPrescription> = mapOf(
-        ATORVASTATINE to aspect(Aspect(Silhouette.DeForme(Forme.OVALE), Teinte.ROSE)),
-        METFORMINE to aspect(Aspect(Silhouette.DeForme(Forme.OVALE), Teinte.BLANC)),
-        RAMIPRIL to aspect(Aspect(Silhouette.DeForme(Forme.ROND), Teinte.ORANGE)),
-        OMEPRAZOLE to aspect(Aspect(Silhouette.DeForme(Forme.GELULE), Teinte.JAUNE, Teinte.VIOLET)),
-        BISOPROLOL to DessinPrescription(Silhouette.DeForme(Forme.ROND), null),
-        KARDEGIC to aspect(Aspect(Silhouette.DeForme(Forme.SACHET), Teinte.VERT)),
+    private fun produit(nom: String, aspect: Aspect?, unite: UniteLigne = UniteLigne.COMPRIME, ratio: Quantite = UN) =
+        ProduitDecompte(nom, unite, ratio, aspect)
+
+    /** Le produit de la boîte que décompte chaque prescription, tous de ratio 1. */
+    val produits: Map<LigneId, ProduitDecompte> = mapOf(
+        ATORVASTATINE to produit("Atorvastatine Biogaran 20 mg", Aspect(Silhouette.DeForme(Forme.OVALE), Teinte.ROSE)),
+        METFORMINE to produit("Metformine Arrow 1000 mg", Aspect(Silhouette.DeForme(Forme.OVALE), Teinte.BLANC)),
+        RAMIPRIL to produit("Ramipril Biogaran 5 mg", Aspect(Silhouette.DeForme(Forme.ROND), Teinte.ORANGE)),
+        OMEPRAZOLE to produit("Oméprazole Mylan 20 mg", Aspect(Silhouette.DeForme(Forme.GELULE), Teinte.JAUNE, Teinte.VIOLET), UniteLigne.GELULE),
+        BISOPROLOL to produit("Bisoprolol Zentiva 2,5 mg", null),
+        KARDEGIC to produit("Kardégic 75 mg", Aspect(Silhouette.DeForme(Forme.SACHET), Teinte.VERT), UniteLigne.SACHET),
     )
 
-    private fun aspect(a: Aspect) = DessinPrescription(a.silhouette, a)
+    /** Les mêmes, mais la boîte de Ramipril est du 10 mg pour une prescription de 5 mg. */
+    val produitsRamipril10: Map<LigneId, ProduitDecompte> =
+        produits + (RAMIPRIL to produit("Ramipril 10 mg", Aspect(Silhouette.DeForme(Forme.ROND), Teinte.ORANGE), ratio = Quantite.unites(2)))
+
+    /** La même ordonnance, avec d'autres doses au midi. */
+    fun avecDosesDuMidi(vararg doses: Pair<LigneId, Quantite>): Prises {
+        val nouvelles = doses.toMap()
+        return Prises(
+            matinNote.liste.map { p ->
+                if (p.id != prise(Moment.MIDI)) p
+                else p.copy(prescriptions = p.prescriptions.map { it.copy(dose = nouvelles[it.ligne] ?: it.dose) })
+            },
+        )
+    }
 
     /** Les prises générées mardi à 6h : les quatre moments de mardi et de mercredi. */
     val journee: Prises = run {
@@ -151,5 +167,6 @@ object ExemplePrises {
         choisie: PriseId? = null,
         jourFrise: JourFrise? = null,
         ordonnances: Ordonnances = this.ordonnances,
-    ) = accueilEtat(prises, ordonnances, { dessins[it.id] }, decochees, maintenant, choisie, jourFrise)
+        produits: Map<LigneId, ProduitDecompte> = this.produits,
+    ) = accueilEtat(prises, ordonnances, { _, ligne -> produits[ligne.id] }, decochees, maintenant, choisie, jourFrise)
 }

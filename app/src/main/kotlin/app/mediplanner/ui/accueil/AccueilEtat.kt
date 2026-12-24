@@ -1,6 +1,7 @@
 package app.mediplanner.ui.accueil
 
 import app.mediplanner.core.Aspect
+import app.mediplanner.core.DessinDose
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.LigneOrdonnance
 import app.mediplanner.core.Ordonnances
@@ -12,10 +13,13 @@ import app.mediplanner.core.Rythme
 import app.mediplanner.core.Silhouette
 import app.mediplanner.core.StatutPrise
 import app.mediplanner.core.UniteLigne
+import app.mediplanner.core.dessinDose
+import app.mediplanner.core.doseEnUnitesDeProduit
 import app.mediplanner.core.silhouetteDe
 import app.mediplanner.ui.dateCourte
+import app.mediplanner.ui.deNom
 import app.mediplanner.ui.heure
-import app.mediplanner.ui.stock.DessinPrescription
+import app.mediplanner.ui.quantiteUnite
 import app.mediplanner.ui.jourDeLaSemaine
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -69,9 +73,10 @@ sealed interface Etiquette {
 }
 
 /**
- * Une prescription de la prise : son [nom] (le libellé de la prescription) et sa [quantite] (« 1 comprimé »). Le dessin
- * du produit : son [aspect], ou la [silhouette] en pointillé tant qu'il n'est pas connu. [cochee] : prise ; décochée, la
- * tuile est barrée.
+ * Une prescription de la prise : son [nom] (le libellé de la prescription) et sa [quantite] (« 1 comprimé », ou « ½ comprimé
+ * de Ramipril 10 mg » quand la boîte est d'un autre dosage). Ce qu'il faut sortir de la boîte : l'[aspect] du produit, ou la
+ * [silhouette] en pointillé tant qu'il n'est pas connu, découpé ou répété selon le [dessin] de la dose. [cochee] : prise ;
+ * décochée, la tuile est barrée.
  */
 data class TuileEtat(
     val id: LigneId,
@@ -79,6 +84,7 @@ data class TuileEtat(
     val quantite: String,
     val silhouette: Silhouette,
     val aspect: Aspect?,
+    val dessin: DessinDose,
     val cochee: Boolean,
 )
 
@@ -161,15 +167,15 @@ private val UN_JOUR = DatePeriod(days = 1)
  * Construit l'état de l'écran Aujourd'hui : la prise à afficher ([Prises.aAfficher]) et la frise ; null s'il n'y a rien à
  * afficher et aucune prise aujourd'hui.
  * [ordonnances] : toutes, archivées comprises, pour relire le libellé d'une prescription sortie du traitement.
- * [dessins] : le dessin de chaque prescription. [decochees] : par prise, les prescriptions décochées avant de la noter,
- * rangées par prise pour qu'une prescription décochée au midi ne le reste pas quand l'écran passe au soir.
+ * [produits] : le produit que chaque prise décompte pour une prescription ([produitDecompte]).
+ * [decochees] : par prise, les prescriptions décochées avant de la noter, rangées par prise pour qu'une prescription décochée au midi ne le reste pas quand l'écran passe au soir.
  * [choisie] : la prise touchée dans la frise, affichée tant qu'elle attend. [jourFrise] : le jour choisi pour la frise,
  * aujourd'hui s'il est null ou choisi avant minuit.
  */
 fun accueilEtat(
     prises: Prises,
     ordonnances: Ordonnances,
-    dessins: (LigneOrdonnance) -> DessinPrescription?,
+    produits: (Prise, LigneOrdonnance) -> ProduitDecompte?,
     decochees: Map<PriseId, Set<LigneId>>,
     maintenant: LocalDateTime,
     choisie: PriseId? = null,
@@ -182,7 +188,7 @@ fun accueilEtat(
     return AccueilEtat(
         date = dateCourte(maintenant.date),
         resume = resume(duJour.count { it.enAttente(maintenant) }, duJour.size),
-        prise = prise?.let { priseAffichee(prises, it, lignes, dessins, decochees, maintenant, choisie) },
+        prise = prise?.let { priseAffichee(prises, it, lignes, produits, decochees, maintenant, choisie) },
         frise = frise(prises, prise?.id, jourAffiche(jourFrise, maintenant), lignes, piste = ordonnances.traitement.any { it.rythme is Rythme.SiBesoin }, maintenant),
         annonce = annonce(prises.aAnnoncer),
     )
@@ -192,7 +198,7 @@ private fun priseAffichee(
     prises: Prises,
     prise: Prise,
     lignes: Map<LigneId, LigneOrdonnance>,
-    dessins: (LigneOrdonnance) -> DessinPrescription?,
+    produits: (Prise, LigneOrdonnance) -> ProduitDecompte?,
     decochees: Map<PriseId, Set<LigneId>>,
     maintenant: LocalDateTime,
     choisie: PriseId?,
@@ -207,7 +213,7 @@ private fun priseAffichee(
         etiquette = allure.etiquette,
         avantLHeure = prise.id == choisie && !prise.estArrivee(maintenant),
         puis = prises.suivanteEnAttente(prise.id, maintenant)?.let { Puis(it.id, "${it.moment.libelle} ${heure(it.heurePrevue)}") },
-        tuiles = tuiles(prise, nonPrises, lignes, dessins),
+        tuiles = tuiles(prise, nonPrises, lignes, produits),
         descriptionTuiles = "Médicaments ${prise.moment.duMoment}",
         pastille = allure.pastille,
         humeur = allure.humeur,
@@ -221,12 +227,23 @@ internal fun tuiles(
     prise: Prise,
     nonPrises: Set<LigneId>,
     lignes: Map<LigneId, LigneOrdonnance>,
-    dessins: (LigneOrdonnance) -> DessinPrescription?,
+    produits: (Prise, LigneOrdonnance) -> ProduitDecompte?,
 ): List<TuileEtat> = prise.prescriptions.map { pp ->
     val ligne = lignes[pp.ligne]
     val unite = ligne?.unite ?: UniteLigne.AUTRE
-    val dessin = ligne?.let(dessins) ?: DessinPrescription(silhouetteDe(unite), null)
-    TuileEtat(pp.ligne, ligne?.libelle.orEmpty(), quantite(pp.dose, unite), dessin.silhouette, dessin.aspect, pp.ligne !in nonPrises)
+    val produit = ligne?.let { produits(prise, it) }
+    val silhouette = produit?.aspect?.silhouette ?: silhouetteDe(unite)
+    val autreDosage = produit?.takeIf { it.ratio != Quantite.unites(1) }
+    val dose = autreDosage?.let { doseEnUnitesDeProduit(pp.dose, it.ratio) } ?: pp.dose
+    TuileEtat(
+        id = pp.ligne,
+        nom = ligne?.libelle.orEmpty(),
+        quantite = autreDosage?.let { "${quantite(dose, it.unite)} ${deNom(it.nom)}" } ?: quantite(dose, unite),
+        silhouette = silhouette,
+        aspect = produit?.aspect,
+        dessin = dessinDose(dose, silhouette),
+        cochee = pp.ligne !in nonPrises,
+    )
 }
 
 /** La frise du [jour] : aujourd'hui, ou un jour passé ; avec ou sans [piste]. */
@@ -364,9 +381,5 @@ private fun resume(restantes: Int, total: Int) = when (restantes) {
 }
 
 /** « 1 comprimé », « ½ comprimé », « 2 gélules », « 5 ml » ; « ×2 » pour une unité « autre ». */
-private fun quantite(dose: Quantite, unite: UniteLigne): String {
-    val texte = dose.affichage()
-    if (unite == UniteLigne.AUTRE) return "×$texte"
-    val pluriel = dose > Quantite.unites(1) && unite != UniteLigne.ML
-    return "$texte ${unite.libelle}" + if (pluriel) "s" else ""
-}
+private fun quantite(dose: Quantite, unite: UniteLigne): String =
+    if (unite == UniteLigne.AUTRE) "×${dose.affichage()}" else quantiteUnite(dose, unite)
