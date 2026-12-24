@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
@@ -28,6 +29,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
 import app.mediplanner.core.PriseId
@@ -68,13 +70,23 @@ fun Frise(frise: FriseEtat, onChoisir: (PriseId) -> Unit, onJourPrecedent: () ->
             Spacer(Modifier.height(8.dp))
             return@Column
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().serre(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val place = Modifier.weight(1f).padding(horizontal = 6.dp)
             if (frise.piste) Piste(frise, place) else Box(place) { frise.titre?.let { Titre(it) } }
             frise.precedent?.let { BoutonLien(it, onJourPrecedent, Modifier.padding(horizontal = 4.dp), style = Typo.caption) }
             frise.aujourdhui?.let { BoutonLien(it, onAujourdhui, Modifier.padding(horizontal = 4.dp), style = Typo.caption) }
         }
     }
+}
+
+/**
+ * Retire [marge] de hauteur en haut et en bas sans réduire le contenu, qui déborde d'autant : les liens gardent leur zone
+ * tactile de 48 dp, et la frise tient au-dessus de la barre de navigation avec six médicaments.
+ */
+private fun Modifier.serre(marge: Dp) = layout { mesurable, contraintes ->
+    val contenu = mesurable.measure(contraintes)
+    val m = marge.roundToPx()
+    layout(contenu.width, (contenu.height - 2 * m).coerceAtLeast(0)) { contenu.place(0, -m) }
 }
 
 @Composable
