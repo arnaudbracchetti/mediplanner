@@ -1,5 +1,8 @@
 package app.mediplanner.ui.accueil
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,16 +20,20 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.font.FontWeight
 import app.mediplanner.ui.theme.Coins
 import app.mediplanner.ui.theme.Couleurs
 import app.mediplanner.ui.theme.Ombre
+import app.mediplanner.ui.theme.anneauFocus
 import app.mediplanner.ui.theme.encre
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -61,7 +68,8 @@ fun AccueilEcran(
     confirmation: String?,
     onBasculer: (LigneId) -> Unit,
     onNoter: () -> Unit,
-    onModifier: () -> Unit,
+    onModifierNotee: () -> Unit,
+    onModifier: (PriseId) -> Unit,
     onChoisir: (PriseId) -> Unit,
     onJourPrecedent: () -> Unit,
     onAujourdhui: () -> Unit,
@@ -85,11 +93,11 @@ fun AccueilEcran(
                 Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 6.dp, end = 8.dp),
             )
         } else {
-            Contenu(etat, onBasculer, onNoter, onChoisir, onJourPrecedent, onAujourdhui, onOrdonnances, onReglages, onFermerAnnonce)
+            Contenu(etat, onBasculer, onNoter, onModifier, onChoisir, onJourPrecedent, onAujourdhui, onOrdonnances, onReglages, onFermerAnnonce)
         }
         Confirmation(
             confirmation,
-            onModifier,
+            onModifierNotee,
             Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 12.dp),
             action = "Modifier",
         )
@@ -101,6 +109,7 @@ private fun Contenu(
     etat: AccueilEtat,
     onBasculer: (LigneId) -> Unit,
     onNoter: () -> Unit,
+    onModifier: (PriseId) -> Unit,
     onChoisir: (PriseId) -> Unit,
     onJourPrecedent: () -> Unit,
     onAujourdhui: () -> Unit,
@@ -125,7 +134,14 @@ private fun Contenu(
         }
         etat.annonce?.let { Annonce(it, onFermerAnnonce, Modifier.padding(top = 6.dp)) }
         if (prise != null) {
-            BlocPrise(prise, onBasculer, onNoter, onChoisir)
+            // une prise réglée se touche n'importe où pour la modifier
+            val interactions = remember { MutableInteractionSource() }
+            val focus by interactions.collectIsFocusedAsState()
+            Column(
+                if (!prise.pastille.notee) Modifier else Modifier
+                    .anneauFocus(focus)
+                    .clickable(interactions, indication = null, role = Role.Button, onClickLabel = "modifier") { onModifier(prise.id) },
+            ) { BlocPrise(prise, onBasculer, onNoter, onChoisir) }
         } else {
             // il ne reste que des prises manquées : elles sont dans la frise
             Texte("Rien à prendre pour l'instant.", Typo.hand, Modifier.padding(top = 24.dp, bottom = 12.dp))
@@ -137,7 +153,7 @@ private fun Contenu(
             Modifier.fillMaxWidth().padding(top = 10.dp),
             maxLignes = 1,
         )
-        Frise(etat.frise, onChoisir, onJourPrecedent, onAujourdhui, Modifier.padding(top = 6.dp))
+        Frise(etat.frise, onChoisir, onModifier, onJourPrecedent, onAujourdhui, Modifier.padding(top = 6.dp))
         LienOrdonnances(onOrdonnances, Modifier.align(Alignment.CenterHorizontally).padding(top = 20.dp))
         // place pour la snackbar quand elle recouvre le bas
         Spacer(Modifier.height(72.dp))

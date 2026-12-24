@@ -30,7 +30,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.mediplanner.core.LigneId
@@ -47,10 +51,10 @@ val FormeEtiquette = RoundedCornerShape(10.dp, 6.dp, 12.dp, 8.dp)
 
 /**
  * Les prescriptions de la prise en tuiles sur deux colonnes, 62 dp de haut et 10 dp d'écart. Tout est coché par défaut :
- * on touche ce qu'on n'a pas pris. Un nombre impair laisse la dernière tuile sur toute la largeur.
+ * on touche ce qu'on n'a pas pris. [compactes] : 52 dp de haut, pour la feuille « Modifier ». Un nombre impair laisse la dernière tuile sur toute la largeur.
  */
 @Composable
-fun Tuiles(tuiles: List<TuileEtat>, description: String, actives: Boolean, onBasculer: (LigneId) -> Unit, modifier: Modifier = Modifier) {
+fun Tuiles(tuiles: List<TuileEtat>, description: String, actives: Boolean, onBasculer: (LigneId) -> Unit, modifier: Modifier = Modifier, compactes: Boolean = false) {
     Column(
         modifier.semantics { contentDescription = description },
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -58,7 +62,7 @@ fun Tuiles(tuiles: List<TuileEtat>, description: String, actives: Boolean, onBas
         tuiles.chunked(2).forEachIndexed { rang, paire ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 paire.forEachIndexed { i, t ->
-                    Tuile(t, actives, { onBasculer(t.id) }, Modifier.weight(1f).fillMaxHeight(), graine = rang * 2 + i)
+                    Tuile(t, actives, { onBasculer(t.id) }, Modifier.weight(1f).fillMaxHeight(), graine = rang * 2 + i, compacte = compactes)
                 }
             }
         }
@@ -70,7 +74,7 @@ fun Tuiles(tuiles: List<TuileEtat>, description: String, actives: Boolean, onBas
  * bas gauche au coin haut droit.
  */
 @Composable
-private fun Tuile(t: TuileEtat, active: Boolean, onBasculer: () -> Unit, modifier: Modifier, graine: Int) {
+private fun Tuile(t: TuileEtat, active: Boolean, onBasculer: () -> Unit, modifier: Modifier, graine: Int, compacte: Boolean) {
     // Prise notée : tuiles à 70 %. Couleurs mélangées vers le fond plutôt qu'un calque d'opacité,
     // qui rognerait l'ombre et le trait qui débordent de la tuile.
     val c = { couleur: Color -> if (active) couleur else lerp(couleur, Couleurs.JaunePastille, 0.3f) }
@@ -80,7 +84,7 @@ private fun Tuile(t: TuileEtat, active: Boolean, onBasculer: () -> Unit, modifie
     val focus by interactions.collectIsFocusedAsState()
     Box(
         modifier
-            .heightIn(min = 62.dp)
+            .heightIn(min = if (compacte) 52.dp else 62.dp)
             .anneauFocus(focus)
             .encre(
                 c(Couleurs.Blanc),
@@ -89,19 +93,29 @@ private fun Tuile(t: TuileEtat, active: Boolean, onBasculer: () -> Unit, modifie
                 encre = encre,
                 enfoncement = { if (appuyee) 1f else 0f },
             )
-            .toggleable(
-                value = t.cochee,
-                enabled = active,
-                role = Role.Checkbox,
-                interactionSource = interactions,
-                indication = null, // le retour visuel est l'effet "enfoncé" du trait d'encre
-                onValueChange = { onBasculer() },
+            .then(
+                if (active) {
+                    Modifier.toggleable(
+                        value = t.cochee,
+                        role = Role.Checkbox,
+                        interactionSource = interactions,
+                        indication = null, // le retour visuel est l'effet "enfoncé" du trait d'encre
+                        onValueChange = { onBasculer() },
+                    )
+                } else {
+                    // une case désactivée avalerait le toucher : la prise réglée qui l'entoure s'ouvre dans « Modifier »
+                    Modifier.semantics(mergeDescendants = true) {
+                        role = Role.Checkbox
+                        toggleableState = ToggleableState(t.cochee)
+                        disabled()
+                    }
+                },
             )
             // l'état coché est annoncé par le rôle Checkbox : la description ne le répète pas
             .semantics { contentDescription = "${t.nom}, ${t.quantite}" },
     ) {
-        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp).align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
-            DessinAspect(t.silhouette, t.aspect, Modifier.size(28.dp).alpha(if (active) 1f else 0.7f))
+        Row(Modifier.padding(horizontal = if (compacte) 8.dp else 10.dp, vertical = if (compacte) 4.dp else 8.dp).align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
+            DessinAspect(t.silhouette, t.aspect, Modifier.size(if (compacte) 24.dp else 28.dp).alpha(if (active) 1f else 0.7f))
             Column(Modifier.padding(start = 8.dp)) {
                 Texte(
                     t.nom,

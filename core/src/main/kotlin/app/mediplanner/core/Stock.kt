@@ -36,9 +36,9 @@ data class Boite(
 /**
  * Types de mouvement. Une réaffectation fait passer une boîte d'une ligne à une autre sans changer ses unités ; à l'écran,
  * elle s'appelle « rattachement ». Une ouverture fait passer une boîte fermée en entamée, sans changer ses unités ; une prise
- * décompte une dose. Le remplissage viendra avec les contenants.
+ * décompte une dose, une prise annulée la rend. Le remplissage viendra avec les contenants.
  */
-enum class TypeMouvement { ENTREE_DE_BOITE, AJUSTEMENT, REAFFECTATION, OUVERTURE, PRISE }
+enum class TypeMouvement { ENTREE_DE_BOITE, AJUSTEMENT, REAFFECTATION, OUVERTURE, PRISE, PRISE_ANNULEE }
 
 /**
  * Raisons d'un ajustement. Rapportée en pharmacie et sortie du suivi mettent la boîte à 0 et sont réservées aux boîtes hors
@@ -60,7 +60,7 @@ enum class SaisieAjustement { COMPTE_REEL, EN_MOINS, AUCUNE }
 /**
  * Une variation de stock d'une [boite], en unités de produit, pour la [ligne] à laquelle elle est affectée (ADR 0001).
  * Un ajustement porte sa [raison], et une [note] facultative. Une réaffectation part de [ligne] et arrive sur [vers],
- * avec une variation nulle. Une prise, et l'ouverture d'office qu'elle a causée, portent la [prise] notée.
+ * avec une variation nulle. Une prise, l'ouverture d'office qu'elle a causée et une prise annulée portent la [prise] notée.
  */
 data class Mouvement(
     val id: MouvementId,
@@ -420,6 +420,39 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
             if (avant.statut == StatutBoite.FERMEE) effets += mouvement(TypeMouvement.OUVERTURE, Quantite.ZERO)
             effets += mouvement(TypeMouvement.PRISE, restantes - avant.unitesRestantes)
             stock = stock.remplacer(apres)
+        }
+        return ResultatStock(stock, effets)
+    }
+
+    /**
+     * Rend les unités de la [prise] aux boîtes d'où elles venaient, d'après ses [mouvements] dans l'ordre du journal : pour
+     * chaque boîte, ce que la prise lui a pris depuis la dernière fois qu'on le lui a rendu. Une boîte vide redevient
+     * entamée. Une boîte ne dépasse jamais ses unités initiales : le surplus est perdu, sans message. Une boîte
+     * rapportée en pharmacie ou sortie du suivi ne revient pas en stock ; une boîte vide dont le produit n'a plus
+     * d'équivalence avec sa ligne non plus, elle y serait comptée sans conversion possible.
+     * Un mouvement « prise annulée » par boîte, même nul : il marque ce qui a été rendu.
+     */
+    fun rendre(prise: PriseId, mouvements: List<Mouvement>, maintenant: LocalDateTime, identifiants: Identifiants): ResultatStock {
+        var stock = this
+        val effets = mutableListOf<Effet>()
+        mouvements.filter { it.prise == prise }.groupBy { it.boite }.forEach { (id, journal) ->
+            val pris = journal.takeLastWhile { it.type != TypeMouvement.PRISE_ANNULEE }.filter { it.type == TypeMouvement.PRISE }
+            if (pris.isEmpty()) return@forEach
+            val avant = stock.boites.single { it.id == id }
+            val partie = avant.statut == StatutBoite.VIDE && (avant.videePar != null || !estEquivalent(avant.produit, avant.ligne))
+            val restantes = if (partie) {
+                avant.unitesRestantes
+            } else {
+                minOf(avant.unitesInitiales, pris.fold(avant.unitesRestantes) { somme, m -> somme - m.variation })
+            }
+            if (restantes != avant.unitesRestantes) {
+                val apres = avant.copy(unitesRestantes = restantes, statut = StatutBoite.ENTAMEE, videeLe = null)
+                stock = stock.remplacer(apres)
+                effets += Effet.BoiteModifiee(apres)
+            }
+            effets += Effet.MouvementAjoute(
+                Mouvement(identifiants.mouvement(), id, avant.ligne, maintenant, TypeMouvement.PRISE_ANNULEE, restantes - avant.unitesRestantes, prise = prise),
+            )
         }
         return ResultatStock(stock, effets)
     }

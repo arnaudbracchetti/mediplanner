@@ -68,6 +68,12 @@ typography:
     fontSize: "12px"
     fontWeight: 650
     lineHeight: 1.2
+  hand-title:
+    fontFamily: "Shantell Sans, cursive"
+    fontSize: "22px"
+    fontWeight: 700
+    lineHeight: 1.1
+    letterSpacing: "-0.02em"
   hand-lg:
     fontFamily: "Shantell Sans, cursive"
     fontSize: "17px"
@@ -347,7 +353,7 @@ Tout est dessiné à main levée : contour de 2,5 dp couleur encre qui ondule l�
 
 ### Inputs / Fields
 - **Case à cocher :** carré de 30 dp aux coins irréguliers, fond blanc, coche dessinée qui apparaît en tournant. Décochée, le nom à côté est barré et atténué.
-- **Tuile médicament :** 62 dp de haut au moins, 10 dp d'écart, sur deux colonnes : comprimé dessiné, libellé de la prescription (750) et dose en mots manuscrite ("½ comprimé"). Non prise, elle garde son fond, son texte et son dessin, et se barre d'un trait rouge (#E5322D, seul usage de ce rouge) à main levée, du coin bas gauche au coin haut droit, qui déborde un peu de la tuile.
+- **Tuile médicament :** 62 dp de haut au moins, 10 dp d'écart, sur deux colonnes : comprimé dessiné, libellé de la prescription (750) et dose en mots manuscrite ("½ comprimé"). Non prise, elle garde son fond, son texte et son dessin, et se barre d'un trait rouge (#E5322D, seul usage de ce rouge) à main levée, du coin bas gauche au coin haut droit, qui déborde un peu de la tuile. Dans la feuille "Modifier", les tuiles sont compactes : 52 dp de haut.
 - **Champs texte :** pas encore dessinés. Même contour et même ombre petite que le sélecteur, fond blanc, libellé au-dessus en Label.
 - **Panneau de champs :** pour un formulaire court (en-tête d'ordonnance), les champs se regroupent dans une seule carte blanche, ombre petite. Une rangée de 48 dp par champ, libellé en Label à gauche, valeur à droite, filet d'encre léger entre deux rangées. Une rangée de date se touche en entier et finit par un chevron.
 - **Liste dans une carte :** les lignes d'une même liste (lignes d'ordonnance en saisie) partagent une carte blanche, séparées par le même filet, plutôt qu'une carte chacune.
@@ -365,6 +371,9 @@ Le bouton de validation d'une prise. Disque blanc irrégulier avec une mascotte,
 
 ### Frise de la journée
 Un rond de 28 dp par prise du jour, dans l'ordre des moments, avec le moment, l'heure prévue et dessous ce qui s'est passé ("à 8h04", "+30 min", "à venir", "sautée", "à 12h52, sans Ramipril"). Menthe + coche = effectuée, moitié menthe moitié orange = effectuée en partie, corail = à l'heure ou en retard, encre pleine + "!" = manquée, papier en pointillé + croix = sautée, blanc = à venir. La prise affichée sur l'accueil est entourée d'un anneau citron cerclé d'encre. Un moment sans prise ce jour-là n'a pas de rond : un rond vide se lirait "à venir". Une prise figée (plus de 24 h) est atténuée, avec "figée" dessous. Toucher une prise qui attend l'affiche sur l'accueil ; avant l'heure, l'étiquette dit "dans 4 h 30" et un cadre en pointillé "Avant l'heure : pas de rappel pour celle-ci.". Sous les ronds, une piste en pointillé de 6h à minuit porte un trait corail à l'heure actuelle ; elle sert à situer les prises "si besoin" et n'est tracée que si le traitement a une prescription "si besoin" active. Au bout de la même ligne, avec ou sans piste, le lien "Hier", seulement si la veille a encore une prise modifiable : la frise passe sur fond blanc et dit "hier, lundi 21" sous les ronds. De là, le même lien, devenu "Jour précédent", remonte d'un jour tant que le jour d'avant a une prise modifiable (la frise dit alors "samedi 19") ; ça n'arrive qu'après un rattrapage. "Aujourd'hui", à côté, ramène toujours au jour courant, et la frise y revient d'elle-même après minuit.
+
+### Feuille "Modifier"
+Feuille du bas sur l'accueil assombri, barre du bas comprise ; toucher en dehors la ferme. Elle s'ouvre par "Modifier" dans la snackbar, en touchant une prise réglée sur l'accueil, ou en touchant dans la frise une prise réglée, manquée ou figée. En haut, le rond de la frise, le titre ("Midi 12h30", "Midi 12h30, hier") et l'état ("effectuée à 13h00 · modifiable jusqu'à demain 12h30" ; "manquée · modifiable jusqu'à demain 12h30. Coche ce que tu as pris, et quand."). Puis "Pris à" avec - et + par pas de 5 min : le + se désactive à l'heure actuelle ("pas après maintenant"), le - au début du jour de la prise, 0h00 ("pas avant ce jour-là"). Une heure passée minuit dit son jour ("Pris mercredi 23 à"). Puis les tuiles compactes, "Enregistrer" (bouton encre) et, pour une prise réglée, le lien rouge "Annuler la prise" (#B3261E, seul texte rouge de l'appli). Six médicaments tiennent sans défiler. Prise figée : seulement pourquoi, et "Fermer".
 
 ### Mascottes et illustrations
 - Deux personnages : la gélule (corail et blanc) et le comprimé (pervenche). Trois humeurs : attente, inquiète (retard), contente (prise notée). Elles réagissent à une action, elles ne décorent pas. Chaque mascotte est un corps (`m-caps`, `m-tab`) plus un visage par humeur (`m-caps-inquiete`, etc.) : changer d'humeur, c'est changer de visage, jamais redessiner le corps.

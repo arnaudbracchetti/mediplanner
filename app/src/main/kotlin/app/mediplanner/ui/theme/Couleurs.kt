@@ -26,4 +26,6 @@ object Couleurs {
     val Menthe = Color(0xFF7FE0C2)
     /** Seulement le trait à main levée qui barre un médicament non pris. */
     val Rouge = Color(0xFFE5322D)
+    /** Le lien « Annuler la prise » : le même rouge, assombri pour rester lisible en texte. */
+    val RougeTexte = Color(0xFFB3261E)
 }

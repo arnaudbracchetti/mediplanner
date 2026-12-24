@@ -96,6 +96,12 @@ data class Prise(
     val modifiableJusqua: LocalDateTime
         get() = (creeeApresCoupLe ?: prevue).let { LocalDateTime(it.date.plus(UN_JOUR), it.time) }
 
+    /**
+     * L'heure réelle la plus ancienne qu'on puisse régler dans « Modifier » : le début du jour de la prise. Ça laisse noter
+     * une prise faite bien avant l'heure, sans la faire passer sur le jour d'avant.
+     */
+    val heureReelleMin: LocalDateTime get() = LocalDateTime(date, LocalTime(0, 0))
+
     fun estModifiable(maintenant: LocalDateTime): Boolean = maintenant < modifiableJusqua
 
     /** Ni réglée ni manquée : elle attend d'être notée. */
@@ -238,24 +244,80 @@ data class Prises(val liste: List<Prise> = emptyList(), val derniereGeneration: 
         check(prise.enAttente(maintenant)) { "Seule une prise en attente se note" }
         val notee = prise.copy(
             heureReelle = maintenant,
-            prescriptions = prise.prescriptions.map {
-                it.copy(etat = if (it.ligne in nonPrises) EtatPrescription.NON_PRISE else EtatPrescription.PRISE)
-            },
+            prescriptions = prise.prescriptions.reglees(nonPrises),
         )
+        val r = decompter(notee, stock, maintenant, identifiants)
+        return remplacer(notee, r.effets, r.stock)
+    }
+
+    /**
+     * « Enregistrer » dans la feuille « Modifier » : écrase la prise [id], réglée ou manquée, avec sa nouvelle [heure] réelle
+     * et ses prescriptions [nonPrises]. L'heure va de [Prise.heureReelleMin] à [maintenant]. Refusé une fois la prise figée.
+     *
+     * - Tout décoché : une prise effectuée devient sautée ; une prise manquée ou déjà sautée reste telle quelle.
+     * - Quand ce qui a été pris change, les unités de la prise retournent d'abord dans leurs boîtes ([Stock.rendre], d'après
+     *   ses [mouvements] au journal), puis le décompte repart selon le nouvel état. Un changement d'heure seul ne touche
+     *   pas au stock.
+     */
+    fun modifier(
+        id: PriseId,
+        nonPrises: Set<LigneId>,
+        heure: LocalDateTime,
+        mouvements: List<Mouvement>,
+        stock: Stock,
+        maintenant: LocalDateTime,
+        identifiants: Identifiants,
+    ): ResultatPrises {
+        val prise = checkNotNull(prise(id)) { "Prise inconnue : ${id.valeur}" }
+        check(prise.estModifiable(maintenant)) { "La prise est figée" }
+        check(!prise.enAttente(maintenant)) { "Une prise en attente se note, elle ne se modifie pas" }
+        check(heure >= prise.heureReelleMin && heure <= maintenant) { "Heure réelle hors bornes : $heure" }
+        val modifiee = prise.copy(heureReelle = heure, prescriptions = prise.prescriptions.reglees(nonPrises))
+        val rienDePris = modifiee.statut(maintenant) == StatutPrise.SAUTEE
+        val resteTelleQuelle = rienDePris && prise.statut(maintenant).let { it == StatutPrise.MANQUEE || it == StatutPrise.SAUTEE }
+        if (resteTelleQuelle || modifiee == prise) return ResultatPrises(this, emptyList(), stock)
+        if (modifiee.prescriptions == prise.prescriptions) return remplacer(modifiee, emptyList(), stock)
+        val rendu = stock.rendre(id, mouvements, maintenant, identifiants)
+        val repris = decompter(modifiee, rendu.stock, maintenant, identifiants)
+        return remplacer(modifiee, rendu.effets + repris.effets, repris.stock)
+    }
+
+    /**
+     * « Annuler la prise » : la prise réglée [id] perd son heure réelle et l'état de ses prescriptions, et redevient à venir,
+     * en retard ou manquée selon l'heure. Ses unités retournent dans leurs boîtes. Refusé une fois la prise figée.
+     */
+    fun annuler(id: PriseId, mouvements: List<Mouvement>, stock: Stock, maintenant: LocalDateTime, identifiants: Identifiants): ResultatPrises {
+        val prise = checkNotNull(prise(id)) { "Prise inconnue : ${id.valeur}" }
+        check(prise.estReglee) { "Seule une prise réglée s'annule" }
+        check(prise.estModifiable(maintenant)) { "La prise est figée" }
+        val annulee = prise.copy(heureReelle = null, prescriptions = prise.prescriptions.map { it.copy(etat = null) })
+        val rendu = stock.rendre(id, mouvements, maintenant, identifiants)
+        return remplacer(annulee, rendu.effets, rendu.stock)
+    }
+
+    /** Décompte du [stock] la dose de chaque prescription prise de la [prise] réglée. */
+    private fun decompter(prise: Prise, stock: Stock, maintenant: LocalDateTime, identifiants: Identifiants): ResultatStock {
         var apres = stock
-        val effets = mutableListOf<Effet>(Effet.PriseModifiee(notee))
-        notee.prescriptions.filter { it.etat == EtatPrescription.PRISE }.forEach { p ->
-            val r = apres.prendre(p.ligne, p.dose, maintenant, identifiants, notee.id)
+        val effets = mutableListOf<Effet>()
+        prise.prescriptions.filter { it.etat == EtatPrescription.PRISE }.forEach { p ->
+            val r = apres.prendre(p.ligne, p.dose, maintenant, identifiants, prise.id)
             apres = r.stock
             effets += r.effets
         }
-        return ResultatPrises(copy(liste = liste.map { if (it.id == id) notee else it }), effets, apres)
+        return ResultatStock(apres, effets)
     }
+
+    private fun remplacer(prise: Prise, effetsDuStock: List<Effet>, stock: Stock) =
+        ResultatPrises(copy(liste = liste.map { if (it.id == prise.id) prise else it }), listOf(Effet.PriseModifiee(prise)) + effetsDuStock, stock)
 
     private companion object {
         val UN_JOUR = DatePeriod(days = 1)
     }
 }
+
+/** Ces prescriptions une fois la prise réglée : toutes prises, sauf celles des lignes [nonPrises]. */
+private fun List<PrescriptionDePrise>.reglees(nonPrises: Set<LigneId>) =
+    map { it.copy(etat = if (it.ligne in nonPrises) EtatPrescription.NON_PRISE else EtatPrescription.PRISE) }
 
 /** La ligne se prend le jour [date] selon son rythme ; jamais pour un « si besoin ». */
 private fun LigneOrdonnance.sePrendLe(date: LocalDate): Boolean = when (val r = rythme) {
@@ -264,4 +326,4 @@ private fun LigneOrdonnance.sePrendLe(date: LocalDate): Boolean = when (val r = 
     is Rythme.SiBesoin -> false
 }
 
-private fun minutes(t: LocalDateTime): Long = t.date.toEpochDays().toLong() * 24 * 60 + t.hour * 60 + t.minute
+internal fun minutes(t: LocalDateTime): Long = t.date.toEpochDays().toLong() * 24 * 60 + t.hour * 60 + t.minute

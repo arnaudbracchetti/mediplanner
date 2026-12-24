@@ -139,6 +139,8 @@ fun Pastille(
                 }
                 .focusable(interactionSource = interactions)
                 .pointerInput(etat.active) {
+                    // notée, elle laisse le toucher à la prise qui l'entoure (« Modifier »)
+                    if (!etat.active) return@pointerInput
                     detectTapGestures(onPress = {
                         commencer()
                         tryAwaitRelease()

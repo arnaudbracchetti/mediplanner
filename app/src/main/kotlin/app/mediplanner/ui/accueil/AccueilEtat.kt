@@ -103,7 +103,8 @@ enum class RondFrise { EFFECTUEE, EN_PARTIE, MAINTENANT, MANQUEE, SAUTEE, A_VENI
 
 /**
  * Une [prise] dans la frise : son moment, son heure prévue, ce qui s'est passé ([detail]) ; [affichee] : entourée de
- * citron. [choisissable] : elle attend d'être notée, la toucher l'affiche sur l'accueil. [figee] : plus de 24 h, atténuée.
+ * citron. [choisissable] : elle attend d'être notée, la toucher l'affiche sur l'accueil ; sinon, la toucher ouvre la feuille
+ * « Modifier ». [figee] : plus de 24 h, atténuée.
  */
 data class MomentFrise(
     val nom: String,
@@ -206,18 +207,26 @@ private fun priseAffichee(
         etiquette = allure.etiquette,
         avantLHeure = prise.id == choisie && !prise.estArrivee(maintenant),
         puis = prises.suivanteEnAttente(prise.id, maintenant)?.let { Puis(it.id, "${it.moment.libelle} ${heure(it.heurePrevue)}") },
-        tuiles = prise.prescriptions.map { pp ->
-            val ligne = lignes[pp.ligne]
-            val unite = ligne?.unite ?: UniteLigne.AUTRE
-            val dessin = ligne?.let(dessins) ?: DessinPrescription(silhouetteDe(unite), null)
-            TuileEtat(pp.ligne, ligne?.libelle.orEmpty(), quantite(pp.dose, unite), dessin.silhouette, dessin.aspect, pp.ligne !in nonPrises)
-        },
+        tuiles = tuiles(prise, nonPrises, lignes, dessins),
         descriptionTuiles = "Médicaments ${prise.moment.duMoment}",
         pastille = allure.pastille,
         humeur = allure.humeur,
         libellePastille = allure.libellePastille,
         descriptionPastille = "Maintenir pour ${if (nbPris == 0) "sauter" else "noter"} la prise ${prise.moment.duMoment}",
     )
+}
+
+/** Les tuiles de la [prise], décochées pour les prescriptions [nonPrises] : sur l'accueil et dans la feuille « Modifier ». */
+internal fun tuiles(
+    prise: Prise,
+    nonPrises: Set<LigneId>,
+    lignes: Map<LigneId, LigneOrdonnance>,
+    dessins: (LigneOrdonnance) -> DessinPrescription?,
+): List<TuileEtat> = prise.prescriptions.map { pp ->
+    val ligne = lignes[pp.ligne]
+    val unite = ligne?.unite ?: UniteLigne.AUTRE
+    val dessin = ligne?.let(dessins) ?: DessinPrescription(silhouetteDe(unite), null)
+    TuileEtat(pp.ligne, ligne?.libelle.orEmpty(), quantite(pp.dose, unite), dessin.silhouette, dessin.aspect, pp.ligne !in nonPrises)
 }
 
 /** La frise du [jour] : aujourd'hui, ou un jour passé ; avec ou sans [piste]. */
@@ -288,27 +297,35 @@ private fun allure(prise: Prise, nonPrises: Set<LigneId>, maintenant: LocalDateT
  */
 private fun momentFrise(p: Prise, affichee: Boolean, lignes: Map<LigneId, LigneOrdonnance>, maintenant: LocalDateTime): MomentFrise {
     val reelle = p.heureReelle?.let { "à ${heure(it.time)}" }
-    val (rond, detail) = when (p.statut(maintenant)) {
-        StatutPrise.EFFECTUEE -> RondFrise.EFFECTUEE to reelle!!
-        StatutPrise.EFFECTUEE_EN_PARTIE ->
-            RondFrise.EN_PARTIE to "$reelle, sans ${p.nonPrises.joinToString(", ") { lignes[it]?.libelle.orEmpty() }}"
-        StatutPrise.SAUTEE -> RondFrise.SAUTEE to "sautée"
-        StatutPrise.MANQUEE -> RondFrise.MANQUEE to "manquée"
-        StatutPrise.EN_RETARD -> RondFrise.MAINTENANT to "+${duree(p.retardMinutes(maintenant), espace = false)}"
-        StatutPrise.A_VENIR ->
-            if (p.estArrivee(maintenant)) RondFrise.MAINTENANT to "à l'heure" else RondFrise.A_VENIR to "à venir"
+    val detail = when (p.statut(maintenant)) {
+        StatutPrise.EFFECTUEE -> reelle!!
+        StatutPrise.EFFECTUEE_EN_PARTIE -> "$reelle, sans ${p.nonPrises.joinToString(", ") { lignes[it]?.libelle.orEmpty() }}"
+        StatutPrise.SAUTEE -> "sautée"
+        StatutPrise.MANQUEE -> "manquée"
+        StatutPrise.EN_RETARD -> "+${duree(p.retardMinutes(maintenant), espace = false)}"
+        StatutPrise.A_VENIR -> if (p.estArrivee(maintenant)) "à l'heure" else "à venir"
     }
     val figee = !p.estModifiable(maintenant)
     return MomentFrise(
         nom = p.moment.libelle,
         heure = heure(p.heurePrevue),
         detail = if (figee) "figée" else detail,
-        rond = rond,
+        rond = rondFrise(p, maintenant),
         affichee = affichee,
         prise = p.id,
         choisissable = p.enAttente(maintenant),
         figee = figee,
     )
+}
+
+/** Le rond d'une prise, dans la frise et en tête de la feuille « Modifier ». */
+internal fun rondFrise(p: Prise, maintenant: LocalDateTime): RondFrise = when (p.statut(maintenant)) {
+    StatutPrise.EFFECTUEE -> RondFrise.EFFECTUEE
+    StatutPrise.EFFECTUEE_EN_PARTIE -> RondFrise.EN_PARTIE
+    StatutPrise.SAUTEE -> RondFrise.SAUTEE
+    StatutPrise.MANQUEE -> RondFrise.MANQUEE
+    StatutPrise.EN_RETARD -> RondFrise.MAINTENANT
+    StatutPrise.A_VENIR -> if (p.estArrivee(maintenant)) RondFrise.MAINTENANT else RondFrise.A_VENIR
 }
 
 /** Texte de la snackbar après avoir noté une [prise] : « Midi pris à 13h00 », « …, sans Ramipril » ou « Midi sauté ». */

@@ -91,7 +91,7 @@ private fun Bouton(
 
 /**
  * Lien : action de repli en texte souligné de 2 dp (DESIGN.md), 48 dp de haut.
- * [description] remplace le texte pour la lecture d'écran, pour nommer ce sur quoi porte l'action.
+ * Le trait prend la couleur du [style]. [description] remplace le texte pour la lecture d'écran, pour nommer ce sur quoi porte l'action.
  */
 @Composable
 fun BoutonLien(
@@ -113,13 +113,13 @@ fun BoutonLien(
             style,
             Modifier.drawBehind {
                 val y = size.height + 1.dp.toPx()
-                drawLine(Couleurs.Encre, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx())
+                drawLine(style.color, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx())
             },
         )
     }
 }
 
-/** Bouton rond de l'écran de posologie (+ ou −), 48 dp, avec une icône dessinée. */
+/** Bouton rond d'un compteur (+ ou −) : posologie, heure d'une prise. 48 dp, avec une icône dessinée. */
 @Composable
 fun BoutonRond(icone: Int, description: String, actif: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interactions = remember { MutableInteractionSource() }

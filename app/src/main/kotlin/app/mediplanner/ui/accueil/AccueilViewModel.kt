@@ -4,10 +4,14 @@ import android.database.SQLException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.mediplanner.core.BaseMedicaments
+import app.mediplanner.core.BrouillonPrise
+import app.mediplanner.core.Effet
 import app.mediplanner.core.LigneId
+import app.mediplanner.core.Mouvement
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
+import app.mediplanner.core.ResultatPrises
 import app.mediplanner.core.SpecialitesDesProduits
 import app.mediplanner.core.Stock
 import app.mediplanner.donnees.DepotOrdonnances
@@ -27,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDateTime
@@ -73,14 +78,24 @@ class AccueilViewModel(
     /** Le jour choisi pour la frise, ou null pour aujourd'hui. Passé minuit, le choix ne tient plus : retour à aujourd'hui. */
     private val jourFrise = MutableStateFlow<JourFrise?>(null)
     private val _confirmation = MutableStateFlow<String?>(null)
+    private val brouillon = MutableStateFlow<BrouillonPrise?>(null)
+    /** La prise dont parle [confirmation], que son « Modifier » ouvre. */
+    private var derniereNotee: PriseId? = null
     private var masquage: Job? = null
     private var chargement: Job? = null
     private var annonceEnBase: Job? = null
+    /** La dernière écriture lancée : une relecture, ou une correction qui relit le journal, l'attend. */
+    private var ecriture: Job? = null
 
     val confirmation: StateFlow<String?> = _confirmation.asStateFlow()
 
     val etat: StateFlow<AccueilEtat?> = combine(lecture, decochees, maintenant, choisie, jourFrise) { l, d, m, c, j ->
         l?.let { accueilEtat(it.prises, it.ordonnances, { ligne -> it.dessins[ligne.id] }, d, m, c, j) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** La feuille « Modifier » ouverte par-dessus l'accueil, null sinon. */
+    val modification: StateFlow<ModificationEtat?> = combine(lecture, brouillon, maintenant) { l, b, m ->
+        if (l == null || b == null) null else modificationEtat(b, l.ordonnances, { ligne -> l.dessins[ligne.id] }, m)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Vrai une fois la première lecture faite : avant, l'écran ne dit pas encore « aucune prise ». */
@@ -112,6 +127,7 @@ class AccueilViewModel(
             val a = horloge()
             try {
                 annonceEnBase?.join()
+                ecriture?.join()
                 val l = withContext(Dispatchers.IO) { lire(a) }
                 val nouvelles = l.prises.aAnnoncer
                 val aMontrer = (lecture.value?.prises?.aAnnoncer ?: 0) + nouvelles
@@ -140,7 +156,7 @@ class AccueilViewModel(
 
     /**
      * Affiche la prise touchée dans la frise ou par « puis » : elle reste affichée tant qu'elle attend. Une prise réglée
-     * ou manquée ne se choisit pas : sa feuille « Modifier » viendra avec le ticket « Modifier ou annuler une prise ».
+     * ou manquée ne se choisit pas : la toucher ouvre sa feuille ([ouvrirModification]).
      */
     fun choisir(prise: PriseId) {
         maintenant.value = horloge()
@@ -170,22 +186,34 @@ class AccueilViewModel(
         val a = horloge()
         if (l.prises.prise(id)?.enAttente(a) != true) return
         val r = l.prises.noter(id, decochees.value[id].orEmpty(), l.stock, a, IdentifiantsAleatoires)
-        val stockApres = r.stock ?: l.stock
-        lecture.value = l.copy(prises = r.prises, stock = stockApres, dessins = dessins(r.prises, l.ordonnances, stockApres, l.connus))
+        publier(l, r)
         decochees.value -= id
         choisie.value = null
         maintenant.value = a
+        derniereNotee = id
         _confirmation.value = messageConfirmation(r.prises.prise(id)!!, l.ordonnances)
         masquage?.cancel()
         masquage = viewModelScope.launch {
             delay(DUREE_CONFIRMATION_MS)
             _confirmation.value = null
         }
-        viewModelScope.launch(Dispatchers.IO) {
+        ecrire(r.effets)
+    }
+
+    private fun publier(l: Lecture, r: ResultatPrises) {
+        val stockApres = r.stock ?: l.stock
+        lecture.value = l.copy(prises = r.prises, stock = stockApres, dessins = dessins(r.prises, l.ordonnances, stockApres, l.connus))
+    }
+
+    /** Écrit ces [effets] après les écritures déjà lancées. */
+    private fun ecrire(effets: List<Effet>) {
+        val avant = ecriture
+        ecriture = viewModelScope.launch(Dispatchers.IO) {
+            avant?.join()
             try {
-                prises.executerPrises(r.effets)
+                prises.executerPrises(effets)
             } catch (e: SQLException) {
-                // la prise reste notée à l'écran ; la relecture suivante dira ce que la base a gardé
+                // l'écran garde le geste ; la relecture suivante dira ce que la base a gardé
             }
         }
     }
@@ -196,10 +224,77 @@ class AccueilViewModel(
         lecture.value = l.copy(prises = l.prises.annonceFaite().prises)
     }
 
-    /** « Modifier » de la snackbar : la feuille « Modifier » viendra avec le ticket « Modifier ou annuler une prise ». */
-    fun modifier() {
+    /** « Modifier » de la snackbar : ouvre la feuille de la prise qu'on vient de noter. */
+    fun ouvrirModificationNotee() {
+        derniereNotee?.let(::ouvrirModification)
+    }
+
+    /** Ouvre la feuille « Modifier » d'une [prise] réglée ou manquée, touchée sur l'accueil ou dans la frise ; figée, elle le dit. */
+    fun ouvrirModification(prise: PriseId) {
+        val a = horloge()
+        maintenant.value = a
+        val p = lecture.value?.prises?.prise(prise)?.takeIf { !it.enAttente(a) } ?: return
         masquage?.cancel()
         _confirmation.value = null
+        brouillon.value = BrouillonPrise.de(p, a)
+    }
+
+    fun fermerModification() {
+        brouillon.value = null
+    }
+
+    fun plusTot() = brouillon.update { it?.plusTot() }
+
+    fun plusTard() {
+        maintenant.value = horloge()
+        brouillon.update { it?.plusTard(maintenant.value) }
+    }
+
+    fun basculerModification(ligne: LigneId) = brouillon.update { it?.basculer(ligne) }
+
+    /** « Enregistrer » : la prise prend l'heure et les médicaments de la feuille, et le stock suit. */
+    fun enregistrerModification() = corriger { b, prises, mouvements, stock, a ->
+        prises.modifier(b.prise.id, b.nonPrises, minOf(b.heure, a), mouvements, stock, a, IdentifiantsAleatoires)
+    }
+
+    /** « Annuler la prise » : elle redevient à venir, en retard ou manquée, et ses unités retournent dans leurs boîtes. */
+    fun annulerPrise() = corriger { b, prises, mouvements, stock, a ->
+        prises.annuler(b.prise.id, mouvements, stock, a, IdentifiantsAleatoires)
+    }
+
+    /**
+     * Ferme la feuille et applique la [commande] au stock et au journal de la prise relus en base, une fois les écritures en
+     * cours finies. Une prise figée pendant que la feuille était ouverte n'est pas touchée : la feuille reste et le dit.
+     * L'accueil se relit ensuite : une prise annulée avant l'heure suit les changements de traitement faits entre-temps.
+     */
+    private fun corriger(commande: (BrouillonPrise, Prises, List<Mouvement>, Stock, LocalDateTime) -> ResultatPrises) {
+        val b = brouillon.value ?: return
+        val a = horloge()
+        maintenant.value = a
+        if (!b.prise.estModifiable(a)) return
+        brouillon.value = null
+        viewModelScope.launch {
+            try {
+                var attendue: Job?
+                var lu: Pair<List<Mouvement>, Stock>
+                do {
+                    attendue = ecriture
+                    attendue?.join()
+                    lu = withContext(Dispatchers.IO) { stock.mouvementsDeLaPrise(b.prise.id) to stock.lireStock() }
+                    // une autre prise notée pendant la lecture : on relit, pour ne pas écraser son décompte
+                } while (ecriture !== attendue)
+                val (mouvements, enStock) = lu
+                val l = lecture.value ?: return@launch
+                // disparue, ou de nouveau en attente parce que l'horloge du téléphone a reculé : rien à corriger
+                if (l.prises.prise(b.prise.id)?.enAttente(a) != false) return@launch
+                val r = commande(b, l.prises, mouvements, enStock, a)
+                publier(l, r)
+                if (r.effets.isNotEmpty()) ecrire(r.effets)
+            } catch (e: SQLException) {
+                // rien n'est écrit : la relecture montre la prise telle qu'elle est
+            }
+            rafraichir()
+        }
     }
 
     private fun lire(a: LocalDateTime): Lecture {

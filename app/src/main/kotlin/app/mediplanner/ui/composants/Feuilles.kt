@@ -52,10 +52,11 @@ import kotlinx.datetime.LocalTime
 /**
  * Feuille du bas (DESIGN.md) : un voile sur l'écran, puis un panneau papier posé à plat en bas.
  * Toucher le voile ou le retour système la ferme. Le [contenu] défile si la feuille est plus haute que l'écran.
+ * [avantTitre] : un dessin facultatif devant le titre.
  * Elle s'ouvre souvent pendant une saisie : elle ferme le clavier, qui la cacherait, et reste au-dessus s'il revient.
  */
 @Composable
-fun FeuilleDuBas(titre: String, onFermer: () -> Unit, contenu: @Composable ColumnScope.() -> Unit) {
+fun FeuilleDuBas(titre: String, onFermer: () -> Unit, avantTitre: (@Composable () -> Unit)? = null, contenu: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = onFermer)
     val clavier = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -83,7 +84,14 @@ fun FeuilleDuBas(titre: String, onFermer: () -> Unit, contenu: @Composable Colum
                 .imePadding()
                 .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
         ) {
-            Texte(titre, Typo.title, Modifier.padding(bottom = 12.dp).semantics { heading() })
+            Row(
+                Modifier.padding(bottom = if (avantTitre == null) 12.dp else 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                avantTitre?.invoke()
+                Texte(titre, Typo.title, Modifier.semantics { heading() })
+            }
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), content = contenu)
         }
     }
@@ -120,7 +128,7 @@ fun BoutonValeur(texte: String, choisie: Boolean, onClick: () -> Unit, modifier:
             .semantics { selected = choisie },
         contentAlignment = Alignment.Center,
     ) {
-        Texte(texte, Typo.title.copy(fontFamily = Typo.handLg.fontFamily, fontWeight = FontWeight(700), textAlign = TextAlign.Center))
+        Texte(texte, Typo.handTitle.copy(textAlign = TextAlign.Center))
     }
 }
 

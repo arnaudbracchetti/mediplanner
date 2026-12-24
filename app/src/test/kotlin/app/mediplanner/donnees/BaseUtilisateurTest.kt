@@ -59,6 +59,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import app.mediplanner.core.PrescriptionDePrise
+import app.mediplanner.core.StatutBoite
 import app.mediplanner.core.StatutPrise
 import app.mediplanner.core.TypeMouvement
 import org.robolectric.RuntimeEnvironment
@@ -1283,5 +1284,48 @@ class BaseUtilisateurTest {
 
         assertEquals(journal, base.mouvements())
         assertEquals(null, base.mouvements().single().prise)
+    }
+
+    @Test
+    fun `les prises rattrapées restent lues tant qu'elles sont modifiables, même après une seconde génération`() {
+        val base = BaseUtilisateur(context, nom = null)
+        ordonnanceAvecRamipril(base)
+        base.genererPrises(LocalDateTime(2026, 12, 17, 7, 0))
+
+        // le téléphone revient mardi 22 : samedi 19 est rattrapé, modifiable jusqu'à mercredi 9h
+        val generees = base.genererPrises(LocalDateTime(2026, 12, 22, 9, 0))
+        val samedi = generees.du(LocalDate(2026, 12, 19)).single()
+
+        assertEquals(samedi, base.genererPrises(LocalDateTime(2026, 12, 22, 9, 5)).prise(samedi.id))
+        assertEquals(samedi, base.genererPrises(LocalDateTime(2026, 12, 23, 8, 0)).prise(samedi.id))
+        assertEquals(null, base.genererPrises(LocalDateTime(2026, 12, 24, 9, 0)).prise(samedi.id))
+    }
+
+    @Test
+    fun `une prise modifiée puis annulée rend ses unités à sa boîte, d'après son journal relu en base`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val ordonnances = ordonnanceAvecRamipril(base)
+        val ligne = ordonnances.traitement.single().id
+        base.executer(base.lireStock().entrer(BrouillonEntree().ajouter(produit, ligne).avecUnitesParBoite(0, 28), ordonnances, LocalDateTime(2026, 12, 19, 10, 30), ids).effets)
+        val mardi = LocalDateTime(2026, 12, 22, 7, 0)
+        val prises = base.genererPrises(mardi)
+        val id = prises.aAfficher(mardi)!!.id
+        val notee = prises.noter(id, emptySet(), base.lireStock(), mardi, ids)
+        base.executerPrises(notee.effets)
+
+        val sautee = notee.prises.modifier(id, setOf(ligne), mardi, base.mouvementsDeLaPrise(id), base.lireStock(), mardi, ids)
+        base.executerPrises(sautee.effets)
+        assertEquals(sautee.stock, base.lireStock())
+        assertEquals(Quantite.unites(28), base.lireStock().stockLigne(ligne))
+        assertEquals(StatutBoite.ENTAMEE, base.lireStock().boites.single().statut)
+
+        val annulee = sautee.prises.annuler(id, base.mouvementsDeLaPrise(id), base.lireStock(), mardi, ids)
+        base.executerPrises(annulee.effets)
+        assertEquals(Quantite.unites(28), base.lireStock().stockLigne(ligne))
+        assertEquals(StatutPrise.A_VENIR, base.genererPrises(mardi).prise(id)!!.statut(mardi))
+        assertEquals(
+            listOf(TypeMouvement.OUVERTURE, TypeMouvement.PRISE, TypeMouvement.PRISE_ANNULEE),
+            base.mouvementsDeLaPrise(id).map { it.type },
+        )
     }
 }

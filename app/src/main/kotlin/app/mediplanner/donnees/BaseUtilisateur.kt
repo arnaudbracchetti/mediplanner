@@ -96,6 +96,9 @@ interface DepotStock : DepotAspects {
 
     /** Les prises qui ont causé des mouvements de la [ligne], pour dire au journal laquelle ; une prise disparue n'y est plus. */
     fun prisesDuJournal(ligne: LigneId): List<Prise>
+
+    /** Les mouvements causés par la [prise], dans l'ordre du journal : de quoi rendre ses unités quand on la modifie ou l'annule. */
+    fun mouvementsDeLaPrise(prise: PriseId): List<Mouvement>
     fun executer(effets: List<Effet>)
 
     /** L'entrée de boîtes laissée en cours, pour la reprendre après une interruption ; null s'il n'y en a pas. */
@@ -142,12 +145,12 @@ interface DepotHeuresDesMoments {
 interface DepotPrises {
     /**
      * Archive les ordonnances ponctuelles dont la durée est écoulée, régénère les prises d'aujourd'hui et de demain, et rend
-     * les prises depuis la veille : assez pour la prise à afficher et pour la génération. À l'ouverture de l'appli, à minuit,
-     * au démarrage du téléphone et après tout changement d'ordonnance, de posologie ou d'heure.
+     * les prises depuis la veille, et les prises rattrapées encore modifiables : assez pour l'accueil et pour la génération.
+     * À l'ouverture de l'appli, à minuit, au démarrage du téléphone et après tout changement d'ordonnance, de posologie ou d'heure.
      */
     fun genererPrises(maintenant: LocalDateTime): Prises
 
-    /** Écrit les effets d'une commande sur les prises (noter...). */
+    /** Écrit les effets d'une commande sur les prises (noter, modifier, annuler). */
     fun executerPrises(effets: List<Effet>)
 }
 
@@ -557,9 +560,15 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (effets.any { it is Effet.MouvementAjoute }) apresChangement?.invoke()
     }
 
-    /** Les prises planifiées depuis le jour [depuis], le jour de la dernière génération et le nombre de prises rattrapées à annoncer. */
+    /**
+     * Les prises planifiées depuis le jour [depuis], et celles d'avant créées après coup depuis ce jour, encore modifiables
+     * 24 h après leur création ; le jour de la dernière génération et le nombre de prises rattrapées à annoncer.
+     */
     internal fun lirePrises(depuis: LocalDate): Prises = Prises(
-        lirePrises("p.nature = ? AND p.date >= ?", arrayOf(NATURE_PRISE_PLANIFIEE, depuis.toString())),
+        lirePrises(
+            "p.nature = ? AND (p.date >= ? OR p.creee_apres_coup_le >= ?)",
+            arrayOf(NATURE_PRISE_PLANIFIEE, depuis.toString(), depuis.toString()),
+        ),
         lireReglage(REGLAGE_DERNIERE_GENERATION)?.let(LocalDate::parse),
         lireReglage(REGLAGE_PRISES_A_ANNONCER)?.toInt() ?: 0,
     )
@@ -888,6 +897,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
     /** Une réaffectation figure dans le journal de la ligne qu'elle quitte et dans celui de la ligne où elle arrive. */
     override fun mouvements(ligne: LigneId): List<Mouvement> =
         lireMouvements("ligne_id = ? OR vers_ligne_id = ?", arrayOf(ligne.valeur, ligne.valeur))
+
+    override fun mouvementsDeLaPrise(prise: PriseId): List<Mouvement> = lireMouvements("prise_id = ?", arrayOf(prise.valeur))
 
     private fun lireMouvements(selection: String?, arguments: Array<String>?): List<Mouvement> =
         readableDatabase.query("mouvement", null, selection, arguments, null, null, "rowid").use { c ->

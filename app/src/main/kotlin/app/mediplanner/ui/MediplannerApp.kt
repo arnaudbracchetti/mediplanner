@@ -30,6 +30,8 @@ import app.mediplanner.ui.accueil.AccueilEcran
 import app.mediplanner.ui.ordonnances.OrdonnancesNavigation
 import app.mediplanner.ui.ordonnances.OrdonnancesViewModel
 import app.mediplanner.ui.accueil.AccueilViewModel
+import app.mediplanner.ui.accueil.GestesModification
+import app.mediplanner.ui.accueil.ModificationFeuille
 import app.mediplanner.ui.composants.BarreNavigation
 import app.mediplanner.ui.composants.Onglet
 import app.mediplanner.ui.composants.Texte
@@ -95,10 +97,11 @@ fun MediplannerApp(ongletDemande: Onglet? = null, onOngletOuvert: () -> Unit = {
     }
     // l'entrée de boîtes, le détail d'une prescription et « À rapporter en pharmacie » occupent tout l'écran, sans la barre du bas
     val pleinEcran = (onglet == Onglet.STOCK && (entree != null || detail != null)) || (onglet == Onglet.PHARMACIE && cochees != null)
+    val accueil = accueilViewModel()
     Column(Modifier.fillMaxSize().background(if (pleinEcran) Couleurs.Papier else fond)) {
         Box(Modifier.weight(1f)) {
             when (onglet) {
-                Onglet.AUJOURDHUI -> Accueil(onOrdonnances = { ordonnancesOuvertes = true }, onReglages = { reglagesOuverts = true })
+                Onglet.AUJOURDHUI -> Accueil(accueil, onOrdonnances = { ordonnancesOuvertes = true }, onReglages = { reglagesOuverts = true })
                 Onglet.STOCK -> StockNavigation(stock, heureDuTelephone().date)
                 Onglet.PHARMACIE -> Pharmacie(stock)
                 else -> EcranProvisoire(onglet.libelle)
@@ -106,6 +109,7 @@ fun MediplannerApp(ongletDemande: Onglet? = null, onOngletOuvert: () -> Unit = {
         }
         if (!pleinEcran) BarreNavigation(onglet, fond, enStockBas, onChoisir = { onglet = it })
     }
+    if (onglet == Onglet.AUJOURDHUI) Modification(accueil)
 }
 
 @Composable
@@ -156,12 +160,28 @@ private fun Pharmacie(stock: StockViewModel) {
 }
 
 @Composable
-private fun Accueil(onOrdonnances: () -> Unit, onReglages: () -> Unit) {
+private fun accueilViewModel(): AccueilViewModel {
     val context = LocalContext.current.applicationContext
-    val vm = viewModel {
+    return viewModel {
         val base = BaseUtilisateur.de(context)
         AccueilViewModel(base, base, base, BaseMedicamentsSqlite.de(context), ::heureDuTelephone)
     }
+}
+
+/** La feuille « Modifier » d'une prise, par-dessus l'accueil et la barre du bas. */
+@Composable
+private fun Modification(vm: AccueilViewModel) {
+    val etat by vm.modification.collectAsStateWithLifecycle()
+    etat?.let {
+        ModificationFeuille(
+            it,
+            GestesModification(vm::plusTot, vm::plusTard, vm::basculerModification, vm::enregistrerModification, vm::annulerPrise, vm::fermerModification),
+        )
+    }
+}
+
+@Composable
+private fun Accueil(vm: AccueilViewModel, onOrdonnances: () -> Unit, onReglages: () -> Unit) {
     // à chaque retour sur l'accueil : ouverture de l'appli, fin d'une saisie d'ordonnance ou d'un réglage d'heure
     LifecycleResumeEffect(vm) {
         vm.rafraichir()
@@ -170,7 +190,7 @@ private fun Accueil(onOrdonnances: () -> Unit, onReglages: () -> Unit) {
     val etat by vm.etat.collectAsStateWithLifecycle()
     val pret by vm.pret.collectAsStateWithLifecycle()
     val confirmation by vm.confirmation.collectAsStateWithLifecycle()
-    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::modifier, vm::choisir, vm::jourPrecedent, vm::aujourdhui, onOrdonnances, onReglages, pret = pret, onFermerAnnonce = vm::fermerAnnonce)
+    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::ouvrirModificationNotee, vm::ouvrirModification, vm::choisir, vm::jourPrecedent, vm::aujourdhui, onOrdonnances, onReglages, pret = pret, onFermerAnnonce = vm::fermerAnnonce)
 }
 
 @Composable

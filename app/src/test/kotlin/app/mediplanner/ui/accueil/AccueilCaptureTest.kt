@@ -8,11 +8,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import app.mediplanner.core.BrouillonPrise
 import app.mediplanner.core.Moment
+import app.mediplanner.core.PriseId
+import app.mediplanner.core.Prises
 import app.mediplanner.ui.composants.BarreNavigation
 import app.mediplanner.ui.composants.Onglet
 import app.mediplanner.ui.theme.Couleurs
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.datetime.LocalDateTime
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,7 +40,7 @@ class AccueilCaptureTest {
     @Composable
     private fun Ecran(etat: AccueilEtat?, confirmation: String? = null) {
         Column(Modifier.fillMaxSize().background(Couleurs.JaunePastille)) {
-            Box(Modifier.weight(1f)) { AccueilEcran(etat, confirmation, {}, {}, {}, {}, {}, {}, {}, {}) }
+            Box(Modifier.weight(1f)) { AccueilEcran(etat, confirmation, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
             BarreNavigation(Onglet.AUJOURDHUI, Couleurs.JaunePastille, lignesEnStockBas = 1, onChoisir = {})
         }
     }
@@ -129,4 +133,31 @@ class AccueilCaptureTest {
         val lundi = JourFrise(ExemplePrises.LUNDI, ExemplePrises.MARDI)
         Ecran(ExemplePrises.etat(ExemplePrises.avecHier, ExemplePrises.a(12, 20), jourFrise = lundi, ordonnances = ExemplePrises.avecSiBesoin()))
     }
+
+    private fun feuille(nom: String, prises: Prises, id: PriseId, a: LocalDateTime, jourFrise: JourFrise? = null, regler: (BrouillonPrise) -> BrouillonPrise = { it }) {
+        val b = regler(BrouillonPrise.de(prises.prise(id)!!, a))
+        capture(nom) {
+            Ecran(ExemplePrises.etat(prises, a, jourFrise = jourFrise))
+            ModificationFeuille(modificationEtat(b, ExemplePrises.ordonnances, { ExemplePrises.dessins[it.id] }, a), GestesModification({}, {}, {}, {}, {}, {}))
+        }
+    }
+
+    /** La feuille « Modifier » : six médicaments sans défiler, l'accueil et la barre du bas assombris. */
+    @Test
+    fun modifierEffectuee() = feuille("accueil-13-modifier", ExemplePrises.matinNote.noter(midi, setOf(ExemplePrises.RAMIPRIL), a1300).prises, midi, ExemplePrises.a(14))
+
+    /** Midi manqué : tout décoché, à l'heure prévue. */
+    @Test
+    fun modifierManquee() = feuille("accueil-14-modifier-manquee", ExemplePrises.matinNote, midi, ExemplePrises.a(15))
+
+    /** Juste après avoir noté : le « + » est désactivé, « pas après maintenant ». */
+    @Test
+    fun modifierPasApresMaintenant() = feuille("accueil-15-modifier-maintenant", ExemplePrises.matinNote.noter(midi, emptySet(), a1300).prises, midi, a1300)
+
+    /** Le matin d'hier, plus de 24 h après : seulement pourquoi, et « Fermer ». */
+    @Test
+    fun modifierFigee() = feuille(
+        "accueil-16-modifier-figee", ExemplePrises.avecHier,
+        ExemplePrises.avecHier.du(ExemplePrises.LUNDI).first().id, ExemplePrises.a(12, 20), JourFrise(ExemplePrises.LUNDI, ExemplePrises.MARDI),
+    )
 }

@@ -47,13 +47,21 @@ import app.mediplanner.ui.theme.encre
  * = manquée, pointillé + croix = sautée, blanc = à venir. La prise affichée sur l'accueil est entourée de citron. Un moment
  * sans prise ce jour-là n'a pas de rond ; une prise figée est atténuée. Chaque état est aussi dit en mots aux lecteurs d'écran.
  *
- * Toucher une prise qui attend l'affiche sur l'accueil ([onChoisir]). Sous les ronds, si le traitement a une prescription
+ * Toucher une prise qui attend l'affiche sur l'accueil ([onChoisir]) ; réglée, manquée ou figée, elle ouvre la feuille
+ * « Modifier » ([onModifier]). Sous les ronds, si le traitement a une prescription
  * « si besoin », la piste en pointillé de 6h à minuit porte un trait corail à l'heure actuelle ; au bout, le lien vers le jour d'avant, « Hier » puis « Jour précédent »,
  * quand ce jour a encore une prise modifiable ([onJourPrecedent]). Un jour passé, la frise passe sur fond blanc,
  * dit le jour sous les ronds et « Aujourd'hui » ramène au jour courant ([onAujourdhui]).
  */
 @Composable
-fun Frise(frise: FriseEtat, onChoisir: (PriseId) -> Unit, onJourPrecedent: () -> Unit, onAujourdhui: () -> Unit, modifier: Modifier = Modifier) {
+fun Frise(
+    frise: FriseEtat,
+    onChoisir: (PriseId) -> Unit,
+    onModifier: (PriseId) -> Unit,
+    onJourPrecedent: () -> Unit,
+    onAujourdhui: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier
             .fillMaxWidth()
@@ -64,7 +72,7 @@ fun Frise(frise: FriseEtat, onChoisir: (PriseId) -> Unit, onJourPrecedent: () ->
             if (frise.moments.isEmpty()) {
                 Texte("Aucune prise ce jour-là.", Typo.handSm, Modifier.padding(horizontal = 6.dp, vertical = 8.dp))
             }
-            frise.moments.forEach { m -> Moment(m, onChoisir, Modifier.weight(1f)) }
+            frise.moments.forEach { m -> Moment(m, { if (m.choisissable) onChoisir(m.prise) else onModifier(m.prise) }, Modifier.weight(1f)) }
         }
         if (!frise.piste && frise.titre == null && frise.precedent == null && frise.aujourdhui == null) {
             Spacer(Modifier.height(8.dp))
@@ -90,13 +98,14 @@ private fun Modifier.serre(marge: Dp) = layout { mesurable, contraintes ->
 }
 
 @Composable
-private fun Moment(m: MomentFrise, onChoisir: (PriseId) -> Unit, modifier: Modifier) {
+private fun Moment(m: MomentFrise, onToucher: () -> Unit, modifier: Modifier) {
+    val geste = if (m.choisissable) "afficher" else if (m.figee) "ouvrir" else "modifier"
     Column(
         modifier
-            .then(if (m.choisissable) Modifier.clickable(role = Role.Button, onClickLabel = "afficher") { onChoisir(m.prise) } else Modifier)
+            .clickable(role = Role.Button, onClickLabel = geste, onClick = onToucher)
             .clearAndSetSemantics {
                 contentDescription = "${m.nom} ${m.heure}, ${enMots(m.rond)}, ${m.detail}" + if (m.affichee) ", affichée" else ""
-                if (m.choisissable) onClick("afficher") { onChoisir(m.prise); true }
+                onClick(geste) { onToucher(); true }
             }
             .alpha(if (m.figee) 0.45f else 1f),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -132,8 +141,9 @@ private fun Piste(frise: FriseEtat, modifier: Modifier) {
 @Composable
 private fun Titre(titre: String, modifier: Modifier = Modifier) = Texte(titre, Typo.handXs, modifier.alpha(0.78f), maxLignes = 1)
 
+/** Le rond d'une prise ; [affichee], entouré de l'anneau citron. */
 @Composable
-private fun Rond(rond: RondFrise, affichee: Boolean) {
+fun Rond(rond: RondFrise, affichee: Boolean) {
     // 28 dp de rond, et la place de l'anneau citron autour
     Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(40.dp)) {

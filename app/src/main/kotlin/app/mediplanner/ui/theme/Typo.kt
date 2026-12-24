@@ -43,6 +43,8 @@ object Typo {
     val label = style(Bricolage, 13, 650, 1.25)
     val caption = style(Bricolage, 12, 650, 1.2)
 
+    /** Une valeur qu'on règle : dose, heure d'une prise. */
+    val handTitle = style(Shantell, 22, 700, 1.1, -0.02)
     val handLg = style(Shantell, 17, 700, 1.2)
     val hand = style(Shantell, 16, 500, 1.4)
     val handTag = style(Shantell, 15, 700, 1.2)

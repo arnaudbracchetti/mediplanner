@@ -2,6 +2,11 @@ package app.mediplanner.ui.accueil
 
 import android.os.Looper
 import app.mediplanner.core.BoiteId
+import app.mediplanner.core.TypeMouvement
+import app.mediplanner.core.Quantite
+import app.mediplanner.core.Produit
+import app.mediplanner.core.BrouillonEntree
+import app.mediplanner.core.Equivalence
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.Effet
@@ -21,21 +26,31 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.fail
 
-/** L'annonce des prises créées après coup, vue une seule fois, même quand l'accueil relit les prises deux fois de suite. */
+/**
+ * L'annonce des prises créées après coup, vue une seule fois, même quand l'accueil relit les prises deux fois de suite ; et
+ * la feuille « Modifier », de l'écran à la base.
+ */
 @RunWith(RobolectricTestRunner::class)
 class AccueilViewModelTest {
     private val base = BaseUtilisateur(RuntimeEnvironment.getApplication(), nom = null)
     private val maintenant = LocalDateTime(2026, 12, 22, 13, 0)
+    private var heure = maintenant
+
+    /** Appelé après chaque lecture du stock, sur son fil : pour glisser un geste au milieu d'une correction. */
+    @Volatile private var apresLectureDuStock: () -> Unit = {}
 
     /** Compte les lectures terminées : la lecture des aspects est la dernière de l'accueil. */
     private val lectures = AtomicInteger()
     private val stock = object : DepotStock by base {
         override fun lireAspects() = base.lireAspects().also { lectures.incrementAndGet() }
+        override fun lireStock() = base.lireStock().also { apresLectureDuStock() }
     }
 
     private val ids = object : Identifiants {
@@ -49,12 +64,12 @@ class AccueilViewModelTest {
 
     init {
         val brouillon = BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 1)).avecPrescripteur("Dr Martin").avecDuree(12)
-            .ajouterLigne(BrouillonLigne("Ramipril 5 mg").plus(Moment.SOIR))
+            .ajouterLigne(BrouillonLigne("Ramipril 5 mg").plus(Moment.SOIR).plus(Moment.COUCHER))
         base.executer(Ordonnances(emptyList()).creer(brouillon, ids).effets)
         base.executerPrises(listOf(Effet.PrisesAAnnoncer(3)))
     }
 
-    private fun accueil() = AccueilViewModel(base, base, stock, null) { maintenant }
+    private fun accueil() = AccueilViewModel(base, base, stock, null) { heure }
 
     @Test
     fun `une lecture remplacée par une autre avant d'avoir affiché l'annonce ne la perd pas`() {
@@ -83,6 +98,94 @@ class AccueilViewModelTest {
         val autre = accueil().also { it.rafraichir() }
         attendre { lectures.get() == 4 }
         assertNull(autre.etat.value?.annonce)
+    }
+
+    /** À 19h45, le soir (19h30) attend ; une boîte de Ramipril en stock. */
+    private fun accueilDuSoir(): AccueilViewModel {
+        val o = base.lire()
+        val ramipril = o.traitement.single().id
+        val produit = Produit("3400930000038", "Ramipril Biogaran 5 mg", "plaquette de 30 comprimés", 30)
+        base.executer(listOf(Effet.ProduitCree(produit), Effet.EquivalenceCreee(Equivalence(produit.id, ramipril, Quantite.unites(1)))))
+        base.executer(base.lireStock().entrer(BrouillonEntree().ajouter(produit, ramipril), o, maintenant, ids).effets)
+        base.genererPrises(maintenant)
+        heure = LocalDateTime(2026, 12, 22, 19, 45)
+        return accueil().also { vm ->
+            vm.rafraichir()
+            attendre { vm.etat.value?.prise != null }
+        }
+    }
+
+    private fun unites() = base.lireStock().boites.single().unitesRestantes
+
+    @Test
+    fun `« Modifier » de la snackbar ouvre la prise notée, et tout décocher la rend sautée et rend ses unités`() {
+        val vm = accueilDuSoir()
+        vm.noter()
+        vm.ouvrirModificationNotee()
+        assertNull(vm.confirmation.value)
+        attendre { vm.modification.value != null }
+        val tuile = vm.modification.value!!.saisie!!.tuiles.single()
+        vm.basculerModification(tuile.id)
+        vm.enregistrerModification()
+        attendre { vm.modification.value == null && vm.etat.value?.prise?.etiquette == Etiquette.Neutre("sautée") }
+        attendre { unites() == Quantite.unites(30) }
+        assertEquals(
+            listOf(TypeMouvement.ENTREE_DE_BOITE, TypeMouvement.OUVERTURE, TypeMouvement.PRISE, TypeMouvement.PRISE_ANNULEE),
+            base.mouvements().map { it.type },
+        )
+    }
+
+    @Test
+    fun `annuler la prise la remet en retard et rend ses unités`() {
+        val vm = accueilDuSoir()
+        val id = vm.etat.value!!.prise!!.id
+        vm.noter()
+        attendre { unites() == Quantite.parse("29,5") }
+        vm.ouvrirModification(id)
+        vm.annulerPrise()
+        attendre { vm.etat.value?.prise?.pastille == EtatPastille.A_NOTER && unites() == Quantite.unites(30) }
+        assertNull(vm.modification.value)
+    }
+
+    @Test
+    fun `une prise en attente n'ouvre pas la feuille, et une prise figée feuille ouverte n'est plus touchée`() {
+        val vm = accueilDuSoir()
+        val id = vm.etat.value!!.prise!!.id
+        vm.ouvrirModification(id)
+        assertNull(vm.modification.value)
+        vm.noter()
+        vm.ouvrirModification(id)
+        attendre { vm.modification.value?.saisie != null }
+        heure = LocalDateTime(2026, 12, 23, 19, 30)
+        vm.annulerPrise()
+        attendre { vm.modification.value != null && vm.modification.value?.saisie == null }
+        assertEquals(Quantite.parse("29,5"), unites())
+    }
+
+    @Test
+    fun `une prise notée pendant qu'une autre se corrige garde son décompte`() {
+        val vm = accueilDuSoir()
+        val soir = vm.etat.value!!.prise!!.id
+        vm.noter()
+        attendre { unites() == Quantite.parse("29,5") }
+        heure = LocalDateTime(2026, 12, 22, 22, 45)
+        vm.rafraichir()
+        attendre { vm.etat.value?.prise?.moment == "Coucher" }
+
+        val lu = CountDownLatch(1)
+        val suite = CountDownLatch(1)
+        apresLectureDuStock = { lu.countDown(); suite.await(5, TimeUnit.SECONDS) }
+        vm.ouvrirModification(soir)
+        vm.annulerPrise()
+        attendre { lu.count == 0L }
+        apresLectureDuStock = {}
+        vm.noter()
+        suite.countDown()
+
+        // le soir rendu, le coucher décompté : 30 - ½
+        attendre { base.mouvements().any { it.type == TypeMouvement.PRISE_ANNULEE } }
+        assertEquals(Quantite.parse("29,5"), unites())
+        assertEquals(EtatPastille.NOTEE, vm.etat.value?.prise?.pastille)
     }
 
     private fun attendreSansAfficher(condition: () -> Boolean) {

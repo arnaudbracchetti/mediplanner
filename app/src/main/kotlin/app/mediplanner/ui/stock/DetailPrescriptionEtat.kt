@@ -425,7 +425,7 @@ private fun carteBoite(b: Boite, unite: UniteLigne) = CarteBoite(
 
 /**
  * Une rangée du journal de la prescription [ligne] ; un rattachement dit d'où vient la boîte, ou où elle est partie ; une
- * prise, et l'ouverture d'office qu'elle a causée, la prise qui l'a causée (« Prise du matin, 22 déc. »).
+ * prise, l'ouverture d'office qu'elle a causée et une prise annulée, la prise qui l'a causée (« Prise du matin, 22 déc. »).
  */
 private fun ligneJournal(m: Mouvement, ligne: LigneId, stock: Stock, ordonnances: Ordonnances, prises: Map<PriseId, Prise>): LigneJournal {
     val produit = stock.boites.firstOrNull { it.id == m.boite }?.let { stock.nomProduit(it.produit) }.orEmpty()
@@ -443,6 +443,7 @@ private fun ligneJournal(m: Mouvement, ligne: LigneId, stock: Stock, ordonnances
             TypeMouvement.REAFFECTATION -> "déplacée"
             TypeMouvement.OUVERTURE -> "ouverture"
             TypeMouvement.PRISE -> "prise"
+            TypeMouvement.PRISE_ANNULEE -> "prise annulée"
         },
         texte = listOfNotNull(produit, precision).joinToString(" · "),
         // une boîte qui change de prescription ou qu'on ouvre garde ses unités
