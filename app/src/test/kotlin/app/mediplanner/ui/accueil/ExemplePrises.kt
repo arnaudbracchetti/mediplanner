@@ -17,6 +17,7 @@ import app.mediplanner.core.Posologie
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
 import app.mediplanner.core.Quantite
+import app.mediplanner.core.Rythme
 import app.mediplanner.core.Silhouette
 import app.mediplanner.core.Stock
 import app.mediplanner.core.StatutOrdonnance
@@ -71,6 +72,14 @@ object ExemplePrises {
                     ligne(KARDEGIC, "Kardégic 75 mg", UniteLigne.SACHET, Moment.MIDI to UN),
                 ),
             ),
+        ),
+    )
+
+    /** Les mêmes, avec une ordonnance de Doliprane « si besoin » : active, sauf autre [statut]. */
+    fun avecSiBesoin(statut: StatutOrdonnance = StatutOrdonnance.ACTIVE, retireeLe: LocalDate? = null) = Ordonnances(
+        ordonnances.liste + Ordonnance(
+            OrdonnanceId("o2"), LocalDate(2026, 12, 1), "Dr Martin", Nature.Ponctuelle(null), statut,
+            listOf(LigneOrdonnance(LigneId("doliprane"), "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN), retireeLe = retireeLe)),
         ),
     )
 
@@ -141,5 +150,6 @@ object ExemplePrises {
         decochees: Map<PriseId, Set<LigneId>> = emptyMap(),
         choisie: PriseId? = null,
         jourFrise: JourFrise? = null,
+        ordonnances: Ordonnances = this.ordonnances,
     ) = accueilEtat(prises, ordonnances, { dessins[it.id] }, decochees, maintenant, choisie, jourFrise)
 }

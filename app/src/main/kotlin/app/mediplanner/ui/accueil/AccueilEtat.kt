@@ -8,6 +8,7 @@ import app.mediplanner.core.Prise
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
 import app.mediplanner.core.Quantite
+import app.mediplanner.core.Rythme
 import app.mediplanner.core.Silhouette
 import app.mediplanner.core.StatutPrise
 import app.mediplanner.core.UniteLigne
@@ -119,8 +120,9 @@ data class MomentFrise(
  * La frise du [jour], aujourd'hui ou un jour [passe] (fond blanc) : ses [moments], le [titre] de la piste (« hier, lundi 21 »,
  * « samedi 19 », null aujourd'hui), le lien [precedent] vers le jour d'avant (« Hier » depuis aujourd'hui, « Jour
  * précédent » depuis un jour passé, null quand le jour d'avant n'a plus de prise modifiable), le lien [aujourdhui] qui
- * ramène au jour courant (null aujourd'hui) et la place de l'heure actuelle sur la piste de 6h à minuit, de 0 à 1
- * ([maintenant], null un jour passé).
+ * ramène au jour courant (null aujourd'hui). [piste] : la piste de 6h à minuit, faite pour situer les prises « si besoin »,
+ * n'est tracée que si le traitement a une prescription « si besoin ». [maintenant] : la place de l'heure actuelle sur cette
+ * piste, de 0 à 1 (null un jour passé ou sans piste).
  */
 data class FriseEtat(
     val moments: List<MomentFrise>,
@@ -129,6 +131,7 @@ data class FriseEtat(
     val titre: String?,
     val precedent: String?,
     val aujourdhui: String?,
+    val piste: Boolean,
     val maintenant: Float?,
 )
 
@@ -179,7 +182,7 @@ fun accueilEtat(
         date = dateCourte(maintenant.date),
         resume = resume(duJour.count { it.enAttente(maintenant) }, duJour.size),
         prise = prise?.let { priseAffichee(prises, it, lignes, dessins, decochees, maintenant, choisie) },
-        frise = frise(prises, prise?.id, jourAffiche(jourFrise, maintenant), lignes, maintenant),
+        frise = frise(prises, prise?.id, jourAffiche(jourFrise, maintenant), lignes, piste = ordonnances.traitement.any { it.rythme is Rythme.SiBesoin }, maintenant),
         annonce = annonce(prises.aAnnoncer),
     )
 }
@@ -217,8 +220,15 @@ private fun priseAffichee(
     )
 }
 
-/** La frise du [jour] : aujourd'hui, ou un jour passé. */
-private fun frise(prises: Prises, affichee: PriseId?, jour: LocalDate, lignes: Map<LigneId, LigneOrdonnance>, maintenant: LocalDateTime): FriseEtat {
+/** La frise du [jour] : aujourd'hui, ou un jour passé ; avec ou sans [piste]. */
+private fun frise(
+    prises: Prises,
+    affichee: PriseId?,
+    jour: LocalDate,
+    lignes: Map<LigneId, LigneOrdonnance>,
+    piste: Boolean,
+    maintenant: LocalDateTime,
+): FriseEtat {
     val passe = jour != maintenant.date
     val hier = jour == maintenant.date.minus(UN_JOUR)
     val minutes = maintenant.hour * 60 + maintenant.minute
@@ -233,7 +243,8 @@ private fun frise(prises: Prises, affichee: PriseId?, jour: LocalDate, lignes: M
         },
         precedent = if (!prises.aUnePriseModifiableLe(jour.minus(UN_JOUR), maintenant)) null else if (passe) "Jour précédent" else "Hier",
         aujourdhui = if (passe) "Aujourd'hui" else null,
-        maintenant = if (passe) null else ((minutes - DEBUT_PISTE_MIN).toFloat() / (24 * 60 - DEBUT_PISTE_MIN)).coerceIn(0f, 1f),
+        piste = piste,
+        maintenant = if (passe || !piste) null else ((minutes - DEBUT_PISTE_MIN).toFloat() / (24 * 60 - DEBUT_PISTE_MIN)).coerceIn(0f, 1f),
     )
 }
 

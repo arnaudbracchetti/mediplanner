@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,10 +45,10 @@ import app.mediplanner.ui.theme.encre
  * = manquée, pointillé + croix = sautée, blanc = à venir. La prise affichée sur l'accueil est entourée de citron. Un moment
  * sans prise ce jour-là n'a pas de rond ; une prise figée est atténuée. Chaque état est aussi dit en mots aux lecteurs d'écran.
  *
- * Toucher une prise qui attend l'affiche sur l'accueil ([onChoisir]). Sous les ronds, la piste en pointillé de 6h à minuit
- * porte un trait corail à l'heure actuelle, et à son bout le lien vers le jour d'avant, « Hier » puis « Jour précédent »,
- * quand ce jour a encore une prise modifiable ([onJourPrecedent]). Un jour passé, la frise passe sur fond blanc, la piste
- * dit le jour et « Aujourd'hui » ramène au jour courant ([onAujourdhui]).
+ * Toucher une prise qui attend l'affiche sur l'accueil ([onChoisir]). Sous les ronds, si le traitement a une prescription
+ * « si besoin », la piste en pointillé de 6h à minuit porte un trait corail à l'heure actuelle ; au bout, le lien vers le jour d'avant, « Hier » puis « Jour précédent »,
+ * quand ce jour a encore une prise modifiable ([onJourPrecedent]). Un jour passé, la frise passe sur fond blanc,
+ * dit le jour sous les ronds et « Aujourd'hui » ramène au jour courant ([onAujourdhui]).
  */
 @Composable
 fun Frise(frise: FriseEtat, onChoisir: (PriseId) -> Unit, onJourPrecedent: () -> Unit, onAujourdhui: () -> Unit, modifier: Modifier = Modifier) {
@@ -63,8 +64,13 @@ fun Frise(frise: FriseEtat, onChoisir: (PriseId) -> Unit, onJourPrecedent: () ->
             }
             frise.moments.forEach { m -> Moment(m, onChoisir, Modifier.weight(1f)) }
         }
+        if (!frise.piste && frise.titre == null && frise.precedent == null && frise.aujourdhui == null) {
+            Spacer(Modifier.height(8.dp))
+            return@Column
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Piste(frise, Modifier.weight(1f).padding(horizontal = 6.dp))
+            val place = Modifier.weight(1f).padding(horizontal = 6.dp)
+            if (frise.piste) Piste(frise, place) else Box(place) { frise.titre?.let { Titre(it) } }
             frise.precedent?.let { BoutonLien(it, onJourPrecedent, Modifier.padding(horizontal = 4.dp), style = Typo.caption) }
             frise.aujourdhui?.let { BoutonLien(it, onAujourdhui, Modifier.padding(horizontal = 4.dp), style = Typo.caption) }
         }
@@ -106,9 +112,13 @@ private fun Piste(frise: FriseEtat, modifier: Modifier) {
                 drawLine(Couleurs.Corail, Offset(x, 0f), Offset(x, 22.dp.toPx()), 2.5.dp.toPx())
             }
         }
-        frise.titre?.let { Texte(it, Typo.handXs, Modifier.padding(top = 15.dp).alpha(0.78f), maxLignes = 1) }
+        frise.titre?.let { Titre(it, Modifier.padding(top = 15.dp)) }
     }
 }
+
+/** Le jour affiché, un jour passé : « hier, lundi 21 ». */
+@Composable
+private fun Titre(titre: String, modifier: Modifier = Modifier) = Texte(titre, Typo.handXs, modifier.alpha(0.78f), maxLignes = 1)
 
 @Composable
 private fun Rond(rond: RondFrise, affichee: Boolean) {

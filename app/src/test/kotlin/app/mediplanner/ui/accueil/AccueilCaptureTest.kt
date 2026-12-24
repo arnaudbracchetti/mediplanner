@@ -116,4 +116,17 @@ class AccueilCaptureTest {
         val dimanche = JourFrise(kotlinx.datetime.LocalDate(2026, 12, 20), ExemplePrises.MARDI)
         Ecran(ExemplePrises.etat(ExemplePrises.apresRattrapage, ExemplePrises.a(9, 5), jourFrise = dimanche))
     }
+
+    /** Avec un « si besoin » au traitement : la piste de 6h à minuit et l'heure actuelle, à côté du lien « Hier ». */
+    @Test
+    fun pisteSiBesoin() = capture("accueil-11-piste-si-besoin") {
+        Ecran(ExemplePrises.etat(ExemplePrises.avecHier, ExemplePrises.a(12, 20), ordonnances = ExemplePrises.avecSiBesoin()))
+    }
+
+    /** Hier avec la piste : le jour est écrit dessous, sans heure actuelle. */
+    @Test
+    fun hierPisteSiBesoin() = capture("accueil-12-hier-piste-si-besoin") {
+        val lundi = JourFrise(ExemplePrises.LUNDI, ExemplePrises.MARDI)
+        Ecran(ExemplePrises.etat(ExemplePrises.avecHier, ExemplePrises.a(12, 20), jourFrise = lundi, ordonnances = ExemplePrises.avecSiBesoin()))
+    }
 }

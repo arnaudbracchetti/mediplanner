@@ -4,6 +4,7 @@ import app.mediplanner.core.Forme
 import app.mediplanner.core.Moment
 import app.mediplanner.core.Pictogramme
 import app.mediplanner.core.Silhouette
+import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.ui.accueil.ExemplePrises.BISOPROLOL
 import app.mediplanner.ui.accueil.ExemplePrises.KARDEGIC
@@ -257,8 +258,25 @@ class AccueilEtatTest {
     }
 
     @Test
-    fun `la frise d'aujourd'hui place l'heure actuelle sur la piste de 6h à minuit, sans lien quand la veille n'a rien de modifiable`() {
-        val f = ecran().frise
+    fun `sans prescription « si besoin » active, la frise n'a ni piste ni heure actuelle`() {
+        val sans = listOf(
+            ordonnances,
+            ExemplePrises.avecSiBesoin(StatutOrdonnance.ARCHIVEE),
+            ExemplePrises.avecSiBesoin(StatutOrdonnance.EN_ATTENTE),
+            ExemplePrises.avecSiBesoin(retireeLe = ExemplePrises.LUNDI),
+        )
+        sans.forEach { o ->
+            val f = requireNotNull(ExemplePrises.etat(ExemplePrises.avecHier, a(13), ordonnances = o)).frise
+            assertEquals(false, f.piste)
+            assertNull(f.maintenant)
+            assertEquals("Hier", f.precedent, "le lien reste sans la piste")
+        }
+    }
+
+    @Test
+    fun `avec une prescription « si besoin », la frise d'aujourd'hui place l'heure actuelle sur la piste de 6h à minuit, sans lien quand la veille n'a rien de modifiable`() {
+        val f = requireNotNull(ExemplePrises.etat(matinNote, a(13), ordonnances = ExemplePrises.avecSiBesoin())).frise
+        assertEquals(true, f.piste)
         assertEquals(false, f.passe)
         assertNull(f.titre)
         assertNull(f.precedent)
