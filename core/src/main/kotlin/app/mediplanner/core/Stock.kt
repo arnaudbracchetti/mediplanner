@@ -15,8 +15,8 @@ enum class StatutBoite { FERMEE, ENTAMEE, VIDE }
 /**
  * Une boîte physique d'un [produit], affectée à une seule [ligne] d'ordonnance (ADR 0017).
  * Unités en unités de produit (ADR 0009). [serie], [lot] et [peremption] viennent du Data Matrix quand il les donne.
- * [videePar] : rapportée en pharmacie ou sortie du suivi, quand c'est ce qui l'a vidée, pour le dire au rescan
- * (« rapportée en pharmacie le … ») ; null sinon.
+ * [videePar] : jetée, rapportée en pharmacie ou sortie du suivi, quand c'est ce qui l'a vidée : elle n'est plus là, une
+ * prise annulée ne la remet pas en stock ([Stock.rendre]), et le rescan le dit (« rapportée en pharmacie le … ») ; null sinon.
  */
 data class Boite(
     val id: BoiteId,
@@ -245,7 +245,7 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
             SaisieAjustement.AUCUNE -> Quantite.ZERO
         }
         val apres = when {
-            restantes.estZero -> avant.copy(unitesRestantes = restantes, statut = StatutBoite.VIDE, videeLe = maintenant.date, videePar = raison.takeIf { it.horsTraitementSeulement })
+            restantes.estZero -> avant.copy(unitesRestantes = restantes, statut = StatutBoite.VIDE, videeLe = maintenant.date, videePar = raison.takeIf { it.saisie == SaisieAjustement.AUCUNE })
             avant.statut == StatutBoite.VIDE || restantes < avant.unitesRestantes ->
                 avant.copy(unitesRestantes = restantes, statut = StatutBoite.ENTAMEE, videeLe = null, videePar = null)
             else -> avant.copy(unitesRestantes = restantes)
@@ -428,7 +428,7 @@ data class Stock(val produits: List<Produit>, val equivalences: List<Equivalence
      * Rend les unités de la [prise] aux boîtes d'où elles venaient, d'après ses [mouvements] dans l'ordre du journal : pour
      * chaque boîte, ce que la prise lui a pris depuis la dernière fois qu'on le lui a rendu. Une boîte vide redevient
      * entamée. Une boîte ne dépasse jamais ses unités initiales : le surplus est perdu, sans message. Une boîte
-     * rapportée en pharmacie ou sortie du suivi ne revient pas en stock ; une boîte vide dont le produit n'a plus
+     * jetée, rapportée en pharmacie ou sortie du suivi ne revient pas en stock ; une boîte vide dont le produit n'a plus
      * d'équivalence avec sa ligne non plus, elle y serait comptée sans conversion possible.
      * Un mouvement « prise annulée » par boîte, même nul : il marque ce qui a été rendu.
      */

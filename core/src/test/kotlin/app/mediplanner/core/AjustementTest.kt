@@ -57,7 +57,7 @@ class AjustementTest {
         val jetee = ajuster(boite("12,5"), RaisonAjustement.JETE, null)
 
         val vide = boite("0", StatutBoite.VIDE, videeLe = LocalDate(2026, 12, 19))
-        assertEquals(listOf(Effet.BoiteModifiee(vide), Effet.MouvementAjoute(mouvement(RaisonAjustement.JETE, "-12,5"))), jetee.effets)
+        assertEquals(listOf(Effet.BoiteModifiee(vide.copy(videePar = RaisonAjustement.JETE)), Effet.MouvementAjoute(mouvement(RaisonAjustement.JETE, "-12,5"))), jetee.effets)
         assertEquals(vide, ajuster(boite("12,5"), RaisonAjustement.INVENTAIRE, "0").stock.boites.single())
     }
 

@@ -108,12 +108,14 @@ class RapporterEnPharmacieTest {
     }
 
     @Test
-    fun `une boîte vidée par une autre raison n'a pas de cause de sortie`() {
-        val jetee = Stock(listOf(P_RAMIPRIL), listOf(eq(RAMIPRIL_ROUX)), listOf(roux))
-            .ajuster(roux.id, RaisonAjustement.JETE, null, null, MAINTENANT, IdsRapport())
+    fun `une boîte jetée garde sa cause de sortie, une boîte vidée par une perte n'en a pas`() {
+        val depart = Stock(listOf(P_RAMIPRIL), listOf(eq(RAMIPRIL_ROUX)), listOf(roux))
+        val jetee = depart.ajuster(roux.id, RaisonAjustement.JETE, null, null, MAINTENANT, IdsRapport()).stock.boites.single()
+        val perdue = depart.ajuster(roux.id, RaisonAjustement.PERTE, roux.unitesRestantes, null, MAINTENANT, IdsRapport()).stock.boites.single()
 
-        assertEquals(StatutBoite.VIDE, jetee.stock.boites.single().statut)
-        assertNull(jetee.stock.boites.single().videePar)
+        assertEquals(listOf(StatutBoite.VIDE, StatutBoite.VIDE), listOf(jetee.statut, perdue.statut))
+        assertEquals(RaisonAjustement.JETE, jetee.videePar)
+        assertNull(perdue.videePar)
     }
 
     @Test

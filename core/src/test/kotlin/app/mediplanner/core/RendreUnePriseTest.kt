@@ -99,4 +99,15 @@ class RendreUnePriseTest {
             assertEquals(sortie.boites, rendu.stock.boites)
         }
     }
+
+    @Test
+    fun `une boîte jetée depuis la prise ne revient pas en stock, une boîte vidée par une perte si`() {
+        val pris = stock(boite("a", "10")).prendre(L1, Quantite.unites(1), A_9H, ids, MIDI)
+
+        val jetee = pris.stock.ajuster(BoiteId("a"), RaisonAjustement.JETE, null, null, A_9H, ids).stock
+        assertEquals(jetee.boites, jetee.rendre(MIDI, pris.journal, A_9H, ids).stock.boites)
+
+        val perdue = pris.stock.ajuster(BoiteId("a"), RaisonAjustement.PERTE, Quantite.unites(9), null, A_9H, ids).stock
+        assertEquals(listOf(boite("a", "1")), perdue.rendre(MIDI, pris.journal, A_9H, ids).stock.boites)
+    }
 }
