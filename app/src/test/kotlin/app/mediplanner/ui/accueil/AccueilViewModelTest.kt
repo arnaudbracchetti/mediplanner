@@ -311,6 +311,25 @@ class AccueilViewModelTest {
         assertEquals("jamais prise", vm.siBesoin.value!!.rangees.first().derniere)
     }
 
+    @Test
+    fun `la feuille « si besoin » s'ouvre sur un médicament déjà coché à sa dose prescrite, et « + Si besoin » sans rien de coché`() {
+        val vm = accueilSiBesoin()
+        val (doliprane, spasfon) = base.lire().siBesoin.map { it.id }
+        fun cochees() = vm.siBesoin.value?.rangees?.filter { it.dose.tuile.cochee }?.map { it.dose.tuile.id to it.dose.tuile.quantite }
+        vm.ouvrirSiBesoin(spasfon)
+        attendre { cochees() == listOf(spasfon to "2 comprimés") }
+        vm.plusSiBesoin(spasfon)
+        vm.fermerSiBesoin()
+
+        // une dose ajustée puis abandonnée ne revient pas
+        vm.ouvrirSiBesoin(spasfon)
+        attendre { cochees() == listOf(spasfon to "2 comprimés") }
+        vm.ouvrirSiBesoin(doliprane)
+        attendre { cochees() == listOf(doliprane to "1 comprimé") }
+        vm.ouvrirSiBesoin()
+        attendre { cochees() == emptyList<Pair<LigneId, String>>() }
+    }
+
     /** Doliprane et Spasfon notés ensemble à 14h10. */
     private fun noterLesDeux(vm: AccueilViewModel) {
         vm.ouvrirSiBesoin()
@@ -342,6 +361,27 @@ class AccueilViewModelTest {
         assertEquals(listOf("Spasfon 80 mg"), vm.dernieresPrises.value!!.cartes.map { it.tuile.nom })
         // rouverte, la carte repart de la prise, pas de ce qu'on avait réglé
         assertEquals("2", vm.dernieresPrises.value!!.cartes.single().reglage?.dose)
+    }
+
+    @Test
+    fun `« Corriger une prise » remplace la feuille « si besoin » par « Dernières prises », sans rien noter de ce qui était coché`() {
+        val vm = accueilSiBesoin()
+        noterLesDeux(vm)
+        vm.ouvrirSiBesoin()
+        attendre { vm.siBesoin.value != null }
+        val feuille = vm.siBesoin.value!!
+        vm.plusSiBesoin(feuille.rangees.first().dose.tuile.id)
+
+        vm.ouvrirDernieresPrises(feuille.dernieres)
+        attendre { vm.dernieresPrises.value != null }
+        assertNull(vm.siBesoin.value)
+        assertEquals(listOf("Doliprane 1000 mg", "Spasfon 80 mg"), vm.dernieresPrises.value!!.cartes.map { it.tuile.nom })
+        assertEquals(2, base.genererPrises(heure).declarees.size)
+        assertEquals(Quantite.unites(7), unites())
+
+        vm.fermerDernieresPrises()
+        attendre { vm.dernieresPrises.value == null }
+        assertNull(vm.siBesoin.value)
     }
 
     @Test

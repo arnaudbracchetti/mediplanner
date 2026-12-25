@@ -30,12 +30,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
 import app.mediplanner.core.LigneId
+import app.mediplanner.core.PriseId
 import app.mediplanner.ui.composants.AxeDuTemps
+import app.mediplanner.ui.composants.BoutonLien
 import app.mediplanner.ui.composants.BoutonRond
 import app.mediplanner.ui.composants.FeuilleDuBas
 import app.mediplanner.ui.composants.LigneDeTemps
 import app.mediplanner.ui.composants.Pastille
 import app.mediplanner.ui.composants.Texte
+import app.mediplanner.ui.composants.serre
 import app.mediplanner.ui.composants.tracerPointsDeSeparation
 import app.mediplanner.ui.dessins.DessinDeLaDose
 import app.mediplanner.ui.theme.Coins
@@ -45,12 +48,13 @@ import app.mediplanner.ui.theme.Typo
 import app.mediplanner.ui.theme.anneauFocus
 import app.mediplanner.ui.theme.encre
 
-/** Les gestes de la feuille « Si besoin ». */
+/** Les gestes de la feuille « Si besoin » ; [onCorriger] : « Corriger une prise », sur ces dernières prises. */
 class GestesSiBesoin(
     val onBasculer: (LigneId) -> Unit,
     val onMoins: (LigneId) -> Unit,
     val onPlus: (LigneId) -> Unit,
     val onNoter: () -> Unit,
+    val onCorriger: (List<PriseId>) -> Unit,
     val onFermer: () -> Unit,
 )
 
@@ -61,7 +65,14 @@ class GestesSiBesoin(
  */
 @Composable
 fun SiBesoinFeuille(etat: SiBesoinEtat, gestes: GestesSiBesoin) {
-    FeuilleDuBas("Si besoin", gestes.onFermer) {
+    FeuilleDuBas(
+        "Si besoin",
+        gestes.onFermer,
+        // le lien garde sa zone tactile de 48 dp sans agrandir la feuille : trois médicaments tiennent sans défiler
+        apresTitre = if (etat.dernieres.isEmpty()) null else {
+            { BoutonLien("Corriger une prise", { gestes.onCorriger(etat.dernieres) }, Modifier.serre(12.dp), style = Typo.label) }
+        },
+    ) {
         Column(
             // l'ombre déborde de la carte, et la colonne qui défile la rognerait
             Modifier

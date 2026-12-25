@@ -52,11 +52,17 @@ import kotlinx.datetime.LocalTime
 /**
  * Feuille du bas (DESIGN.md) : un voile sur l'écran, puis un panneau papier posé à plat en bas.
  * Toucher le voile ou le retour système la ferme. Le [contenu] défile si la feuille est plus haute que l'écran.
- * [avantTitre] : un dessin facultatif devant le titre.
+ * [avantTitre] : un dessin facultatif devant le titre. [apresTitre] : un lien facultatif à sa droite, au bout de la ligne.
  * Elle s'ouvre souvent pendant une saisie : elle ferme le clavier, qui la cacherait, et reste au-dessus s'il revient.
  */
 @Composable
-fun FeuilleDuBas(titre: String, onFermer: () -> Unit, avantTitre: (@Composable () -> Unit)? = null, contenu: @Composable ColumnScope.() -> Unit) {
+fun FeuilleDuBas(
+    titre: String,
+    onFermer: () -> Unit,
+    avantTitre: (@Composable () -> Unit)? = null,
+    apresTitre: (@Composable () -> Unit)? = null,
+    contenu: @Composable ColumnScope.() -> Unit,
+) {
     BackHandler(onBack = onFermer)
     val clavier = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -90,7 +96,8 @@ fun FeuilleDuBas(titre: String, onFermer: () -> Unit, avantTitre: (@Composable (
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 avantTitre?.invoke()
-                Texte(titre, Typo.title, Modifier.semantics { heading() })
+                Texte(titre, Typo.title, Modifier.weight(1f, fill = apresTitre != null).semantics { heading() })
+                apresTitre?.invoke()
             }
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), content = contenu)
         }

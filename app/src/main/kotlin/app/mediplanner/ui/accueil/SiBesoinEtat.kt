@@ -17,7 +17,8 @@ import kotlinx.datetime.LocalTime
 /**
  * La feuille « Si besoin » : une rangée par prescription « si besoin » du traitement, sur un [axe] commun centré sur
  * maintenant, et la pastille qui note celles qu'on a cochées. [tropTot] : « Doliprane : 4 h 40 trop tôt », pour chaque
- * prescription cochée dont le délai court encore ; la pastille passe en orange, sans rien bloquer.
+ * prescription cochée dont le délai court encore ; la pastille passe en orange, sans rien bloquer. [dernieres] : la dernière
+ * prise de chaque médicament déjà pris, que « Corriger une prise » ouvre ; vide, le lien n'est pas là.
  */
 data class SiBesoinEtat(
     val axe: AxeSiBesoin,
@@ -26,6 +27,7 @@ data class SiBesoinEtat(
     val libellePastille: String,
     val descriptionPastille: String,
     val tropTot: List<String>,
+    val dernieres: List<PriseId>,
 )
 
 /** Les deux heures écrites sur l'axe, 8 h avant et 8 h après maintenant. */
@@ -112,6 +114,7 @@ fun siBesoinEtat(
         descriptionPastille = if (tropTot.isEmpty()) "Maintenir pour noter la prise si besoin"
         else (listOf("Maintenir quand même pour noter la prise si besoin") + tropTot).joinToString(". "),
         tropTot = tropTot,
+        dernieres = lignes.mapNotNull { situations.getValue(it.id).derniere?.id },
     )
 }
 
