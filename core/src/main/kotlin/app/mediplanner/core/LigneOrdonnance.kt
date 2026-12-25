@@ -26,6 +26,18 @@ enum class UniteLigne(val libelle: String, val pas: Quantite, val finesse: Quant
     fun arrondir(q: Quantite): Quantite =
         minOf(maximum, Quantite.milliemes(q.milliemes / finesse.milliemes * finesse.milliemes))
 
+    /** Un pas de plus reste sous le maximum. */
+    fun peutPlus(q: Quantite): Boolean = q + pas <= maximum
+
+    /** Un pas de moins laisse encore une dose. */
+    fun peutMoins(q: Quantite): Boolean = q > pas
+
+    /** [q] un pas plus haut, ou [q] si le maximum serait dépassé. */
+    fun plusUnPas(q: Quantite): Quantite = if (peutPlus(q)) q + pas else q
+
+    /** [q] un pas plus bas, ou [q] s'il ne resterait rien : la dose d'une prise n'est jamais nulle. */
+    fun moinsUnPas(q: Quantite): Quantite = if (peutMoins(q)) q - pas else q
+
     /** Les valeurs du choix fin, de 0 au maximum. */
     val valeurs: List<Quantite>
         get() = generateSequence(Quantite.ZERO) { it + finesse }.takeWhile { it <= maximum }.toList()

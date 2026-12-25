@@ -23,7 +23,7 @@ import app.mediplanner.core.LectureBoite
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.PrescriptionARattacher
 import app.mediplanner.core.Produit
-import app.mediplanner.core.Prise
+import app.mediplanner.core.Prises
 import app.mediplanner.core.ProduitId
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.RaisonAjustement
@@ -105,7 +105,7 @@ data class DetailOuvert(
     val pasCeMedicament: ProduitId? = null,
     val prescrits: Set<ProduitId> = emptySet(),
     val aspect: AspectOuvert? = null,
-    val prises: List<Prise> = emptyList(),
+    val prises: Prises = Prises(),
 )
 
 /** « Choisir son aspect » ouvert sur ce [produit], tel que touché. */

@@ -264,7 +264,7 @@ object RappelsPrises {
         val base = BaseUtilisateur.de(context)
         val stock = base.lireStock()
         val prise = rappel.prise
-        val texte = texteRappelPrise(rappel, base.lire().liste.flatMap { it.lignes }) { produitDecompte(prise, it, stock, emptyList(), AspectsConnus()) }
+        val texte = texteRappelPrise(rappel, base.lire().liste.flatMap { it.lignes }) { produitDecompte(prise.id, it, stock, emptyList(), AspectsConnus()) }
         val manquee = rappel.etape == EtapeEscalade.MANQUEE
         val n = notification(context, if (manquee) CANAL_MANQUEES else CANAL_PRISES, prise.id, rappel.etape, rappel.sonore)
             .setContentTitle(texte.titre)
@@ -288,7 +288,7 @@ object RappelsPrises {
         val base = BaseUtilisateur.de(context)
         val stock = base.lireStock()
         val prises = alarme.prises
-        val texte = texteAlarme(prises, base.lire().liste.flatMap { it.lignes }) { prise, ligne -> produitDecompte(prise, ligne, stock, emptyList(), AspectsConnus()) }
+        val texte = texteAlarme(prises, base.lire().liste.flatMap { it.lignes }) { prise, ligne -> produitDecompte(prise.id, ligne, stock, emptyList(), AspectsConnus()) }
         val ouvrir = PendingIntent.getActivity(
             context, 0, Intent(context, AlarmeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
         )

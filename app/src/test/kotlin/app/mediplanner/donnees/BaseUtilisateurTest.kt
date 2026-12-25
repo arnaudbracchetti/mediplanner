@@ -1264,7 +1264,7 @@ class BaseUtilisateurTest {
         val prise = base.mouvements(ligne).last()
         assertEquals(TypeMouvement.PRISE, prise.type)
         assertEquals(premiere.id, prise.prise)
-        assertEquals(listOf(notee.prises.prise(premiere.id)), base.prisesDuJournal(ligne))
+        assertEquals(listOf(notee.prises.prise(premiere.id)), base.prisesDuJournal(ligne).liste)
         assertEquals(1, changements)
     }
 
@@ -1378,5 +1378,65 @@ class BaseUtilisateurTest {
             listOf(TypeMouvement.OUVERTURE, TypeMouvement.PRISE, TypeMouvement.PRISE_ANNULEE),
             base.mouvementsDeLaPrise(id).map { it.type },
         )
+    }
+
+    @Test
+    fun `une prise « si besoin » notée, modifiée puis annulée se relit, suit sa boîte, et ne prévient pas les rappels`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val o = ordonnanceSiBesoin(base)
+        val (doliprane, spasfon) = o.siBesoin.map { it.id }
+        base.executer(listOf(Effet.ProduitCree(produit), Effet.EquivalenceCreee(Equivalence(produit.id, doliprane, Quantite.unites(1)))))
+        base.executer(base.lireStock().entrer(BrouillonEntree().ajouter(produit, doliprane).avecUnitesParBoite(0, 8), o, LocalDateTime(2026, 12, 19, 10, 30), ids).effets)
+        val a = LocalDateTime(2026, 12, 22, 14, 10)
+        val rappels = mutableListOf<List<PriseId>>()
+        base.apresCommandePrises = { rappels += it }
+
+        val notee = base.genererPrises(a).declarer(mapOf(doliprane to Quantite.unites(2), spasfon to Quantite.unites(1)), o, base.lireStock(), a, ids, IdentifiantsAleatoires)
+        base.executerPrises(notee.effets)
+        val prise = notee.prises.declarees.single()
+        assertEquals(notee.prises, base.genererPrises(a))
+        assertEquals(notee.stock, base.lireStock())
+        assertEquals(listOf(prise), base.prisesDuJournal(doliprane).declarees)
+
+        val modifiee = notee.prises.modifierDeclaree(
+            prise.id, prise.doses + (doliprane to Quantite.unites(1)), LocalDateTime(2026, 12, 22, 13, 0), o, base.mouvementsDeLaPrise(prise.id), base.lireStock(), a, ids,
+        )
+        base.executerPrises(modifiee.effets)
+        assertEquals(modifiee.prises, base.genererPrises(a))
+        assertEquals(Quantite.unites(7), base.lireStock().stockLigne(doliprane))
+
+        val annulee = modifiee.prises.annulerDeclaree(prise.id, base.mouvementsDeLaPrise(prise.id), base.lireStock(), a, ids)
+        base.executerPrises(annulee.effets)
+        assertEquals(emptyList(), base.genererPrises(a).declarees)
+        assertEquals(Quantite.unites(8), base.lireStock().stockLigne(doliprane))
+        assertEquals(emptyList(), rappels)
+    }
+
+    @Test
+    fun `la dernière prise « si besoin » de chaque prescription se relit même des semaines plus tard, pas les précédentes`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val o = ordonnanceSiBesoin(base)
+        val (doliprane, spasfon) = o.siBesoin.map { it.id }
+        fun noter(jour: Int, heure: Int, lignes: List<LigneId>) {
+            val a = LocalDateTime(2026, 12, jour, heure, 0)
+            base.executerPrises(base.genererPrises(a).declarer(lignes.associateWith { Quantite.unites(1) }, o, base.lireStock(), a, ids, IdentifiantsAleatoires).effets)
+        }
+        noter(2, 9, listOf(doliprane, spasfon))
+        noter(3, 9, listOf(doliprane))
+        noter(3, 18, listOf(doliprane))
+
+        val relues = base.genererPrises(LocalDateTime(2026, 12, 22, 9, 0))
+
+        assertEquals(LocalDateTime(2026, 12, 3, 18, 0), relues.derniereDeclaree(doliprane, o)?.heureReelle)
+        assertEquals(LocalDateTime(2026, 12, 2, 9, 0), relues.derniereDeclaree(spasfon, o)?.heureReelle)
+        assertEquals(2, relues.declarees.size)
+    }
+
+    private fun ordonnanceSiBesoin(base: BaseUtilisateur): Ordonnances {
+        val brouillon = BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 1)).avecPrescripteur("Dr Martin").avecDuree(12)
+            .ajouterLigne(BrouillonLigne.libre("Doliprane 1000 mg").avecRythme(ChoixRythme.SI_BESOIN).choisirParPrise(Quantite.unites(1)))
+            .ajouterLigne(BrouillonLigne.libre("Spasfon").avecRythme(ChoixRythme.SI_BESOIN).choisirParPrise(Quantite.unites(2)))
+        base.executer(Ordonnances(emptyList()).creer(brouillon, ids).effets)
+        return base.lire()
     }
 }

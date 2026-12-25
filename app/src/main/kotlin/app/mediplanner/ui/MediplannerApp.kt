@@ -33,7 +33,9 @@ import app.mediplanner.ui.ordonnances.OrdonnancesNavigation
 import app.mediplanner.ui.ordonnances.OrdonnancesViewModel
 import app.mediplanner.ui.accueil.AccueilViewModel
 import app.mediplanner.ui.accueil.GestesModification
+import app.mediplanner.ui.accueil.GestesSiBesoin
 import app.mediplanner.ui.accueil.ModificationFeuille
+import app.mediplanner.ui.accueil.SiBesoinFeuille
 import app.mediplanner.ui.composants.BarreNavigation
 import app.mediplanner.ui.composants.Onglet
 import app.mediplanner.ui.composants.Texte
@@ -140,7 +142,10 @@ fun MediplannerApp(
         }
         if (!pleinEcran) BarreNavigation(onglet, fond, enStockBas, onChoisir = { onglet = it })
     }
-    if (onglet == Onglet.AUJOURDHUI) Modification(accueil)
+    if (onglet == Onglet.AUJOURDHUI) {
+        SiBesoin(accueil)
+        Modification(accueil)
+    }
 }
 
 @Composable
@@ -199,6 +204,15 @@ private fun accueilViewModel(): AccueilViewModel {
     }
 }
 
+/** La liste « Si besoin », par-dessus l'accueil et la barre du bas. */
+@Composable
+private fun SiBesoin(vm: AccueilViewModel) {
+    val etat by vm.siBesoin.collectAsStateWithLifecycle()
+    etat?.let {
+        SiBesoinFeuille(it, GestesSiBesoin(vm::basculerSiBesoin, vm::moinsSiBesoin, vm::plusSiBesoin, vm::noterSiBesoin, vm::fermerSiBesoin))
+    }
+}
+
 /** La feuille « Modifier » d'une prise, par-dessus l'accueil et la barre du bas. */
 @Composable
 private fun Modification(vm: AccueilViewModel) {
@@ -206,7 +220,7 @@ private fun Modification(vm: AccueilViewModel) {
     etat?.let {
         ModificationFeuille(
             it,
-            GestesModification(vm::plusTot, vm::plusTard, vm::basculerModification, vm::enregistrerModification, vm::annulerPrise, vm::fermerModification),
+            GestesModification(vm::plusTot, vm::plusTard, vm::basculerModification, vm::enregistrerModification, vm::annulerPrise, vm::fermerModification, vm::moinsDose, vm::plusDose),
         )
     }
 }
@@ -221,7 +235,7 @@ private fun Accueil(vm: AccueilViewModel, onOrdonnances: () -> Unit, onReglages:
     val etat by vm.etat.collectAsStateWithLifecycle()
     val pret by vm.pret.collectAsStateWithLifecycle()
     val confirmation by vm.confirmation.collectAsStateWithLifecycle()
-    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::ouvrirModificationNotee, vm::ouvrirModification, vm::choisir, vm::jourPrecedent, vm::aujourdhui, onOrdonnances, onReglages, pret = pret, onFermerAnnonce = vm::fermerAnnonce)
+    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::ouvrirModificationNotee, vm::ouvrirModification, vm::choisir, vm::jourPrecedent, vm::aujourdhui, onOrdonnances, onReglages, pret = pret, onFermerAnnonce = vm::fermerAnnonce, onSiBesoin = vm::ouvrirSiBesoin)
 }
 
 @Composable

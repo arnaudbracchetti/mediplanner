@@ -48,7 +48,7 @@ fun alarmeEtat(
     prises: Prises,
     vues: Set<PriseId>,
     ordonnances: Ordonnances,
-    produits: (Prise, LigneOrdonnance) -> ProduitDecompte?,
+    produits: (PriseId?, LigneOrdonnance) -> ProduitDecompte?,
     maintenant: LocalDateTime,
 ): AlarmeEtat? {
     val enAlarme = prises.liste.enAlarme(maintenant)

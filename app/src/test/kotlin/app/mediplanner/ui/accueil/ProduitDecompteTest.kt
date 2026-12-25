@@ -35,7 +35,7 @@ class ProduitDecompteTest {
     )
     private val journal = listOf(Mouvement(MouvementId("m"), BoiteId("dix"), ligne.id, ExemplePrises.a(8, 4), TypeMouvement.PRISE, -Quantite.DEMI, prise = prise.id))
 
-    private fun nom(s: Stock, mouvements: List<Mouvement>) = produitDecompte(prise, ligne, s, mouvements, AspectsConnus())?.nom
+    private fun nom(s: Stock, mouvements: List<Mouvement>) = produitDecompte(prise.id, ligne, s, mouvements, AspectsConnus())?.nom
 
     @Test
     fun `la boîte décomptée par la prise passe avant la boîte source`() {

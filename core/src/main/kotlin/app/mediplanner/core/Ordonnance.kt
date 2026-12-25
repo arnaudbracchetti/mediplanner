@@ -93,6 +93,12 @@ sealed interface Effet {
     /** L'heure, l'heure réelle et les prescriptions d'une prise sont remplacées. */
     data class PriseModifiee(val prise: Prise) : Effet
 
+    /** Une prise « si besoin » est notée, avec ses prescriptions. */
+    data class PriseDeclareeCreee(val prise: PriseDeclaree) : Effet
+
+    /** L'heure réelle et les doses d'une prise « si besoin » sont remplacées. */
+    data class PriseDeclareeModifiee(val prise: PriseDeclaree) : Effet
+
     /** La prise disparaît avec ses prescriptions. */
     data class PriseSupprimee(val prise: PriseId) : Effet
 
@@ -131,6 +137,21 @@ data class Ordonnances(val liste: List<Ordonnance>) {
     /** Ensemble des lignes non retirées des ordonnances actives (ADR 0013). */
     val traitement: List<LigneOrdonnance>
         get() = liste.filter { it.statut == StatutOrdonnance.ACTIVE }.flatMap { o -> o.lignes.filter { !it.estRetiree } }
+
+    /** Les prescriptions « si besoin » du [traitement] : celles qu'on peut noter à tout moment ([Prises.declarer]). */
+    val siBesoin: List<LigneOrdonnance> get() = traitement.filter { it.rythme is Rythme.SiBesoin }
+
+    /** La ligne [id] et celles qu'elle reprend, de renouvellement en renouvellement (ADR 0014). */
+    internal fun lignee(id: LigneId): Set<LigneId> {
+        val reprises = liste.flatMap { it.lignes }.associate { it.id to it.reprend }
+        val lignee = linkedSetOf<LigneId>()
+        var ligne: LigneId? = id
+        while (ligne != null && lignee.add(ligne)) ligne = reprises[ligne]
+        return lignee
+    }
+
+    /** La ligne du [traitement] qui a repris la ligne [id] après un renouvellement, et ses boîtes avec ; [id] elle-même sinon. */
+    internal fun repriseDe(id: LigneId): LigneId = traitement.firstOrNull { id in lignee(it.id) }?.id ?: id
 
     fun ordonnance(id: OrdonnanceId): Ordonnance? = liste.firstOrNull { it.id == id }
 

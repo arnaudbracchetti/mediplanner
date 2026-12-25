@@ -23,6 +23,7 @@ import app.mediplanner.core.EtatPrescription
 import app.mediplanner.core.IdentifiantsDePrises
 import app.mediplanner.core.PrescriptionDePrise
 import app.mediplanner.core.Prise
+import app.mediplanner.core.PriseDeclaree
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
 import app.mediplanner.core.Effet
@@ -95,7 +96,7 @@ interface DepotStock : DepotAspects {
     fun mouvements(ligne: LigneId): List<Mouvement>
 
     /** Les prises qui ont causé des mouvements de la [ligne], pour dire au journal laquelle ; une prise disparue n'y est plus. */
-    fun prisesDuJournal(ligne: LigneId): List<Prise>
+    fun prisesDuJournal(ligne: LigneId): Prises
 
     /** Les mouvements causés par la [prise], dans l'ordre du journal : de quoi rendre ses unités quand on la modifie ou l'annule. */
     fun mouvementsDeLaPrise(prise: PriseId): List<Mouvement>
@@ -519,8 +520,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
     }
 
     /**
-     * Les prises (ADR 0011). [nature] PLANIFIEE (date, moment, heure prévue, uniques par date et moment) ; les prises
-     * déclarées viendront avec les « si besoin ». Heures locales (ADR 0010) ; creee_apres_coup_le pour une prise rattrapée,
+     * Les prises (ADR 0011). [nature] PLANIFIEE (date, moment, heure prévue, uniques par date et moment) ou
+     * DECLAREE (« si besoin » : date et heure réelle seulement). Heures locales (ADR 0010) ; creee_apres_coup_le pour une prise rattrapée,
      * reportee_jusqua pour des rappels reportés.
      * Les prescriptions d'une prise : la ligne, la dose copiée en millièmes (ADR 0009), l'état PRISE ou NON_PRISE, null
      * tant que la prise n'est pas réglée.
@@ -593,7 +594,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
 
     /**
      * Les prises planifiées depuis le jour [depuis], et celles d'avant créées après coup depuis ce jour, encore modifiables
-     * 24 h après leur création ; le jour de la dernière génération et le nombre de prises rattrapées à annoncer.
+     * 24 h après leur création ; les prises « si besoin » depuis le même jour, et la dernière de chaque prescription, si
+     * ancienne soit-elle ; le jour de la dernière génération et le nombre de prises rattrapées à annoncer.
      */
     internal fun lirePrises(depuis: LocalDate): Prises = Prises(
         lirePrises(
@@ -602,32 +604,32 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         ),
         lireReglage(REGLAGE_DERNIERE_GENERATION)?.let(LocalDate::parse),
         lireReglage(REGLAGE_PRISES_A_ANNONCER)?.toInt() ?: 0,
+        // avec MAX, SQLite prend les autres colonnes sur la ligne du maximum : la dernière prise de chaque prescription
+        lireDeclarees(
+            """
+            p.nature = ? AND (p.date >= ? OR p.id IN (
+                SELECT id FROM (
+                    SELECT d.id AS id, MAX(d.heure_reelle) FROM prise d JOIN prescription_prise dp ON dp.prise_id = d.id
+                    WHERE d.nature = ? GROUP BY dp.ligne_id
+                )
+            ))
+            """.trimIndent(),
+            arrayOf(NATURE_PRISE_DECLAREE, depuis.toString(), NATURE_PRISE_DECLAREE),
+        ),
     )
 
-    override fun prisesDuJournal(ligne: LigneId): List<Prise> = lirePrises(
-        "p.id IN (SELECT prise_id FROM mouvement WHERE prise_id IS NOT NULL AND (ligne_id = ? OR vers_ligne_id = ?))",
-        arrayOf(ligne.valeur, ligne.valeur),
-    )
+    override fun prisesDuJournal(ligne: LigneId): Prises {
+        val condition = "p.nature = ? AND p.id IN (SELECT prise_id FROM mouvement WHERE prise_id IS NOT NULL AND (ligne_id = ? OR vers_ligne_id = ?))"
+        return Prises(
+            liste = lirePrises(condition, arrayOf(NATURE_PRISE_PLANIFIEE, ligne.valeur, ligne.valeur)),
+            declarees = lireDeclarees(condition, arrayOf(NATURE_PRISE_DECLAREE, ligne.valeur, ligne.valeur)),
+        )
+    }
 
-    /** Les prises qui remplissent la [condition] sur la table prise, alias p, avec leurs prescriptions. */
+    /** Les prises planifiées qui remplissent la [condition] sur la table prise, alias p, avec leurs prescriptions. */
     private fun lirePrises(condition: String, arguments: Array<String>): List<Prise> {
-        val db = readableDatabase
-        val prescriptions = db.rawQuery(
-            "SELECT pp.* FROM prescription_prise pp JOIN prise p ON p.id = pp.prise_id WHERE $condition ORDER BY pp.prise_id, pp.position",
-            arguments,
-        ).use { c ->
-            buildList {
-                while (c.moveToNext()) {
-                    val p = PrescriptionDePrise(
-                        LigneId(c.texte("ligne_id")),
-                        Quantite.milliemes(c.getLong(c.getColumnIndexOrThrow("dose"))),
-                        c.texteOuNull("etat")?.let(EtatPrescription::valueOf),
-                    )
-                    add(c.texte("prise_id") to p)
-                }
-            }
-        }.groupBy({ it.first }, { it.second })
-        return db.rawQuery("SELECT p.* FROM prise p WHERE $condition ORDER BY p.date, p.moment", arguments).use { c ->
+        val prescriptions = lirePrescriptions(condition, arguments)
+        return readableDatabase.rawQuery("SELECT p.* FROM prise p WHERE $condition ORDER BY p.date, p.moment", arguments).use { c ->
             buildList {
                 while (c.moveToNext()) {
                     val id = c.texte("id")
@@ -648,15 +650,46 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         }
     }
 
-    private fun inserer(db: SQLiteDatabase, p: Prise) {
-        db.insertOrThrow("prise", null, valeurs(p).apply { put("id", p.id.valeur) })
-        inserer(db, p.id, p.prescriptions)
+    /** Les prises « si besoin » qui remplissent la [condition], de la plus ancienne à la plus récente. */
+    private fun lireDeclarees(condition: String, arguments: Array<String>): List<PriseDeclaree> {
+        val prescriptions = lirePrescriptions(condition, arguments)
+        return readableDatabase.rawQuery("SELECT p.* FROM prise p WHERE $condition ORDER BY p.heure_reelle", arguments).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val id = c.texte("id")
+                    add(PriseDeclaree(PriseId(id), LocalDateTime.parse(c.texte("heure_reelle")), prescriptions[id].orEmpty()))
+                }
+            }
+        }
     }
 
-    private fun modifier(db: SQLiteDatabase, p: Prise) {
-        db.update("prise", valeurs(p), "id = ?", arrayOf(p.id.valeur))
-        db.delete("prescription_prise", "prise_id = ?", arrayOf(p.id.valeur))
-        inserer(db, p.id, p.prescriptions)
+    /** Les prescriptions, par prise, des prises qui remplissent la [condition] sur la table prise, alias p. */
+    private fun lirePrescriptions(condition: String, arguments: Array<String>): Map<String, List<PrescriptionDePrise>> =
+        readableDatabase.rawQuery(
+            "SELECT pp.* FROM prescription_prise pp JOIN prise p ON p.id = pp.prise_id WHERE $condition ORDER BY pp.prise_id, pp.position",
+            arguments,
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val p = PrescriptionDePrise(
+                        LigneId(c.texte("ligne_id")),
+                        Quantite.milliemes(c.getLong(c.getColumnIndexOrThrow("dose"))),
+                        c.texteOuNull("etat")?.let(EtatPrescription::valueOf),
+                    )
+                    add(c.texte("prise_id") to p)
+                }
+            }
+        }.groupBy({ it.first }, { it.second })
+
+    private fun inserer(db: SQLiteDatabase, id: PriseId, valeurs: ContentValues, prescriptions: List<PrescriptionDePrise>) {
+        db.insertOrThrow("prise", null, valeurs.apply { put("id", id.valeur) })
+        inserer(db, id, prescriptions)
+    }
+
+    private fun modifier(db: SQLiteDatabase, id: PriseId, valeurs: ContentValues, prescriptions: List<PrescriptionDePrise>) {
+        db.update("prise", valeurs, "id = ?", arrayOf(id.valeur))
+        db.delete("prescription_prise", "prise_id = ?", arrayOf(id.valeur))
+        inserer(db, id, prescriptions)
     }
 
     private fun inserer(db: SQLiteDatabase, prise: PriseId, prescriptions: List<PrescriptionDePrise>) =
@@ -682,6 +715,12 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         put("heure_reelle", p.heureReelle?.toString())
         put("creee_apres_coup_le", p.creeeApresCoupLe?.toString())
         put("reportee_jusqua", p.reporteeJusqua?.toString())
+    }
+
+    private fun valeurs(p: PriseDeclaree) = ContentValues().apply {
+        put("nature", NATURE_PRISE_DECLAREE)
+        put("date", p.date.toString())
+        put("heure_reelle", p.heureReelle.toString())
     }
 
     /** Les colonnes des heures forcées, ajoutées en version 2 ; une base passée de la version 1 à 17 d'un coup ne les a pas. */
@@ -1129,8 +1168,10 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                 is Effet.CiblesAReporter -> Unit
                 // la régénération suit l'écriture, par apresChangement (ADR 0011)
                 Effet.PrisesARecalculer -> Unit
-                is Effet.PriseCreee -> inserer(db, effet.prise)
-                is Effet.PriseModifiee -> modifier(db, effet.prise)
+                is Effet.PriseCreee -> inserer(db, effet.prise.id, valeurs(effet.prise), effet.prise.prescriptions)
+                is Effet.PriseModifiee -> modifier(db, effet.prise.id, valeurs(effet.prise), effet.prise.prescriptions)
+                is Effet.PriseDeclareeCreee -> inserer(db, effet.prise.id, valeurs(effet.prise), effet.prise.prescriptions)
+                is Effet.PriseDeclareeModifiee -> modifier(db, effet.prise.id, valeurs(effet.prise), effet.prise.prescriptions)
                 is Effet.PriseSupprimee -> db.delete("prise", "id = ?", arrayOf(effet.prise.valeur))
                 is Effet.PrisesGenerees -> ecrireReglage(db, REGLAGE_DERNIERE_GENERATION, effet.le.toString())
                 is Effet.PrisesAAnnoncer -> ecrireReglage(db, REGLAGE_PRISES_A_ANNONCER, effet.nombre.toString())
@@ -1387,6 +1428,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
 
         private const val VERSION = 22
         private const val NATURE_PRISE_PLANIFIEE = "PLANIFIEE"
+        private const val NATURE_PRISE_DECLAREE = "DECLAREE"
         private const val REGLAGE_DERNIERE_GENERATION = "prises_derniere_generation"
         private const val REGLAGE_PRISES_A_ANNONCER = "prises_a_annoncer"
         private const val ASPECT_SPECIALITE = "SPECIALITE"

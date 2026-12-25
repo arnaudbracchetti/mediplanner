@@ -5,23 +5,45 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 
 /**
- * La feuille « Modifier » d'une [prise] réglée ou manquée, avant « Enregistrer » ([Prises.modifier]) : l'[heure] réelle et
- * les prescriptions [nonPrises]. L'heure se règle par pas de [PAS_MIN] minutes, de [Prise.heureReelleMin] à maintenant.
+ * Ce que toute feuille « Modifier » a en commun : la prise [id] et son [heure] réelle, réglée par pas de
+ * [BrouillonPrise.PAS_MIN] minutes, de [heureMin] à maintenant.
  */
-data class BrouillonPrise(val prise: Prise, val heure: LocalDateTime, val nonPrises: Set<LigneId>) {
+sealed interface BrouillonDeModification {
+    val id: PriseId
+    val heure: LocalDateTime
+    val heureMin: LocalDateTime
 
-    fun basculer(ligne: LigneId): BrouillonPrise = copy(nonPrises = if (ligne in nonPrises) nonPrises - ligne else nonPrises + ligne)
+    fun estModifiable(maintenant: LocalDateTime): Boolean
 
-    val peutPlusTot: Boolean get() = heure > prise.heureReelleMin
-
-    fun plusTot(): BrouillonPrise = copy(heure = maxOf(prise.heureReelleMin, aLaMinute(minutes(heure) - PAS_MIN)))
+    val peutPlusTot: Boolean get() = heure > heureMin
 
     /** Faux dès que l'heure est celle de [maintenant], à la minute près. */
     fun peutPlusTard(maintenant: LocalDateTime): Boolean = minutes(heure) < minutes(maintenant)
 
+    fun plusTot(): BrouillonDeModification
+
     /** Le dernier pas s'arrête à [maintenant] : on peut toujours régler l'heure actuelle. */
-    fun plusTard(maintenant: LocalDateTime): BrouillonPrise =
-        if (!peutPlusTard(maintenant)) this else copy(heure = aLaMinute(minOf(minutes(heure) + PAS_MIN, minutes(maintenant))))
+    fun plusTard(maintenant: LocalDateTime): BrouillonDeModification
+}
+
+internal fun BrouillonDeModification.heurePlusTot(): LocalDateTime = maxOf(heureMin, aLaMinute(minutes(heure) - BrouillonPrise.PAS_MIN))
+
+internal fun BrouillonDeModification.heurePlusTard(maintenant: LocalDateTime): LocalDateTime =
+    if (!peutPlusTard(maintenant)) heure else aLaMinute(minOf(minutes(heure) + BrouillonPrise.PAS_MIN, minutes(maintenant)))
+
+/**
+ * La feuille « Modifier » d'une [prise] réglée ou manquée, avant « Enregistrer » ([Prises.modifier]) : l'[heure] réelle et
+ * les prescriptions [nonPrises]. L'heure se règle par pas de [PAS_MIN] minutes, de [Prise.heureReelleMin] à maintenant.
+ */
+data class BrouillonPrise(val prise: Prise, override val heure: LocalDateTime, val nonPrises: Set<LigneId>) : BrouillonDeModification {
+    override val id: PriseId get() = prise.id
+    override val heureMin: LocalDateTime get() = prise.heureReelleMin
+
+    override fun estModifiable(maintenant: LocalDateTime) = prise.estModifiable(maintenant)
+    override fun plusTot() = copy(heure = heurePlusTot())
+    override fun plusTard(maintenant: LocalDateTime) = copy(heure = heurePlusTard(maintenant))
+
+    fun basculer(ligne: LigneId): BrouillonPrise = copy(nonPrises = if (ligne in nonPrises) nonPrises - ligne else nonPrises + ligne)
 
     companion object {
         const val PAS_MIN = 5

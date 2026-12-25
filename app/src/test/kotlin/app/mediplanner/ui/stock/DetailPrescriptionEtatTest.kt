@@ -15,7 +15,9 @@ import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
 import app.mediplanner.core.Prise
+import app.mediplanner.core.PriseDeclaree
 import app.mediplanner.core.PriseId
+import app.mediplanner.core.Prises
 import app.mediplanner.core.Produit
 import app.mediplanner.core.ProduitId
 import app.mediplanner.core.RaisonAjustement
@@ -301,12 +303,16 @@ class DetailPrescriptionEtatTest {
         val tard = Mouvement(MouvementId("m9"), BoiteId("b2"), RAMIPRIL.id, LocalDateTime(2026, 12, 19, 0, 40), TypeMouvement.PRISE, Quantite.parse("-1"), prise = soirVeille.id)
         val ceMatin = tard.copy(id = MouvementId("m10"), le = LocalDateTime(2026, 12, 19, 8, 4), prise = matin.id)
 
+        val siBesoin = PriseDeclaree(PriseId("p-besoin"), LocalDateTime(2026, 12, 19, 10, 0), emptyList())
+        val dansLaJournee = tard.copy(id = MouvementId("m11"), le = siBesoin.heureReelle, prise = siBesoin.id)
+
         val aujourdhui = checkNotNull(
-            detailPrescription(RAMIPRIL.id, ORDONNANCES, STOCK, listOf(tard, ceMatin), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT, false, prises = listOf(matin, soirVeille)),
+            detailPrescription(RAMIPRIL.id, ORDONNANCES, STOCK, listOf(tard, ceMatin, dansLaJournee), AUJOURDHUI, SeuilCouverture.PAR_DEFAUT, false, prises = Prises(listOf(matin, soirVeille), declarees = listOf(siBesoin))),
         ).mouvements.single()
 
         assertEquals(
             listOf(
+                LigneJournal("prise", "Ramipril Biogaran 5 mg · Prise si besoin, 19 déc.", "-1"),
                 LigneJournal("prise", "Ramipril Biogaran 5 mg · Prise du matin, 19 déc.", "-1"),
                 LigneJournal("prise", "Ramipril Biogaran 5 mg · Prise du soir, 18 déc.", "-1"),
             ),

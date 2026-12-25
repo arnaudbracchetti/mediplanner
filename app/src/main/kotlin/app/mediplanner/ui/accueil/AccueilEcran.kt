@@ -56,6 +56,7 @@ import app.mediplanner.ui.composants.Frise
 import app.mediplanner.ui.composants.Pastille
 import app.mediplanner.ui.composants.Texte
 import app.mediplanner.ui.composants.Tuiles
+import app.mediplanner.ui.composants.serre
 import app.mediplanner.ui.theme.Typo
 
 /**
@@ -78,6 +79,7 @@ fun AccueilEcran(
     modifier: Modifier = Modifier,
     pret: Boolean = true,
     onFermerAnnonce: () -> Unit = {},
+    onSiBesoin: () -> Unit = {},
 ) {
     Box(modifier.fillMaxSize()) {
         if (!pret) {
@@ -93,7 +95,7 @@ fun AccueilEcran(
                 Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 6.dp, end = 8.dp),
             )
         } else {
-            Contenu(etat, onBasculer, onNoter, onModifier, onChoisir, onJourPrecedent, onAujourdhui, onOrdonnances, onReglages, onFermerAnnonce)
+            Contenu(etat, onBasculer, onNoter, onModifier, onChoisir, onJourPrecedent, onAujourdhui, onOrdonnances, onReglages, onFermerAnnonce, onSiBesoin)
         }
         Confirmation(
             confirmation,
@@ -116,6 +118,7 @@ private fun Contenu(
     onOrdonnances: () -> Unit,
     onReglages: () -> Unit,
     onFermerAnnonce: () -> Unit,
+    onSiBesoin: () -> Unit,
 ) {
     val prise = etat.prise
     val actives = prise?.pastille?.active == true
@@ -147,12 +150,11 @@ private fun Contenu(
             Texte("Rien à prendre pour l'instant.", Typo.hand, Modifier.padding(top = 24.dp, bottom = 12.dp))
         }
         // la consigne tient sur une ligne juste au-dessus de la frise ; elle laisse sa place même quand elle ne sert plus
-        Texte(
-            if (actives) "Touche ce que tu n'as pas pris." else "",
-            Typo.handSm,
-            Modifier.fillMaxWidth().padding(top = 10.dp),
-            maxLignes = 1,
-        )
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Texte(if (actives) "Touche ce que tu n'as pas pris." else "", Typo.handSm, Modifier.weight(1f), maxLignes = 1)
+            // le lien garde sa zone tactile de 48 dp sans pousser la frise sous la barre du bas
+            if (etat.siBesoin) BoutonLien("+ Si besoin", onSiBesoin, Modifier.serre(14.dp), description = "Noter une prise si besoin", style = Typo.small)
+        }
         Frise(etat.frise, onChoisir, onModifier, onJourPrecedent, onAujourdhui, Modifier.padding(top = 6.dp))
         LienOrdonnances(onOrdonnances, Modifier.align(Alignment.CenterHorizontally).padding(top = 20.dp))
         // place pour la snackbar quand elle recouvre le bas

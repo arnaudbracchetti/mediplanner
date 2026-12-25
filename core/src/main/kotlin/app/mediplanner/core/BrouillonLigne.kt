@@ -40,9 +40,9 @@ data class BrouillonLigne(
         Moment.entries.fold(copy(unite = unite, parPrise = unite.arrondir(parPrise))) { b, m -> b.avecDose(m, unite.arrondir(dose(m))) }
 
     /** Ajoute toujours le même pas ; sans effet si ce pas dépasse la valeur maximale de l'unité. */
-    fun plus(moment: Moment) = if (peutPlus(moment)) avecDose(moment, dose(moment) + unite.pas) else this
+    fun plus(moment: Moment) = avecDose(moment, unite.plusUnPas(dose(moment)))
 
-    fun peutPlus(moment: Moment): Boolean = dose(moment) + unite.pas <= unite.maximum
+    fun peutPlus(moment: Moment): Boolean = unite.peutPlus(dose(moment))
 
     /** Garde le même pas que +, et s'arrête à 0. */
     fun moins(moment: Moment) = avecDose(moment, maxOf(Quantite.ZERO, dose(moment) - unite.pas))
@@ -53,9 +53,9 @@ data class BrouillonLigne(
     fun choisir(moment: Moment, valeur: Quantite) = avecDose(moment, valeur)
 
     /** Le compteur « par prise » du si besoin : mêmes pas, même maximum et même choix fin que les moments. */
-    fun plusParPrise() = if (peutPlusParPrise) copy(parPrise = parPrise + unite.pas) else this
+    fun plusParPrise() = copy(parPrise = unite.plusUnPas(parPrise))
 
-    val peutPlusParPrise: Boolean get() = parPrise + unite.pas <= unite.maximum
+    val peutPlusParPrise: Boolean get() = unite.peutPlus(parPrise)
 
     fun moinsParPrise() = copy(parPrise = maxOf(Quantite.ZERO, parPrise - unite.pas))
 

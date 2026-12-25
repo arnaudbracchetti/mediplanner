@@ -61,4 +61,37 @@ class AccueilGestesTest {
         assertEquals(listOf(ExemplePrises.prise(Moment.MATIN), midi), modifiees)
         assertEquals(listOf(ExemplePrises.prise(Moment.SOIR)), choisies)
     }
+
+    @Test
+    fun `un repère « si besoin » de la frise s'ouvre pour le modifier, et « + Si besoin » ouvre la liste`() {
+        var ouvertures = 0
+        val prises = ExemplePrises.matinNote.copy(declarees = listOf(ExemplePrises.declaree("d", ExemplePrises.a(10, 15))))
+        compose.setContent {
+            AccueilEcran(
+                ExemplePrises.etat(prises, ExemplePrises.a(13), ordonnances = ExemplePrises.avecSiBesoin()),
+                null, {}, {}, {}, { modifiees += it }, { choisies += it }, {}, {}, {}, {}, onSiBesoin = { ouvertures++ },
+            )
+        }
+        compose.onNodeWithContentDescription("Si besoin à 10h15, Doliprane 1000 mg").performClick()
+        compose.onNodeWithContentDescription("Noter une prise si besoin").performClick()
+        assertEquals(listOf(PriseId("d")), modifiees)
+        assertEquals(1, ouvertures)
+    }
+
+    @Test
+    fun `dans la liste « si besoin », la tuile se coche et le compteur ne la bascule pas`() {
+        val o = ExemplePrises.avecSiBesoin()
+        val plus = mutableListOf<LigneId>()
+        compose.setContent {
+            SiBesoinFeuille(
+                siBesoinEtat(app.mediplanner.core.BrouillonSiBesoin(), ExemplePrises.matinNote, o, { _, _ -> null }, ExemplePrises.a(13)),
+                GestesSiBesoin({ basculees += it }, {}, { plus += it }, {}, {}),
+            )
+        }
+        compose.onNodeWithContentDescription("Plus de Doliprane 1000 mg").performClick()
+        assertEquals(emptyList(), basculees)
+        compose.onNodeWithContentDescription("Doliprane 1000 mg, 1 comprimé").performClick()
+        assertEquals(listOf(ExemplePrises.DOLIPRANE), basculees)
+        assertEquals(listOf(ExemplePrises.DOLIPRANE), plus)
+    }
 }

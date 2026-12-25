@@ -9,6 +9,7 @@ import app.mediplanner.core.BrouillonEntree
 import app.mediplanner.core.Equivalence
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
+import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.Effet
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LigneId
@@ -245,6 +246,58 @@ class AccueilViewModelTest {
         attendre { base.mouvements().any { it.type == TypeMouvement.PRISE_ANNULEE } }
         assertEquals(Quantite.parse("29,5"), unites())
         assertEquals(EtatPastille.NOTEE, vm.etat.value?.prise?.pastille)
+    }
+
+    /** À 14h10, un Doliprane « si besoin » au traitement, une boîte de 8. */
+    private fun accueilSiBesoin(): AccueilViewModel {
+        val brouillon = BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 1)).avecPrescripteur("Dr Nguyen").ponctuelle()
+            .ajouterLigne(BrouillonLigne.libre("Doliprane 1000 mg").avecRythme(ChoixRythme.SI_BESOIN).choisirParPrise(Quantite.unites(1)))
+        base.executer(base.lire().creer(brouillon, ids).effets)
+        val doliprane = base.lire().siBesoin.single().id
+        val produit = Produit("3400930000069", "Doliprane 1000 mg", "plaquette de 8 comprimés", 8)
+        base.executer(listOf(Effet.ProduitCree(produit), Effet.EquivalenceCreee(Equivalence(produit.id, doliprane, Quantite.unites(1)))))
+        base.executer(base.lireStock().entrer(BrouillonEntree().ajouter(produit, doliprane), base.lire(), maintenant, ids).effets)
+        heure = LocalDateTime(2026, 12, 22, 14, 10)
+        return accueil().also { vm ->
+            vm.rafraichir()
+            attendre { vm.etat.value != null }
+        }
+    }
+
+    @Test
+    fun `une prise « si besoin » se coche, s'ajuste, se note, puis se modifie et s'annule, et sa boîte suit`() {
+        val vm = accueilSiBesoin()
+        vm.ouvrirSiBesoin()
+        attendre { vm.siBesoin.value != null }
+        val doliprane = vm.siBesoin.value!!.tuiles.single().tuile.id
+
+        // rien de coché : maintenir ne note rien
+        vm.noterSiBesoin()
+        assertEquals(emptyList(), vm.etat.value!!.frise.reperes)
+
+        vm.basculerSiBesoin(doliprane)
+        vm.plusSiBesoin(doliprane)
+        vm.noterSiBesoin()
+        attendre { vm.siBesoin.value == null && vm.etat.value!!.frise.reperes.size == 1 }
+        assertEquals("Doliprane 1000 mg pris à 14h10", vm.confirmation.value)
+        attendre { unites() == Quantite.parse("6,5") }
+
+        vm.ouvrirModificationNotee()
+        attendre { vm.modification.value != null }
+        vm.moinsDose(doliprane)
+        vm.plusTot()
+        vm.enregistrerModification()
+        attendre { unites() == Quantite.unites(7) }
+        attendre { vm.etat.value!!.frise.reperes.single().heure == "14h05" }
+
+        vm.ouvrirModification(vm.etat.value!!.frise.reperes.single().prise)
+        attendre { vm.modification.value != null }
+        vm.annulerPrise()
+        attendre { unites() == Quantite.unites(8) }
+        attendre { vm.etat.value!!.frise.reperes.isEmpty() }
+        vm.ouvrirSiBesoin()
+        attendre { vm.siBesoin.value != null }
+        assertNull(vm.siBesoin.value!!.tuiles.single().derniere)
     }
 
     private fun attendreSansAfficher(condition: () -> Boolean) {

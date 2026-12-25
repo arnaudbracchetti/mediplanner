@@ -2,6 +2,7 @@ package app.mediplanner.ui.accueil
 
 import app.mediplanner.core.Aspect
 import app.mediplanner.core.Duree
+import app.mediplanner.core.EtatPrescription
 import app.mediplanner.core.Forme
 import app.mediplanner.core.HeuresReglees
 import app.mediplanner.core.Identifiants
@@ -14,6 +15,8 @@ import app.mediplanner.core.Ordonnance
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
+import app.mediplanner.core.PrescriptionDePrise
+import app.mediplanner.core.PriseDeclaree
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
 import app.mediplanner.core.Quantite
@@ -53,6 +56,9 @@ object ExemplePrises {
     val BISOPROLOL = LigneId("bisoprolol")
     val KARDEGIC = LigneId("kardegic")
 
+    val DOLIPRANE = LigneId("doliprane")
+    val SPASFON = LigneId("spasfon")
+
     private val UN = Quantite.unites(1)
 
     private fun ligne(id: LigneId, libelle: String, unite: UniteLigne, vararg doses: Pair<Moment, Quantite>) =
@@ -74,13 +80,20 @@ object ExemplePrises {
         ),
     )
 
-    /** Les mêmes, avec une ordonnance de Doliprane « si besoin » : active, sauf autre [statut]. */
+    /** Les mêmes, avec une ordonnance de Doliprane et de Spasfon « si besoin » : active, sauf autre [statut]. */
     fun avecSiBesoin(statut: StatutOrdonnance = StatutOrdonnance.ACTIVE, retireeLe: LocalDate? = null) = Ordonnances(
         ordonnances.liste + Ordonnance(
             OrdonnanceId("o2"), LocalDate(2026, 12, 1), "Dr Martin", Nature.Ponctuelle(null), statut,
-            listOf(LigneOrdonnance(LigneId("doliprane"), "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN), retireeLe = retireeLe)),
+            listOf(
+                LigneOrdonnance(DOLIPRANE, "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN), retireeLe = retireeLe),
+                LigneOrdonnance(SPASFON, "Spasfon 80 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(2)), retireeLe = retireeLe),
+            ),
         ),
     )
+
+    /** Une prise « si besoin », d'un Doliprane sauf autres [doses]. */
+    fun declaree(id: String, quand: LocalDateTime, vararg doses: Pair<LigneId, Quantite> = arrayOf(DOLIPRANE to UN)) =
+        PriseDeclaree(PriseId(id), quand, doses.map { (ligne, dose) -> PrescriptionDePrise(ligne, dose, EtatPrescription.PRISE) })
 
     private fun produit(nom: String, aspect: Aspect?, unite: UniteLigne = UniteLigne.COMPRIME, ratio: Quantite = UN) =
         ProduitDecompte(nom, unite, ratio, aspect)
@@ -93,6 +106,7 @@ object ExemplePrises {
         OMEPRAZOLE to produit("Oméprazole Mylan 20 mg", Aspect(Silhouette.DeForme(Forme.GELULE), Teinte.JAUNE, Teinte.VIOLET), UniteLigne.GELULE),
         BISOPROLOL to produit("Bisoprolol Zentiva 2,5 mg", null),
         KARDEGIC to produit("Kardégic 75 mg", Aspect(Silhouette.DeForme(Forme.SACHET), Teinte.VERT), UniteLigne.SACHET),
+        DOLIPRANE to produit("Doliprane 1000 mg", Aspect(Silhouette.DeForme(Forme.OVALE), Teinte.BLANC)),
     )
 
     /** Les mêmes, mais la boîte de Ramipril est du 10 mg pour une prescription de 5 mg. */

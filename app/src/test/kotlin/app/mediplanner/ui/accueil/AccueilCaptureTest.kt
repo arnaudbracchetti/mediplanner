@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import app.mediplanner.core.BrouillonPrise
+import app.mediplanner.core.BrouillonPriseDeclaree
+import app.mediplanner.core.BrouillonSiBesoin
 import app.mediplanner.core.Moment
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
@@ -202,5 +204,50 @@ class AccueilCaptureTest {
                 GestesModification({}, {}, {}, {}, {}, {}),
             )
         }
+    }
+
+    private val siBesoinDuJour = ExemplePrises.avecHier.copy(
+        declarees = listOf(ExemplePrises.declaree("d1", ExemplePrises.a(10, 15)), ExemplePrises.declaree("d2", ExemplePrises.a(11, 40))),
+    )
+
+    /** Deux prises « si besoin » proches : leurs repères s'écartent, à gauche de l'heure actuelle ; six médicaments tiennent toujours. */
+    @Test
+    fun reperesSiBesoin() = capture("accueil-20-reperes-si-besoin") {
+        Ecran(ExemplePrises.etat(siBesoinDuJour, a1300, ordonnances = ExemplePrises.avecSiBesoin()))
+    }
+
+    /** Hier : le jour passe au-dessus de la piste, le premier repère est figé. */
+    @Test
+    fun hierReperesSiBesoin() = capture("accueil-21-hier-reperes-si-besoin") {
+        fun lundi(h: Int, m: Int) = LocalDateTime(ExemplePrises.LUNDI, kotlinx.datetime.LocalTime(h, m))
+        val prises = ExemplePrises.avecHier.copy(declarees = listOf(ExemplePrises.declaree("d1", lundi(9, 30)), ExemplePrises.declaree("d2", lundi(21, 10))))
+        Ecran(ExemplePrises.etat(prises, a1300, jourFrise = JourFrise(ExemplePrises.LUNDI, ExemplePrises.MARDI), ordonnances = ExemplePrises.avecSiBesoin()))
+    }
+
+    private fun liste(nom: String, b: BrouillonSiBesoin) = capture(nom) {
+        val o = ExemplePrises.avecSiBesoin()
+        Ecran(ExemplePrises.etat(siBesoinDuJour, a1300, ordonnances = o))
+        SiBesoinFeuille(siBesoinEtat(b, siBesoinDuJour, o, { _, ligne -> ExemplePrises.produits[ligne.id] }, a1300), GestesSiBesoin({}, {}, {}, {}, {}))
+    }
+
+    /** La liste à l'ouverture : rien de coché, la dernière prise du Doliprane, rien pour le Spasfon. */
+    @Test
+    fun listeSiBesoin() = liste("accueil-22-si-besoin", BrouillonSiBesoin())
+
+    @Test
+    fun listeSiBesoinCochee() = liste("accueil-23-si-besoin-cochee", BrouillonSiBesoin().moins(ExemplePrises.avecSiBesoin().siBesoin.first()))
+
+    @Test
+    fun modifierSiBesoin() = capture("accueil-24-modifier-si-besoin") {
+        val o = ExemplePrises.avecSiBesoin()
+        val b = BrouillonPriseDeclaree.de(siBesoinDuJour.declarees.first())
+        Ecran(ExemplePrises.etat(siBesoinDuJour, a1300, ordonnances = o))
+        ModificationFeuille(modificationEtat(b, o, { _, ligne -> ExemplePrises.produits[ligne.id] }, a1300), GestesModification({}, {}, {}, {}, {}, {}))
+    }
+
+    /** Aucune prise planifiée : l'accueil reste là pour « + Si besoin ». */
+    @Test
+    fun seulementSiBesoin() = capture("accueil-25-seulement-si-besoin") {
+        Ecran(ExemplePrises.etat(Prises(), a1300, ordonnances = ExemplePrises.avecSiBesoin()))
     }
 }
