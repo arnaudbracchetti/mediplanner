@@ -201,6 +201,7 @@ Ce fichier est la référence visuelle de l'appli. Les valeurs de l'en-tête fon
 | Tous les dessins : icônes, comprimés, mascottes, gribouillis, filtre de tremblement | `docs/design/system/sprite.js` (source unique) |
 | Les mêmes dessins en SVG séparés, pour Android Studio | `docs/design/assets/` (générés par `node docs/design/tools/export-assets.mjs`) |
 | Les mêmes dessins en Vector Drawables, pour l'appli | `app/src/main/res/drawable/` (générés par `bash docs/design/tools/export-drawables.sh`) |
+| L'icône de l'appli : la pastille avec la gélule en attente, sur fond jaune | `app/src/main/res/mipmap-anydpi/ic_launcher.xml` (dessins générés par `node docs/design/tools/export-icone.mjs`) |
 | Polices auto-hébergées | `docs/design/system/fonts/` (maquettes, woff2) et `app/src/main/res/font/` (appli, TTF variables) |
 | Jetons et trait dessiné en Compose | `app/src/main/kotlin/app/mediplanner/ui/theme/` (`Couleurs`, `Typo`, `Encre`) |
 | Écran de référence "Aujourd'hui" | `docs/design/maquettes/accueil.html` |

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La pastille de l'accueil sur son fond jaune. Les deux dessins viennent de docs/design/tools/export-icone.mjs. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/jaune_pastille" />
+    <foreground android:drawable="@drawable/ic_launcher_premier_plan" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+</adaptive-icon>
