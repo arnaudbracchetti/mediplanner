@@ -50,7 +50,12 @@ Ce que vaut « 1 » dans la posologie d'une ligne : comprimé, gélule, sachet, 
 Dose prise à chaque moment pour une ligne (ex. matin 1, soir 0,5), en unités de ligne.
 
 **Rythme**:
-Jours où une ligne se prend : tous les jours, certains jours de la semaine, ou "si besoin". Une ligne "si besoin" n'a pas de moment ni d'heure : elle a une seule dose par prise, ajustable au moment de la prise déclarée.
+Jours où une ligne se prend : tous les jours, certains jours de la semaine, ou "si besoin". Une ligne "si besoin" n'a pas de moment ni d'heure : elle a une seule dose par prise, ajustable au moment de la prise déclarée, et un délai entre deux prises facultatif.
+
+**Délai entre deux prises**:
+Temps à laisser entre deux prises d'une ligne « si besoin », tel qu'écrit sur l'ordonnance, en heures entières de 1 h à 24 h. Facultatif, et saisi par l'utilisateur : l'appli n'en propose jamais. Il informe seulement et ne bloque aucune prise. Une ligne planifiée n'en a pas.
+_Avoid_: intervalle minimum, espacement
+_À l'écran_ : « Espacer d'au moins » à la saisie, « 6 h entre deux prises » dans le résumé, « pas de délai » sans valeur.
 
 **Doublon**:
 Ligne qu'on ajoute alors que le même médicament figure déjà sur une ligne non retirée d'une autre ordonnance active : rattachements à la même spécialité, au même groupe générique (une marque et son générique comptent ensemble) ou à la même dénomination commune, ou même libellé quand l'une des deux lignes est libre. L'appli avertit avec le prescripteur de l'autre ordonnance et propose par défaut de ne pas l'ajouter ; « L'ajouter quand même » crée une ligne indépendante.

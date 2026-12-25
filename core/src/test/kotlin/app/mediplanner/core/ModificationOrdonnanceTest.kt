@@ -123,6 +123,22 @@ class SeuilMinimumModificationTest {
     }
 }
 
+class DelaiModificationTest {
+    @Test
+    fun `changer le délai d'un « si besoin » le modifie`() {
+        val doliprane = LigneOrdonnance(
+            LigneId("l3"), "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(1), DelaiEntrePrises(6)),
+        )
+        val m = BrouillonModification.de(MARTIN.copy(lignes = listOf(doliprane)))
+            .modifierLigne(0, BrouillonLigne.depuisLigne(doliprane).plusDelai().plusDelai())
+
+        val huitHeures = Rythme.SiBesoin(Quantite.unites(1), DelaiEntrePrises(8))
+        assertEquals(Mention.Modifiee(listOf(Changement.RythmeChange(doliprane.rythme, huitHeures))), m.revue.lignes[0].mention)
+        assertEquals(huitHeures, m.revue.lignes[0].actuelle.rythme)
+        assertTrue(m.peutValider)
+    }
+}
+
 class EnTeteModificationTest {
     private val ouverte = BrouillonModification.de(MARTIN)
 

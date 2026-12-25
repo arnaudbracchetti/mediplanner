@@ -104,9 +104,10 @@ class PriseSiBesoinTest {
     }
 
     @Test
-    fun `on peut en noter autant qu'on veut le même jour, sans intervalle minimum`() {
+    fun `on peut en noter autant qu'on veut le même jour, même avant la fin du délai entre deux prises`() {
         val b = BancSiBesoin()
-        repeat(6) { b.declarer(mardi(14, it), DOLIPRANE.id to un) }
+        val espacees = Ordonnances(listOf(ordonnance("o1", DOLIPRANE.copy(rythme = Rythme.SiBesoin(un, DelaiEntrePrises(6))))))
+        repeat(6) { b.declarer(mardi(14, it), DOLIPRANE.id to un, ordonnances = espacees) }
         assertEquals(6, b.prises.declareesLe(MARDI).size)
         assertEquals(deux, b.restantes)
     }

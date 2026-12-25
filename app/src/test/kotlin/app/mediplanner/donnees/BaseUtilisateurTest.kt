@@ -43,6 +43,7 @@ import app.mediplanner.core.Moment
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Quantite
+import app.mediplanner.core.Rythme
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.core.Nature
 import app.mediplanner.core.Duree
@@ -275,11 +276,11 @@ class BaseUtilisateurTest {
         )
         .ajouterLigne(BrouillonLigne.libre("Doliprane 1000 mg").avecRythme(ChoixRythme.SI_BESOIN).choisirParPrise(Quantite.parse("1,5")))
         .ajouterLigne(
-            BrouillonLigne.libre("Spasfon").avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().avecSeuilMinimum(2).avecUniteSeuil(UniteSeuil.BOITES),
+            BrouillonLigne.libre("Spasfon").avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().plusDelai().plusDelai().avecSeuilMinimum(2).avecUniteSeuil(UniteSeuil.BOITES),
         )
 
     @Test
-    fun `une ligne relue garde son rythme, ses jours, sa dose par prise et son seuil minimum`() {
+    fun `une ligne relue garde son rythme, ses jours, sa dose par prise, son délai entre deux prises et son seuil minimum`() {
         val resultat = Ordonnances(emptyList()).creer(brouillonRythmes(), ids)
         val base = BaseUtilisateur(context, nom = null)
 
@@ -1302,6 +1303,46 @@ class BaseUtilisateurTest {
         val base = BaseUtilisateur(context, nom)
 
         assertEquals(prises, base.lirePrises(mardi.date))
+    }
+
+    @Test
+    fun `une base de la version 22 reçoit le délai entre deux prises, vide pour les « si besoin » déjà là`() {
+        val nom = "utilisateur-v22.db"
+        context.deleteDatabase(nom)
+        val ancienne = Ordonnances(emptyList()).creer(
+            BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13)).avecPrescripteur("Dr Martin").avecDuree(3)
+                .ajouterLigne(BrouillonLigne.libre("Levothyrox 75").plus(Moment.MATIN))
+                .ajouterLigne(BrouillonLigne.libre("Doliprane 1000 mg").avecRythme(ChoixRythme.SI_BESOIN).plusParPrise()),
+            ids,
+        )
+        BaseUtilisateur(context, nom).use { v22 ->
+            v22.executer(ancienne.effets)
+            v22.writableDatabase.execSQL("ALTER TABLE ligne DROP COLUMN delai_heures")
+            v22.writableDatabase.version = 22
+        }
+        val base = BaseUtilisateur(context, nom)
+
+        assertEquals(ancienne.ordonnances, base.lire())
+        assertEquals(Rythme.SiBesoin(Quantite.DEMI, delai = null), base.lire().siBesoin.single().rythme)
+        val nouvelle = ancienne.ordonnances.creer(brouillonRythmes(), ids)
+        base.executer(nouvelle.effets)
+        assertEquals(nouvelle.ordonnances, base.lire())
+    }
+
+    @Test
+    fun `un « si besoin » modifié en rythme planifié se relit sans délai`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val creee = Ordonnances(emptyList()).creer(brouillonRythmes(), ids)
+        base.executer(creee.effets)
+        val o = creee.ordonnances.liste.single()
+        val index = o.lignes.indexOfFirst { (it.rythme as? Rythme.SiBesoin)?.delai != null }
+        val planifiee = BrouillonLigne.depuisLigne(o.lignes[index]).avecRythme(ChoixRythme.TOUS_LES_JOURS).plus(Moment.MATIN)
+        val modifiee = creee.ordonnances.modifier(BrouillonModification.de(o).modifierLigne(index, planifiee), LocalDate(2026, 12, 13), ids)
+
+        base.executer(modifiee.effets)
+
+        assertEquals(modifiee.ordonnances, base.lire())
+        assertEquals(Rythme.TousLesJours, base.lire().liste.single().lignes[index].rythme)
     }
 
     @Test

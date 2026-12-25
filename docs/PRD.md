@@ -129,7 +129,7 @@ Hors V1 (voir §10).
 
 - **ORD-1** Créer, modifier et archiver une ordonnance : date, prescripteur, date de fin de validité.
 - **ORD-2** Ajouter des lignes : nom, dosage, forme, posologie par moment (ex. matin 1, soir 0,5), rythme.
-- **ORD-3** Rythmes gérés : tous les jours, certains jours de la semaine, "si besoin".
+- **ORD-3** Rythmes gérés : tous les jours, certains jours de la semaine, "si besoin". Une ligne "si besoin" peut avoir un délai à laisser entre deux prises, de 1 h à 24 h, recopié de l'ordonnance : l'appli n'en propose jamais.
 - **ORD-4** (V2) Forcer une heure spécifique pour une ligne (ex. Lévothyrox à 7h, à jeun) à la place de l'heure du moment.
 - **ORD-5** Alerte 30 jours avant la fin de validité de l'ordonnance active (délai réglable).
 - **ORD-6** Reprendre les lignes d'une ordonnance précédente lors d'un renouvellement.
@@ -178,7 +178,7 @@ Hors V1 (voir §10).
 - **PRI-1** Générer chaque jour une prise par moment qui a au moins une ligne des ordonnances actives, à l'heure du moment ce jour-là (heures habituelles, ou heures alternatives certains jours). Pas d'heure forcée par ligne en V1.
 - **PRI-2** Valider une prise par moment, avec la possibilité de décocher un médicament.
 - ~~**PRI-3**~~ Retiré : plus de contenant à choisir à la prise.
-- **PRI-4** Déclarer une prise "si besoin" à tout moment, en ajustant la dose.
+- **PRI-4** Déclarer une prise "si besoin" à tout moment, en ajustant la dose. Le délai entre deux prises informe seulement, il ne bloque jamais une prise. Pas de maximum par jour.
 - **PRI-5** Une prise n'est jamais bloquée. Elle décompte la dose de chaque ligne prise dans les boîtes de la ligne, selon la règle §8.5, sans rien demander. Si les boîtes sont vides selon l'appli, ou si la ligne n'a aucune boîte, la prise est enregistrée quand même, le stock reste à 0, aucun message n'apparaît et aucun écart n'est tracé.
 - **PRI-6** Valider une prise après coup en corrigeant l'heure réelle.
 - **PRI-7** Séquence d'escalade, à délais fixes en V1 :
@@ -330,7 +330,7 @@ Formes gérées : uniquement les formes qui se comptent à l'unité (comprimés,
 | 6 | Formes | Formes unitaires seulement en v1. |
 | 7 | Ordonnance | Entité à part entière. Pas de reste à délivrer en v1. Alerte de fin de validité. |
 | 8 | Liste pharmacie | Horizon réglable (30 j), alerte stock bas (7 j), conversion en boîtes. |
-| 9 | Rythmes | Quotidien, jours de la semaine, "si besoin". |
+| 9 | Rythmes | Quotidien, jours de la semaine, "si besoin" avec un délai facultatif entre deux prises. |
 | 10 | Base médicaments | Scan Datamatrix en v1. Jeu réduit d'environ 3 Mo issu de l'open data ANSM, embarqué et mis à jour par téléchargement. |
 | 11 | Équivalences | Ratio entre produit et ligne, 1 par défaut. Équivalence de noms suggérée par groupe générique, confirmée, mémorisée. |
 | 12 | Boîtes | Suivi boîte par boîte. Plusieurs boîtes entamées possibles, avec un lieu. |
@@ -349,4 +349,4 @@ Formes gérées : uniquement les formes qui se comptent à l'unité (comprimés,
 | 25 | Verrouillage | Empreinte ou code, en option. |
 | 26 | Premier lancement | Parcours guidé en 4 étapes, chacune peut être sautée. |
 
-Les décisions 13 à 17, 21 et 26 ont été revues par la spec de la prise (#93) : pas de contenants en V1, prise qui décompte les boîtes, escalade à délais fixes, pas d'heure forcée, premier lancement en 2 étapes. Les sections 5 à 10 en tiennent compte.
+Les décisions 13 à 17, 21 et 26 ont été revues par la spec de la prise (#93) : pas de contenants en V1, prise qui décompte les boîtes, escalade à délais fixes, pas d'heure forcée, premier lancement en 2 étapes. La décision 9 a été complétée par le délai entre deux prises d'une ligne "si besoin" (#108). Les sections 5 à 10 en tiennent compte.

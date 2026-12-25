@@ -552,6 +552,23 @@ class RythmeEtatTest {
     }
 
     @Test
+    fun `en si besoin, le délai entre deux prises part de pas de délai, va d'heure en heure et entre dans le résumé`() {
+        val siBesoin = ramipril.avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().plusParPrise()
+
+        assertEquals(CompteurSiBesoin("pas de délai", active = false, plusActif = true, moinsActif = false, "Espacer d'au moins : pas de délai"), posologieEtat(siBesoin).delai)
+
+        val sixHeures = siBesoin.plusDelai(6)
+        assertEquals(CompteurSiBesoin("6 h", active = true, plusActif = true, moinsActif = true, "Espacer d'au moins : 6 h"), posologieEtat(sixHeures).delai)
+        assertEquals("1 comprimé par prise · si besoin · 6 h entre deux prises", posologieEtat(sixHeures).resume)
+        assertEquals("1 comprimé par prise · si besoin · 6 h entre deux prises · seuil 8 comprimés", posologieEtat(sixHeures.avecSeuilMinimum(8)).resume)
+
+        assertFalse(posologieEtat(siBesoin.plusDelai(24)).delai!!.plusActif)
+        assertNull(posologieEtat(ramipril).delai)
+    }
+
+    private fun BrouillonLigne.plusDelai(heures: Int) = (1..heures).fold(this) { b, _ -> b.plusDelai() }
+
+    @Test
     fun `le choix fin par prise propose les mêmes valeurs que les moments`() {
         val c = choixFinParPrise(BrouillonLigne.libre("Doliprane").avecRythme(ChoixRythme.SI_BESOIN).choisirParPrise(Quantite.QUART))
         assertEquals("Combien par prise ?", c.titre)
@@ -636,6 +653,22 @@ class RevueEtRecapitulatifTest {
         val change = BrouillonModification.de(martin.copy(lignes = listOf(paracetamol)))
             .modifierLigne(0, BrouillonLigne.depuisLigne(paracetamol).avecSeuilMinimum(1).avecUniteSeuil(UniteSeuil.BOITES))
         assertEquals("seuil 8 comprimés → 1 boîte", revueEtat(change).lignes[0].changements)
+    }
+
+    @Test
+    fun `un délai entre deux prises posé, changé ou retiré se lit en clair, à côté de la dose par prise`() {
+        val siBesoin = BrouillonLigne.depuisLigne(martin.lignes[1]).avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().plusParPrise()
+        fun changements(avant: BrouillonLigne, modifier: (BrouillonLigne) -> BrouillonLigne): String? {
+            val ligne = avant.ligne(LigneId("l1"))
+            return revueEtat(BrouillonModification.de(martin.copy(lignes = listOf(ligne))).modifierLigne(0, modifier(BrouillonLigne.depuisLigne(ligne)))).lignes[0].changements
+        }
+
+        val pose = BrouillonModification.de(martin).modifierLigne(1, siBesoin.plusDelai().plusDelai())
+        assertEquals("soir ½ → 0, tous les jours → si besoin, 1 par prise, 2 h entre deux prises", revueEtat(pose).lignes[1].changements)
+        assertEquals("délai aucun → 1 h", changements(siBesoin) { it.plusDelai() })
+        assertEquals("délai 1 h → aucun", changements(siBesoin.plusDelai()) { it.moinsDelai() })
+        assertEquals("par prise 1 → 1½, délai 1 h → 2 h", changements(siBesoin.plusDelai()) { it.plusParPrise().plusDelai() })
+        assertEquals("par prise 1 → 1½", changements(siBesoin.plusDelai()) { it.plusParPrise() })
     }
 
     @Test

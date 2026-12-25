@@ -4,6 +4,7 @@ import app.mediplanner.core.ProduitId
 import app.mediplanner.core.ProduitReconnu
 import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.Effet
+import app.mediplanner.core.DelaiEntrePrises
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.Rythme
 import app.mediplanner.core.Equivalence
@@ -315,11 +316,14 @@ class SaisieOrdonnanceTest {
     }
 
     @Test
-    fun `en si besoin, le compteur par prise donne la dose de la ligne enregistrée`() {
+    fun `en si besoin, le compteur par prise et le délai donnent ceux de la ligne enregistrée`() {
         val posologie = enTeteRemplie().ouvrirRecherche().taper("Doliprane 1000 mg").utiliserTelQuel().avecRythme(ChoixRythme.SI_BESOIN)
         val s = posologie.plusParPrise().plusParPrise().plusParPrise().moinsParPrise().ajouterLigne()
         val ligne = s.valider(Ordonnances(emptyList()), aujourdhui, ids).ordonnances.liste.single().lignes.single()
         assertEquals(Rythme.SiBesoin(Quantite.unites(1)), ligne.rythme)
+        val espacee = posologie.plusParPrise().plusDelai().plusDelai().plusDelai().moinsDelai().ajouterLigne()
+            .valider(Ordonnances(emptyList()), aujourdhui, ids).ordonnances.liste.single().lignes.single()
+        assertEquals(Rythme.SiBesoin(Quantite.DEMI, DelaiEntrePrises(2)), espacee.rythme)
         val quart = posologie.choisirParPrise(Quantite.QUART)
         assertEquals(Quantite.QUART, assertIs<Etape.Posologie>(quart.etape).ligne.parPrise)
         assertFalse(assertIs<Etape.Posologie>(posologie.etape).ligne.peutAjouter)

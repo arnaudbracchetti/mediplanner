@@ -66,13 +66,19 @@ class OrdonnancesCaptureTest {
             posologieEtat(ligne, entree),
             { m -> if (m == null) choixFinParPrise(ligne) else choixFin(ligne, m) },
             {}, {}, {}, {}, { _, _ -> },
-            ActionsRythme({}, {}, {}, {}, {}, {}, {}),
+            ActionsRythme({}, {}, {}, {}, {}, {}, {}, {}, {}),
             {}, {}, feuille,
         )
 
     @Test
     fun posologieSiBesoin() = capture("ordonnance-18-posologie-si-besoin") {
         Posologie(BrouillonLigne.libre("Doliprane 1000 mg").avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().plusParPrise().avecSeuilMinimum(8))
+    }
+
+    @Test
+    fun posologieSiBesoinAvecDelai() = capture("ordonnance-35-posologie-si-besoin-delai") {
+        val doliprane = BrouillonLigne.libre("Doliprane 1000 mg").avecRythme(ChoixRythme.SI_BESOIN).plusParPrise().plusParPrise().avecSeuilMinimum(8)
+        Posologie((1..6).fold(doliprane) { b, _ -> b.plusDelai() })
     }
 
     @Test

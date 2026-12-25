@@ -18,6 +18,7 @@ import app.mediplanner.core.Boite
 import app.mediplanner.core.BrouillonEntree
 import app.mediplanner.core.CodeBoite
 import app.mediplanner.core.BoiteId
+import app.mediplanner.core.DelaiEntrePrises
 import app.mediplanner.core.Duree
 import app.mediplanner.core.EtatPrescription
 import app.mediplanner.core.IdentifiantsDePrises
@@ -238,6 +239,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         creerProduits(db)
         ajouterDureeEtArchivage(db)
         ajouterRythmes(db)
+        ajouterDelaiEntrePrises(db)
         ajouterRemplacement(db)
         creerBoites(db)
         ajouterSeuilsEtReglages(db)
@@ -499,6 +501,13 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 21) ajouterPriseDesMouvements(db)
         // version 22 : fin du report des rappels d'une prise (ticket #105)
         if (ancienne < 22) ajouterReportDesPrises(db)
+        // version 23 : délai entre deux prises d'un « si besoin » (ticket #108) ; les lignes déjà là n'en ont pas
+        if (ancienne < 23) ajouterDelaiEntrePrises(db)
+    }
+
+    /** Délai entre deux prises d'une ligne « si besoin », en heures ; null sans délai. Sans effet sur une base qui l'a déjà. */
+    private fun ajouterDelaiEntrePrises(db: SQLiteDatabase) {
+        if ("delai_heures" !in colonnes(db, "ligne")) db.execSQL("ALTER TABLE ligne ADD COLUMN delai_heures INTEGER")
     }
 
     /** La fin du dernier report des rappels d'une prise, seul état gardé de l'escalade. Sans effet sur une base qui l'a déjà. */
@@ -1235,6 +1244,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         COLONNES_DOSE.forEach { (moment, colonne) -> put(colonne, l.posologie.dose(moment).milliemes) }
         putNull("jours")
         putNull("dose_par_prise")
+        putNull("delai_heures")
         when (val r = l.rythme) {
             Rythme.TousLesJours -> put("rythme", RYTHME_TOUS_LES_JOURS)
             is Rythme.CertainsJours -> {
@@ -1244,6 +1254,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
             is Rythme.SiBesoin -> {
                 put("rythme", RYTHME_SI_BESOIN)
                 put("dose_par_prise", r.parPrise.milliemes)
+                put("delai_heures", r.delai?.heures)
             }
         }
         put("retiree_le", l.retireeLe?.toString())
@@ -1399,7 +1410,10 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         rythme = when (val r = c.texte("rythme")) {
             RYTHME_TOUS_LES_JOURS -> Rythme.TousLesJours
             RYTHME_CERTAINS_JOURS -> Rythme.CertainsJours(c.texte("jours").split(",").map(DayOfWeek::valueOf).toSet())
-            RYTHME_SI_BESOIN -> Rythme.SiBesoin(Quantite.milliemes(c.getLong(c.getColumnIndexOrThrow("dose_par_prise"))))
+            RYTHME_SI_BESOIN -> Rythme.SiBesoin(
+                parPrise = Quantite.milliemes(c.getLong(c.getColumnIndexOrThrow("dose_par_prise"))),
+                delai = c.texteOuNull("delai_heures")?.let { DelaiEntrePrises(it.toInt()) },
+            )
             else -> error("Rythme inconnu : $r")
         },
         rattachement = c.texteOuNull("rattachement_code")?.let { code ->
@@ -1426,7 +1440,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 22
+        private const val VERSION = 23
         private const val NATURE_PRISE_PLANIFIEE = "PLANIFIEE"
         private const val NATURE_PRISE_DECLAREE = "DECLAREE"
         private const val REGLAGE_DERNIERE_GENERATION = "prises_derniere_generation"

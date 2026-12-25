@@ -340,8 +340,8 @@ data class Prises(
 
     /**
      * Note une prise « si besoin » à l'heure [maintenant], avec la dose prise de chaque prescription ([doses]) : elles sont
-     * « si besoin » et au traitement des [ordonnances]. Même décompte que [noter], jamais bloqué. Ni intervalle minimum ni
-     * maximum par jour.
+     * « si besoin » et au traitement des [ordonnances]. Même décompte que [noter], jamais bloqué : le délai entre deux
+     * prises informe seulement, et il n'y a pas de maximum par jour.
      */
     fun declarer(
         doses: Map<LigneId, Quantite>,
