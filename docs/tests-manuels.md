@@ -1,6 +1,6 @@
 # Tests manuels sur le téléphone
 
-Ce qui ne peut pas être vérifié par les tests automatiques : le son, l'écran verrouillé, la veille et les réglages de Samsung. Téléphone de référence : Galaxy S25, Android 17. Dernière mise à jour : 25 décembre 2026, commit `76286d4`.
+Ce qui ne peut pas être vérifié par les tests automatiques : le son, l'écran verrouillé, la veille et les réglages de Samsung. Téléphone de référence : Galaxy S25, Android 17. Dernière mise à jour : 25 décembre 2026, commit `b97d097`.
 
 Quand un test est fait, cocher la case et ajouter la date. S'il échoue, noter l'heure exacte : elle sert à retrouver le problème dans le journal du téléphone.
 
@@ -65,6 +65,23 @@ Prévu par la spec, sans trace d'un test jusqu'ici.
   Attendu : tous les rappels arrivent à l'heure.
 - [ ] **12. Trois jours sans ouvrir l'appli, sans ce réglage.** Retirer mediplanner de la liste et recommencer.
   Résultat inconnu : Samsung peut limiter les alarmes. Noter les rappels absents ou en retard. **Ne pas compter sur l'appli pendant ces 3 jours : prévoir un autre rappel.**
+
+## Prises « si besoin » (#103)
+
+Ticket fermé le 25 décembre 2026, avec ces tests encore à faire. Si l'un d'eux échoue, ouvrir un nouveau ticket. Il faut une ordonnance active avec une prescription « si besoin ». Une prise notée pour le test décompte le stock : finir par le test 17, qui rend les unités.
+
+- [ ] **13. Noter une prise.** Toucher « + Si besoin » au-dessus de la frise, cocher un médicament, régler la dose avec - et +, puis maintenir la pastille.
+  Attendu : un petit rond pervenche apparaît sur la frise à l'heure actuelle, et la prise affichée sur l'accueil ne change pas.
+- [ ] **14. Dernière prise et stock.** Rouvrir la liste, puis le détail de la prescription dans le stock.
+  Attendu : la tuile dit « Dernière : aujourd'hui... » avec le temps écoulé, le stock a baissé de la dose prise et le journal dit « Prise si besoin » avec la date.
+- [ ] **15. Modifier l'heure et la dose.** Toucher le rond, changer l'heure et la dose, enregistrer.
+  Attendu : le rond se déplace et le stock suit la nouvelle dose.
+- [ ] **16. Deux prises proches.** Noter une seconde prise moins de 2 h après la première, puis toucher chaque rond.
+  Attendu : les deux ronds sont côte à côte, leurs heures se lisent, et chacun ouvre sa propre prise. Leurs zones tactiles se chevauchent un peu : c'est ce qu'on vérifie.
+- [ ] **17. Annuler.** Toucher chaque rond, puis « Annuler la prise ».
+  Attendu : le rond disparaît et les unités reviennent dans le stock.
+- [ ] **18. Remettre une prise à la veille.** Juste après minuit, noter une prise, toucher son rond et reculer l'heure avant minuit.
+  Attendu : le libellé dit le jour (« Pris jeudi 24 à »), et une fois enregistrée la prise est sur la frise d'hier, par le lien « Hier ».
 
 ## À venir
 
