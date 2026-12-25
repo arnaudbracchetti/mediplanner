@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mediplanner - PROTOTYPE espacement des prises si besoin, variantes</title>
+<link rel="stylesheet" href="../system/mediplanner.css">
+<!--
+  PROTOTYPE jetable. Question : comment aider le patient à espacer ses prises « si besoin » ?
+  Trois variantes de la feuille « Si besoin » et de l'accueil, bascule par ?variant=A|B|C, flèches ← → ou la barre du bas.
+  Autres paramètres : ?scen=s1..s4, &vue=accueil|feuille|saisie, &nb=1|3 (médicaments « si besoin » au traitement).
+  Retenue le 25 décembre 2026 : B, avec un accueil qui change selon le nombre de médicaments « si besoin ».
+  Les délais (6 h, 8 h) sont des exemples : l'appli reprend celui de l'ordonnance, saisi par le patient, elle n'en propose aucun.
+  Rien n'est enregistré : tout est en mémoire.
+-->
+<style>
+  html{background:var(--lilas)}
+  .page{max-width:1000px;margin:0 auto;padding:30px 24px 110px;display:flex;gap:40px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+  .notes{flex:1;min-width:320px;max-width:470px}
+  .notes h1{margin:0 0 6px}
+  .notes ul{padding-left:20px;margin:12px 0 0;display:grid;gap:8px}
+  .notes li{font-size:var(--fs-action);line-height:1.45}
+  .notes .q{margin-top:16px;padding:12px 14px;font-size:var(--fs-action);line-height:1.45}
+  .notes h2{font-size:var(--fs-action);font-weight:800;margin:18px 0 8px}
+  .rang{display:flex;flex-wrap:wrap;gap:8px}
+  .rang .btn{font-size:var(--fs-small);min-height:44px;padding:6px 14px}
+  .rang .btn[aria-pressed=true]{--fill:var(--citron)}
+  .etat{margin-top:16px;padding:10px 12px;--fill:var(--paper);font-size:var(--fs-label);line-height:1.5}
+  .etat table{border-collapse:collapse;width:100%}
+  .etat td{padding:2px 4px;vertical-align:top}
+  .etat td:first-child{font-weight:700}
+
+  .switcher{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:100;display:flex;align-items:center;gap:4px;background:#111;color:#fff;border-radius:999px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-family:system-ui,sans-serif}
+  .switcher button{border:0;background:#2a2a2a;color:#fff;width:40px;height:40px;border-radius:50%;cursor:pointer;font-size:18px}
+  .switcher button:hover{background:#444}
+  .switcher .lbl{min-width:260px;text-align:center;font-size:14px;font-weight:600;padding:0 10px}
+  .switcher .lbl span{opacity:.6;font-weight:400}
+
+  /* accueil, comme l'appli */
+  .jaune .screen,.jaune .status{background:var(--jaune)}
+  .pad{padding:2px 20px 90px}
+  .top{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:var(--fs-action);min-height:40px}
+  .top .hand{font-weight:500;font-size:var(--fs-small)}
+  .head{display:flex;gap:10px;align-items:center}
+  .head .txt{flex:1;min-width:0}
+  .sub{font-family:"Shantell Sans";font-size:var(--fs-body);margin-top:6px}
+  .holdcol{display:flex;flex-direction:column;align-items:center}
+  .holdcol .hold{--hs:126px}
+  .accueil .tiles{margin-top:10px;gap:10px;pointer-events:none}
+  .ligne{display:flex;justify-content:space-between;align-items:center;margin-top:4px}
+  .ligne .hand{font-size:var(--fs-small)}
+  .ligne .linkbtn{font-size:var(--fs-small);min-height:44px;white-space:nowrap}
+  .frise{padding:8px 8px 4px;--fill:var(--cream);--sh:4px}
+  .frise .row{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+  .frise .m{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:var(--fs-caption);font-weight:700}
+  .frise .m small{font-family:"Shantell Sans";font-weight:500;font-size:var(--fs-caption);line-height:1.2;text-align:center}
+  .rd{width:28px;height:28px;border-radius:50%;border:2.5px solid var(--ink);display:grid;place-items:center;background:var(--paper);flex:none}
+  .rd svg{width:15px;height:15px}
+  .rd.ok{background:var(--menthe)} .rd.late{background:var(--corail)}
+  .rd.sel{box-shadow:0 0 0 4px var(--citron),0 0 0 6.5px var(--ink)}
+  .rd.bs{width:18px;height:18px;border-width:2px;background:var(--perv)}
+  .foot{display:flex;align-items:flex-start;margin-top:4px}
+  .foot .linkbtn{font-size:var(--fs-caption);min-height:36px;flex:none;width:44px}
+  .track{position:relative;flex:1;height:34px;margin:12px 4px 0 6px;border-top:2px dashed rgba(22,20,15,.45)}
+  .track .bm{position:absolute;top:-10px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;font-family:"Shantell Sans";font-size:var(--fs-caption)}
+  .track .now{position:absolute;top:-12px;height:22px;border-left:2.5px solid var(--corail)}
+  .track .cloche{position:absolute;top:-13px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;font-family:"Shantell Sans";font-size:var(--fs-caption);font-weight:700}
+  .track .cloche svg{width:22px;height:22px;background:var(--cream)}
+
+  /* délai restant : hachures orange, « attention » */
+  .hach{background:repeating-linear-gradient(-55deg,var(--orange) 0 5px,var(--cream) 5px 9px);border:2px solid var(--ink);border-radius:8px 6px 9px 7px}
+
+  .scrim{position:absolute;inset:0;background:rgba(22,20,15,.45);z-index:20}
+  .sheet{position:absolute;left:0;right:0;bottom:0;z-index:21;background:var(--cream);border-top:var(--stroke) solid var(--ink);border-radius:28px 32px 0 0;padding:18px 18px 16px;max-height:92%;overflow-y:auto;scrollbar-width:none}
+  .sheet h2{margin:0 0 12px}
+  .sheet .holdcol{margin-top:12px}
+  .stp{width:44px;height:44px;border:2.5px solid var(--ink);border-radius:50% 47% 52% 49%;background:var(--cream);cursor:pointer;display:grid;place-items:center;flex:none;padding:0}
+  .stp svg{width:18px;height:18px}
+  .stp:disabled{opacity:.35;cursor:default}
+  .steps{display:flex;gap:6px;margin-left:auto}
+  .med{padding:10px 12px;--fill:var(--paper);cursor:pointer}
+  .med + .med{margin-top:12px}
+  .med.on{--fill:var(--citron)}
+  .med .h{display:flex;align-items:center;gap:10px}
+  .med b,.B-l b{display:block;font-size:var(--fs-small);font-weight:750;line-height:1.2}
+  .med .q,.B-l .q{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-label);display:block}
+  .med .d,.B-l .d{font-family:"Shantell Sans";font-size:var(--fs-label);line-height:1.3;display:block}
+  .dose{display:inline-flex;width:32px;justify-content:center;flex:none}
+  .dose svg{filter:url(#wobble)}
+  .dose svg + svg{margin-left:-14px;margin-top:12px}
+
+  /* A */
+  .A-j{margin-top:8px}
+  .A-j .bar{position:relative;height:16px;border:2px solid var(--ink);border-radius:9px 7px 10px 8px;background:var(--cream);overflow:hidden;filter:url(#wobble)}
+  .A-j .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--orange);border-right:2px solid var(--ink)}
+  .A-j .bar.ok i{background:var(--menthe);border:0}
+  .A-j .t{display:flex;justify-content:space-between;font-family:"Shantell Sans";font-size:var(--fs-label);margin-top:3px}
+  .A-j .t strong{font-weight:700;font-size:var(--fs-action)}
+  .pourquoi{font-family:"Shantell Sans";font-size:var(--fs-small);text-align:center;margin-top:2px;line-height:1.3}
+
+  /* B */
+  .B-carte{--fill:var(--paper);padding:0 12px 4px}
+  .B-axe{position:relative;height:24px;font-family:"Shantell Sans";font-size:var(--fs-caption)}
+  .B-axe span{position:absolute;transform:translateX(-50%);top:6px;white-space:nowrap}
+  .B-l{padding:10px 0 4px;cursor:pointer;position:relative}
+  .B-l + .B-l{border-top:2px dotted rgba(22,20,15,.4)}
+  .B-l.on::before{content:"";position:absolute;inset:3px -9px;background:var(--citron);border-radius:14px 10px 16px 12px;z-index:-1}
+  .B-l .h{display:flex;align-items:center;gap:8px;min-height:46px}
+  .B-t{position:relative;height:42px;margin-top:4px}
+  .B-t .fil{position:absolute;left:0;right:0;top:11px;border-top:2px dashed rgba(22,20,15,.45)}
+  .B-t .hach{position:absolute;top:4px;height:16px}
+  .B-t .hach.futur{opacity:.55;border-style:dashed}
+  .B-t .now{position:absolute;top:-4px;height:32px;border-left:2.5px solid var(--corail);z-index:2}
+  .B-t .pt{position:absolute;top:3px;transform:translateX(-50%);z-index:3}
+  .B-t .pt.fantome{background:var(--paper);border-style:dashed;width:22px;height:22px;top:1px}
+  .B-t .lb{position:absolute;top:24px;transform:translateX(-50%);font-family:"Shantell Sans";font-size:var(--fs-caption);white-space:nowrap}
+  .B-t .lb.fin{font-weight:700}
+  /* accueil, un seul médicament : la zone hachurée est sur la piste, comme dans la feuille */
+  .track .hach{position:absolute;top:-9px;height:16px}
+  .track .fin{position:absolute;top:8px;transform:translateX(-50%);font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-caption);white-space:nowrap}
+  .track .fin.bord{transform:translateX(-100%)}
+  .track .fin.debut{transform:none}
+  .M-h{display:flex;align-items:center;gap:12px} .M-h h2{margin:0}
+  .M-h{margin-bottom:12px}
+  .M-c{padding:8px 12px 10px;--fill:var(--paper)} .M-c + .M-c{margin-top:10px}
+  .M-c .t{display:flex;align-items:center;gap:6px;min-height:36px} .M-c .t b{font-size:var(--fs-small);font-weight:750;display:block;line-height:1.2}
+  .M-c .t small{font-family:"Shantell Sans";font-size:var(--fs-caption);line-height:1.25;display:block}
+  .M-c .t .linkbtn{margin-left:auto;font-size:var(--fs-label);min-height:44px;color:#B3261E;flex:none}
+  .M-c .r{display:flex;justify-content:space-between;margin-top:2px}
+  .M-c .r>span{display:flex;align-items:center;gap:2px}
+  .M-c .r strong{font-family:"Shantell Sans";font-size:17px;min-width:50px;text-align:center} .M-c .r .n{min-width:28px} .M-c .r strong small{display:block;font-size:var(--fs-caption);font-weight:500;line-height:1}
+  .M-c.x b{text-decoration:line-through} .M-c.x{--fill:var(--cream)}
+  /* accueil, plusieurs : plus de piste, une rangée par médicament */
+  .B-noms{display:block;width:100%;margin:4px 0 0;padding:6px 0 4px 6px;border:0;border-top:2px dotted rgba(22,20,15,.4);background:none;font:inherit;text-align:left;color:inherit;cursor:pointer;flex:1;min-width:0}
+  .B-noms:disabled{cursor:default}
+  .B-noms>span{display:grid;grid-template-columns:14px 78px 1fr;gap:6px;align-items:center;min-height:22px;font-size:var(--fs-caption)}
+  .B-noms i{width:14px;height:12px;border-width:1.5px;border-radius:4px 3px 5px 4px}
+  .B-noms i.libre{background:var(--menthe);border:1.5px solid var(--ink)}
+  .B-noms i.rien{background:none;border:1.5px dashed var(--ink)}
+  .B-noms span span{font-family:"Shantell Sans";white-space:nowrap}
+  .B-noms strong{font-weight:700}
+  .foot.noms{align-items:flex-end}
+
+  /* C */
+  .C-g{font-size:var(--fs-label);font-weight:750;margin:14px 0 8px}
+  .C-g:first-of-type{margin-top:0}
+  .C-att{display:flex;align-items:center;gap:10px;width:100%;min-height:58px;padding:6px 12px;border:2.5px dashed var(--ink);border-radius:var(--r-card);background:transparent;cursor:pointer;text-align:left}
+  .C-att + .C-att{margin-top:8px}
+  .C-att .r{margin-left:auto;text-align:right;font-family:"Shantell Sans";font-size:var(--fs-label);line-height:1.25}
+  .C-att .r strong{display:block;font-size:var(--fs-title);line-height:1}
+  .C-w{text-align:center;padding-top:4px}
+  .C-w .mascot{width:120px;height:120px}
+  .C-w .btn{width:100%;margin-top:18px}
+  .C-w p{margin:8px 0 0;font-family:"Shantell Sans";font-size:var(--fs-body);line-height:1.4}
+  .notif{position:absolute;left:10px;right:10px;top:38px;z-index:40;--fill:var(--paper);padding:12px 14px;font-size:var(--fs-small);line-height:1.35;display:flex;gap:10px;align-items:flex-start}
+  .notif svg{width:24px;height:24px;flex:none}
+  .notif .linkbtn{min-height:36px;font-size:var(--fs-small);padding:0;margin-right:16px}
+
+  /* saisie */
+  .S{padding:6px 20px}
+  .S .bloc{margin-top:12px;padding:12px 14px}
+  .S .cpt{display:flex;align-items:center;justify-content:space-between}
+  .S .v{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-title);text-align:center}
+  .S .neuf{position:absolute;right:10px;top:-12px}
+  .snack{bottom:86px}
+  .avecsheet .snack{z-index:30}
+</style>
+</head>
+<body>
+<script src="../system/sprite.js"></script>
+<div class="page" id="page"></div>
+<div class="switcher" role="toolbar" aria-label="Variantes du prototype">
+  <button id="prev" aria-label="Variante précédente">‹</button>
+  <div class="lbl" id="vlabel"></div>
+  <button id="next" aria-label="Variante suivante">›</button>
+</div>
+
+<script>
+/* ===== données ===== minutes depuis mardi 0h00 ; hier est négatif, mercredi dépasse 1440 */
+const H = (h, m = 0) => h * 60 + m;
+const MED = {
+  doli:{n:'Doliprane 1000 mg', c:'Doliprane', q:1, u:'comprimé', f:'p-oval', a:'#FFFFFF', delai:H(6)},
+  ibu:{n:'Ibuprofène 400 mg', c:'Ibuprofène', q:1, u:'comprimé', f:'p-round', a:'#FFA6C9', delai:H(8)},
+  spas:{n:'Spasfon 80 mg', c:'Spasfon', q:2, u:'comprimé', f:'p-round', a:'#FFC93C', delai:null},
+};
+const TOUS = Object.keys(MED);
+let KS = TOUS; // les médicaments « si besoin » du traitement : tous, ou le Doliprane seul
+const MIDI = [['Atorvastatine 20 mg','1 comprimé','p-oval','#FFA6C9'],['Metformine 1000 mg','2 comprimés','p-oval','#FFF'],['Ramipril 5 mg','½ comprimé','p-half','#FF8A3D'],['Oméprazole 20 mg','1 gélule','p-caps','#FFC93C'],['Bisoprolol 2,5 mg','1 comprimé','p-round','#FFF'],['Kardégic 75 mg','1 sachet','p-sachet','#7FE0C2']];
+const PLAN = [['Matin',H(8),6],['Midi',H(12,30),6],['Soir',H(19,30),2],['Coucher',H(22,30),1]];
+const SCEN = {
+  s1:{t:'13h00 : trop tôt pour le Doliprane', now:H(13), p:[['ibu',H(-3)],['doli',H(-1)],['doli',H(11,40)]]},
+  s2:{t:'17h25 : presque', now:H(17,25), p:[['doli',H(11,40)],['ibu',H(14)]]},
+  s3:{t:'19h00 : délais passés', now:H(19), p:[['ibu',H(9)],['doli',H(11,40)]]},
+  s4:{t:'0h30 : après minuit', now:H(24,30), p:[['doli',H(16)],['ibu',H(20)],['doli',H(22,10)]]},
+};
+const S = {};
+function load(k) {
+  Object.assign(S, {scen:k, now:SCEN[k].now, prises:SCEN[k].p.filter(([k]) => KS.includes(k)).map(([k, t]) => ({k, t, q:MED[k].q})), modif:null, coche:new Set(), dose:{}, attente:null, rappels:{}, notif:null, snack:null});
+  render();
+}
+
+/* ===== la règle, commune aux trois variantes ===== */
+const derniere = k => Math.max(...S.prises.filter(p => p.k === k).map(p => p.t));   // -Infinity si jamais prise
+const fin = k => MED[k].delai == null ? -Infinity : derniere(k) + MED[k].delai;     // heure à partir de laquelle le délai est passé
+const reste = k => Math.max(0, fin(k) - S.now);
+const tropTot = k => reste(k) > 0;
+const jamais = k => derniere(k) === -Infinity;
+
+/* ===== textes et dessins ===== */
+const hm = m => { m = ((m % 1440) + 1440) % 1440; return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
+const dur = d => d < 60 ? `${d} min` : `${Math.floor(d / 60)} h${d % 60 ? ' ' + String(d % 60).padStart(2, '0') : ''}`;
+const jour = m => Math.floor(m / 1440);
+const quand = m => (jour(m) < jour(S.now) ? 'hier ' : jour(m) > jour(S.now) ? 'demain ' : '') + hm(m);
+const dose = k => S.dose[k] ?? MED[k].q;
+const frac = q => (Math.floor(q) || '') + (q % 1 ? '½' : '');
+const qmots = (k, q) => `${frac(q)} ${MED[k].u}${q >= 2 ? 's' : ''}`;
+const qtxt = k => qmots(k, dose(k));
+const pill = (f, a, sz = 28) => `<svg width="${sz}" height="${sz}" viewBox="0 0 32 32" style="--a:${a};--b:#8C95E3" aria-hidden="true"><use href="#${f}"/></svg>`;
+const dessin = k => `<span class="dose">${pill(dose(k) < 1 ? 'p-half' : MED[k].f, MED[k].a, dose(k) >= 2 ? 22 : 28).repeat(dose(k) >= 2 ? 2 : 1)}</span>`;
+const ic = id => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
+const steps = k => `<span class="steps"><button class="stp" data-act="moins" data-k="${k}" aria-label="Moins" ${dose(k) <= .5 ? 'disabled' : ''}>${ic('i-minus')}</button><button class="stp" data-act="plus" data-k="${k}" aria-label="Plus">${ic('i-plus')}</button></span>`;
+const statusBar = () => `<div class="status"><span>${hm(S.now).replace('h', ':')}</span><i class="cam"></i><span></span></div>`;
+const gesture = '<div class="gesture"><i></i></div>';
+const nav = `<nav class="nav" style="background:inherit"><a aria-current="page"><svg><use href="#i-today"/></svg><span>Aujourd'hui</span></a><a><svg><use href="#i-stock"/></svg><span>Stock</span></a><a><svg><use href="#i-pharma"/></svg><span>Pharmacie</span></a><a><svg><use href="#i-histo"/></svg><span>Historique</span></a></nav>`;
+const pastille = (o) => `<div class="holdcol"><button class="hold${o.orange ? ' part' : ''}" ${o.act ? `data-hold="${o.act}"` : 'disabled'} aria-label="Maintenir pour noter la prise"><span class="ink disc"${o.orange ? ' style="--fill:var(--orange)"' : ''}></span><svg class="ring" viewBox="0 0 236 236" aria-hidden="true"><circle cx="118" cy="118" r="112"/></svg><svg class="mascot" viewBox="0 0 160 160" aria-hidden="true"><use href="#m-caps"/><use href="#m-caps-${o.humeur || 'attente'}"/></svg></button><div class="hold-lbl">${o.lbl}</div></div>`;
+
+/* la pastille de la feuille : jamais bloquée, mais elle dit quand c'est trop tôt */
+function pastilleFeuille(detail = true) {
+  const choisis = [...S.coche], tot = choisis.filter(tropTot);
+  const lbl = !choisis.length ? 'Coche ce que tu prends' : tot.length ? 'Maintiens quand même' : 'Maintiens';
+  return pastille({lbl, orange:tot.length, act:choisis.length ? 'besoin' : '', humeur:tot.length ? 'inquiete' : 'attente'})
+    + (detail && tot.length ? `<div class="pourquoi">${tot.map(k => `${MED[k].c} : ${dur(reste(k))} trop tôt`).join('<br>')}</div>` : '');
+}
+
+/* ===== accueil commun ; `piste` et `sousPiste` changent selon la variante ===== */
+const pos = m => Math.min(100, Math.max(0, (m - jour(S.now) * 1440 - 360) / 1080 * 100)); // piste de 6h à minuit
+function accueil(piste = '', noms = '') { // `noms` remplace la piste
+  const t = S.now - jour(S.now) * 1440;
+  const i = PLAN.findIndex(([, h]) => t < h + 60), [nom, h, n] = PLAN[i < 0 ? 3 : i];
+  const tag = t >= h ? `<span class="tag late">+${dur(t - h)}</span>` : `<span class="tag">dans ${dur(h - t)}</span>`;
+  const bes = S.prises.filter(p => jour(p.t) === jour(S.now)).sort((a, b) => a.t - b.t).map(p => ({t:p.t, k:p.k, x:pos(p.t)}));
+  for (let j = bes.length - 2; j >= 0; j--) bes[j].x = Math.min(bes[j].x, bes[j + 1].x - 15); // repères trop proches : écartés vers la gauche, comme l'appli
+  return `<div class="body accueil"><div class="pad">
+    <div class="top"><span>${jour(S.now) ? 'Mer. 23 déc.' : 'Mar. 22 déc.'}</span><span class="hand">${4 - i} prise${4 - i > 1 ? 's' : ''} sur 4 à faire</span></div>
+    <div class="head"><div class="txt"><div class="t-display">${nom}</div><div class="sub">${hm(h)} · ${tag}</div></div>${pastille({lbl:'Maintiens', humeur:t >= h ? 'inquiete' : 'attente'})}</div>
+    <div class="tiles">${MIDI.slice(0, n).map(([nm, q, f, a]) => `<div class="ink tile${n === 1 ? ' wide' : ''}">${pill(f, a)}<span><b>${nm}</b><span class="q">${q}</span></span></div>`).join('')}</div>
+    <div class="ligne"><span class="hand">Touche ce que tu n'as pas pris.</span><button class="linkbtn" data-act="ouvrir">+ Si besoin</button></div>
+    <div class="ink frise"><div class="row">${PLAN.map(([m, hh], j) => `<div class="m"><i class="rd ${j < i ? 'ok' : j === i ? (t >= h ? 'late sel' : 'sel') : ''}">${j < i ? ic('i-check') : ''}</i>${m}<small>${hm(hh)}<br>${j < i ? 'à ' + hm(hh + 4) : j === i && t >= h ? '+' + dur(t - h) : 'à venir'}</small></div>`).join('')}</div>
+      <div class="foot${noms ? ' noms' : ''}">${noms || `<div style="flex:1"><div class="track">${piste}<span class="now" style="left:${pos(S.now)}%"></span>${bes.map(p => `<span class="bm" data-act="corriger" data-k="${p.k}" data-t="${p.t}" style="left:${p.x}%"><i class="rd bs"></i>${hm(p.t)}</span>`).join('')}</div></div>`}<button class="linkbtn">Hier</button></div>
+    </div></div></div>`;
+}
+const feuille = html => `<div class="scrim" data-act="fermer"></div><div class="sheet" role="dialog" aria-label="Si besoin">${html}</div>`;
+const lDerniere = k => jamais(k) ? 'Jamais prise' : `Dernière : ${quand(derniere(k))}, il y a ${dur(S.now - derniere(k))}`;
+
+/* ===== A : la jauge sur la tuile ===== */
+function A() {
+  const jauge = k => {
+    const m = MED[k];
+    if (m.delai == null || jamais(k)) return '';
+    const pc = Math.min(100, (S.now - derniere(k)) / m.delai * 100);
+    return `<div class="A-j"><div class="bar ${tropTot(k) ? '' : 'ok'}"><i style="width:${pc}%"></i></div><div class="t">${tropTot(k) ? `<strong>pas avant ${quand(fin(k))}</strong><span>encore ${dur(reste(k))}</span>` : `<strong>${dur(m.delai)} passées</strong><span>depuis ${quand(fin(k))}</span>`}</div></div>`;
+  };
+  return [accueil(), feuille(`<h2 class="t-title">Si besoin</h2>${KS.map(k => `<div class="ink med${S.coche.has(k) ? ' on' : ''}" data-act="cocher" data-k="${k}"><div class="h">${dessin(k)}<span><b>${MED[k].n}</b><span class="q">${qtxt(k)}</span><span class="d">${jamais(k) ? '' : 'Dernière : ' + quand(derniere(k))}</span></span>${steps(k)}</div>${jauge(k)}</div>`).join('')}${pastilleFeuille()}`)];
+}
+
+/* ===== B : la ligne de temps ===== */
+function B() {
+  // accueil : un seul médicament, la zone hachurée sur la piste ; plusieurs, leurs noms et leur délai
+  const accueilB = () => {
+    if (KS.length > 1) return accueil('', `<button class="B-noms" data-act="corriger" aria-label="Médicaments si besoin, modifier les dernières prises" ${KS.every(jamais) ? 'disabled' : ''}>${KS.map(k => {
+      const [cls, txt] = jamais(k) ? ['rien', 'jamais prise'] : MED[k].delai == null ? ['rien', `prise ${quand(derniere(k))}`]
+        : tropTot(k) ? ['hach', `<strong>encore ${dur(reste(k))}</strong> (${hm(fin(k))})`] : ['libre', `${dur(MED[k].delai)} passées (${hm(fin(k))})`];
+      return `<span><i class="${cls}"></i><b>${MED[k].c}</b><span>${txt}</span></span>`;
+    }).join('')}</button>`);
+    const k = KS[0];
+    // délai passé, la zone reste : le trait de maintenant est après elle. Elle disparaît avec la piste du jour
+    if (MED[k].delai == null || jamais(k) || (!tropTot(k) && fin(k) <= jour(S.now) * 1440 + 360)) return accueil();
+    const a = pos(derniere(k)), b = Math.max(a + 4, pos(fin(k)));
+    const [cls, x] = b > 88 ? ['bord', 100] : b < 12 ? ['debut', 0] : ['', b];
+    return accueil(`<i class="hach" style="left:${a}%;width:${b - a}%"></i><span class="fin ${cls}" style="left:${x}%">${b < 12 ? 'pas avant ' : ''}${jour(fin(k)) > jour(S.now) ? 'demain ' : ''}${hm(fin(k))}</span>`);
+  };
+  // fenêtre glissante autour de maintenant : minuit n'y change rien
+  const G0 = S.now - H(9), x = m => (m - G0) / H(18) * 100, borne = v => Math.min(100, Math.max(0, v));
+  const ligne = k => {
+    const on = S.coche.has(k), m = MED[k];
+    const pts = S.prises.filter(p => p.k === k && p.t >= G0);
+    const bande = (t, cls = '') => { const a = borne(x(t)), b = borne(x(t + m.delai)); return `<i class="hach ${cls}" style="left:${a}%;width:${b - a}%"></i>`; };
+    const d = m.delai == null ? 'pas de délai saisi' : tropTot(k) ? `pas avant ${quand(fin(k))}` : jamais(k) ? 'jamais prise' : `${dur(m.delai)} passées`;
+    const lbs = pts.filter(p => p.t + H(2) < S.now || !on).map(p => `<span class="lb" style="left:${x(p.t)}%">${hm(p.t)}</span>`).join('');
+    const zone = m.delai != null && !jamais(k) && fin(k) > G0; // reste affichée une fois le délai passé
+    const bout = on && m.delai ? S.now + m.delai : zone ? fin(k) : null;
+    return `<div class="B-l${on ? ' on' : ''}" data-act="cocher" data-k="${k}"><div class="h">${dessin(k)}<span><b>${m.n}</b><span class="q">${qtxt(k)}</span><span class="d">${d}</span></span>${on ? steps(k) : ''}</div>
+      <div class="B-t"><span class="fil"></span>${zone ? bande(derniere(k)) : ''}${on && m.delai ? bande(S.now, 'futur') : ''}<span class="now" style="left:50%"></span>${pts.map(p => `<i class="rd bs pt" style="left:${x(p.t)}%"></i>`).join('')}${on ? '<i class="rd bs pt fantome" style="left:50%"></i>' : ''}${lbs}${bout ? `<span class="lb fin" style="left:${Math.max(6, Math.min(88, x(bout)))}%">${on ? 'puis ' : ''}${hm(bout)}</span>` : ''}</div></div>`;
+  };
+  return [accueilB(), feuille(`<h2 class="t-title">Si besoin</h2><div class="ink B-carte"><div class="B-axe"><span style="left:8%">${hm(S.now - 480)}</span><span style="left:50%;font-weight:700">maintenant</span><span style="left:92%">${hm(S.now + 480)}</span></div>${KS.map(ligne).join('')}</div>${pastilleFeuille()}`)];
+}
+
+/* ===== C : deux groupes, et « Me prévenir » ===== */
+function C() {
+  const cloches = Object.entries(S.rappels).filter(([, t]) => jour(t) === jour(S.now)).map(([, t]) => `<span class="cloche" style="left:${pos(t)}%">${ic('i-bell')}${hm(t)}</span>`).join('');
+  let html;
+  if (S.attente) {
+    const k = S.attente, m = MED[k], mis = S.rappels[k];
+    html = `<div class="C-w"><svg class="mascot" viewBox="0 0 160 160" aria-hidden="true"><use href="#m-tab"/><use href="#m-tab-attente"/></svg>
+      <div class="t-body">${m.n}, pas avant</div><div class="t-display" style="margin-top:4px">${quand(fin(k))}</div>
+      <p>Encore ${dur(reste(k))}. Dernière à ${quand(derniere(k))},<br>à espacer de ${dur(m.delai)} d'après ton ordonnance.</p>
+      <button class="ink btn" data-act="prevenir" data-k="${k}">${mis ? 'Ne plus me prévenir' : `Me prévenir à ${hm(fin(k))}`}</button>
+      <button class="linkbtn" data-act="quandmeme" data-k="${k}" style="margin-top:8px">Je le prends quand même</button><br>
+      <button class="linkbtn" data-act="retour">Retour à la liste</button></div>`;
+  } else {
+    const att = KS.filter(k => tropTot(k) && !S.coche.has(k)), ok = KS.filter(k => !att.includes(k));
+    const etat = k => tropTot(k) ? `<span class="tag warn" style="font-size:12px">${dur(reste(k))} trop tôt</span>` : MED[k].delai == null ? 'pas de délai saisi' : jamais(k) ? 'jamais prise' : `${dur(MED[k].delai)} passées`;
+    const groupe = (titre, ks) => ks.length ? `<div class="C-g">${titre}</div>` + ks.map(k => `<div class="ink med${S.coche.has(k) ? ' on' : ''}" data-act="cocher" data-k="${k}"><div class="h">${dessin(k)}<span><b>${MED[k].n}</b><span class="q">${qtxt(k)}</span><span class="d">${etat(k)}</span></span>${steps(k)}</div></div>`).join('') : '';
+    html = `<h2 class="t-title">Si besoin</h2>`
+      + groupe('Plus tôt que prévu', ok.filter(tropTot)) + groupe('Rien à attendre', ok.filter(k => !tropTot(k)))
+      + (att.length ? `<div class="C-g">À espacer encore</div>${att.map(k => `<button class="C-att" data-act="attendre" data-k="${k}">${dessin(k)}<span class="med" style="padding:0"><b>${MED[k].n}</b><span class="d">dernière à ${quand(derniere(k))}</span></span><span class="r"><strong>${hm(fin(k))}</strong>${S.rappels[k] ? 'rappel mis' : 'dans ' + dur(reste(k))}</span></button>`).join('')}` : '')
+      + (ok.length ? pastilleFeuille(false) : '');
+  }
+  return [accueil(cloches), feuille(html)];
+}
+
+/* ===== « Modifier » : la dernière prise de chaque médicament, un seul « Enregistrer » ===== */
+function modifier() {
+  const st = (act, i, icone, nom, off) => `<button class="stp" data-act="${act}" data-k="${i}" aria-label="${nom}" ${off ? 'disabled' : ''}>${ic(icone)}</button>`;
+  const carte = ({p, t, q, x}, i) => {
+    const m = MED[p.k], j = jour(t) === jour(S.now) ? '' : jour(t) === jour(S.now) - 1 ? 'hier' : 'avant-hier';
+    const tete = (sous, lien = '') => `<div class="t">${pill(q < 1 ? 'p-half' : m.f, m.a)}<span><b>${m.n}</b><small>${sous}</small></span>${lien}</div>`;
+    if (S.now >= p.t + 1440) return `<div class="ink M-c">${tete(`${quand(p.t)}, ne se modifie plus`)}</div>`;
+    if (x) return `<div class="ink M-c x">${tete('sera annulée', `<button class="linkbtn" data-act="retirer" data-k="${i}" style="color:inherit">Garder</button>`)}</div>`;
+    return `<div class="ink M-c">${tete(m.delai ? `Prochaine prise pas avant ${hm(t + m.delai)}` : '', `<button class="linkbtn" data-act="retirer" data-k="${i}" aria-label="Annuler la prise de ${m.c}">Annuler</button>`)}
+      <div class="r"><span>${st('h-', i, 'i-minus', '5 minutes plus tôt', t <= (jour(p.t) - 1) * 1440)}<strong>${j ? `<small>${j}</small>` : ''}${hm(t)}</strong>${st('h+', i, 'i-plus', '5 minutes plus tard', t >= S.now)}</span>
+      <span>${st('q-', i, 'i-minus', 'Moins', q <= .5)}<strong class="n" aria-label="${qmots(p.k, q)}">${frac(q)}</strong>${st('q+', i, 'i-plus', 'Plus', q >= 4)}</span></div></div>`;
+  };
+  return `<div class="scrim" data-act="laisser"></div><div class="sheet" role="dialog" aria-label="Modifier les dernières prises"><div class="M-h"><i class="rd" style="background:var(--perv)"></i><h2 class="t-title">${S.modif.length > 1 ? 'Dernières prises' : 'Dernière prise'}</h2></div>
+    ${S.modif.map(carte).join('')}
+    <button class="ink btn" data-act="enregistrer" style="width:100%;margin-top:14px;--fill:var(--ink);color:var(--jaune)">Enregistrer</button></div>`;
+}
+
+/* ===== saisie du délai, commune ===== */
+function saisie() {
+  const m = MED.doli;
+  const cpt = (l, v, a, off) => `<div class="cpt"><button class="stp" data-act="${a}-" aria-label="Moins" ${off ? 'disabled' : ''}>${ic('i-minus')}</button><div><div class="t-label" style="text-align:center">${l}</div><div class="v">${v}</div></div><button class="stp" data-act="${a}+" aria-label="Plus">${ic('i-plus')}</button></div>`;
+  return `<div class="body"><div class="S"><div class="t-headline">Doliprane 1000 mg</div>
+    <div class="t-title" style="margin-top:20px;font-size:17px">Combien, et quand ?</div>
+    <div class="ink bloc" style="--fill:var(--citron)">${cpt('Par prise', '1', 'x', true)}</div>
+    <div class="ink bloc" style="--fill:var(--paper)"><span class="tag neuf" style="background:var(--perv)">nouveau</span>${cpt('Espacer d\'au moins', m.delai ? dur(m.delai) : 'pas de délai', 'delai', !m.delai)}</div>
+    <p class="hand" style="font-size:14px;margin:12px 0 0">Recopie le délai écrit sur l'ordonnance. S'il n'y en a pas, demande à ton pharmacien.</p>
+    <div class="ink bloc" style="--fill:var(--paper)"><div class="cpt"><span class="t-label">Prévenir sous</span><span class="hand">8 comprimés</span></div></div>
+    <div class="cpt" style="margin-top:16px"><b>Rythme</b><span class="ink pill src">Si besoin ${ic('i-chev')}</span></div>
+    <p class="hand">1 comprimé par prise · si besoin${m.delai ? ` · ${dur(m.delai)} entre deux prises` : ''} · seuil 8 comprimés</p>
+  </div></div>`;
+}
+
+/* ===== variantes ===== */
+const V = {
+  A:{nom:'Jauge sur la tuile', f:A, notes:`<ul>
+    <li><b>La feuille garde sa forme.</b> Chaque tuile gagne une jauge qui se remplit depuis la dernière prise, avec l'heure à attendre : « pas avant 17h40 ».</li>
+    <li>Cocher trop tôt : la pastille passe en orange, « Maintiens quand même », et dit de combien c'est trop tôt.</li>
+    <li>L'accueil ne change pas : il faut ouvrir la feuille pour savoir.</li></ul>
+    <div class="ink q"><b>À juger</b> : est-ce suffisant de le voir au moment où on ouvre la feuille ?</div>`},
+  B:{nom:'Ligne de temps', f:B, notes:`<ul>
+    <li><b>Une piste par médicament</b>, centrée sur maintenant. La zone hachurée est le temps à laisser passer. Elle reste affichée une fois le délai passé : le trait de maintenant est alors après elle.</li>
+    <li>Cocher pose la prise sur la piste et montre <b>la suite</b> : « puis 19h00 ». On voit la conséquence avant de noter.</li>
+    <li><b>Accueil, un seul médicament</b> : la zone hachurée est sur la piste, comme dans la feuille, avec l'heure de fin.</li>
+    <li><b>Accueil, plusieurs</b> : plus de piste. Une rangée par médicament, avec son nom et le délai avant la prochaine prise. Sans trait de maintenant, c'est le carré qui change : hachuré tant que le délai court, vert ensuite.</li>
+    <li><b>Toucher la zone des médicaments</b>, n'importe où, ouvre « Dernières prises » : l'heure et la dose de chacun, un seul « Enregistrer ». Avec un seul médicament, c'est toujours le rond de la piste.</li></ul>`},
+  C:{nom:'Attendre et prévenir', f:C, notes:`<ul>
+    <li><b>La liste est triée</b> : ce qui n'a rien à attendre, puis ce qu'il faut encore espacer, avec l'heure en grand.</li>
+    <li>Toucher un médicament qui attend ouvre un écran d'attente. L'action principale est <b>« Me prévenir à 17h40 »</b> ; le prendre quand même demande un geste de plus.</li>
+    <li>Le rappel apparaît dans la frise. À l'heure dite, une simple notification, sans relance ni alarme (avance l'horloge pour la voir).</li></ul>
+    <div class="ink q"><b>À juger</b> : le geste en plus est-il un bon frein, ou agaçant ? Un rappel ne risque-t-il pas de pousser à prendre un médicament dont on n'a plus besoin ?</div>`},
+};
+const VK = Object.keys(V), params = new URLSearchParams(location.search);
+let cle = V[params.get('variant')] ? params.get('variant') : 'B';
+let vue = params.get('vue') || 'accueil';
+
+function render() {
+  const [acc, sh] = V[cle].f();
+  const snack = S.snack ? `<div class="ink snack show"><span>${S.snack}</span><button class="undo" data-act="modifier">Modifier</button></div>` : '';
+  const notif = S.notif ? `<div class="ink notif">${ic('i-bell')}<div><b>${MED[S.notif].c} : ${dur(MED[S.notif].delai)} passées</b><br>Seulement si tu en as encore besoin.<br><button class="linkbtn" data-act="ouvrir">Ouvrir</button><button class="linkbtn" data-act="ignorer">Ignorer</button></div></div>` : '';
+  const ecran = vue === 'saisie' ? statusBar() + saisie() + gesture : statusBar() + acc + snack + nav + gesture + (S.modif ? modifier() : vue === 'feuille' ? sh : '') + notif;
+  const defile = document.querySelector('.sheet')?.scrollTop || 0;
+  document.getElementById('page').innerHTML = `<div class="phone ${vue === 'saisie' ? '' : 'jaune'}"><div class="screen">${ecran}</div></div>
+    <aside class="notes"><h1 class="t-headline">${cle} · <span class="hl">${V[cle].nom}</span></h1>${V[cle].notes}
+    <h2>Écran</h2><div class="rang">${[['accueil','Accueil'],['feuille','Feuille « Si besoin »'],['saisie','Saisie du délai (commune)']].map(([k, t]) => `<button class="ink btn small" data-act="vue" data-k="${k}" aria-pressed="${vue === k}">${t}</button>`).join('')}</div>
+    <h2>Médicaments « si besoin »</h2><div class="rang">${[[1,'Un seul'],[3,'Plusieurs']].map(([n, t]) => `<button class="ink btn small" data-act="nb" data-k="${n}" aria-pressed="${KS.length === n}">${t}</button>`).join('')}</div>
+    <h2>Situation</h2><div class="rang">${Object.entries(SCEN).map(([k, s]) => `<button class="ink btn small" data-act="scen" data-k="${k}" aria-pressed="${S.scen === k}">${s.t}</button>`).join('')}</div>
+    <h2>Horloge : ${hm(S.now)}</h2><div class="rang"><button class="ink btn small" data-act="avance" data-k="15">+ 15 min</button><button class="ink btn small" data-act="avance" data-k="60">+ 1 h</button></div>
+    <div class="ink etat"><b>État</b><table>${KS.map(k => `<tr><td>${MED[k].c}</td><td>${MED[k].delai == null ? 'pas de délai' : 'délai ' + dur(MED[k].delai)}</td><td>${jamais(k) ? 'jamais prise' : 'dernière ' + quand(derniere(k))}</td><td>${tropTot(k) ? 'trop tôt, dès ' + quand(fin(k)) : 'libre'}${S.coche.has(k) ? ', coché' : ''}${S.rappels[k] ? ', rappel' : ''}</td></tr>`).join('')}</table>Délais d'exemple, à ne pas prendre pour des consignes.</div></aside>`;
+  const s = document.querySelector('.sheet'); if (s) s.scrollTop = defile;
+  document.getElementById('vlabel').innerHTML = `${cle} <span>(${V[cle].nom})</span> · ${VK.indexOf(cle) + 1}/${VK.length}`;
+  const u = new URL(location); u.searchParams.set('variant', cle); u.searchParams.set('scen', S.scen); u.searchParams.set('vue', vue); u.searchParams.set('nb', KS.length); history.replaceState(null, '', u);
+}
+function go(d) { cle = VK[(VK.indexOf(cle) + d + VK.length) % VK.length]; S.attente = null; S.modif = null; S.coche.clear(); render(); }
+document.getElementById('prev').onclick = () => go(-1);
+document.getElementById('next').onclick = () => go(1);
+document.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); });
+
+function noter() {
+  const ks = [...S.coche];
+  ks.forEach(k => { S.prises.push({k, t:S.now, q:dose(k)}); delete S.rappels[k]; });
+  const suite = ks.filter(k => MED[k].delai).map(k => `${ks.length > 1 ? MED[k].c + ' : p' : 'P'}as avant ${quand(fin(k))}.`).join(' ');
+  S.snack = `${ks.map(k => MED[k].c).join(', ')} pris à ${hm(S.now)}. ${suite}`;
+  S.coche.clear(); S.dose = {}; vue = 'accueil'; render();
+}
+const delai = d => { MED.doli.delai = Math.max(0, (MED.doli.delai || 0) + d) || null; };
+const ACT = {
+  vue:k => { vue = k; }, nb:n => { KS = TOUS.slice(0, +n); load(S.scen); }, scen:k => { load(k); }, ouvrir:() => { vue = 'feuille'; S.notif = null; S.snack = null; S.attente = null; }, fermer:() => { vue = 'accueil'; S.attente = null; S.coche.clear(); },
+  // un rond de la piste : cette prise ; la zone des médicaments : la dernière prise de chacun
+  corriger:(k, t) => { S.modif = (k ? S.prises.filter(p => p.k === k && p.t === +t) : KS.filter(k => !jamais(k)).map(k => S.prises.find(p => p.k === k && p.t === derniere(k)))).map(p => ({p, t:p.t, q:p.q})); S.snack = null; },
+  laisser:() => { S.modif = null; }, retirer:i => { S.modif[i].x = !S.modif[i].x; },
+  'h-':i => { const l = S.modif[i]; l.t = Math.max((jour(l.p.t) - 1) * 1440, l.t - 5); }, 'h+':i => { const l = S.modif[i]; l.t = Math.min(S.now, l.t + 5); },
+  'q-':i => { S.modif[i].q -= .5; }, 'q+':i => { S.modif[i].q += .5; },
+  enregistrer:() => { S.modif.forEach(({p, t, q, x}) => { if (x) S.prises.splice(S.prises.indexOf(p), 1); else Object.assign(p, {t, q}); }); S.modif = null; },
+  cocher:k => { S.coche.has(k) ? S.coche.delete(k) : S.coche.add(k); },
+  plus:k => { S.dose[k] = dose(k) + .5; S.coche.add(k); }, moins:k => { S.dose[k] = dose(k) - .5; S.coche.add(k); },
+  attendre:k => { S.attente = k; }, retour:() => { S.attente = null; }, quandmeme:k => { S.coche.add(k); S.attente = null; },
+  prevenir:k => { if (S.rappels[k]) delete S.rappels[k]; else { S.rappels[k] = fin(k); vue = 'accueil'; } S.attente = null; },
+  ignorer:() => { S.notif = null; }, modifier:() => { const t = S.prises.at(-1).t; S.modif = S.prises.filter(p => p.t === t).map(p => ({p, t:p.t, q:p.q})); S.snack = null; },
+  avance:n => { S.modif = null; S.now += +n; S.snack = null; S.attente = null; for (const k in S.rappels) if (S.now >= S.rappels[k]) { delete S.rappels[k]; S.notif = k; vue = 'accueil'; } },
+  'delai+':() => delai(60), 'delai-':() => delai(-60),
+};
+document.addEventListener('click', e => { const a = e.target.closest('[data-act]'); if (!a || a.disabled) return; ACT[a.dataset.act]?.(a.dataset.k, a.dataset.t); render(); });
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest('[data-hold]'); if (!h) return;
+  e.preventDefault(); h.classList.add('holding');
+  const t = setTimeout(noter, 1100), stop = () => { clearTimeout(t); h.classList.remove('holding'); };
+  ['pointerup','pointerleave','pointercancel'].forEach(v => h.addEventListener(v, stop, {once:true}));
+});
+if (params.get('nb') === '1') KS = TOUS.slice(0, 1);
+load(SCEN[params.get('scen')] ? params.get('scen') : 's1');
+</script>
+</body>
+</html>
