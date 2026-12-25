@@ -43,7 +43,8 @@ enum class StatutPrise {
 /**
  * Une prise planifiée : l'occurrence d'un [moment] le jour [date], à l'[heurePrevue] de ce jour-là, avec ses [prescriptions].
  * [heureReelle] : l'heure où elle a été notée, null tant qu'elle n'est pas réglée. [creeeApresCoupLe] : pour une prise
- * créée alors que son heure était déjà passée (jours rattrapés), l'heure de sa création. Heures locales (ADR 0010).
+ * créée alors que son heure était déjà passée (jours rattrapés), l'heure de sa création. [reporteeJusqua] : la fin du
+ * dernier report de ses rappels, seul état gardé de l'escalade ([escalade]). Heures locales (ADR 0010).
  */
 data class Prise(
     val id: PriseId,
@@ -53,6 +54,7 @@ data class Prise(
     val prescriptions: List<PrescriptionDePrise>,
     val heureReelle: LocalDateTime? = null,
     val creeeApresCoupLe: LocalDateTime? = null,
+    val reporteeJusqua: LocalDateTime? = null,
 ) {
     val prevue: LocalDateTime get() = LocalDateTime(date, heurePrevue)
 
@@ -106,6 +108,9 @@ data class Prise(
 
     /** Ni réglée ni manquée : elle attend d'être notée. */
     fun enAttente(maintenant: LocalDateTime): Boolean = statut(maintenant).let { it == StatutPrise.A_VENIR || it == StatutPrise.EN_RETARD }
+
+    /** Son heure est arrivée et elle attend d'être notée : ses rappels se reportent. */
+    fun seReporte(maintenant: LocalDateTime): Boolean = estArrivee(maintenant) && enAttente(maintenant)
 
     companion object {
         /** La prise passe en retard 15 min après l'heure prévue. */
@@ -245,9 +250,22 @@ data class Prises(val liste: List<Prise> = emptyList(), val derniereGeneration: 
         val notee = prise.copy(
             heureReelle = maintenant,
             prescriptions = prise.prescriptions.reglees(nonPrises),
+            // annulée, elle reprend son escalade sans le report d'avant
+            reporteeJusqua = null,
         )
         val r = decompter(notee, stock, maintenant, identifiants)
         return remplacer(notee, r.effets, r.stock)
+    }
+
+    /**
+     * « Reporter » : coupe les rappels de la prise [id] pendant [REPORT_MIN] minutes, sans repousser le passage en manquée
+     * ([Prise.escalade]). Seule une prise dont l'heure est arrivée, ni réglée ni manquée, se reporte ; autant de fois qu'on veut.
+     */
+    fun reporter(id: PriseId, maintenant: LocalDateTime): ResultatPrises {
+        val prise = checkNotNull(prise(id)) { "Prise inconnue : ${id.valeur}" }
+        check(prise.seReporte(maintenant)) { "Seule une prise en cours se reporte" }
+        val reportee = prise.copy(reporteeJusqua = prise.finDeReport(maintenant))
+        return ResultatPrises(avec(reportee), listOf(Effet.PriseModifiee(reportee)))
     }
 
     /**
@@ -308,7 +326,9 @@ data class Prises(val liste: List<Prise> = emptyList(), val derniereGeneration: 
     }
 
     private fun remplacer(prise: Prise, effetsDuStock: List<Effet>, stock: Stock) =
-        ResultatPrises(copy(liste = liste.map { if (it.id == prise.id) prise else it }), listOf(Effet.PriseModifiee(prise)) + effetsDuStock, stock)
+        ResultatPrises(avec(prise), listOf(Effet.PriseModifiee(prise)) + effetsDuStock, stock)
+
+    private fun avec(prise: Prise) = copy(liste = liste.map { if (it.id == prise.id) prise else it })
 
     private companion object {
         val UN_JOUR = DatePeriod(days = 1)

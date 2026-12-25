@@ -9,9 +9,11 @@
     <!-- seul usage du réseau : télécharger la base médicaments publique (ADR 0003), sur réseau non facturé en arrière-plan -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- rappel de stock bas : notification, et alarme reposée au démarrage du téléphone -->
+    <!-- rappels de prise et de stock bas : notifications, et alarmes reposées au démarrage du téléphone -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- rappels de prise à l'heure exacte ; accordée d'office hors Play Store (ADR 0002) -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <application
         android:name=".MediplannerApplication"
@@ -47,5 +49,9 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+        <!-- alarmes des prises, et boutons « Pris » et « Reporter » de leurs notifications -->
+        <receiver
+            android:name=".rappels.RecepteurRappelPrise"
+            android:exported="false" />
     </application>
 </manifest>

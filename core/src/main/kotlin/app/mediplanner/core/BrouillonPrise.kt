@@ -42,7 +42,7 @@ data class BrouillonPrise(val prise: Prise, val heure: LocalDateTime, val nonPri
 }
 
 /** L'heure locale à ce nombre de [minutes] depuis l'époque, l'inverse de [minutes]. */
-private fun aLaMinute(minutes: Long): LocalDateTime {
+internal fun aLaMinute(minutes: Long): LocalDateTime {
     val duJour = (minutes % (24 * 60)).toInt()
     return LocalDateTime(LocalDate.fromEpochDays((minutes / (24 * 60)).toInt()), LocalTime(duJour / 60, duJour % 60))
 }

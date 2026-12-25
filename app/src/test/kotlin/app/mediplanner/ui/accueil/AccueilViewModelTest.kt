@@ -119,6 +119,37 @@ class AccueilViewModelTest {
     private fun unites() = base.lireStock().boites.single().unitesRestantes
 
     @Test
+    fun `l'appui sur la notification d'une prise l'affiche, même avant la première lecture`() {
+        base.genererPrises(LocalDateTime(2026, 12, 22, 13, 0))
+        heure = LocalDateTime(2026, 12, 22, 22, 35)
+        val coucher = base.genererPrises(heure).liste.first { it.moment == Moment.COUCHER }
+        val vm = accueil()
+
+        vm.ouvrirPrise(coucher.id)
+        vm.rafraichir()
+
+        attendre { vm.etat.value?.prise?.id == coucher.id }
+        assertNull(vm.modification.value)
+    }
+
+    @Test
+    fun `l'appui sur la notification d'une prise manquée ouvre sa feuille « Modifier », une seule fois`() {
+        base.genererPrises(maintenant)
+        heure = LocalDateTime(2026, 12, 22, 21, 40)
+        val soir = base.genererPrises(heure).liste.first { it.moment == Moment.SOIR }
+        val vm = accueil()
+
+        vm.ouvrirPrise(soir.id)
+
+        attendre { vm.modification.value != null }
+        vm.fermerModification()
+        val avant = lectures.get()
+        vm.rafraichir()
+        attendre { lectures.get() == avant + 1 }
+        assertNull(vm.modification.value)
+    }
+
+    @Test
     fun `« Modifier » de la snackbar ouvre la prise notée, et tout décocher la rend sautée et rend ses unités`() {
         val vm = accueilDuSoir()
         vm.noter()

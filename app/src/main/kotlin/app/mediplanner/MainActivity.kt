@@ -16,9 +16,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import app.mediplanner.ui.theme.AppuiEncre
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
+import app.mediplanner.core.PriseId
 import app.mediplanner.donnees.MiseAJourBaseMedicaments
 import app.mediplanner.donnees.TacheMiseAJourBaseMedicaments
 import app.mediplanner.rappels.GenerationPrises
+import app.mediplanner.rappels.RappelsPrises
 import app.mediplanner.rappels.RappelsStockBas
 import app.mediplanner.ui.MediplannerApp
 import app.mediplanner.ui.composants.Onglet
@@ -30,19 +32,25 @@ class MainActivity : ComponentActivity() {
     /** L'onglet demandé par l'appui sur une notification, ouvert puis oublié. */
     private var ongletDemande by mutableStateOf<Onglet?>(null)
 
+    /** La prise demandée par l'appui sur sa notification, ouverte puis oubliée. */
+    private var priseDemandee by mutableStateOf<PriseId?>(null)
+
     private val permissionNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) ongletDemande = ongletDe(intent)
+        if (savedInstanceState == null) demander(intent)
         setContent {
             // l'appui pâlit à l'encre au lieu de la tache grise d'Android
             CompositionLocalProvider(LocalIndication provides AppuiEncre) {
-                MediplannerApp(ongletDemande, onOngletOuvert = { ongletDemande = null })
+                MediplannerApp(
+                    ongletDemande, onOngletOuvert = { ongletDemande = null },
+                    priseDemandee = priseDemandee, onPriseOuverte = { priseDemandee = null },
+                )
             }
         }
-        // le rappel de stock bas a besoin de la permission de notifier ; Android cesse de la demander après deux refus
+        // les rappels ont besoin de la permission de notifier ; Android cesse de la demander après deux refus
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             permissionNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -50,7 +58,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        demander(intent)
+    }
+
+    private fun demander(intent: Intent?) {
         ongletDemande = ongletDe(intent)
+        priseDemandee = intent?.getStringExtra(RappelsPrises.EXTRA_PRISE)?.let(::PriseId)
     }
 
     private fun ongletDe(intent: Intent?): Onglet? =

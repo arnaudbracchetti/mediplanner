@@ -22,10 +22,12 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.mediplanner.core.PriseId
 import app.mediplanner.donnees.MiseAJourBaseMedicaments
 import app.mediplanner.donnees.BaseMedicamentsSqlite
 import app.mediplanner.donnees.BaseUtilisateur
 import app.mediplanner.donnees.IdentifiantsAleatoires
+import app.mediplanner.rappels.RappelsPrises
 import app.mediplanner.ui.accueil.AccueilEcran
 import app.mediplanner.ui.ordonnances.OrdonnancesNavigation
 import app.mediplanner.ui.ordonnances.OrdonnancesViewModel
@@ -56,9 +58,17 @@ import kotlin.time.Clock
 /** Heure locale du téléphone (ADR 0010). */
 fun heureDuTelephone(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
 
-/** L'appli ; [ongletDemande] (appui sur une notification) s'ouvre par-dessus tout, puis [onOngletOuvert] l'oublie. */
+/**
+ * L'appli ; [ongletDemande] ou [priseDemandee] (appui sur une notification) s'ouvre par-dessus tout, puis [onOngletOuvert]
+ * ou [onPriseOuverte] l'oublie. Une prise s'ouvre sur l'accueil.
+ */
 @Composable
-fun MediplannerApp(ongletDemande: Onglet? = null, onOngletOuvert: () -> Unit = {}) {
+fun MediplannerApp(
+    ongletDemande: Onglet? = null,
+    onOngletOuvert: () -> Unit = {},
+    priseDemandee: PriseId? = null,
+    onPriseOuverte: () -> Unit = {},
+) {
     var onglet by rememberSaveable { mutableStateOf(Onglet.AUJOURDHUI) }
     var ordonnancesOuvertes by rememberSaveable { mutableStateOf(false) }
     var reglagesOuverts by rememberSaveable { mutableStateOf(false) }
@@ -68,6 +78,13 @@ fun MediplannerApp(ongletDemande: Onglet? = null, onOngletOuvert: () -> Unit = {
             ordonnancesOuvertes = false
             reglagesOuverts = false
             onOngletOuvert()
+        }
+    }
+    LaunchedEffect(priseDemandee) {
+        if (priseDemandee != null) {
+            onglet = Onglet.AUJOURDHUI
+            ordonnancesOuvertes = false
+            reglagesOuverts = false
         }
     }
     if (ordonnancesOuvertes) {
@@ -98,6 +115,20 @@ fun MediplannerApp(ongletDemande: Onglet? = null, onOngletOuvert: () -> Unit = {
     // l'entrée de boîtes, le détail d'une prescription et « À rapporter en pharmacie » occupent tout l'écran, sans la barre du bas
     val pleinEcran = (onglet == Onglet.STOCK && (entree != null || detail != null)) || (onglet == Onglet.PHARMACIE && cochees != null)
     val accueil = accueilViewModel()
+    // ici, les ordonnances et les réglages sont fermés : l'accueil peut montrer la prise
+    LaunchedEffect(priseDemandee) {
+        if (priseDemandee != null) {
+            accueil.ouvrirPrise(priseDemandee)
+            onPriseOuverte()
+        }
+    }
+    // « Pris » ou « Reporter » touché dans le volet des notifications, l'appli ouverte derrière
+    LaunchedEffect(accueil, stock) {
+        RappelsPrises.changements.collect {
+            accueil.rafraichir()
+            stock.relire()
+        }
+    }
     Column(Modifier.fillMaxSize().background(if (pleinEcran) Couleurs.Papier else fond)) {
         Box(Modifier.weight(1f)) {
             when (onglet) {

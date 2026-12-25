@@ -78,7 +78,7 @@ interface DepotOrdonnances {
 
 /**
  * Lit les ordonnances après avoir archivé les ordonnances ponctuelles dont la durée est écoulée.
- * À appeler aux mêmes occasions que la régénération des prises (ADR 0011) : [DepotPrises.genererPrises] commence par là.
+ * À appeler aux mêmes occasions que la régénération des prises (ADR 0011) : [DepotPrises.genererPrises] fait de même.
  */
 fun DepotOrdonnances.lireAJour(aujourdhui: LocalDate): Ordonnances {
     val resultat = lire().archiverEnFinDeDuree(aujourdhui)
@@ -190,6 +190,12 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
      * de stock bas.
      */
     @Volatile var apresChangement: (() -> Unit)? = null
+
+    /**
+     * Appelé avec les prises changées par une commande (noter, reporter, modifier, annuler), une fois la transaction validée
+     * et après [apresChangement] : l'appli reprend leur escalade. La génération n'appelle pas : qui la demande repose les alarmes.
+     */
+    @Volatile var apresCommandePrises: ((List<PriseId>) -> Unit)? = null
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -490,7 +496,17 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 20) creerPrises(db)
         // version 21 : la prise qui a causé un mouvement (ticket #99)
         if (ancienne < 21) ajouterPriseDesMouvements(db)
+        // version 22 : fin du report des rappels d'une prise (ticket #105)
+        if (ancienne < 22) ajouterReportDesPrises(db)
     }
+
+    /** La fin du dernier report des rappels d'une prise, seul état gardé de l'escalade. Sans effet sur une base qui l'a déjà. */
+    private fun ajouterReportDesPrises(db: SQLiteDatabase) {
+        if ("reportee_jusqua" !in colonnes(db, "prise")) db.execSQL("ALTER TABLE prise ADD COLUMN reportee_jusqua TEXT")
+    }
+
+    private fun colonnes(db: SQLiteDatabase, table: String): List<String> =
+        db.rawQuery("PRAGMA table_info($table)", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } }
 
     /**
      * La prise qui a causé un mouvement « prise », ou l'ouverture d'office qui l'accompagne ; null pour les autres. Sans clé
@@ -498,14 +514,14 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
      * qui l'a déjà.
      */
     private fun ajouterPriseDesMouvements(db: SQLiteDatabase) {
-        val colonnes = db.rawQuery("PRAGMA table_info(mouvement)", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } }
-        if ("prise_id" !in colonnes) db.execSQL("ALTER TABLE mouvement ADD COLUMN prise_id TEXT")
+        if ("prise_id" !in colonnes(db, "mouvement")) db.execSQL("ALTER TABLE mouvement ADD COLUMN prise_id TEXT")
         db.execSQL("CREATE INDEX IF NOT EXISTS mouvement_prise ON mouvement(prise_id)")
     }
 
     /**
      * Les prises (ADR 0011). [nature] PLANIFIEE (date, moment, heure prévue, uniques par date et moment) ; les prises
-     * déclarées viendront avec les « si besoin ». Heures locales (ADR 0010) ; creee_apres_coup_le pour une prise rattrapée.
+     * déclarées viendront avec les « si besoin ». Heures locales (ADR 0010) ; creee_apres_coup_le pour une prise rattrapée,
+     * reportee_jusqua pour des rappels reportés.
      * Les prescriptions d'une prise : la ligne, la dose copiée en millièmes (ADR 0009), l'état PRISE ou NON_PRISE, null
      * tant que la prise n'est pas réglée.
      */
@@ -519,7 +535,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                 moment TEXT,
                 heure_prevue TEXT,
                 heure_reelle TEXT,
-                creee_apres_coup_le TEXT
+                creee_apres_coup_le TEXT,
+                reportee_jusqua TEXT
             )
             """.trimIndent(),
         )
@@ -538,26 +555,40 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         )
     }
 
-    /** Sous verrou : l'activité, l'accueil et le récepteur peuvent générer en même temps, une prise ne doit pas naître deux fois. */
-    @Synchronized
+    /**
+     * Sous verrou : l'activité, l'accueil et le récepteur peuvent générer en même temps, une prise ne doit pas naître deux fois.
+     * Une ordonnance archivée au passage n'appelle [apresChangement] qu'une fois le verrou rendu : l'appli y prend le sien.
+     */
     override fun genererPrises(maintenant: LocalDateTime): Prises {
-        val ordonnances = lireAJour(maintenant.date)
+        val (prises, archivage) = synchronized(this) {
+            val aJour = lire().archiverEnFinDeDuree(maintenant.date)
+            if (aJour.effets.isNotEmpty()) enTransaction { db -> executer(db, aJour.effets) }
+            genererPrises(aJour.ordonnances, maintenant) to aJour.effets.isNotEmpty()
+        }
+        if (archivage) apresChangement?.invoke()
+        return prises
+    }
+
+    private fun genererPrises(ordonnances: Ordonnances, maintenant: LocalDateTime): Prises {
         // depuis la veille, et depuis le lendemain de la dernière génération si l'horloge a reculé : la génération doit voir
         // toutes les prises qu'elle pourrait recréer, sinon l'index unique bloquerait chaque génération suivante
         val hier = maintenant.date.minus(DatePeriod(days = 1))
         val derniere = lireReglage(REGLAGE_DERNIERE_GENERATION)?.let(LocalDate::parse)?.plus(DatePeriod(days = 1))
         val r = lirePrises(if (derniere != null && derniere < hier) derniere else hier).generer(ordonnances, lireHeuresReglees(), maintenant, IdentifiantsAleatoires)
-        if (r.effets.isNotEmpty()) executerPrises(r.effets)
+        if (r.effets.isNotEmpty()) enTransaction { db -> executer(db, r.effets) }
         return r.prises
     }
 
     /**
      * Sous le même verrou que la génération, pour qu'une génération qui a lu avant ne réécrive pas une prise qu'on vient de
-     * noter. Une prise qui a décompté le stock appelle ensuite [apresChangement] : le stock bas est réévalué.
+     * noter. Hors du verrou, une prise qui a décompté le stock appelle ensuite [apresChangement] (le stock bas est réévalué),
+     * et toute prise changée [apresCommandePrises].
      */
     override fun executerPrises(effets: List<Effet>) {
         synchronized(this) { enTransaction { db -> executer(db, effets) } }
         if (effets.any { it is Effet.MouvementAjoute }) apresChangement?.invoke()
+        val changees = effets.filterIsInstance<Effet.PriseModifiee>().map { it.prise.id }
+        if (changees.isNotEmpty()) apresCommandePrises?.invoke(changees)
     }
 
     /**
@@ -609,6 +640,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                             prescriptions = prescriptions[id].orEmpty(),
                             heureReelle = c.texteOuNull("heure_reelle")?.let(LocalDateTime::parse),
                             creeeApresCoupLe = c.texteOuNull("creee_apres_coup_le")?.let(LocalDateTime::parse),
+                            reporteeJusqua = c.texteOuNull("reportee_jusqua")?.let(LocalDateTime::parse),
                         ),
                     )
                 }
@@ -649,6 +681,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         put("heure_prevue", p.heurePrevue.toString())
         put("heure_reelle", p.heureReelle?.toString())
         put("creee_apres_coup_le", p.creeeApresCoupLe?.toString())
+        put("reportee_jusqua", p.reporteeJusqua?.toString())
     }
 
     /** Les colonnes des heures forcées, ajoutées en version 2 ; une base passée de la version 1 à 17 d'un coup ne les a pas. */
@@ -1352,7 +1385,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 21
+        private const val VERSION = 22
         private const val NATURE_PRISE_PLANIFIEE = "PLANIFIEE"
         private const val REGLAGE_DERNIERE_GENERATION = "prises_derniere_generation"
         private const val REGLAGE_PRISES_A_ANNONCER = "prises_a_annoncer"

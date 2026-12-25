@@ -76,6 +76,8 @@ class AccueilViewModel(
     private val brouillon = MutableStateFlow<BrouillonPrise?>(null)
     /** La prise dont parle [confirmation], que son « Modifier » ouvre. */
     private var derniereNotee: PriseId? = null
+    /** La prise demandée par l'appui sur sa notification, ouverte à la prochaine lecture. */
+    private var aOuvrir: PriseId? = null
     private var masquage: Job? = null
     private var chargement: Job? = null
     private var annonceEnBase: Job? = null
@@ -128,11 +130,28 @@ class AccueilViewModel(
                 val aMontrer = (lecture.value?.prises?.aAnnoncer ?: 0) + nouvelles
                 lecture.value = l.copy(prises = l.prises.copy(aAnnoncer = aMontrer))
                 maintenant.value = a
+                aOuvrir?.let(::montrer)
+                aOuvrir = null
                 if (nouvelles > 0) annonceEnBase = viewModelScope.launch(Dispatchers.IO) { faireAnnonce(l.prises) }
             } catch (e: SQLException) {
                 // rien de perdu : la prochaine ouverture relira les prises
             }
         }
+    }
+
+    /**
+     * L'appui sur la notification d'une [prise] : relit les prises, puis l'affiche si elle attend d'être notée, ou ouvre sa
+     * feuille « Modifier » si elle est réglée ou manquée.
+     */
+    fun ouvrirPrise(prise: PriseId) {
+        aOuvrir = prise
+        rafraichir()
+    }
+
+    private fun montrer(prise: PriseId) {
+        brouillon.value = null
+        choisir(prise)
+        ouvrirModification(prise)
     }
 
     private fun faireAnnonce(lues: Prises) {

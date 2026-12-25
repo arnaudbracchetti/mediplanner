@@ -233,17 +233,29 @@ internal fun tuiles(
     val unite = ligne?.unite ?: UniteLigne.AUTRE
     val produit = ligne?.let { produits(prise, it) }
     val silhouette = produit?.aspect?.silhouette ?: silhouetteDe(unite)
-    val autreDosage = produit?.takeIf { it.ratio != Quantite.unites(1) }
-    val dose = autreDosage?.let { doseEnUnitesDeProduit(pp.dose, it.ratio) } ?: pp.dose
+    val aSortir = doseASortir(pp.dose, unite, produit)
     TuileEtat(
         id = pp.ligne,
         nom = ligne?.libelle.orEmpty(),
-        quantite = autreDosage?.let { "${quantite(dose, it.unite)} ${deNom(it.nom)}" } ?: quantite(dose, unite),
+        quantite = aSortir.texte,
         silhouette = silhouette,
         aspect = produit?.aspect,
-        dessin = dessinDose(dose, silhouette),
+        dessin = dessinDose(aSortir.dose, silhouette),
         cochee = pp.ligne !in nonPrises,
     )
+}
+
+/**
+ * Ce qu'il faut sortir de la boîte : la [dose], en unités du produit, et son [texte], « 1 comprimé », ou « ½ comprimé de
+ * Ramipril 10 mg » quand la boîte est d'un [autreDosage] que la prescription.
+ */
+internal data class DoseASortir(val dose: Quantite, val texte: String, val autreDosage: Boolean)
+
+/** La [dose] d'une prescription en [unite] de ligne, une fois sortie de la boîte du [produit] ; null sans boîte en stock. */
+internal fun doseASortir(dose: Quantite, unite: UniteLigne, produit: ProduitDecompte?): DoseASortir {
+    if (produit == null || produit.ratio == Quantite.unites(1)) return DoseASortir(dose, quantite(dose, unite), autreDosage = false)
+    val enUnites = doseEnUnitesDeProduit(dose, produit.ratio)
+    return DoseASortir(enUnites, "${quantite(enUnites, produit.unite)} ${deNom(produit.nom)}", autreDosage = true)
 }
 
 /** La frise du [jour] : aujourd'hui, ou un jour passé ; avec ou sans [piste]. */

@@ -59,6 +59,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import app.mediplanner.core.PrescriptionDePrise
+import app.mediplanner.core.PriseId
 import app.mediplanner.core.StatutBoite
 import app.mediplanner.core.StatutPrise
 import app.mediplanner.core.TypeMouvement
@@ -1284,6 +1285,56 @@ class BaseUtilisateurTest {
 
         assertEquals(journal, base.mouvements())
         assertEquals(null, base.mouvements().single().prise)
+    }
+
+    @Test
+    fun `une base de la version 21 reçoit le report des rappels sans perdre ses prises`() {
+        val nom = "utilisateur-v21.db"
+        context.deleteDatabase(nom)
+        val mardi = LocalDateTime(2026, 12, 22, 7, 0)
+        val prises = BaseUtilisateur(context, nom).use { v21 ->
+            ordonnanceAvecRamipril(v21)
+            val prises = v21.genererPrises(mardi)
+            v21.writableDatabase.execSQL("ALTER TABLE prise DROP COLUMN reportee_jusqua")
+            v21.writableDatabase.version = 21
+            prises
+        }
+        val base = BaseUtilisateur(context, nom)
+
+        assertEquals(prises, base.lirePrises(mardi.date))
+    }
+
+    @Test
+    fun `la génération qui archive une ordonnance finie prévient l'appli sans tenir le verrou de la base`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val sept = BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 13)).avecPrescripteur("Dr Durand").ponctuelle().avecDuree(7)
+            .ajouterLigne(BrouillonLigne("Amoxicilline 1 g").plus(Moment.MATIN))
+        base.executer(Ordonnances(emptyList()).creer(sept, ids).effets)
+        val sousVerrou = mutableListOf<Boolean>()
+        base.apresChangement = { sousVerrou += Thread.holdsLock(base) }
+
+        base.genererPrises(LocalDateTime(2026, 12, 20, 7, 0))
+
+        assertEquals(StatutOrdonnance.ARCHIVEE, base.lire().liste.single().statut)
+        assertEquals(listOf(false), sousVerrou)
+    }
+
+    @Test
+    fun `une prise reportée garde la fin de son report, et chaque commande sur une prise prévient des prises changées`() {
+        val base = BaseUtilisateur(context, nom = null)
+        ordonnanceAvecRamipril(base)
+        val avant = base.genererPrises(LocalDateTime(2026, 12, 22, 7, 0))
+        val prise = avant.liste.first()
+        val changees = mutableListOf<List<PriseId>>()
+        base.apresCommandePrises = { changees += it }
+
+        val reportee = avant.reporter(prise.id, prise.prevue)
+        base.executerPrises(reportee.effets)
+
+        val relue = base.genererPrises(prise.prevue).prise(prise.id)!!
+        assertEquals(reportee.prises.prise(prise.id), relue)
+        assertEquals(LocalTime(prise.heurePrevue.hour, prise.heurePrevue.minute + 15), relue.reporteeJusqua?.time)
+        assertEquals(listOf(listOf(prise.id)), changees)
     }
 
     @Test
