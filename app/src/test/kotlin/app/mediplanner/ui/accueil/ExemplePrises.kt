@@ -1,6 +1,7 @@
 package app.mediplanner.ui.accueil
 
 import app.mediplanner.core.Aspect
+import app.mediplanner.core.DelaiEntrePrises
 import app.mediplanner.core.Duree
 import app.mediplanner.core.EtatPrescription
 import app.mediplanner.core.Forme
@@ -58,6 +59,7 @@ object ExemplePrises {
 
     val DOLIPRANE = LigneId("doliprane")
     val SPASFON = LigneId("spasfon")
+    val IBUPROFENE = LigneId("ibuprofene")
 
     private val UN = Quantite.unites(1)
 
@@ -91,6 +93,18 @@ object ExemplePrises {
         ),
     )
 
+    /** Trois « si besoin » : Doliprane espacé de 6 h, Ibuprofène de 8 h, Spasfon sans délai. Des délais d'exemple, pas des consignes. */
+    fun avecDelais(doliprane: Int = 6) = Ordonnances(
+        ordonnances.liste + Ordonnance(
+            OrdonnanceId("o2"), LocalDate(2026, 12, 1), "Dr Martin", Nature.Ponctuelle(null), StatutOrdonnance.ACTIVE,
+            listOf(
+                LigneOrdonnance(DOLIPRANE, "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN, DelaiEntrePrises(doliprane))),
+                LigneOrdonnance(IBUPROFENE, "Ibuprofène 400 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN, DelaiEntrePrises(8))),
+                LigneOrdonnance(SPASFON, "Spasfon 80 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(2))),
+            ),
+        ),
+    )
+
     /** Une prise « si besoin », d'un Doliprane sauf autres [doses]. */
     fun declaree(id: String, quand: LocalDateTime, vararg doses: Pair<LigneId, Quantite> = arrayOf(DOLIPRANE to UN)) =
         PriseDeclaree(PriseId(id), quand, doses.map { (ligne, dose) -> PrescriptionDePrise(ligne, dose, EtatPrescription.PRISE) })
@@ -107,6 +121,8 @@ object ExemplePrises {
         BISOPROLOL to produit("Bisoprolol Zentiva 2,5 mg", null),
         KARDEGIC to produit("Kardégic 75 mg", Aspect(Silhouette.DeForme(Forme.SACHET), Teinte.VERT), UniteLigne.SACHET),
         DOLIPRANE to produit("Doliprane 1000 mg", Aspect(Silhouette.DeForme(Forme.OVALE), Teinte.BLANC)),
+        IBUPROFENE to produit("Ibuprofène Biogaran 400 mg", Aspect(Silhouette.DeForme(Forme.ROND), Teinte.ROSE)),
+        SPASFON to produit("Spasfon 80 mg", Aspect(Silhouette.DeForme(Forme.ROND), Teinte.JAUNE)),
     )
 
     /** Les mêmes, mais la boîte de Ramipril est du 10 mg pour une prescription de 5 mg. */

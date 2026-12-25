@@ -73,7 +73,7 @@ Ticket fermé le 25 décembre 2026, avec ces tests encore à faire. Si l'un d'eu
 - [ ] **13. Noter une prise.** Toucher « + Si besoin » au-dessus de la frise, cocher un médicament, régler la dose avec - et +, puis maintenir la pastille.
   Attendu : un petit rond pervenche apparaît sur la frise à l'heure actuelle, et la prise affichée sur l'accueil ne change pas.
 - [ ] **14. Dernière prise et stock.** Rouvrir la liste, puis le détail de la prescription dans le stock.
-  Attendu : la tuile dit « Dernière : aujourd'hui... » avec le temps écoulé, le stock a baissé de la dose prise et le journal dit « Prise si besoin » avec la date.
+  Attendu : la rangée du médicament a un rond à l'heure de la prise et, si un délai est saisi, sa zone hachurée avec « pas avant... ». Le stock a baissé de la dose prise et le journal dit « Prise si besoin » avec la date.
 - [ ] **15. Modifier l'heure et la dose.** Toucher le rond, changer l'heure et la dose, enregistrer.
   Attendu : le rond se déplace et le stock suit la nouvelle dose.
 - [ ] **16. Deux prises proches.** Noter une seconde prise moins de 2 h après la première, puis toucher chaque rond.

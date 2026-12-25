@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
 const val DUREE_APPUI_MS = 1100
 
 /**
- * La pastille : disque blanc avec la mascotte. Un appui long de 1,1 s remplit l'anneau, puis [onNoter].
+ * La pastille : disque blanc avec la mascotte, orange quand il est trop tôt pour un « si besoin ». Un appui long de 1,1 s remplit l'anneau, puis [onNoter].
  * [jauge] : la couleur de l'anneau pendant l'appui, et [epaisseurJauge] son trait, dans une grille de 236.
  * Au clavier, Entrée ou Espace maintenus. Les lecteurs d'écran passent par l'action "appui long".
  */
@@ -128,7 +128,8 @@ fun Pastille(
             Modifier
                 .size(taille)
                 .anneauFocus(focus, Coins.Pilule)
-                .semantics {
+                // un nœud à elle : la feuille du bas, qui se touche aussi, l'absorberait
+                .semantics(mergeDescendants = etat.active) {
                     contentDescription = description
                     role = Role.Button
                     if (etat.active) onLongClick("Noter la prise") { noter(); true }
@@ -157,7 +158,7 @@ fun Pastille(
                 Modifier
                     .fillMaxSize()
                     .padding(taille * 0.07f)
-                    .encre(Couleurs.Blanc, Coins.Disque, Ombre.Grande, graine = 3),
+                    .encre(if (etat == EtatPastille.TROP_TOT) Couleurs.Orange else Couleurs.Blanc, Coins.Disque, Ombre.Grande, graine = 3),
             )
             Canvas(Modifier.fillMaxSize()) {
                 // anneau : cercle de rayon 112, dans une grille de 236 (maquette)

@@ -6,6 +6,7 @@ import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.UniteSeuil
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.daysUntil
 
 private val JOURS = listOf("Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim.")
 private val MOIS = listOf("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
@@ -23,6 +24,14 @@ internal fun dateAvecAnnee(d: LocalDate) = "${jour(d)} ${MOIS[d.month.ordinal]} 
 
 /** "12 déc." */
 internal fun jourEtMois(d: LocalDate) = "${jour(d)} ${MOIS[d.month.ordinal]}"
+
+/** "aujourd'hui", "hier", "demain", sinon "12 déc." */
+internal fun jourRelatif(d: LocalDate, aujourdhui: LocalDate) = when (aujourdhui.daysUntil(d)) {
+    -1 -> "hier"
+    0 -> "aujourd'hui"
+    1 -> "demain"
+    else -> jourEtMois(d)
+}
 
 /** "05/01" */
 internal fun dateNumerique(d: LocalDate) = d.day.toString().padStart(2, '0') + "/" + (d.month.ordinal + 1).toString().padStart(2, '0')

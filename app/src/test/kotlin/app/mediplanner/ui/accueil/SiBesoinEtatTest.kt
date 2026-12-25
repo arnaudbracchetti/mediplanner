@@ -51,31 +51,15 @@ class SiBesoinEtatTest {
     }
 
     @Test
-    fun `la dernière prise se dit avec son jour et le temps écoulé, et rien quand aucune n'a été notée`() {
-        fun derniere(prises: Prises, a: LocalDateTime) = liste(prises, a).tuiles.first().derniere
-        assertNull(derniere(sans, a(16, 25)))
-        val a1410 = avec(declaree("d", a(14, 10)))
-        assertEquals("Dernière : aujourd'hui 14h10, il y a 2 h 15", derniere(a1410, a(16, 25)))
-        val avecSecondes = avec(declaree("d", LocalDateTime(2026, 12, 22, 14, 10, 50)))
-        assertEquals("Dernière : aujourd'hui 14h10, il y a 2 h 15", derniere(avecSecondes, LocalDateTime(2026, 12, 22, 16, 25, 10)))
-        assertEquals("Dernière : aujourd'hui 14h10, à l'instant", derniere(a1410, a(14, 10)))
-        assertEquals("Dernière : aujourd'hui 14h10, il y a 20 min", derniere(a1410, a(14, 30)))
-        val hier = avec(declaree("d", LocalDateTime(2026, 12, 21, 22, 0)))
-        assertEquals("Dernière : hier 22h00, il y a 10 h", derniere(hier, a(8)))
-        val ancienne = avec(declaree("d", LocalDateTime(2026, 12, 3, 18, 5)))
-        assertEquals("Dernière : 3 déc. 18h05, il y a 19 jours", derniere(ancienne, a(8)))
-    }
-
-    @Test
     fun `rien n'est coché, la dose prescrite est là, et la pastille attend qu'on coche`() {
         val vide = liste(sans, a(13))
-        assertEquals(listOf("1 comprimé", "2 comprimés"), vide.tuiles.map { it.tuile.quantite })
-        assertTrue(vide.tuiles.none { it.tuile.cochee })
+        assertEquals(listOf("1 comprimé", "2 comprimés"), vide.rangees.map { it.dose.tuile.quantite })
+        assertTrue(vide.rangees.none { it.dose.tuile.cochee })
         assertFalse(vide.pastille.active)
         assertEquals("Coche ce que tu prends", vide.libellePastille)
 
         val coche = liste(sans, a(13), BrouillonSiBesoin().basculer(DOLIPRANE))
-        assertEquals(listOf(true, false), coche.tuiles.map { it.tuile.cochee })
+        assertEquals(listOf(true, false), coche.rangees.map { it.dose.tuile.cochee })
         assertEquals(EtatPastille.A_NOTER, coche.pastille)
         assertEquals("Maintiens", coche.libellePastille)
     }
@@ -83,12 +67,12 @@ class SiBesoinEtatTest {
     @Test
     fun `le compteur s'arrête à la plus petite dose et au maximum de l'unité`() {
         val ligne = ordonnances.siBesoin.first()
-        val bas = liste(sans, a(13), BrouillonSiBesoin().moins(ligne)).tuiles.first()
+        val bas = liste(sans, a(13), BrouillonSiBesoin().moins(ligne)).rangees.first().dose
         assertEquals("½ comprimé", bas.tuile.quantite)
         assertFalse(bas.peutMoins)
         assertTrue(bas.peutPlus)
         val haut = (1..6).fold(BrouillonSiBesoin()) { b, _ -> b.plus(ligne) }
-        assertFalse(liste(sans, a(13), haut).tuiles.first().peutPlus)
+        assertFalse(liste(sans, a(13), haut).rangees.first().dose.peutPlus)
     }
 
     @Test
@@ -146,7 +130,6 @@ class SiBesoinEtatTest {
         assertEquals("Pris à" to "16h40", s.libelleHeure to s.heure)
         assertEquals(emptyList(), s.tuiles)
         assertEquals("1 comprimé", s.doses.single().tuile.quantite)
-        assertNull(s.doses.single().derniere)
         assertTrue(s.annulable)
 
         val laVeille = feuille(BrouillonPriseDeclaree.de(prise).copy(heure = LocalDateTime(2026, 12, 21, 0, 0)), a(17)).saisie!!

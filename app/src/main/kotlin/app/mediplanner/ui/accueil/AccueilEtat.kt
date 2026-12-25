@@ -94,6 +94,9 @@ data class TuileEtat(
 enum class EtatPastille {
     A_NOTER, PARTIELLE, NOTEE, NOTEE_EN_PARTIE,
 
+    /** Feuille « Si besoin » : le délai d'une prescription cochée court encore. Le disque est orange, l'appui long note quand même. */
+    TROP_TOT,
+
     /**
      * L'appui long ne fait rien. Prise manquée : elle se note depuis « Modifier » (l'accueil n'en affiche pas, [Prises.aAfficher]) ;
      * liste « Si besoin » : rien n'est encore coché.
@@ -103,7 +106,7 @@ enum class EtatPastille {
     val notee: Boolean get() = this == NOTEE || this == NOTEE_EN_PARTIE
 
     /** L'appui long note la prise. */
-    val active: Boolean get() = this == A_NOTER || this == PARTIELLE
+    val active: Boolean get() = this == A_NOTER || this == PARTIELLE || this == TROP_TOT
 
     /** L'anneau est orange dès qu'il manque une ligne, avant comme après la validation. */
     val enPartie: Boolean get() = this == PARTIELLE || this == NOTEE_EN_PARTIE

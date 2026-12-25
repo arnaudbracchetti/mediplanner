@@ -143,14 +143,8 @@ private fun Piste(frise: FriseEtat, onModifier: (PriseId) -> Unit, modifier: Mod
 
 /** Le pointillé à la hauteur [y], et l'heure actuelle à sa place ([maintenant], de 0 à 1). */
 private fun DrawScope.tracerPiste(maintenant: Float?, y: Float) {
-    drawLine(
-        Couleurs.Encre.copy(alpha = 0.45f), Offset(0f, y), Offset(size.width, y), 2.dp.toPx(),
-        pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
-    )
-    maintenant?.let { f ->
-        val x = f * size.width
-        drawLine(Couleurs.Corail, Offset(x, y - 11.dp.toPx()), Offset(x, y + 11.dp.toPx()), 2.5.dp.toPx())
-    }
+    tracerFil(y)
+    maintenant?.let { tracerMaintenant(it, y, 11.dp.toPx()) }
 }
 
 /** La zone tactile d'un repère, et l'écart au moins entre deux : l'heure de chacun reste lisible. */
@@ -187,11 +181,7 @@ private fun Repere(r: RepereSiBesoin, onToucher: () -> Unit) {
             .padding(top = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Canvas(Modifier.size(18.dp)) {
-            val bord = 2.dp.toPx()
-            drawCircle(Couleurs.Pervenche)
-            drawCircle(Couleurs.Encre, size.minDimension / 2 - bord / 2, style = Stroke(bord))
-        }
+        Canvas(Modifier.size(18.dp)) { tracerPriseSiBesoin(center) }
         Texte(r.heure, Typo.handXs, maxLignes = 1)
     }
 }

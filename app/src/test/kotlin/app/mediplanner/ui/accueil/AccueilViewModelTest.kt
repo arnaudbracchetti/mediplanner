@@ -17,10 +17,12 @@ import app.mediplanner.core.Moment
 import app.mediplanner.core.MouvementId
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.Prises
 import app.mediplanner.core.ProduitId
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.donnees.BaseUtilisateur
 import app.mediplanner.donnees.DepotStock
+import app.mediplanner.donnees.IdentifiantsAleatoires
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import org.junit.Test
@@ -269,7 +271,7 @@ class AccueilViewModelTest {
         val vm = accueilSiBesoin()
         vm.ouvrirSiBesoin()
         attendre { vm.siBesoin.value != null }
-        val doliprane = vm.siBesoin.value!!.tuiles.single().tuile.id
+        val doliprane = vm.siBesoin.value!!.rangees.single().dose.tuile.id
 
         // rien de coché : maintenir ne note rien
         vm.noterSiBesoin()
@@ -297,7 +299,32 @@ class AccueilViewModelTest {
         attendre { vm.etat.value!!.frise.reperes.isEmpty() }
         vm.ouvrirSiBesoin()
         attendre { vm.siBesoin.value != null }
-        assertNull(vm.siBesoin.value!!.tuiles.single().derniere)
+        assertEquals("jamais prise", vm.siBesoin.value!!.rangees.single().derniere)
+    }
+
+    @Test
+    fun `la feuille « si besoin » retrouve une dernière prise notée des jours plus tôt, même après avoir annulé la suivante`() {
+        val vm = accueilSiBesoin()
+        val doliprane = base.lire().siBesoin.single().id
+        val ancienne = LocalDateTime(2026, 12, 14, 9, 0)
+        base.executerPrises(
+            Prises().declarer(mapOf(doliprane to Quantite.unites(1)), base.lire(), base.lireStock(), ancienne, ids, IdentifiantsAleatoires).effets,
+        )
+        vm.rafraichir()
+        vm.ouvrirSiBesoin()
+        attendre { vm.siBesoin.value?.rangees?.single()?.derniere == "dernière prise 14 déc. 9h00" }
+
+        vm.basculerSiBesoin(doliprane)
+        vm.noterSiBesoin()
+        attendre { vm.etat.value!!.frise.reperes.size == 1 }
+        vm.ouvrirSiBesoin()
+        attendre { vm.siBesoin.value?.rangees?.single()?.derniere == "dernière prise aujourd'hui 14h10" }
+        vm.fermerSiBesoin()
+
+        vm.ouvrirModification(vm.etat.value!!.frise.reperes.single().prise)
+        vm.annulerPrise()
+        vm.ouvrirSiBesoin()
+        attendre { vm.siBesoin.value?.rangees?.single()?.derniere == "dernière prise 14 déc. 9h00" }
     }
 
     private fun attendreSansAfficher(condition: () -> Boolean) {

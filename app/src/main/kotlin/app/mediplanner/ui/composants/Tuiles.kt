@@ -175,7 +175,7 @@ private fun TuileDose(t: TuileDose, onBasculer: (() -> Unit)?, onMoins: () -> Un
                 else Modifier.toggleable(tuile.cochee, interactions, indication = null, role = Role.Checkbox, onValueChange = { onBasculer() }),
             )
             .semantics(mergeDescendants = true) {
-                contentDescription = listOfNotNull(tuile.nom, tuile.quantite, t.derniere).joinToString(", ")
+                contentDescription = "${tuile.nom}, ${tuile.quantite}"
                 liveRegion = LiveRegionMode.Polite
             }
             .padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
@@ -186,7 +186,6 @@ private fun TuileDose(t: TuileDose, onBasculer: (() -> Unit)?, onMoins: () -> Un
         Column(Modifier.weight(1f)) {
             Texte(tuile.nom, Typo.small.copy(fontWeight = FontWeight(750), letterSpacing = Typo.item.letterSpacing), maxLignes = 2)
             Texte(tuile.quantite, Typo.label.copy(fontFamily = Shantell, fontWeight = FontWeight(700), lineHeight = Typo.label.fontSize * 1.2f))
-            t.derniere?.let { Texte(it, Typo.handXs) }
         }
         BoutonRond(R.drawable.ic_minus, "Moins de ${tuile.nom}", t.peutMoins, onMoins)
         BoutonRond(R.drawable.ic_plus, "Plus de ${tuile.nom}", t.peutPlus, onPlus)
