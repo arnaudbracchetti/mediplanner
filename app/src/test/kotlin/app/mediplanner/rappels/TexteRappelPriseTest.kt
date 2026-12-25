@@ -78,4 +78,29 @@ class TexteRappelPriseTest {
             texteReport(midi.copy(reporteeJusqua = LocalDateTime(2026, 12, 22, 14, 30))),
         )
     }
+
+    @Test
+    fun `reportée à l'étape alarme, c'est l'alarme qui revient`() {
+        assertEquals("Midi 12h30 : reporté, l'alarme revient à 13h15", texteReport(midi.copy(reporteeJusqua = LocalDateTime(2026, 12, 22, 13, 15))))
+    }
+
+    @Test
+    fun `l'alarme d'une seule prise dit la même chose que sa relance`() {
+        assertEquals(
+            TexteRappelPrise("Prise du midi en retard", listOf("Prévue à 12h30", "1 comprimé · Ramipril 5 mg", "2 gélules · Oméprazole 20 mg")),
+            texteAlarme(listOf(midi), listOf(ramipril, omeprazole)) { _, _ -> null },
+        )
+    }
+
+    @Test
+    fun `l'alarme de plusieurs prises les compte, avec une ligne par prise`() {
+        val soir = midi.copy(id = PriseId("soir"), moment = Moment.SOIR, heurePrevue = LocalTime(13, 0), prescriptions = midi.prescriptions.take(1))
+        assertEquals(
+            TexteRappelPrise(
+                "2 prises en retard",
+                listOf("Midi 12h30 : 1 comprimé · Ramipril 5 mg, 2 gélules · Oméprazole 20 mg", "Soir 13h00 : 1 comprimé · Ramipril 5 mg"),
+            ),
+            texteAlarme(listOf(midi, soir), listOf(ramipril, omeprazole)) { _, _ -> null },
+        )
+    }
 }

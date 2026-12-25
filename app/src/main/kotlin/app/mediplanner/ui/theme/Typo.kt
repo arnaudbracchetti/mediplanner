@@ -32,6 +32,8 @@ private fun style(famille: FontFamily, taille: Int, poids: Int, interligne: Doub
 
 /** Les tailles de DESIGN.md (en-tête "typography"), toujours les mêmes, 12 sp minimum. */
 object Typo {
+    /** L'heure de l'alarme plein écran, lue de loin. Nulle part ailleurs. */
+    val horloge = style(Bricolage, 58, 800, 1.0, -0.04)
     val display = style(Bricolage, 40, 800, 1.0, -0.03)
     val headline = style(Bricolage, 28, 800, 1.05, -0.03)
     val title = style(Bricolage, 22, 800, 1.1, -0.02)

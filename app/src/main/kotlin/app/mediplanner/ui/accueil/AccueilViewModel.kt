@@ -14,7 +14,6 @@ import app.mediplanner.core.Prise
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
 import app.mediplanner.core.ResultatPrises
-import app.mediplanner.core.SpecialitesDesProduits
 import app.mediplanner.core.Stock
 import app.mediplanner.donnees.DepotOrdonnances
 import app.mediplanner.donnees.DepotPrises
@@ -315,14 +314,8 @@ class AccueilViewModel(
         val p = prises.genererPrises(a)
         val o = ordonnances.lire()
         val s = stock.lireStock()
-        val connus = AspectsConnus(stock.lireAspects(), specialites(s))
+        val connus = AspectsConnus.lire(stock, s, base)
         val mouvements = p.liste.filter { it.estReglee && it.estModifiable(a) }.flatMap { stock.mouvementsDeLaPrise(it.id) }
         return Lecture(p, o, s, connus, mouvements)
-    }
-
-    private fun specialites(s: Stock): SpecialitesDesProduits = try {
-        SpecialitesDesProduits(s.produits.mapNotNull { p -> p.cip13?.let { base?.presentation(it) }?.let { p.id to it.cis } }.toMap())
-    } catch (e: SQLException) {
-        SpecialitesDesProduits()
     }
 }

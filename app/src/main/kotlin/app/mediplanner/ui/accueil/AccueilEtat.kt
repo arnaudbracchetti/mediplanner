@@ -373,7 +373,7 @@ fun messageConfirmation(prise: Prise, ordonnances: Ordonnances): String {
  * Une durée en minutes : « 45 min », puis avec [espace] « 2 h », « 4 h 30 », « 1 h 05 » (le temps qui reste avant
  * l'heure), sans espace « 2h00 », « 1h05 » (le retard, serré comme une heure).
  */
-private fun duree(minutes: Int, espace: Boolean): String {
+internal fun duree(minutes: Int, espace: Boolean): String {
     if (minutes < 60) return "$minutes min"
     val h = minutes / 60
     val m = (minutes % 60).toString().padStart(2, '0')

@@ -13,6 +13,12 @@ colors:
   rose: "#FFA6C9"
   menthe: "#7FE0C2"
 typography:
+  horloge:
+    fontFamily: "Bricolage Grotesque, sans-serif"
+    fontSize: "58px"
+    fontWeight: 800
+    lineHeight: 1
+    letterSpacing: "-0.04em"
   display:
     fontFamily: "Bricolage Grotesque, sans-serif"
     fontSize: "40px"
@@ -258,7 +264,7 @@ Une encre presque noire qui trace tout, et des couleurs vives qui remplissent, c
 **Character:** Une grotesque ronde et un peu bancale qui structure l'écran, et une vraie écriture de feutre pour tout ce qu'on noterait à la main dans un carnet.
 
 ### Hierarchy
-Dix tailles, toujours les mêmes, de 12 à 40 sp. Une maquette n'utilise que les variables `--fs-*` de `mediplanner.css`, jamais une taille en dur.
+Dix tailles, toujours les mêmes, de 12 à 40 sp (l'heure de l'alarme plein écran fait exception, à 58 sp). Une maquette n'utilise que les variables `--fs-*` de `mediplanner.css`, jamais une taille en dur.
 
 **Bricolage Grotesque**
 - **Display** (800, 40 sp, 1) : le nom du moment en cours ("Midi"). Un seul par écran.
@@ -374,6 +380,9 @@ Un rond de 28 dp par prise du jour, dans l'ordre des moments, avec le moment, l'
 
 ### Feuille "Modifier"
 Feuille du bas sur l'accueil assombri, barre du bas comprise ; toucher en dehors la ferme. Elle s'ouvre par "Modifier" dans la snackbar, en touchant une prise réglée sur l'accueil, ou en touchant dans la frise une prise réglée, manquée ou figée. En haut, le rond de la frise, le titre ("Midi 12h30", "Midi 12h30, hier") et l'état ("effectuée à 13h00 · modifiable jusqu'à demain 12h30" ; "manquée · modifiable jusqu'à demain 12h30. Coche ce que tu as pris, et quand."). Puis "Pris à" avec - et + par pas de 5 min : le + se désactive à l'heure actuelle ("pas après maintenant"), le - au début du jour de la prise, 0h00 ("pas avant ce jour-là"). Une heure passée minuit dit son jour ("Pris mercredi 23 à"). Puis les tuiles compactes, "Enregistrer" (bouton encre) et, pour une prise réglée, le lien rouge "Annuler la prise" (#B3261E, seul texte rouge de l'appli). Six médicaments tiennent sans défiler. Prise figée : seulement pourquoi, et "Fermer".
+
+### Alarme plein écran
+Un écran à part, par-dessus l'écran verrouillé, sur fond corail ("maintenant / en retard"). En haut, l'heure en grand (Bricolage 800, 58 sp, seul usage de cette taille), puis, écrit à la main, "2 prises en retard" quand il y en a plusieurs. Un cartouche papier par prise, de la plus ancienne à la plus récente : le moment, l'heure prévue, l'étiquette de retard, puis une ligne par médicament avec le dessin de la dose, le nom et la dose en mots. À droite, sa pastille de 84 dp, "pris" : elle note toute la prise. Sa jauge est menthe et plus épaisse que sur l'accueil, où elle reste à l'encre : l'encre disparaîtrait sur l'ombre de la pastille. Une prise réglée se réduit à une ligne menthe, coche et "Soir pris à 21h30". En bas, toujours visible, un seul bouton papier "Reporter les 2 prises 15 min" ("Reporter 15 min" pour une seule), et "Pas tout pris ? Touche une prise pour déverrouiller." Les cartouches défilent s'ils ne tiennent pas. L'alarme se ferme quand toutes les prises sont réglées, reportées ou manquées.
 
 ### Mascottes et illustrations
 - Deux personnages : la gélule (corail et blanc) et le comprimé (pervenche). Trois humeurs : attente, inquiète (retard), contente (prise notée). Elles réagissent à une action, elles ne décorent pas. Chaque mascotte est un corps (`m-caps`, `m-tab`) plus un visage par humeur (`m-caps-inquiete`, etc.) : changer d'humeur, c'est changer de visage, jamais redessiner le corps.

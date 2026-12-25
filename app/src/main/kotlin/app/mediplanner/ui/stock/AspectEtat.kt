@@ -1,7 +1,9 @@
 package app.mediplanner.ui.stock
 
+import android.database.SQLException
 import app.mediplanner.core.Aspect
 import app.mediplanner.core.Aspects
+import app.mediplanner.core.BaseMedicaments
 import app.mediplanner.core.ChoixAspect
 import app.mediplanner.core.Forme
 import app.mediplanner.core.LigneOrdonnance
@@ -13,10 +15,26 @@ import app.mediplanner.core.Stock
 import app.mediplanner.core.Teinte
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.silhouetteDe
+import app.mediplanner.donnees.DepotAspects
 
 /** Les corrections d'aspect lues dans la base utilisateur, et la spécialité des produits du stock lue dans la base médicaments. */
 data class AspectsConnus(val aspects: Aspects = Aspects(), val specialites: SpecialitesDesProduits = SpecialitesDesProduits()) {
     fun de(produit: Produit): Aspect? = aspects.de(produit, specialites)
+
+    companion object {
+        /**
+         * Les aspects des produits du [stock] : les corrections lues dans le [depot] et, par la base médicaments [base], la
+         * spécialité de chaque produit. Si elle est absente ou illisible, seules les corrections par produit comptent.
+         */
+        fun lire(depot: DepotAspects, stock: Stock, base: BaseMedicaments?): AspectsConnus = AspectsConnus(
+            depot.lireAspects(),
+            try {
+                SpecialitesDesProduits(stock.produits.mapNotNull { p -> p.cip13?.let { base?.presentation(it) }?.let { p.id to it.cis } }.toMap())
+            } catch (e: SQLException) {
+                SpecialitesDesProduits()
+            },
+        )
+    }
 }
 
 /**

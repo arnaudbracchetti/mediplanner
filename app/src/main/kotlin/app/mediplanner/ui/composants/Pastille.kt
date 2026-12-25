@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -62,6 +63,7 @@ const val DUREE_APPUI_MS = 1100
 
 /**
  * La pastille : disque blanc avec la mascotte. Un appui long de 1,1 s remplit l'anneau, puis [onNoter].
+ * [jauge] : la couleur de l'anneau pendant l'appui, et [epaisseurJauge] son trait, dans une grille de 236.
  * Au clavier, Entrée ou Espace maintenus. Les lecteurs d'écran passent par l'action "appui long".
  */
 @Composable
@@ -73,6 +75,8 @@ fun Pastille(
     onNoter: () -> Unit,
     modifier: Modifier = Modifier,
     taille: Dp = 150.dp,
+    jauge: Color = Couleurs.Encre,
+    epaisseurJauge: Float = 11f,
 ) {
     val notee = etat.notee
     val progres = remember { Animatable(if (notee) 1f else 0f) }
@@ -111,7 +115,7 @@ fun Pastille(
     val couleurAnneau = when {
         etat.enPartie -> Couleurs.Orange
         notee -> Couleurs.Menthe
-        else -> Couleurs.Encre
+        else -> jauge
     }
     val mascotte = when (humeur) {
         Humeur.ATTENTE -> R.drawable.mascotte_gelule_attente
@@ -156,9 +160,9 @@ fun Pastille(
                     .encre(Couleurs.Blanc, Coins.Disque, Ombre.Grande, graine = 3),
             )
             Canvas(Modifier.fillMaxSize()) {
-                // anneau : cercle de rayon 112 et trait de 11 dans une grille de 236 (maquette)
+                // anneau : cercle de rayon 112, dans une grille de 236 (maquette)
                 val echelle = size.minDimension / 236f
-                val epaisseur = 11f * echelle
+                val epaisseur = epaisseurJauge * echelle
                 val rayon = 112f * echelle
                 if (progres.value > 0f) {
                     drawArc(

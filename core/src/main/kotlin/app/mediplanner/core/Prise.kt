@@ -268,6 +268,13 @@ data class Prises(val liste: List<Prise> = emptyList(), val derniereGeneration: 
         return ResultatPrises(avec(reportee), listOf(Effet.PriseModifiee(reportee)))
     }
 
+    /** « Reporter » sur l'alarme : reporte ensemble toutes les prises qu'elle regroupe ([enAlarme]). */
+    fun reporterAlarme(maintenant: LocalDateTime): ResultatPrises =
+        liste.enAlarme(maintenant).fold(ResultatPrises(this, emptyList())) { r, prise ->
+            val suivant = r.prises.reporter(prise.id, maintenant)
+            ResultatPrises(suivant.prises, r.effets + suivant.effets)
+        }
+
     /**
      * « Enregistrer » dans la feuille « Modifier » : écrase la prise [id], réglée ou manquée, avec sa nouvelle [heure] réelle
      * et ses prescriptions [nonPrises]. L'heure va de [Prise.heureReelleMin] à [maintenant]. Refusé une fois la prise figée.

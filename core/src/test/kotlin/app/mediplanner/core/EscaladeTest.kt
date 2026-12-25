@@ -31,8 +31,31 @@ class EscaladeTest {
     }
 
     @Test
-    fun `à la relance, la suite est le passage en manquée, 2 h après l'heure prévue`() {
-        assertEquals(Escalade(EtapeEscalade.RELANCE, a(14, 30)), MIDI.escalade(a(12, 45)))
+    fun `à la relance, l'alarme suit 30 min après l'heure prévue`() {
+        assertEquals(Escalade(EtapeEscalade.RELANCE, a(13)), MIDI.escalade(a(12, 45)))
+    }
+
+    @Test
+    fun `l'alarme revient toutes les 15 min, jusqu'au passage en manquée`() {
+        assertEquals(Escalade(EtapeEscalade.ALARME, a(13, 15)), MIDI.escalade(a(13)))
+        assertEquals(Escalade(EtapeEscalade.ALARME, a(13, 15)), MIDI.escalade(a(13, 14, 59)))
+        assertEquals(Escalade(EtapeEscalade.ALARME, a(13, 30)), MIDI.escalade(a(13, 15)))
+        assertEquals(Escalade(EtapeEscalade.ALARME, a(14, 30)), MIDI.escalade(a(14, 15)))
+        assertEquals(Escalade(EtapeEscalade.ALARME, a(14, 30)), MIDI.escalade(a(14, 29)))
+    }
+
+    @Test
+    fun `après un report, l'alarme sonne à sa fin puis revient 15 min plus tard`() {
+        val reporte = reporter(a(13, 14))
+
+        assertEquals(Escalade(EtapeEscalade.REPORTEE, a(13, 29)), reporte.escalade(a(13, 15)))
+        assertEquals(Escalade(EtapeEscalade.ALARME, a(13, 44)), reporte.escalade(a(13, 29)))
+        assertEquals(Escalade(EtapeEscalade.ALARME, a(14, 30)), reporte.escalade(a(14, 29)))
+    }
+
+    @Test
+    fun `un report fini avant l'étape alarme ne décale pas l'alarme`() {
+        assertEquals(Escalade(EtapeEscalade.ALARME, a(13, 15)), reporter(a(12, 32)).escalade(a(13)))
     }
 
     @Test
@@ -46,7 +69,7 @@ class EscaladeTest {
 
         assertEquals(a(12, 47), reporte.reporteeJusqua)
         assertEquals(Escalade(EtapeEscalade.REPORTEE, a(12, 47)), reporte.escalade(a(12, 45)))
-        assertEquals(Escalade(EtapeEscalade.RELANCE, a(14, 30)), reporte.escalade(a(12, 47)))
+        assertEquals(Escalade(EtapeEscalade.RELANCE, a(13)), reporte.escalade(a(12, 47)))
     }
 
     @Test
@@ -114,7 +137,7 @@ class RappelAMontrerTest {
 
     @Test
     fun `une échéance qui arrive en retard ne rejoue pas l'étape passée`() {
-        assertEquals(EtapeEscalade.RELANCE, rappel(MIDI, a(13, 10))?.etape)
+        assertEquals(EtapeEscalade.RELANCE, rappel(MIDI, a(12, 50))?.etape)
     }
 
     @Test
@@ -140,7 +163,7 @@ class RappelAMontrerTest {
 
 /** Le téléphone redémarre, l'appli est mise à jour ou l'horloge change. */
 class RepriseDesRappelsTest {
-    private val coucher = MIDI.copy(id = PriseId("coucher"), moment = Moment.COUCHER, heurePrevue = LocalTime(13, 30))
+    private val coucher = MIDI.copy(id = PriseId("coucher"), moment = Moment.COUCHER, heurePrevue = LocalTime(12, 40))
     private val soir = MIDI.copy(id = PriseId("soir"), moment = Moment.SOIR, heurePrevue = LocalTime(19, 30))
 
     private fun reprise(prises: List<Prise>, maintenant: LocalDateTime, montrees: Map<PriseId, EtapeEscalade> = emptyMap()) =
@@ -148,7 +171,7 @@ class RepriseDesRappelsTest {
 
     @Test
     fun `une prise dont l'heure est passée reprend à l'étape atteinte`() {
-        assertEquals(listOf(Triple("midi", EtapeEscalade.RELANCE, true)), reprise(listOf(MIDI, soir), a(13, 10)))
+        assertEquals(listOf(Triple("midi", EtapeEscalade.RELANCE, true)), reprise(listOf(MIDI, soir), a(12, 50)))
     }
 
     @Test
@@ -160,7 +183,7 @@ class RepriseDesRappelsTest {
     fun `plusieurs prises en cours ne sonnent qu'une fois`() {
         assertEquals(
             listOf(Triple("midi", EtapeEscalade.RELANCE, true), Triple("coucher", EtapeEscalade.A_L_HEURE, false)),
-            reprise(listOf(coucher, MIDI), a(13, 40)),
+            reprise(listOf(coucher, MIDI), a(12, 50)),
         )
     }
 
@@ -169,7 +192,7 @@ class RepriseDesRappelsTest {
         val annulee = { maintenant: LocalDateTime ->
             listOf(MIDI).rappelsAMontrer(OccasionDeRappel.COMMANDE, emptyMap(), HEURES, maintenant).map { it.etape to it.sonore }
         }
-        assertEquals(listOf(EtapeEscalade.RELANCE to false), annulee(a(13)))
+        assertEquals(listOf(EtapeEscalade.RELANCE to false), annulee(a(12, 50)))
         assertEquals(listOf(EtapeEscalade.MANQUEE to false), annulee(a(15)))
     }
 
@@ -177,6 +200,85 @@ class RepriseDesRappelsTest {
     fun `un rappel déjà affiché à cette étape ne revient pas`() {
         assertEquals(emptyList(), reprise(listOf(MIDI), a(12, 40), mapOf(MIDI.id to EtapeEscalade.A_L_HEURE)))
         assertEquals(1, reprise(listOf(MIDI), a(12, 50), mapOf(MIDI.id to EtapeEscalade.A_L_HEURE)).size)
+    }
+}
+
+/** Une seule alarme pour toutes les prises qui en sont à l'étape alarme. */
+class AlarmeGroupeeTest {
+    /** Le soir à 20h00 et le coucher à 21h00 : à 21h30, les deux en sont à l'étape alarme. */
+    private val soir = MIDI.copy(id = PriseId("soir"), moment = Moment.SOIR, heurePrevue = LocalTime(20, 0))
+    private val coucher = MIDI.copy(id = PriseId("coucher"), moment = Moment.COUCHER, heurePrevue = LocalTime(21, 0))
+    private val prises = listOf(coucher, soir)
+    private val lesDeux = AlarmeASuivre.Montrer(listOf(soir, coucher), sonne = true)
+
+    private fun echeance(touchee: Prise, maintenant: LocalDateTime, montrees: Set<PriseId> = emptySet(), de: List<Prise> = prises) =
+        de.alarmeASuivre(OccasionDeRappel.ECHEANCE, setOf(touchee.id), montrees, maintenant)
+
+    @Test
+    fun `une échéance fait sonner une seule alarme, de la prise la plus ancienne à la plus récente`() {
+        assertEquals(lesDeux, echeance(coucher, a(21, 30)))
+        assertEquals(lesDeux, echeance(soir, a(21, 30)))
+    }
+
+    @Test
+    fun `une prise qui n'en est pas à l'étape alarme n'y entre pas`() {
+        assertEquals(AlarmeASuivre.Montrer(listOf(soir), sonne = true), echeance(soir, a(21, 15)))
+    }
+
+    @Test
+    fun `la relance d'une autre prise ne fait pas sonner l'alarme`() {
+        assertEquals(AlarmeASuivre.Inchangee, echeance(coucher, a(21, 15), montrees = setOf(soir.id)))
+    }
+
+    @Test
+    fun `l'alarme revient même si elle est encore affichée`() {
+        assertEquals(lesDeux, echeance(soir, a(21, 45), montrees = setOf(soir.id, coucher.id)))
+    }
+
+    @Test
+    fun `une prise réglée quitte l'alarme sans la refaire sonner, la dernière la retire`() {
+        val soirNote = noter(soir, a(21, 30))
+        val apres = { de: List<Prise>, touchee: Prise, montrees: Set<PriseId> ->
+            de.alarmeASuivre(OccasionDeRappel.COMMANDE, setOf(touchee.id), montrees, a(21, 31))
+        }
+        assertEquals(AlarmeASuivre.Montrer(listOf(coucher), sonne = false), apres(listOf(soirNote, coucher), soir, setOf(soir.id, coucher.id)))
+        assertEquals(AlarmeASuivre.Retirer, apres(listOf(soirNote, noter(coucher, a(21, 31))), coucher, setOf(coucher.id)))
+    }
+
+    @Test
+    fun `une prise annulée à l'étape alarme y revient sans sonner`() {
+        assertEquals(
+            AlarmeASuivre.Montrer(listOf(soir), sonne = false),
+            listOf(soir).alarmeASuivre(OccasionDeRappel.COMMANDE, setOf(soir.id), emptySet(), a(20, 50)),
+        )
+    }
+
+    @Test
+    fun `une alarme balayée ne revient pas parce qu'on touche à une autre prise`() {
+        assertEquals(AlarmeASuivre.Inchangee, prises.alarmeASuivre(OccasionDeRappel.COMMANDE, setOf(MIDI.id), emptySet(), a(21, 31)))
+    }
+
+    @Test
+    fun `au redémarrage l'alarme sonne tout de suite, sauf si elle est déjà affichée`() {
+        val reprise = { montrees: Set<PriseId> -> prises.alarmeASuivre(OccasionDeRappel.REPRISE, prises.map { it.id }.toSet(), montrees, a(21, 40)) }
+        assertEquals(lesDeux, reprise(emptySet()))
+        assertEquals(AlarmeASuivre.Inchangee, reprise(setOf(soir.id, coucher.id)))
+    }
+
+    @Test
+    fun `à l'étape alarme, une prise n'a plus sa propre notification`() {
+        assertEquals(emptyList(), prises.rappelsAMontrer(OccasionDeRappel.ECHEANCE, emptyMap(), HEURES, a(21, 30)))
+        assertEquals(false, notificationReste(soir, EtapeEscalade.RELANCE, HEURES, a(20, 30)))
+    }
+
+    @Test
+    fun `reporter l'alarme reporte toutes ses prises, et elles seules`() {
+        val matin = MIDI.copy(id = PriseId("matin"), heurePrevue = LocalTime(21, 20))
+        val r = Prises(prises + matin).reporterAlarme(a(21, 30))
+
+        assertEquals(listOf(a(21, 45), a(21, 45), null), listOf(soir, coucher, matin).map { r.prises.prise(it.id)!!.reporteeJusqua })
+        assertEquals(setOf(soir.id, coucher.id), r.effets.map { (it as Effet.PriseModifiee).prise.id }.toSet())
+        assertEquals(AlarmeASuivre.Retirer, r.prises.liste.alarmeASuivre(OccasionDeRappel.COMMANDE, setOf(soir.id, coucher.id), setOf(soir.id, coucher.id), a(21, 30)))
     }
 }
 

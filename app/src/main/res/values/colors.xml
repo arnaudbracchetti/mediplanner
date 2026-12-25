@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="jaune_pastille">#FFFFC93C</color>
+    <color name="corail">#FFFF6B5B</color>
 </resources>

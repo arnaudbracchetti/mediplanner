@@ -7,4 +7,8 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
+    <!-- Fond corail de l'alarme plein écran, avant que Compose la dessine. -->
+    <style name="Theme.Mediplanner.Alarme">
+        <item name="android:windowBackground">@color/corail</item>
+    </style>
 </resources>
