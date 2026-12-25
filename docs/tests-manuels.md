@@ -1,6 +1,6 @@
 # Tests manuels sur le téléphone
 
-Ce qui ne peut pas être vérifié par les tests automatiques : le son, l'écran verrouillé, la veille et les réglages de Samsung. Téléphone de référence : Galaxy S25, Android 17. Dernière mise à jour : 25 décembre 2026, commit `b97d097`.
+Ce qui ne peut pas être vérifié par les tests automatiques : le son, l'écran verrouillé, la veille et les réglages de Samsung. Téléphone de référence : Galaxy S25, Android 17. Dernière mise à jour : 25 décembre 2026, tickets #108 à #114.
 
 Quand un test est fait, cocher la case et ajouter la date. S'il échoue, noter l'heure exacte : elle sert à retrouver le problème dans le journal du téléphone.
 
@@ -66,22 +66,24 @@ Prévu par la spec, sans trace d'un test jusqu'ici.
 - [ ] **12. Trois jours sans ouvrir l'appli, sans ce réglage.** Retirer mediplanner de la liste et recommencer.
   Résultat inconnu : Samsung peut limiter les alarmes. Noter les rappels absents ou en retard. **Ne pas compter sur l'appli pendant ces 3 jours : prévoir un autre rappel.**
 
-## Prises « si besoin » (#103)
+## Prises « si besoin » (#103, #108 à #114)
 
-Ticket fermé le 25 décembre 2026, avec ces tests encore à faire. Si l'un d'eux échoue, ouvrir un nouveau ticket. Il faut une ordonnance active avec une prescription « si besoin ». Une prise notée pour le test décompte le stock : finir par le test 17, qui rend les unités.
+Le ticket #103 est fermé depuis le 25 décembre 2026, avec ces tests encore à faire. Si l'un d'eux échoue, ouvrir un nouveau ticket. Les tests 13 à 18 demandent une seule prescription « si besoin » active, avec le délai écrit sur l'ordonnance (« Espacer d'au moins »), le test 19 au moins deux. Une prise notée pour le test décompte le stock : finir par le test 17, qui rend les unités.
 
-- [ ] **13. Noter une prise.** Toucher « + Si besoin » au-dessus de la frise, cocher un médicament, régler la dose avec - et +, puis maintenir la pastille.
-  Attendu : un petit rond pervenche apparaît sur la frise à l'heure actuelle, et la prise affichée sur l'accueil ne change pas.
-- [ ] **14. Dernière prise et stock.** Rouvrir la liste, puis le détail de la prescription dans le stock.
-  Attendu : la tuile dit « Dernière : aujourd'hui... » avec le temps écoulé, le stock a baissé de la dose prise et le journal dit « Prise si besoin » avec la date.
-- [ ] **15. Modifier l'heure et la dose.** Toucher le rond, changer l'heure et la dose, enregistrer.
-  Attendu : le rond se déplace et le stock suit la nouvelle dose.
-- [ ] **16. Deux prises proches.** Noter une seconde prise moins de 2 h après la première, puis toucher chaque rond.
-  Attendu : les deux ronds sont côte à côte, leurs heures se lisent, et chacun ouvre sa propre prise. Leurs zones tactiles se chevauchent un peu : c'est ce qu'on vérifie.
-- [ ] **17. Annuler.** Toucher chaque rond, puis « Annuler la prise ».
-  Attendu : le rond disparaît et les unités reviennent dans le stock.
-- [ ] **18. Remettre une prise à la veille.** Juste après minuit, noter une prise, toucher son rond et reculer l'heure avant minuit.
-  Attendu : le libellé dit le jour (« Pris jeudi 24 à »), et une fois enregistrée la prise est sur la frise d'hier, par le lien « Hier ».
+- [ ] **13. Noter une prise en maintenant.** Sur l'accueil, maintenir la petite pastille du médicament, sous le moment, et relâcher une première fois avant la fin. Puis la maintenir jusqu'au bout.
+  Attendu : relâchée trop tôt, l'anneau se vide et rien n'est noté. Maintenue, l'anneau se remplit et le message « ... pris à 14h10 » s'affiche avec « Modifier ». La petite pastille a un arc orange et, à droite, le nom avec « pas avant... » sur fond orange. La prise affichée sur l'accueil ne change pas.
+- [ ] **14. Dernière prise, stock et fin du délai.** Toucher la petite pastille sans la maintenir, fermer la feuille, puis ouvrir le détail de la prescription dans le stock. Laisser ensuite l'accueil ouvert au moment où le délai finit.
+  Attendu : la feuille « Si besoin » s'ouvre, le médicament déjà coché, avec un rond à l'heure de la prise, sa zone hachurée et la même heure « pas avant... » que l'accueil. La fermer ne note rien. Le stock a baissé de la dose prescrite et le journal dit « Prise si besoin » avec la date. À la fin du délai, sans rien toucher, l'arc et « pas avant... » disparaissent : il reste le nom seul.
+- [ ] **15. Corriger une prise.** Toucher la petite pastille, puis « Corriger une prise » à droite du titre de la feuille. Changer l'heure et la dose dans « Dernière prise », enregistrer.
+  Attendu : le lien remplace la feuille par « Dernière prise », sans rien noter de ce qui était coché. « Prochaine prise pas avant... » suit l'heure. Une fois enregistré, l'heure sous le nom et l'arc changent sur l'accueil, et le stock suit la nouvelle dose.
+- [ ] **16. Reprendre trop tôt.** Pendant que le délai court, maintenir de nouveau la petite pastille.
+  Attendu : la prise est notée sans rien demander de plus, et « pas avant... » repart de cette prise. « Corriger une prise » n'ouvre que la dernière : c'est voulu, l'autre ne se corrige plus que le lendemain, par « Hier ».
+- [ ] **17. Supprimer.** Par « Corriger une prise », « Supprimer » puis « Enregistrer », et recommencer pour chaque prise notée pendant les tests.
+  Attendu : la carte dit « sera supprimée », et rien ne change avant « Enregistrer ». Ensuite l'accueil revient à la prise d'avant, avec son délai s'il court encore, et les unités reviennent dans le stock. Quand il ne reste aucune prise, le lien « Corriger une prise » n'est plus là.
+- [ ] **18. Remettre une prise à la veille.** Juste après minuit, noter une prise, puis « Corriger une prise » et reculer l'heure avant minuit. Toucher ensuite « Hier », au bout de la ligne au-dessus de la frise.
+  Attendu : l'accueil a la même forme avant et après minuit. « hier » s'écrit au-dessus de l'heure, et l'attente compte depuis la nouvelle heure. Une fois enregistrée, la prise est un petit rond pervenche sur la piste d'hier, sans zone hachurée ; le toucher ouvre « Dernière prise ». Tant que la frise montre hier, les petites pastilles ne sont pas là. « Aujourd'hui » les ramène, avec la frise du jour, sans piste.
+- [ ] **19. Plusieurs médicaments.** Avec au moins deux prescriptions « si besoin » actives, en noter une, puis toucher une pastille et l'autre, d'un seul pouce.
+  Attendu : une petite pastille par médicament, trois par ligne, dans l'ordre de la feuille ; « pas avant... » sur deux lignes sous le nom, seulement pour un délai en cours, et rien sous les autres. On ne se trompe pas de pastille, et les libellés se lisent sans se toucher. Un nom long (« Paracétamol ») est entier, en lettres plus étroites. S'il y a « puis Coucher 21h30 » au-dessus, ou « Hier » à droite de « Rien à prendre pour l'instant. », toucher juste sous le lien l'ouvre bien, sans ouvrir la feuille « Si besoin ». « Corriger une prise » ouvre « Dernières prises » avec la dernière prise de chaque médicament déjà pris.
 
 ## À venir
 

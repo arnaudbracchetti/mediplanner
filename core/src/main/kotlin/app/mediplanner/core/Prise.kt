@@ -146,10 +146,10 @@ data class Prises(
     /** Les prises « si besoin » du jour [date], dans l'ordre des heures. */
     fun declareesLe(date: LocalDate): List<PriseDeclaree> = declarees.filter { it.date == date }.sortedBy { it.heureReelle }
 
-    /** La dernière prise « si besoin » de la [ligne], ou de celle qu'elle reprend après un renouvellement ; null si aucune. */
-    fun derniereDeclaree(ligne: LigneId, ordonnances: Ordonnances): PriseDeclaree? {
-        val lignee = ordonnances.lignee(ligne)
-        return declarees.filter { p -> p.prescriptions.any { it.ligne in lignee } }.maxByOrNull { it.heureReelle }
+    /** Où en est le délai de cette [ligne] « si besoin », prises d'avant un renouvellement comprises. */
+    fun situation(ligne: LigneOrdonnance, ordonnances: Ordonnances): SituationSiBesoin {
+        val lignee = ordonnances.lignee(ligne.id)
+        return SituationSiBesoin((ligne.rythme as? Rythme.SiBesoin)?.delai, declarees.filter { it.ligne in lignee }.sortedBy { it.heureReelle })
     }
 
     /** Les prises planifiées du jour [date], dans l'ordre de la journée. */
@@ -339,9 +339,9 @@ data class Prises(
     }
 
     /**
-     * Note une prise « si besoin » à l'heure [maintenant], avec la dose prise de chaque prescription ([doses]) : elles sont
-     * « si besoin » et au traitement des [ordonnances]. Même décompte que [noter], jamais bloqué. Ni intervalle minimum ni
-     * maximum par jour.
+     * Note une prise « si besoin » par prescription de [doses], avec la dose prise, toutes à l'heure [maintenant] : elles sont
+     * « si besoin » et au traitement des [ordonnances]. Même décompte que [noter], jamais bloqué : le délai entre deux
+     * prises informe seulement, et il n'y a pas de maximum par jour.
      */
     fun declarer(
         doses: Map<LigneId, Quantite>,
@@ -353,51 +353,76 @@ data class Prises(
     ): ResultatPrises {
         val permises = ordonnances.siBesoin.map { it.id }.toSet()
         check(doses.keys.all { it in permises }) { "Seule une prescription « si besoin » du traitement se déclare" }
-        val prise = PriseDeclaree(identifiantsDePrises.prise(), maintenant, prescriptionsPrises(doses))
-        val r = decompter(prise.id, prise.prescriptions, stock, maintenant, identifiants)
-        return ResultatPrises(copy(declarees = declarees + prise), listOf(Effet.PriseDeclareeCreee(prise)) + r.effets, r.stock)
+        check(doses.isNotEmpty()) { "Aucune prescription à noter" }
+        check(doses.values.all { it > Quantite.ZERO }) { "Une dose prise n'est jamais nulle" }
+        var suivant = stock
+        val effets = mutableListOf<Effet>()
+        val notees = doses.map { (ligne, dose) ->
+            val prise = PriseDeclaree(identifiantsDePrises.prise(), maintenant, ligne, dose)
+            val decompte = suivant.prendre(ligne, dose, maintenant, identifiants, prise.id)
+            suivant = decompte.stock
+            effets += Effet.PriseDeclareeCreee(prise)
+            effets += decompte.effets
+            prise
+        }
+        return ResultatPrises(copy(declarees = declarees + notees), effets, suivant)
     }
 
     /**
-     * « Enregistrer » pour la prise « si besoin » [id] : sa nouvelle [heure], de [PriseDeclaree.heureReelleMin] à [maintenant],
-     * et la dose de chacune de ses prescriptions, sans en ajouter ni en retirer. Le stock suit comme pour [modifier].
+     * « Enregistrer » dans « Dernières prises » : applique d'un coup les cartes du [brouillon], heures, doses et annulations,
+     * et le stock suit comme pour [modifier], d'après les [mouvements] de ces prises au journal. Toutes les unités retournent
+     * dans leurs boîtes avant le premier décompte : deux prises ont pu prendre dans la même.
      */
-    fun modifierDeclaree(
-        id: PriseId,
-        doses: Map<LigneId, Quantite>,
-        heure: LocalDateTime,
+    fun enregistrer(
+        brouillon: BrouillonDernieresPrises,
         ordonnances: Ordonnances,
         mouvements: List<Mouvement>,
         stock: Stock,
         maintenant: LocalDateTime,
         identifiants: Identifiants,
     ): ResultatPrises {
-        val prise = checkNotNull(declaree(id)) { "Prise inconnue : ${id.valeur}" }
-        check(prise.estModifiable(maintenant)) { "La prise est figée" }
-        check(heure >= prise.heureReelleMin && heure <= maintenant) { "Heure réelle hors bornes : $heure" }
-        check(doses.keys == prise.doses.keys) { "Une prescription ne s'ajoute ni ne se retire" }
-        val modifiee = PriseDeclaree(id, heure, prescriptionsPrises(prise.prescriptions.associate { it.ligne to doses.getValue(it.ligne) }))
-        if (modifiee == prise) return ResultatPrises(this, emptyList(), stock)
-        val suivantes = copy(declarees = declarees.map { if (it.id == id) modifiee else it })
-        val effet = Effet.PriseDeclareeModifiee(modifiee)
-        if (modifiee.prescriptions == prise.prescriptions) return ResultatPrises(suivantes, listOf(effet), stock)
-        val repris = redecompter(id, modifiee.prescriptions, ordonnances, mouvements, stock, maintenant, identifiants)
-        return ResultatPrises(suivantes, listOf(effet) + repris.effets, repris.stock)
+        val corrections = corrections(brouillon, maintenant)
+        val effets = corrections.map { (avant, apres) ->
+            if (apres == null) Effet.PriseSupprimee(avant.id) else Effet.PriseDeclareeModifiee(apres)
+        }.toMutableList<Effet>()
+        val aRendre = corrections.filter { (avant, apres) -> apres?.dose != avant.dose }
+        var suivant = stock
+        fun suivre(r: ResultatStock) {
+            suivant = r.stock
+            effets += r.effets
+        }
+        aRendre.forEach { (avant) -> suivre(suivant.rendre(avant.id, mouvements, maintenant, identifiants)) }
+        aRendre.mapNotNull { it.apres }.forEach { suivre(suivant.prendre(ordonnances.repriseDe(it.ligne), it.dose, maintenant, identifiants, it.id)) }
+        return ResultatPrises(corrigees(corrections), effets, suivant)
     }
 
-    /** « Annuler » pour la prise « si besoin » [id] : elle disparaît et ses unités retournent dans leurs boîtes. Refusé une fois figée. */
-    fun annulerDeclaree(id: PriseId, mouvements: List<Mouvement>, stock: Stock, maintenant: LocalDateTime, identifiants: Identifiants): ResultatPrises {
-        val prise = checkNotNull(declaree(id)) { "Prise inconnue : ${id.valeur}" }
-        check(prise.estModifiable(maintenant)) { "La prise est figée" }
-        val rendu = stock.rendre(id, mouvements, maintenant, identifiants)
-        return ResultatPrises(copy(declarees = declarees - prise), listOf(Effet.PriseSupprimee(id)) + rendu.effets, rendu.stock)
+    /** Ces prises une fois le [brouillon] de « Dernières prises » enregistré : ce que la feuille annonce avant de l'écrire. */
+    fun corrigees(brouillon: BrouillonDernieresPrises, maintenant: LocalDateTime): Prises = corrigees(corrections(brouillon, maintenant))
+
+    private fun corrigees(corrections: List<Correction>): Prises {
+        val parPrise = corrections.associateBy { it.avant.id }
+        return copy(declarees = declarees.mapNotNull { p -> parPrise[p.id].let { if (it == null) p else it.apres } })
     }
 
-    private fun prescriptionsPrises(doses: Map<LigneId, Quantite>): List<PrescriptionDePrise> {
-        check(doses.isNotEmpty()) { "Une prise « si besoin » a au moins une prescription" }
-        check(doses.values.all { it > Quantite.ZERO }) { "Une dose prise n'est jamais nulle" }
-        return doses.map { (ligne, dose) -> PrescriptionDePrise(ligne, dose, EtatPrescription.PRISE) }
-    }
+    /** Une prise « si besoin » telle que notée, et telle que sa carte la corrige ; [apres] null si elle est annulée. */
+    private data class Correction(val avant: PriseDeclaree, val apres: PriseDeclaree?)
+
+    /**
+     * Ce que le [brouillon] change. Une heure réglée va de [PriseDeclaree.heureReelleMin] à [maintenant]. Une carte laissée
+     * telle quelle ne change rien ; une prise disparue ou figée depuis l'ouverture de la feuille n'est pas touchée, et
+     * n'empêche pas les autres.
+     */
+    private fun corrections(brouillon: BrouillonDernieresPrises, maintenant: LocalDateTime): List<Correction> =
+        brouillon.cartes.filter { it.changee }.mapNotNull { carte ->
+            val prise = declaree(carte.prise.id)
+            // avant la veille de la prise, l'horloge du téléphone a reculé : plus aucune heure n'est possible
+            if (prise == null || !prise.estModifiable(maintenant) || maintenant < carte.heureMin) return@mapNotNull null
+            if (carte.annulee) return@mapNotNull Correction(prise, null)
+            val heure = minOf(carte.heure, maintenant)
+            check(heure >= prise.heureReelleMin) { "Heure réelle hors bornes : $heure" }
+            check(carte.dose > Quantite.ZERO) { "Une dose prise n'est jamais nulle" }
+            Correction(prise, prise.copy(heureReelle = heure, dose = carte.dose)).takeIf { it.apres != prise }
+        }
 
     /** Décompte du [stock] la dose de chacune des [prescriptions] prises de la [prise]. */
     private fun decompter(prise: PriseId, prescriptions: List<PrescriptionDePrise>, stock: Stock, maintenant: LocalDateTime, identifiants: Identifiants): ResultatStock {

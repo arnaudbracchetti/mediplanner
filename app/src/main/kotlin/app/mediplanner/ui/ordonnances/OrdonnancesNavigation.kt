@@ -240,6 +240,8 @@ private fun <P : ParcoursLigne<P>> EtapeLigne(
                 onPlusParPrise = { modifier { it.plusParPrise() } },
                 onMoinsParPrise = { modifier { it.moinsParPrise() } },
                 onChoisirParPrise = { q -> modifier { it.choisirParPrise(q) } },
+                onPlusDelai = { modifier { it.plusDelai() } },
+                onMoinsDelai = { modifier { it.moinsDelai() } },
                 onSeuil = { t -> modifier { it.avecSeuilMinimum(t) } },
                 onUniteSeuil = { u -> modifier { it.avecUniteSeuil(u) } },
             ),

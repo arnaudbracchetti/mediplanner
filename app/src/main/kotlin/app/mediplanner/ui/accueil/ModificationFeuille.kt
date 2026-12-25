@@ -25,7 +25,6 @@ import app.mediplanner.ui.composants.FeuilleDuBas
 import app.mediplanner.ui.composants.Rond
 import app.mediplanner.ui.composants.Texte
 import app.mediplanner.ui.composants.Tuiles
-import app.mediplanner.ui.composants.TuilesDose
 import app.mediplanner.ui.theme.Coins
 import app.mediplanner.ui.theme.Couleurs
 import app.mediplanner.ui.theme.Ombre
@@ -40,8 +39,6 @@ class GestesModification(
     val onEnregistrer: () -> Unit,
     val onAnnuler: () -> Unit,
     val onFermer: () -> Unit,
-    val onMoinsDose: (LigneId) -> Unit = {},
-    val onPlusDose: (LigneId) -> Unit = {},
 )
 
 /**
@@ -66,11 +63,7 @@ fun ModificationFeuille(etat: ModificationEtat, gestes: GestesModification) {
         ReglageHeure(saisie, gestes, Modifier.padding(top = 12.dp))
         // le trait rouge et l'ombre débordent des tuiles, et la colonne qui défile les rognerait
         val place = Modifier.padding(top = 14.dp, start = 6.dp, end = 6.dp)
-        if (saisie.doses.isEmpty()) {
-            Tuiles(saisie.tuiles, saisie.descriptionTuiles, actives = true, onBasculer = gestes.onBasculer, modifier = place, compactes = true)
-        } else {
-            TuilesDose(saisie.doses, saisie.descriptionTuiles, onBasculer = null, gestes.onMoinsDose, gestes.onPlusDose, place)
-        }
+        Tuiles(saisie.tuiles, saisie.descriptionTuiles, actives = true, onBasculer = gestes.onBasculer, modifier = place, compactes = true)
         BoutonEncre("Enregistrer", gestes.onEnregistrer, Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp))
         if (saisie.annulable) {
             BoutonLien(

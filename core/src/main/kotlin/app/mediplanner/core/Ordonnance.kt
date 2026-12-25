@@ -93,10 +93,10 @@ sealed interface Effet {
     /** L'heure, l'heure réelle et les prescriptions d'une prise sont remplacées. */
     data class PriseModifiee(val prise: Prise) : Effet
 
-    /** Une prise « si besoin » est notée, avec ses prescriptions. */
+    /** Une prise « si besoin » est notée. */
     data class PriseDeclareeCreee(val prise: PriseDeclaree) : Effet
 
-    /** L'heure réelle et les doses d'une prise « si besoin » sont remplacées. */
+    /** L'heure réelle et la dose d'une prise « si besoin » sont remplacées. */
     data class PriseDeclareeModifiee(val prise: PriseDeclaree) : Effet
 
     /** La prise disparaît avec ses prescriptions. */
@@ -151,7 +151,7 @@ data class Ordonnances(val liste: List<Ordonnance>) {
     }
 
     /** La ligne du [traitement] qui a repris la ligne [id] après un renouvellement, et ses boîtes avec ; [id] elle-même sinon. */
-    internal fun repriseDe(id: LigneId): LigneId = traitement.firstOrNull { id in lignee(it.id) }?.id ?: id
+    fun repriseDe(id: LigneId): LigneId = traitement.firstOrNull { id in lignee(it.id) }?.id ?: id
 
     fun ordonnance(id: OrdonnanceId): Ordonnance? = liste.firstOrNull { it.id == id }
 

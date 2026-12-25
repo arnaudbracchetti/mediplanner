@@ -156,6 +156,8 @@ interface ParcoursLigne<P : ParcoursLigne<P>> {
     fun plusParPrise(): P = surLigne { it.plusParPrise() }
     fun moinsParPrise(): P = surLigne { it.moinsParPrise() }
     fun choisirParPrise(valeur: Quantite): P = surLigne { it.choisirParPrise(valeur) }
+    fun plusDelai(): P = surLigne { it.plusDelai() }
+    fun moinsDelai(): P = surLigne { it.moinsDelai() }
 
     /** Le seuil minimum tapé : seuls les chiffres comptent, au plus quatre ; vide, pas de seuil. */
     fun avecSeuilMinimum(texte: String): P = surLigne { it.avecSeuilMinimum(texte.filter(Char::isDigit).take(4).toIntOrNull()) }

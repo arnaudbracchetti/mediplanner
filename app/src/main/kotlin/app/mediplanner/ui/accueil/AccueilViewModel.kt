@@ -4,7 +4,7 @@ import android.database.SQLException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.mediplanner.core.BaseMedicaments
-import app.mediplanner.core.BrouillonDeModification
+import app.mediplanner.core.BrouillonDernieresPrises
 import app.mediplanner.core.BrouillonPrise
 import app.mediplanner.core.BrouillonPriseDeclaree
 import app.mediplanner.core.BrouillonSiBesoin
@@ -74,10 +74,11 @@ class AccueilViewModel(
     /** Le jour choisi pour la frise, ou null pour aujourd'hui. Passé minuit, le choix ne tient plus : retour à aujourd'hui. */
     private val jourFrise = MutableStateFlow<JourFrise?>(null)
     private val _confirmation = MutableStateFlow<String?>(null)
-    private val brouillon = MutableStateFlow<BrouillonDeModification?>(null)
+    private val brouillon = MutableStateFlow<BrouillonPrise?>(null)
+    private val brouillonDernieresPrises = MutableStateFlow<BrouillonDernieresPrises?>(null)
     private val brouillonSiBesoin = MutableStateFlow<BrouillonSiBesoin?>(null)
-    /** La prise dont parle [confirmation], que son « Modifier » ouvre. */
-    private var derniereNotee: PriseId? = null
+    /** Les prises dont parle [confirmation], que son « Modifier » ouvre. */
+    private var dernieresNotees: List<PriseId> = emptyList()
     /** La prise demandée par l'appui sur sa notification, ouverte à la prochaine lecture. */
     private var aOuvrir: PriseId? = null
     private var masquage: Job? = null
@@ -97,7 +98,12 @@ class AccueilViewModel(
         if (l == null || b == null) null else modificationEtat(b, l.ordonnances, l::produit, m)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** La liste « Si besoin » ouverte par-dessus l'accueil, null sinon. */
+    /** La feuille « Dernières prises » ouverte par-dessus l'accueil, null sinon. */
+    val dernieresPrises: StateFlow<DernieresPrisesEtat?> = combine(lecture, brouillonDernieresPrises, maintenant) { l, b, m ->
+        if (l == null || b == null) null else dernieresPrisesEtat(b, l.prises, l.ordonnances, l::produit, m)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** La feuille « Si besoin » ouverte par-dessus l'accueil, null sinon. */
     val siBesoin: StateFlow<SiBesoinEtat?> = combine(lecture, brouillonSiBesoin, maintenant) { l, b, m ->
         if (l == null || b == null) null else siBesoinEtat(b, l.prises, l.ordonnances, l::produit, m)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -157,6 +163,7 @@ class AccueilViewModel(
 
     private fun montrer(prise: PriseId) {
         brouillon.value = null
+        brouillonDernieresPrises.value = null
         brouillonSiBesoin.value = null
         choisir(prise)
         ouvrirModification(prise)
@@ -212,13 +219,13 @@ class AccueilViewModel(
         decochees.value -= id
         choisie.value = null
         maintenant.value = a
-        confirmer(id, messageConfirmation(r.prises.prise(id)!!, l.ordonnances))
+        confirmer(listOf(id), messageConfirmation(r.prises.prise(id)!!, l.ordonnances))
         ecrire(r.effets)
     }
 
-    /** Montre le [message] sur la [prise] qu'on vient de noter, quelques secondes, avec « Modifier ». */
-    private fun confirmer(prise: PriseId, message: String) {
-        derniereNotee = prise
+    /** Montre le [message] sur les [prises] qu'on vient de noter, quelques secondes, avec « Modifier ». */
+    private fun confirmer(prises: List<PriseId>, message: String) {
+        dernieresNotees = prises
         _confirmation.value = message
         masquage?.cancel()
         masquage = viewModelScope.launch {
@@ -227,11 +234,14 @@ class AccueilViewModel(
         }
     }
 
-    /** « + Si besoin » : ouvre la liste, rien de coché, chaque dose à la dose prescrite. */
-    fun ouvrirSiBesoin() {
+    /** Une petite pastille touchée : ouvre la liste, chaque dose à la dose prescrite, [cochee] déjà cochée. */
+    fun ouvrirSiBesoin(cochee: LigneId) {
         maintenant.value = horloge()
-        brouillonSiBesoin.value = BrouillonSiBesoin()
+        brouillonSiBesoin.value = BrouillonSiBesoin(setOf(cochee))
     }
+
+    /** Une petite pastille maintenue : note cette [ligne] tout de suite, à la dose prescrite, délai passé ou non. La prise affichée ne bouge pas. */
+    fun noterPetitePastille(ligne: LigneId) = declarer(BrouillonSiBesoin(setOf(ligne)))
 
     fun fermerSiBesoin() {
         brouillonSiBesoin.value = null
@@ -239,25 +249,27 @@ class AccueilViewModel(
 
     fun basculerSiBesoin(ligne: LigneId) = brouillonSiBesoin.update { it?.basculer(ligne) }
 
-    fun moinsSiBesoin(ligne: LigneId) = surLigne(ligne) { l -> brouillonSiBesoin.update { it?.moins(l) } }
+    fun moinsSiBesoin(ligne: LigneId) = brouillonSiBesoin.update { b -> ligne(ligne)?.let { b?.moins(it) } ?: b }
 
-    fun plusSiBesoin(ligne: LigneId) = surLigne(ligne) { l -> brouillonSiBesoin.update { it?.plus(l) } }
+    fun plusSiBesoin(ligne: LigneId) = brouillonSiBesoin.update { b -> ligne(ligne)?.let { b?.plus(it) } ?: b }
 
-    private fun surLigne(id: LigneId, action: (LigneOrdonnance) -> Unit) {
-        lecture.value?.ordonnances?.liste?.flatMap { it.lignes }?.firstOrNull { it.id == id }?.let(action)
+    private fun ligne(id: LigneId): LigneOrdonnance? = lecture.value?.ordonnances?.liste?.flatMap { it.lignes }?.firstOrNull { it.id == id }
+
+    /** Note une prise par prescription « si besoin » cochée, toutes à l'heure actuelle ; leur dose est décomptée comme pour [noter]. */
+    fun noterCochees() {
+        brouillonSiBesoin.value?.let(::declarer)
     }
 
-    /** Note la prise des prescriptions « si besoin » cochées, à l'heure actuelle ; leur dose est décomptée comme pour [noter]. */
-    fun noterSiBesoin() {
+    private fun declarer(brouillon: BrouillonSiBesoin) {
         val l = lecture.value ?: return
-        val doses = brouillonSiBesoin.value?.choisies(l.ordonnances)?.takeIf { it.isNotEmpty() } ?: return
+        val doses = brouillon.choisies(l.ordonnances).takeIf { it.isNotEmpty() } ?: return
         val a = horloge()
         val r = l.prises.declarer(doses, l.ordonnances, l.stock, a, IdentifiantsAleatoires, IdentifiantsAleatoires)
         publier(l, r)
         brouillonSiBesoin.value = null
         maintenant.value = a
-        val prise = r.prises.declarees.last()
-        confirmer(prise.id, messageConfirmation(prise, l.ordonnances))
+        val notees = r.effets.filterIsInstance<Effet.PriseDeclareeCreee>().map { it.prise }
+        confirmer(notees.map { it.id }, messageConfirmation(notees, l.ordonnances))
         ecrire(r.effets)
     }
 
@@ -285,22 +297,42 @@ class AccueilViewModel(
         lecture.value = l.copy(prises = l.prises.annonceFaite().prises)
     }
 
-    /** « Modifier » de la snackbar : ouvre la feuille de la prise qu'on vient de noter. */
+    /** « Modifier » de la snackbar : ouvre la feuille de la prise qu'on vient de noter, ou des prises « si besoin » notées ensemble. */
     fun ouvrirModificationNotee() {
-        derniereNotee?.let(::ouvrirModification)
+        val notees = dernieresNotees
+        if (notees.size == 1) ouvrirModification(notees.single()) else ouvrirDernieresPrises(notees)
     }
 
-    /** Ouvre la feuille « Modifier » d'une [prise] réglée ou manquée, ou « si besoin », touchée sur l'accueil ou dans la frise ; figée, elle le dit. */
+    /**
+     * Ouvre la feuille « Modifier » d'une [prise] planifiée, réglée ou manquée, ou « Dernières prises » sur une prise « si
+     * besoin », touchée dans la frise d'un jour passé ; figée, elle le dit.
+     */
     fun ouvrirModification(prise: PriseId) {
+        val prises = lecture.value?.prises ?: return
+        if (prises.declaree(prise) != null) return ouvrirDernieresPrises(listOf(prise))
         val a = horloge()
         maintenant.value = a
-        val prises = lecture.value?.prises ?: return
-        val b = prises.declaree(prise)?.let(BrouillonPriseDeclaree::de)
-            ?: prises.prise(prise)?.takeIf { !it.enAttente(a) }?.let { BrouillonPrise.de(it, a) }
-            ?: return
+        val b = prises.prise(prise)?.takeIf { !it.enAttente(a) }?.let { BrouillonPrise.de(it, a) } ?: return
+        fermerConfirmation()
+        brouillon.value = b
+    }
+
+    /**
+     * Ouvre « Dernières prises » sur ces prises « si besoin », une carte chacune, de jours différents ou non. Par « Corriger
+     * une prise », elle remplace la feuille « Si besoin » : ce qui y était coché est oublié.
+     */
+    fun ouvrirDernieresPrises(prises: List<PriseId>) {
+        val declarees = lecture.value?.prises?.let { p -> prises.mapNotNull(p::declaree) }.orEmpty()
+        if (declarees.isEmpty()) return
+        maintenant.value = horloge()
+        fermerConfirmation()
+        brouillonSiBesoin.value = null
+        brouillonDernieresPrises.value = BrouillonDernieresPrises(declarees.map(BrouillonPriseDeclaree::de))
+    }
+
+    private fun fermerConfirmation() {
         masquage?.cancel()
         _confirmation.value = null
-        brouillon.value = b
     }
 
     fun fermerModification() {
@@ -314,40 +346,74 @@ class AccueilViewModel(
         brouillon.update { it?.plusTard(maintenant.value) }
     }
 
-    fun basculerModification(ligne: LigneId) = brouillon.update { if (it is BrouillonPrise) it.basculer(ligne) else it }
+    fun basculerModification(ligne: LigneId) = brouillon.update { it?.basculer(ligne) }
 
-    fun moinsDose(ligne: LigneId) = surLigne(ligne) { l -> brouillon.update { if (it is BrouillonPriseDeclaree) it.moins(l) else it } }
+    /** « Enregistrer » : la prise prend l'heure et les médicaments de la feuille, et le stock suit. */
+    fun enregistrerModification() = corrigerPrise { b, (prises, ordonnances), mouvements, stock, a ->
+        prises.modifier(b.id, b.nonPrises, minOf(b.heure, a), ordonnances, mouvements, stock, a, IdentifiantsAleatoires)
+    }
 
-    fun plusDose(ligne: LigneId) = surLigne(ligne) { l -> brouillon.update { if (it is BrouillonPriseDeclaree) it.plus(l) else it } }
+    /** « Annuler la prise » : elle redevient à venir, en retard ou manquée ; ses unités retournent dans leurs boîtes. */
+    fun annulerPrise() = corrigerPrise { b, (prises), mouvements, stock, a -> prises.annuler(b.id, mouvements, stock, a, IdentifiantsAleatoires) }
 
-    /** « Enregistrer » : la prise prend l'heure et les médicaments (ou les doses) de la feuille, et le stock suit. */
-    fun enregistrerModification() = corriger { b, (prises, ordonnances), mouvements, stock, a ->
-        val heure = minOf(b.heure, a)
-        when (b) {
-            is BrouillonPrise -> prises.modifier(b.id, b.nonPrises, heure, ordonnances, mouvements, stock, a, IdentifiantsAleatoires)
-            is BrouillonPriseDeclaree -> prises.modifierDeclaree(b.id, b.doses, heure, ordonnances, mouvements, stock, a, IdentifiantsAleatoires)
+    /**
+     * Ferme la feuille « Modifier » et applique la [commande]. Une prise figée pendant que la feuille était ouverte n'est pas
+     * touchée : la feuille reste et le dit.
+     */
+    private fun corrigerPrise(commande: (BrouillonPrise, Lecture, List<Mouvement>, Stock, LocalDateTime) -> ResultatPrises) {
+        val b = brouillon.value ?: return
+        val a = horloge()
+        maintenant.value = a
+        if (!b.prise.estModifiable(a)) return
+        brouillon.value = null
+        corriger(listOf(b.id)) { l, mouvements, stock ->
+            // disparue, ou de nouveau en attente parce que l'horloge du téléphone a reculé : rien à corriger
+            if (l.prises.prise(b.id)?.enAttente(a) == false) commande(b, l, mouvements, stock, a) else null
         }
     }
 
-    /** « Annuler la prise » : elle redevient à venir, en retard ou manquée, ou disparaît si elle était « si besoin » ; ses unités retournent dans leurs boîtes. */
-    fun annulerPrise() = corriger { b, (prises), mouvements, stock, a ->
-        when (b) {
-            is BrouillonPrise -> prises.annuler(b.id, mouvements, stock, a, IdentifiantsAleatoires)
-            is BrouillonPriseDeclaree -> prises.annulerDeclaree(b.id, mouvements, stock, a, IdentifiantsAleatoires)
+    fun fermerDernieresPrises() {
+        brouillonDernieresPrises.value = null
+    }
+
+    fun plusTotSiBesoin(prise: PriseId) = surCarte(prise) { it.plusTot() }
+
+    fun plusTardSiBesoin(prise: PriseId) {
+        maintenant.value = horloge()
+        surCarte(prise) { it.plusTard(maintenant.value) }
+    }
+
+    fun moinsDose(prise: PriseId) = surCarte(prise) { b -> ligne(b.prise.ligne)?.let(b::moins) ?: b }
+
+    fun plusDose(prise: PriseId) = surCarte(prise) { b -> ligne(b.prise.ligne)?.let(b::plus) ?: b }
+
+    /** « Supprimer » sur une carte, puis « Garder » : rien n'est supprimé avant [enregistrerDernieresPrises]. */
+    fun basculerAnnulation(prise: PriseId) = surCarte(prise) { it.basculerAnnulation() }
+
+    private fun surCarte(prise: PriseId, action: (BrouillonPriseDeclaree) -> BrouillonPriseDeclaree) =
+        brouillonDernieresPrises.update { it?.surCarte(prise, action) }
+
+    /**
+     * « Enregistrer » dans « Dernières prises » : heures, doses et annulations d'un coup, et le stock suit. Une prise figée
+     * entre-temps n'est pas touchée ; si elles le sont toutes, la feuille reste et le dit.
+     */
+    fun enregistrerDernieresPrises() {
+        val b = brouillonDernieresPrises.value ?: return
+        val a = horloge()
+        maintenant.value = a
+        if (!b.estModifiable(a)) return
+        brouillonDernieresPrises.value = null
+        corriger(b.cartes.map { it.prise.id }) { l, mouvements, stock ->
+            l.prises.enregistrer(b, l.ordonnances, mouvements, stock, a, IdentifiantsAleatoires)
         }
     }
 
     /**
-     * Ferme la feuille et applique la [commande] au stock et au journal de la prise relus en base, une fois les écritures en
-     * cours finies. Une prise figée pendant que la feuille était ouverte n'est pas touchée : la feuille reste et le dit.
-     * L'accueil se relit ensuite : une prise annulée avant l'heure suit les changements de traitement faits entre-temps.
+     * Applique la [commande] au stock et au journal de ces [prises] relus en base, une fois les écritures en cours finies ;
+     * null : rien à corriger. L'accueil se relit ensuite : une prise annulée avant l'heure suit les changements de traitement
+     * faits entre-temps.
      */
-    private fun corriger(commande: (BrouillonDeModification, Lecture, List<Mouvement>, Stock, LocalDateTime) -> ResultatPrises) {
-        val b = brouillon.value ?: return
-        val a = horloge()
-        maintenant.value = a
-        if (!b.estModifiable(a)) return
-        brouillon.value = null
+    private fun corriger(prises: List<PriseId>, commande: (Lecture, List<Mouvement>, Stock) -> ResultatPrises?) {
         viewModelScope.launch {
             try {
                 var attendue: Job?
@@ -355,18 +421,12 @@ class AccueilViewModel(
                 do {
                     attendue = ecriture
                     attendue?.join()
-                    lu = withContext(Dispatchers.IO) { stock.mouvementsDeLaPrise(b.id) to stock.lireStock() }
+                    lu = withContext(Dispatchers.IO) { prises.flatMap(stock::mouvementsDeLaPrise) to stock.lireStock() }
                     // une autre prise notée pendant la lecture : on relit, pour ne pas écraser son décompte
                 } while (ecriture !== attendue)
                 val (mouvements, enStock) = lu
                 val l = lecture.value ?: return@launch
-                // disparue, ou de nouveau en attente parce que l'horloge du téléphone a reculé : rien à corriger
-                val aCorriger = when (b) {
-                    is BrouillonPrise -> l.prises.prise(b.id)?.enAttente(a) == false
-                    is BrouillonPriseDeclaree -> l.prises.declaree(b.id) != null && a >= b.heureMin
-                }
-                if (!aCorriger) return@launch
-                val r = commande(b, l, mouvements, enStock, a)
+                val r = commande(l, mouvements, enStock) ?: return@launch
                 publier(l, r)
                 if (r.effets.isNotEmpty()) ecrire(r.effets)
             } catch (e: SQLException) {

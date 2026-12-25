@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -849,13 +850,15 @@ private val SauvegardeFeuille = Saver<FeuillePosologie?, String>(
     },
 )
 
-/** Ce que l'écran de posologie fait de chaque toucher sur le rythme et le compteur par prise. */
+/** Ce que l'écran de posologie fait de chaque toucher sur le rythme et les compteurs du si besoin. */
 class ActionsRythme(
     val onRythme: (ChoixRythme) -> Unit,
     val onJour: (DayOfWeek) -> Unit,
     val onPlusParPrise: () -> Unit,
     val onMoinsParPrise: () -> Unit,
     val onChoisirParPrise: (Quantite) -> Unit,
+    val onPlusDelai: () -> Unit,
+    val onMoinsDelai: () -> Unit,
     val onSeuil: (String) -> Unit,
     val onUniteSeuil: (UniteSeuil) -> Unit,
 )
@@ -863,7 +866,7 @@ class ActionsRythme(
 /**
  * Écran de posologie d'une ligne, variante « A repliée » (#7) : il tient sans défiler sur 360 × 780.
  * [choixFin] donne la feuille du choix fin d'un moment, ou du compteur par prise pour null ; [feuilleInitiale] sert aux captures.
- * Le rythme se replie dans une pilule ; en si besoin, un compteur unique remplace les 4 colonnes.
+ * Le rythme se replie dans une pilule ; en si besoin, les compteurs « par prise » et « espacer d'au moins » remplacent les 4 colonnes.
  */
 @Composable
 fun PosologieEcran(
@@ -903,6 +906,7 @@ fun PosologieEcran(
             }
             if (etat.siBesoin) {
                 CompteurParPrise(etat.parPrise, rythme.onPlusParPrise, rythme.onMoinsParPrise, onValeur = { feuille = FeuillePosologie.ChoixFin(null) })
+                etat.delai?.let { DelaiEntrePrisesChamp(it, rythme.onPlusDelai, rythme.onMoinsDelai) }
                 etat.seuil?.let { SeuilMinimumChamps(it, rythme.onSeuil, rythme.onUniteSeuil) }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -984,34 +988,68 @@ private fun SeuilMinimumChamps(seuil: SeuilEtat, onSeuil: (String) -> Unit, onUn
     }
 }
 
-/** Le compteur unique d'une ligne si besoin : −, valeur, +, sans heure. Citron quand la dose n'est pas nulle. */
+/** Le délai facultatif entre deux prises d'un « si besoin ». L'appli n'en propose pas : elle dit où le trouver. */
 @Composable
-private fun CompteurParPrise(compteur: CompteurDose, onPlus: () -> Unit, onMoins: () -> Unit, onValeur: () -> Unit) {
+private fun DelaiEntrePrisesChamp(delai: CompteurSiBesoin, onPlus: () -> Unit, onMoins: () -> Unit) {
+    Compteur(
+        "Espacer d'au moins", delai, "Une heure de plus entre deux prises", "Une heure de moins entre deux prises", onPlus, onMoins,
+        Modifier.padding(top = 12.dp), graine = 12,
+    )
+    Texte("Recopie le délai écrit sur l'ordonnance. S'il n'y en a pas, demande à ton pharmacien.", Typo.handSm, Modifier.padding(top = 10.dp))
+}
+
+/** La dose par prise d'une ligne si besoin. Citron quand elle n'est pas nulle ; toucher la valeur ouvre le choix fin. */
+@Composable
+private fun CompteurParPrise(compteur: CompteurSiBesoin, onPlus: () -> Unit, onMoins: () -> Unit, onValeur: () -> Unit) {
+    Compteur(
+        "Par prise", compteur, "Plus par prise", "Moins par prise", onPlus, onMoins,
+        fond = if (compteur.active) Couleurs.Citron else Couleurs.Blanc,
+        opacite = if (compteur.active) 1f else .4f,
+        valeur = Modifier.clickable(role = Role.Button, onClickLabel = "Choisir la dose", onClick = onValeur),
+        graine = 11,
+    )
+}
+
+/** Un compteur d'une ligne si besoin : −, valeur, +, sous son [titre]. [opacite] et [valeur] s'appliquent à la valeur. */
+@Composable
+private fun Compteur(
+    titre: String,
+    compteur: CompteurSiBesoin,
+    plus: String,
+    moins: String,
+    onPlus: () -> Unit,
+    onMoins: () -> Unit,
+    modifier: Modifier = Modifier,
+    fond: Color = Couleurs.Blanc,
+    opacite: Float = 1f,
+    valeur: Modifier = Modifier,
+    graine: Int,
+) {
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .encre(if (compteur.active) Couleurs.Citron else Couleurs.Blanc, Coins.Carte, Ombre.Petite, graine = 11)
+            .encre(fond, Coins.Carte, Ombre.Petite, graine = graine)
             .padding(vertical = 10.dp, horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Texte("Par prise", Typo.caption)
+        Texte(titre, Typo.caption)
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            BoutonRond(R.drawable.ic_minus, "Moins par prise", compteur.moinsActif, onMoins)
+            BoutonRond(R.drawable.ic_minus, moins, compteur.moinsActif, onMoins)
             Box(
                 Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
-                    .clickable(role = Role.Button, onClickLabel = "Choisir la dose", onClick = onValeur)
-                    .semantics { contentDescription = compteur.description },
+                    .then(valeur)
+                    .semantics(mergeDescendants = true) { contentDescription = compteur.description },
                 contentAlignment = Alignment.Center,
             ) {
-                Texte(compteur.valeur, Typo.handLg.copy(color = Couleurs.Encre.copy(alpha = if (compteur.active) 1f else .4f)))
+                Texte(compteur.valeur, Typo.handLg.copy(color = Couleurs.Encre.copy(alpha = opacite)))
             }
-            BoutonRond(R.drawable.ic_plus, "Plus par prise", compteur.plusActif, onPlus)
+            BoutonRond(R.drawable.ic_plus, plus, compteur.plusActif, onPlus)
         }
     }
 }

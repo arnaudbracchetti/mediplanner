@@ -27,13 +27,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import app.mediplanner.R
 import app.mediplanner.ui.accueil.Etiquette
 import app.mediplanner.ui.theme.Coins
@@ -43,26 +47,34 @@ import app.mediplanner.ui.theme.Typo
 import app.mediplanner.ui.theme.anneauFocus
 import app.mediplanner.ui.theme.encre
 
-/** Étiquette d'état manuscrite : corail pour le retard, menthe pour "pris". */
+/**
+ * Étiquette d'état manuscrite : corail pour le retard, menthe pour "pris". « dans 3 h 30 » s'écrit sans cadre : rien à rattraper.
+ * [serree] : à côté du moment, sur l'accueil, où la place manque ; « pris à 22h45 », le plus long, y passe au plus petit texte.
+ */
 @Composable
-fun EtiquetteEtat(etiquette: Etiquette, modifier: Modifier = Modifier) {
-    val (texte, fond) = when (etiquette) {
+fun EtiquetteEtat(etiquette: Etiquette, modifier: Modifier = Modifier, serree: Boolean = false) {
+    val reduite = Typo.handTag.copy(fontSize = Typo.label.fontSize)
+    val a = when (etiquette) {
         Etiquette.Aucune -> return
-        is Etiquette.Retard -> etiquette.texte to Couleurs.Corail
-        is Etiquette.Pris -> etiquette.texte to Couleurs.Menthe
-        is Etiquette.Neutre -> etiquette.texte to Couleurs.Papier
-        is Etiquette.Avance -> etiquette.texte to Couleurs.Blanc
+        is Etiquette.Retard -> AllureEtiquette(etiquette.texte, Couleurs.Corail, reduite)
+        is Etiquette.Neutre -> AllureEtiquette(etiquette.texte, Couleurs.Papier, reduite)
+        is Etiquette.Avance -> AllureEtiquette(etiquette.texte, null, Typo.handXs.copy(fontSize = Typo.label.fontSize))
+        is Etiquette.Pris ->
+            AllureEtiquette(etiquette.texte, Couleurs.Menthe, Typo.handXs.copy(fontWeight = FontWeight(600), letterSpacing = (-0.03).em), margeSerree = 4.dp)
     }
     Texte(
-        texte,
-        Typo.handTag,
+        a.texte,
+        if (serree) a.styleSerre else Typo.handTag,
         maxLignes = 1,
-        modifier = modifier
-            .background(fond, FormeEtiquette)
+        modifier = if (a.fond == null) modifier else modifier
+            .background(a.fond, FormeEtiquette)
             .border(2.dp, Couleurs.Encre, FormeEtiquette)
-            .padding(horizontal = 9.dp, vertical = 1.dp),
+            .padding(horizontal = if (serree) a.margeSerree else 9.dp, vertical = 1.dp),
     )
 }
+
+/** Ce qui change d'une étiquette à l'autre ; sans [fond], pas de cadre. */
+private class AllureEtiquette(val texte: String, val fond: Color?, val styleSerre: TextStyle, val margeSerree: Dp = 6.dp)
 
 /**
  * Autocollant rose d'une ordonnance qui expire (DESIGN.md, sticker-ordonnance) : icône ordonnance,

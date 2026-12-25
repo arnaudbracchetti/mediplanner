@@ -1,8 +1,8 @@
 package app.mediplanner.ui.accueil
 
 import app.mediplanner.core.Aspect
+import app.mediplanner.core.DelaiEntrePrises
 import app.mediplanner.core.Duree
-import app.mediplanner.core.EtatPrescription
 import app.mediplanner.core.Forme
 import app.mediplanner.core.HeuresReglees
 import app.mediplanner.core.Identifiants
@@ -15,7 +15,6 @@ import app.mediplanner.core.Ordonnance
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
-import app.mediplanner.core.PrescriptionDePrise
 import app.mediplanner.core.PriseDeclaree
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
@@ -58,6 +57,12 @@ object ExemplePrises {
 
     val DOLIPRANE = LigneId("doliprane")
     val SPASFON = LigneId("spasfon")
+    val IBUPROFENE = LigneId("ibuprofene")
+    val GAVISCON = LigneId("gaviscon")
+    val TIORFAN = LigneId("tiorfan")
+
+    /** Les cinq « si besoin » du prototype, dans l'ordre de la feuille : à donner à [avecDelais]. */
+    val CINQ = listOf(DOLIPRANE, IBUPROFENE, SPASFON, GAVISCON, TIORFAN)
 
     private val UN = Quantite.unites(1)
 
@@ -80,20 +85,38 @@ object ExemplePrises {
         ),
     )
 
-    /** Les mêmes, avec une ordonnance de Doliprane et de Spasfon « si besoin » : active, sauf autre [statut]. */
-    fun avecSiBesoin(statut: StatutOrdonnance = StatutOrdonnance.ACTIVE, retireeLe: LocalDate? = null) = Ordonnances(
+    /** Les mêmes, avec une ordonnance de Doliprane et de Spasfon « si besoin » : active, sauf autre [statut]. [seulement] : comme pour [avecDelais]. */
+    fun avecSiBesoin(
+        statut: StatutOrdonnance = StatutOrdonnance.ACTIVE, retireeLe: LocalDate? = null, seulement: Set<LigneId> = setOf(DOLIPRANE, SPASFON),
+    ) = Ordonnances(
         ordonnances.liste + Ordonnance(
             OrdonnanceId("o2"), LocalDate(2026, 12, 1), "Dr Martin", Nature.Ponctuelle(null), statut,
             listOf(
                 LigneOrdonnance(DOLIPRANE, "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN), retireeLe = retireeLe),
                 LigneOrdonnance(SPASFON, "Spasfon 80 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(2)), retireeLe = retireeLe),
-            ),
+            ).filter { it.id in seulement },
         ),
     )
 
-    /** Une prise « si besoin », d'un Doliprane sauf autres [doses]. */
-    fun declaree(id: String, quand: LocalDateTime, vararg doses: Pair<LigneId, Quantite> = arrayOf(DOLIPRANE to UN)) =
-        PriseDeclaree(PriseId(id), quand, doses.map { (ligne, dose) -> PrescriptionDePrise(ligne, dose, EtatPrescription.PRISE) })
+    /**
+     * Trois « si besoin » : Doliprane espacé de 6 h, Ibuprofène de 8 h, Spasfon sans délai. Des délais d'exemple, pas des consignes.
+     * [seulement] : ceux du traitement, ces trois d'office ; en plus, Gaviscon sans délai et Tiorfan espacé de 8 h.
+     */
+    fun avecDelais(doliprane: Int = 6, seulement: Set<LigneId> = setOf(DOLIPRANE, IBUPROFENE, SPASFON)) = Ordonnances(
+        ordonnances.liste + Ordonnance(
+            OrdonnanceId("o2"), LocalDate(2026, 12, 1), "Dr Martin", Nature.Ponctuelle(null), StatutOrdonnance.ACTIVE,
+            listOf(
+                LigneOrdonnance(DOLIPRANE, "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN, DelaiEntrePrises(doliprane))),
+                LigneOrdonnance(IBUPROFENE, "Ibuprofène 400 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN, DelaiEntrePrises(8))),
+                LigneOrdonnance(SPASFON, "Spasfon 80 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(2))),
+                LigneOrdonnance(GAVISCON, "Gaviscon", UniteLigne.SACHET, Posologie.de(), Rythme.SiBesoin(UN)),
+                LigneOrdonnance(TIORFAN, "Tiorfan 100 mg", UniteLigne.GELULE, Posologie.de(), Rythme.SiBesoin(UN, DelaiEntrePrises(8))),
+            ).filter { it.id in seulement },
+        ),
+    )
+
+    /** Une prise « si besoin », d'un Doliprane sauf autre [ligne]. */
+    fun declaree(id: String, quand: LocalDateTime, ligne: LigneId = DOLIPRANE, dose: Quantite = UN) = PriseDeclaree(PriseId(id), quand, ligne, dose)
 
     private fun produit(nom: String, aspect: Aspect?, unite: UniteLigne = UniteLigne.COMPRIME, ratio: Quantite = UN) =
         ProduitDecompte(nom, unite, ratio, aspect)
@@ -107,6 +130,10 @@ object ExemplePrises {
         BISOPROLOL to produit("Bisoprolol Zentiva 2,5 mg", null),
         KARDEGIC to produit("Kardégic 75 mg", Aspect(Silhouette.DeForme(Forme.SACHET), Teinte.VERT), UniteLigne.SACHET),
         DOLIPRANE to produit("Doliprane 1000 mg", Aspect(Silhouette.DeForme(Forme.OVALE), Teinte.BLANC)),
+        IBUPROFENE to produit("Ibuprofène Biogaran 400 mg", Aspect(Silhouette.DeForme(Forme.ROND), Teinte.ROSE)),
+        SPASFON to produit("Spasfon 80 mg", Aspect(Silhouette.DeForme(Forme.ROND), Teinte.JAUNE)),
+        GAVISCON to produit("Gaviscon", Aspect(Silhouette.DeForme(Forme.SACHET), Teinte.VERT), UniteLigne.SACHET),
+        TIORFAN to produit("Tiorfan 100 mg", Aspect(Silhouette.DeForme(Forme.GELULE), Teinte.BLANC), UniteLigne.GELULE),
     )
 
     /** Les mêmes, mais la boîte de Ramipril est du 10 mg pour une prescription de 5 mg. */
@@ -151,6 +178,9 @@ object ExemplePrises {
         val mardi = notes.generer(ordonnances, HeuresReglees(), a(6), ids).prises
         mardi.noter(mardi.du(MARDI).single { it.moment == Moment.MATIN }.id, emptySet(), a(8, 4)).prises
     }
+
+    /** À 22h00, mardi n'a plus que son midi et son soir, manqués ; la veille est modifiable. */
+    val plusRienAPrendre: Prises = Prises(avecHier.liste.filter { it.date != MARDI || it.moment == Moment.MIDI || it.moment == Moment.SOIR })
 
     /**
      * Le téléphone éteint de jeudi 17 après la génération de 6h jusqu'à mardi 22 à 9h : jeudi et vendredi avaient été

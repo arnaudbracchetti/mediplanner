@@ -2,6 +2,7 @@ package app.mediplanner.core
 
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 
 @JvmInline
 value class LigneId(val valeur: String)
@@ -57,6 +58,24 @@ sealed interface Rattachement {
     data class DenominationCommune(override val code: String) : Rattachement
 }
 
+/**
+ * Délai à laisser entre deux prises d'une ligne « si besoin », tel qu'écrit sur l'ordonnance, en heures entières.
+ * Il informe seulement : aucune prise n'est bloquée.
+ */
+@JvmInline
+value class DelaiEntrePrises(val heures: Int) {
+    init {
+        require(heures in 1..MAXIMUM) { "Un délai entre deux prises va de 1 h à $MAXIMUM h" }
+    }
+
+    companion object {
+        const val MAXIMUM = 24
+    }
+}
+
+/** L'heure où le délai est passé après cette [prise], à la minute : les secondes de la prise ne comptent pas. */
+fun DelaiEntrePrises.finApres(prise: LocalDateTime): LocalDateTime = aLaMinute(minutes(prise) + heures * 60)
+
 /** Jours où une ligne se prend (v1). Type fermé : les rythmes v2 (tous les X jours, paliers) viendront s'y ajouter. */
 sealed interface Rythme {
     data object TousLesJours : Rythme
@@ -68,8 +87,11 @@ sealed interface Rythme {
         }
     }
 
-    /** À la demande, sans moment ni heure : [parPrise] est la dose de chaque prise, en unités de ligne. */
-    data class SiBesoin(val parPrise: Quantite) : Rythme {
+    /**
+     * À la demande, sans moment ni heure : [parPrise] est la dose de chaque prise, en unités de ligne ;
+     * [delai] à laisser entre deux prises, null si l'ordonnance n'en donne pas.
+     */
+    data class SiBesoin(val parPrise: Quantite, val delai: DelaiEntrePrises? = null) : Rythme {
         init {
             require(!parPrise.estZero) { "Si besoin sans dose" }
         }

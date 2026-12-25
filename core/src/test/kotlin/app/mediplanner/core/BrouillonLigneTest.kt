@@ -251,4 +251,48 @@ class BrouillonLigneTest {
         )
         assertEquals(ligne, BrouillonLigne.depuisLigne(ligne).ligne(ligne.id))
     }
+
+    private val siBesoin = BrouillonLigne.libre("Doliprane 1000 mg").avecRythme(ChoixRythme.SI_BESOIN).choisirParPrise(Quantite.unites(1))
+
+    private fun BrouillonLigne.delaiDeLaLigne() = (ligne(LigneId("l1")).rythme as Rythme.SiBesoin).delai
+
+    @Test
+    fun `un « si besoin » n'a pas de délai au départ, puis le compteur va d'heure en heure`() {
+        assertNull(siBesoin.delaiDeLaLigne())
+        assertEquals(DelaiEntrePrises(1), siBesoin.plusDelai().delaiDeLaLigne())
+        assertEquals(DelaiEntrePrises(6), (1..6).fold(siBesoin) { b, _ -> b.plusDelai() }.delaiDeLaLigne())
+    }
+
+    @Test
+    fun `un pas sous 1 h revient à pas de délai, et le compteur s'arrête à 24 h`() {
+        assertNull(siBesoin.plusDelai().moinsDelai().delaiDeLaLigne())
+        assertNull(siBesoin.moinsDelai().delaiDeLaLigne())
+        val max = (1..24).fold(siBesoin) { b, _ -> b.plusDelai() }
+        assertEquals(DelaiEntrePrises(24), max.delaiDeLaLigne())
+        assertFalse(max.peutPlusDelai)
+        assertEquals(DelaiEntrePrises(24), max.plusDelai().delaiDeLaLigne())
+        assertTrue(max.moinsDelai().peutPlusDelai)
+    }
+
+    @Test
+    fun `un délai se compte en heures entières de 1 h à 24 h`() {
+        assertFailsWith<IllegalArgumentException> { DelaiEntrePrises(0) }
+        assertFailsWith<IllegalArgumentException> { DelaiEntrePrises(25) }
+    }
+
+    @Test
+    fun `passer à un rythme planifié retire le délai de la ligne, y compris en revenant à « si besoin »`() {
+        val planifie = siBesoin.plusDelai().plus(Moment.MATIN).avecRythme(ChoixRythme.TOUS_LES_JOURS)
+        assertEquals(Rythme.TousLesJours, planifie.ligne(LigneId("l1")).rythme)
+        assertNull(planifie.avecRythme(ChoixRythme.SI_BESOIN).delaiDeLaLigne())
+        assertEquals(DelaiEntrePrises(1), siBesoin.plusDelai().avecRythme(ChoixRythme.SI_BESOIN).delaiDeLaLigne())
+    }
+
+    @Test
+    fun `l'écran de posologie d'un « si besoin » s'ouvre avec son délai`() {
+        val ligne = LigneOrdonnance(
+            LigneId("l1"), "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(1), DelaiEntrePrises(6)),
+        )
+        assertEquals(ligne, BrouillonLigne.depuisLigne(ligne).ligne(ligne.id))
+    }
 }

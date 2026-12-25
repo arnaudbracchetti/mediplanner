@@ -32,11 +32,14 @@ import app.mediplanner.ui.accueil.AccueilEcran
 import app.mediplanner.ui.ordonnances.OrdonnancesNavigation
 import app.mediplanner.ui.ordonnances.OrdonnancesViewModel
 import app.mediplanner.ui.accueil.AccueilViewModel
+import app.mediplanner.ui.accueil.DernieresPrisesFeuille
+import app.mediplanner.ui.accueil.GestesDernieresPrises
 import app.mediplanner.ui.accueil.GestesModification
 import app.mediplanner.ui.accueil.GestesSiBesoin
 import app.mediplanner.ui.accueil.ModificationFeuille
 import app.mediplanner.ui.accueil.SiBesoinFeuille
 import app.mediplanner.ui.composants.BarreNavigation
+import app.mediplanner.ui.composants.GestesPetitesPastilles
 import app.mediplanner.ui.composants.Onglet
 import app.mediplanner.ui.composants.Texte
 import app.mediplanner.ui.pharmacie.ARapporterEcran
@@ -136,7 +139,7 @@ fun MediplannerApp(
             when (onglet) {
                 Onglet.AUJOURDHUI -> Accueil(accueil, onOrdonnances = { ordonnancesOuvertes = true }, onReglages = { reglagesOuverts = true })
                 Onglet.STOCK -> StockNavigation(stock, heureDuTelephone().date)
-                Onglet.PHARMACIE -> Pharmacie(stock)
+                Onglet.PHARMACIE -> Pharmacie(stock, onOrdonnances = { ordonnancesOuvertes = true })
                 else -> EcranProvisoire(onglet.libelle)
             }
         }
@@ -145,6 +148,7 @@ fun MediplannerApp(
     if (onglet == Onglet.AUJOURDHUI) {
         SiBesoin(accueil)
         Modification(accueil)
+        DernieresPrises(accueil)
     }
 }
 
@@ -159,7 +163,7 @@ private fun stockViewModel(): StockViewModel {
 
 /** L'onglet Pharmacie lit les ordonnances, le stock et les réglages du même ViewModel que l'onglet Stock : il se recalcule avec eux. */
 @Composable
-private fun Pharmacie(stock: StockViewModel) {
+private fun Pharmacie(stock: StockViewModel, onOrdonnances: () -> Unit) {
     val ordonnances by stock.ordonnances.collectAsStateWithLifecycle()
     val boites by stock.stock.collectAsStateWithLifecycle()
     val seuil by stock.seuil.collectAsStateWithLifecycle()
@@ -192,7 +196,7 @@ private fun Pharmacie(stock: StockViewModel) {
         )
         return
     }
-    OngletPharmacieEcran(ongletPharmacie(o, s, heureDuTelephone().date, seuil, horizon), onARapporter = stock::ouvrirARapporter)
+    OngletPharmacieEcran(ongletPharmacie(o, s, heureDuTelephone().date, seuil, horizon), onARapporter = stock::ouvrirARapporter, onOrdonnances = onOrdonnances)
 }
 
 @Composable
@@ -204,12 +208,12 @@ private fun accueilViewModel(): AccueilViewModel {
     }
 }
 
-/** La liste « Si besoin », par-dessus l'accueil et la barre du bas. */
+/** La feuille « Si besoin », par-dessus l'accueil et la barre du bas. */
 @Composable
 private fun SiBesoin(vm: AccueilViewModel) {
     val etat by vm.siBesoin.collectAsStateWithLifecycle()
     etat?.let {
-        SiBesoinFeuille(it, GestesSiBesoin(vm::basculerSiBesoin, vm::moinsSiBesoin, vm::plusSiBesoin, vm::noterSiBesoin, vm::fermerSiBesoin))
+        SiBesoinFeuille(it, GestesSiBesoin(vm::basculerSiBesoin, vm::moinsSiBesoin, vm::plusSiBesoin, vm::noterCochees, vm::ouvrirDernieresPrises, vm::fermerSiBesoin))
     }
 }
 
@@ -220,7 +224,22 @@ private fun Modification(vm: AccueilViewModel) {
     etat?.let {
         ModificationFeuille(
             it,
-            GestesModification(vm::plusTot, vm::plusTard, vm::basculerModification, vm::enregistrerModification, vm::annulerPrise, vm::fermerModification, vm::moinsDose, vm::plusDose),
+            GestesModification(vm::plusTot, vm::plusTard, vm::basculerModification, vm::enregistrerModification, vm::annulerPrise, vm::fermerModification),
+        )
+    }
+}
+
+/** La feuille « Dernières prises » des prises « si besoin », par-dessus l'accueil et la barre du bas. */
+@Composable
+private fun DernieresPrises(vm: AccueilViewModel) {
+    val etat by vm.dernieresPrises.collectAsStateWithLifecycle()
+    etat?.let {
+        DernieresPrisesFeuille(
+            it,
+            GestesDernieresPrises(
+                vm::plusTotSiBesoin, vm::plusTardSiBesoin, vm::moinsDose, vm::plusDose,
+                vm::basculerAnnulation, vm::enregistrerDernieresPrises, vm::fermerDernieresPrises,
+            ),
         )
     }
 }
@@ -235,7 +254,7 @@ private fun Accueil(vm: AccueilViewModel, onOrdonnances: () -> Unit, onReglages:
     val etat by vm.etat.collectAsStateWithLifecycle()
     val pret by vm.pret.collectAsStateWithLifecycle()
     val confirmation by vm.confirmation.collectAsStateWithLifecycle()
-    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::ouvrirModificationNotee, vm::ouvrirModification, vm::choisir, vm::jourPrecedent, vm::aujourdhui, onOrdonnances, onReglages, pret = pret, onFermerAnnonce = vm::fermerAnnonce, onSiBesoin = vm::ouvrirSiBesoin)
+    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::ouvrirModificationNotee, vm::ouvrirModification, vm::choisir, vm::jourPrecedent, vm::aujourdhui, onOrdonnances, onReglages, pret = pret, onFermerAnnonce = vm::fermerAnnonce, gestesPetitesPastilles = GestesPetitesPastilles(vm::noterPetitePastille, vm::ouvrirSiBesoin))
 }
 
 @Composable

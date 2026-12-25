@@ -12,6 +12,7 @@ enum class ChoixRythme { TOUS_LES_JOURS, CERTAINS_JOURS, SI_BESOIN }
  * à la validation de l'ordonnance.
  * [uniteFixe] : ligne déjà sur l'ordonnance, dont l'unité de ligne ne change pas (pour changer de médicament,
  * on retire la ligne et on en ajoute une nouvelle).
+ * [delai] : le délai facultatif entre deux prises d'un « si besoin », jamais proposé par l'appli.
  * [seuilValeur] et [uniteSeuil] : le seuil minimum facultatif d'un « si besoin », tel que saisi.
  */
 data class BrouillonLigne(
@@ -23,6 +24,7 @@ data class BrouillonLigne(
     val choixRythme: ChoixRythme = ChoixRythme.TOUS_LES_JOURS,
     val jours: Set<DayOfWeek> = emptySet(),
     val parPrise: Quantite = Quantite.ZERO,
+    val delai: DelaiEntrePrises? = null,
     val uniteFixe: Boolean = false,
     val seuilValeur: Int? = null,
     val uniteSeuil: UniteSeuil = UniteSeuil.UNITES,
@@ -61,13 +63,24 @@ data class BrouillonLigne(
 
     fun choisirParPrise(valeur: Quantite) = copy(parPrise = valeur)
 
+    /** Le compteur « Espacer d'au moins » du si besoin : une heure de plus, 1 h depuis « pas de délai », sans dépasser le maximum. */
+    fun plusDelai() = if (peutPlusDelai) copy(delai = DelaiEntrePrises((delai?.heures ?: 0) + 1)) else this
+
+    val peutPlusDelai: Boolean get() = delai?.heures != DelaiEntrePrises.MAXIMUM
+
+    /** Une heure de moins ; sous 1 h, il n'y a plus de délai. */
+    fun moinsDelai() = copy(delai = delai?.takeIf { it.heures > 1 }?.let { DelaiEntrePrises(it.heures - 1) })
+
     /** Le seuil minimum d'un « si besoin » : vide ou 0, pas de seuil. */
     fun avecSeuilMinimum(valeur: Int?) = copy(seuilValeur = valeur?.takeIf { it > 0 })
 
     fun avecUniteSeuil(unite: UniteSeuil) = copy(uniteSeuil = unite)
 
-    /** Changer de rythme garde les doses et les jours déjà saisis : revenir en arrière ne perd rien. */
-    fun avecRythme(choix: ChoixRythme) = copy(choixRythme = choix)
+    /**
+     * Changer de rythme garde les doses et les jours déjà saisis : revenir en arrière ne les perd pas.
+     * Un rythme planifié retire le délai entre deux prises.
+     */
+    fun avecRythme(choix: ChoixRythme) = copy(choixRythme = choix, delai = delai.takeIf { choix == ChoixRythme.SI_BESOIN })
 
     /** Coche ou décoche un jour de « Certains jours ». */
     fun basculerJour(jour: DayOfWeek) = copy(jours = if (jour in jours) jours - jour else jours + jour)
@@ -104,7 +117,7 @@ data class BrouillonLigne(
     private fun rythme(): Rythme = when (choixRythme) {
         ChoixRythme.TOUS_LES_JOURS -> Rythme.TousLesJours
         ChoixRythme.CERTAINS_JOURS -> if (jours.size == DayOfWeek.entries.size) Rythme.TousLesJours else Rythme.CertainsJours(jours)
-        ChoixRythme.SI_BESOIN -> Rythme.SiBesoin(parPrise)
+        ChoixRythme.SI_BESOIN -> Rythme.SiBesoin(parPrise, delai)
     }
 
     private fun avecDose(moment: Moment, dose: Quantite) = copy(doses = doses + (moment to dose))
@@ -133,6 +146,7 @@ data class BrouillonLigne(
             },
             jours = (l.rythme as? Rythme.CertainsJours)?.jours.orEmpty(),
             parPrise = (l.rythme as? Rythme.SiBesoin)?.parPrise ?: Quantite.ZERO,
+            delai = (l.rythme as? Rythme.SiBesoin)?.delai,
             uniteFixe = true,
             seuilValeur = l.seuilMinimum?.valeur,
             uniteSeuil = l.seuilMinimum?.unite ?: UniteSeuil.UNITES,

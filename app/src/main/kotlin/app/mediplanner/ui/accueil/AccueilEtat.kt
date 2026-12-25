@@ -31,7 +31,8 @@ import kotlinx.datetime.minus
  * Tout ce que l'écran Aujourd'hui affiche, déjà mis en mots. [prise] : la prise affichée, null quand il ne reste que des
  * prises manquées (elles quittent l'accueil et restent dans la [frise]). [annonce] : les prises créées après coup pas
  * encore annoncées (« 3 prises manquées pendant que le téléphone était éteint »), null sinon.
- * [siBesoin] : le traitement a une prescription « si besoin », le bouton « + Si besoin » est là.
+ * [petitesPastilles] : une par prescription « si besoin » du traitement, qu'il y ait une prise à afficher ou non ; aucune quand la
+ * [frise] montre un jour passé, où l'on vient corriger et pas noter une prise de maintenant.
  */
 data class AccueilEtat(
     val date: String,
@@ -39,7 +40,7 @@ data class AccueilEtat(
     val prise: PriseAffichee?,
     val frise: FriseEtat,
     val annonce: String? = null,
-    val siBesoin: Boolean = false,
+    val petitesPastilles: List<PetitePastille> = emptyList(),
 )
 
 /** La prise affichée sur l'accueil, que la pastille note : [id], son moment, son heure prévue, ses tuiles. */
@@ -48,7 +49,7 @@ data class PriseAffichee(
     val moment: String,
     val heure: String,
     val etiquette: Etiquette,
-    /** La prise, choisie dans la frise, est notée avant l'heure : « Avant l'heure : pas de rappel pour celle-ci. » */
+    /** La prise, choisie dans la frise, est notée avant l'heure : « Avant l'heure, sans rappel » */
     val avantLHeure: Boolean,
     /** Une autre prise attend : « puis Coucher 21h30 », qui passe à elle. */
     val puis: Puis?,
@@ -60,7 +61,7 @@ data class PriseAffichee(
     val descriptionPastille: String,
 )
 
-/** L'autre prise en attente, sous l'heure : son [texte] (« Coucher 21h30 ») ; la toucher affiche la [prise]. */
+/** L'autre prise en attente, sous le moment : son [texte] (« Coucher 21h30 ») ; la toucher affiche la [prise]. */
 data class Puis(val prise: PriseId, val texte: String)
 
 sealed interface Etiquette {
@@ -94,30 +95,33 @@ data class TuileEtat(
 enum class EtatPastille {
     A_NOTER, PARTIELLE, NOTEE, NOTEE_EN_PARTIE,
 
+    /** Feuille « Si besoin » : le délai d'une prescription cochée court encore. Le disque est orange, l'appui long note quand même. */
+    TROP_TOT,
+
     /**
      * L'appui long ne fait rien. Prise manquée : elle se note depuis « Modifier » (l'accueil n'en affiche pas, [Prises.aAfficher]) ;
-     * liste « Si besoin » : rien n'est encore coché.
+     * feuille « Si besoin » : rien n'est encore coché.
      */
     INACTIVE;
 
     val notee: Boolean get() = this == NOTEE || this == NOTEE_EN_PARTIE
 
     /** L'appui long note la prise. */
-    val active: Boolean get() = this == A_NOTER || this == PARTIELLE
+    val active: Boolean get() = this == A_NOTER || this == PARTIELLE || this == TROP_TOT
 
     /** L'anneau est orange dès qu'il manque une ligne, avant comme après la validation. */
     val enPartie: Boolean get() = this == PARTIELLE || this == NOTEE_EN_PARTIE
 }
 enum class Humeur { ATTENTE, INQUIETE, CONTENTE }
 
-/** Le rond d'une prise dans la frise (spec #93, La frise). [SI_BESOIN] : une prise déclarée, seulement en tête de sa feuille « Modifier ». */
+/** Le rond d'une prise dans la frise (spec #93, La frise). [SI_BESOIN] : une prise déclarée, seulement en tête de « Dernières prises ». */
 enum class RondFrise { EFFECTUEE, EN_PARTIE, MAINTENANT, MANQUEE, SAUTEE, A_VENIR, SI_BESOIN }
 
 /**
- * Une [prise] « si besoin » sur la piste de la frise : son [heure], sa [place] de 0 (6h, et avant) à 1 (minuit), les [noms] des
- * médicaments pris. La toucher ouvre la feuille « Modifier ». [figee] : plus de 24 h, atténuée.
+ * Une [prise] « si besoin » sur la piste d'un jour passé : son [heure], sa [place] de 0 (6h, et avant) à 1 (minuit), le [nom] du
+ * médicament pris. La toucher ouvre la feuille « Dernières prises » sur elle. [figee] : plus de 24 h, atténuée.
  */
-data class RepereSiBesoin(val prise: PriseId, val heure: String, val place: Float, val noms: String, val figee: Boolean)
+data class RepereSiBesoin(val prise: PriseId, val heure: String, val place: Float, val nom: String, val figee: Boolean)
 
 /**
  * Une [prise] dans la frise : son moment, son heure prévue, ce qui s'est passé ([detail]) ; [affichee] : entourée de
@@ -139,9 +143,9 @@ data class MomentFrise(
  * La frise du [jour], aujourd'hui ou un jour [passe] (fond blanc) : ses [moments], le [titre] de la piste (« hier, lundi 21 »,
  * « samedi 19 », null aujourd'hui), le lien [precedent] vers le jour d'avant (« Hier » depuis aujourd'hui, « Jour
  * précédent » depuis un jour passé, null quand le jour d'avant n'a plus de prise modifiable), le lien [aujourdhui] qui
- * ramène au jour courant (null aujourd'hui). [piste] : la piste de 6h à minuit, faite pour situer les prises « si besoin »,
- * n'est tracée que si le traitement a une prescription « si besoin », ou si une prise du jour y a son repère ([reperes]). [maintenant] : la place de l'heure actuelle sur cette
- * piste, de 0 à 1 (null un jour passé ou sans piste).
+ * ramène au jour courant (null aujourd'hui). [piste] : la piste de 6h à minuit d'un jour passé, faite pour situer les prises « si
+ * besoin », n'est tracée que si le traitement a une prescription « si besoin », ou si une prise du jour y a son repère
+ * ([reperes]). Aujourd'hui, ni piste ni repères : les petites pastilles les remplacent.
  */
 data class FriseEtat(
     val moments: List<MomentFrise>,
@@ -151,7 +155,6 @@ data class FriseEtat(
     val precedent: String?,
     val aujourdhui: String?,
     val piste: Boolean,
-    val maintenant: Float?,
     val reperes: List<RepereSiBesoin>,
 )
 
@@ -196,16 +199,16 @@ fun accueilEtat(
 ): AccueilEtat? {
     val prise = prises.aAfficher(maintenant, choisie)
     val duJour = prises.du(maintenant.date)
-    val siBesoin = ordonnances.siBesoin.isNotEmpty()
-    if (prise == null && duJour.isEmpty() && !siBesoin && prises.declarees.none { it.estModifiable(maintenant) }) return null
+    if (prise == null && duJour.isEmpty() && ordonnances.siBesoin.isEmpty() && prises.declarees.none { it.estModifiable(maintenant) }) return null
     val lignes = ordonnances.liste.flatMap { it.lignes }.associateBy { it.id }
+    val frise = frise(prises, prise?.id, jourAffiche(jourFrise, maintenant), siBesoin = ordonnances.siBesoin.isNotEmpty(), lignes, maintenant)
     return AccueilEtat(
         date = dateCourte(maintenant.date),
         resume = resume(duJour.count { it.enAttente(maintenant) }, duJour.size),
         prise = prise?.let { priseAffichee(prises, it, lignes, produits, decochees, maintenant, choisie) },
-        frise = frise(prises, prise?.id, jourAffiche(jourFrise, maintenant), lignes, siBesoin, maintenant),
+        frise = frise,
         annonce = annonce(prises.aAnnoncer),
-        siBesoin = siBesoin,
+        petitesPastilles = if (frise.passe) emptyList() else petitesPastilles(prises, ordonnances, produits, maintenant),
     )
 }
 
@@ -277,21 +280,20 @@ internal fun doseASortir(dose: Quantite, unite: UniteLigne, produit: ProduitDeco
     return DoseASortir(enUnites, "${quantite(enUnites, produit.unite)} ${deNom(produit.nom)}", autreDosage = true)
 }
 
-/** La frise du [jour] : aujourd'hui, ou un jour passé. [siBesoin] : le traitement a une prescription « si besoin », la piste est tracée. */
+/** La frise du [jour] : aujourd'hui, ou un jour passé. [siBesoin] : le traitement a une prescription « si besoin ». */
 private fun frise(
     prises: Prises,
     affichee: PriseId?,
     jour: LocalDate,
-    lignes: Map<LigneId, LigneOrdonnance>,
     siBesoin: Boolean,
+    lignes: Map<LigneId, LigneOrdonnance>,
     maintenant: LocalDateTime,
 ): FriseEtat {
     val passe = jour != maintenant.date
     val hier = jour == maintenant.date.minus(UN_JOUR)
-    val reperes = prises.declareesLe(jour).map { p ->
-        RepereSiBesoin(p.id, heure(p.heureReelle.time), placeSurLaPiste(p.heureReelle.time), noms(p, lignes), figee = !p.estModifiable(maintenant))
+    val reperes = if (!passe) emptyList() else prises.declareesLe(jour).map { p ->
+        RepereSiBesoin(p.id, heure(p.heureReelle.time), placeSurLaPiste(p.heureReelle.time), lignes[p.ligne]?.libelle.orEmpty(), figee = !p.estModifiable(maintenant))
     }
-    val piste = siBesoin || reperes.isNotEmpty()
     return FriseEtat(
         moments = prises.du(jour).map { p -> momentFrise(p, p.id == affichee, lignes, maintenant) },
         jour = jour,
@@ -303,24 +305,18 @@ private fun frise(
         },
         precedent = if (!prises.aUnePriseModifiableLe(jour.minus(UN_JOUR), maintenant)) null else if (passe) "Jour précédent" else "Hier",
         aujourdhui = if (passe) "Aujourd'hui" else null,
-        piste = piste,
-        maintenant = if (passe || !piste) null else placeSurLaPiste(maintenant.time),
+        piste = passe && (siBesoin || reperes.isNotEmpty()),
         reperes = reperes,
     )
 }
 
 /** La piste de la frise commence à 6h. */
-private const val DEBUT_PISTE_MIN = 6 * 60
+private val DEBUT_PISTE = LocalTime(6, 0)
+private val DEBUT_PISTE_MIN = DEBUT_PISTE.hour * 60
 
 /** De 0 à 6h, et avant, à 1 à minuit. */
 private fun placeSurLaPiste(t: LocalTime): Float =
     ((t.hour * 60 + t.minute - DEBUT_PISTE_MIN).toFloat() / (24 * 60 - DEBUT_PISTE_MIN)).coerceIn(0f, 1f)
-
-/** Les médicaments d'une prise « si besoin » : « Doliprane 1000 mg », « Doliprane 1000 mg et Spasfon 80 mg ». */
-private fun noms(p: PriseDeclaree, lignes: Map<LigneId, LigneOrdonnance>): String {
-    val noms = p.prescriptions.map { lignes[it.ligne]?.libelle.orEmpty() }
-    return if (noms.size < 2) noms.joinToString() else noms.dropLast(1).joinToString(", ") + " et " + noms.last()
-}
 
 /** Ce que le statut de la prise affichée décide sur l'écran : l'étiquette près de l'heure, et la pastille. */
 private data class Allure(val etiquette: Etiquette, val pastille: EtatPastille, val humeur: Humeur, val libellePastille: String)
@@ -402,9 +398,13 @@ fun messageConfirmation(prise: Prise, ordonnances: Ordonnances): String {
     }
 }
 
-/** Après avoir noté une [prise] « si besoin » : « Doliprane 1000 mg pris à 16h40 ». */
-fun messageConfirmation(prise: PriseDeclaree, ordonnances: Ordonnances): String =
-    "${noms(prise, ordonnances.liste.flatMap { it.lignes }.associateBy { it.id })} pris à ${heure(prise.heureReelle.time)}"
+/** Après avoir noté ensemble des [prises] « si besoin » : « Doliprane 1000 mg et Spasfon 80 mg pris à 16h40 ». */
+fun messageConfirmation(prises: List<PriseDeclaree>, ordonnances: Ordonnances): String {
+    val lignes = ordonnances.liste.flatMap { it.lignes }.associateBy { it.id }
+    val noms = prises.map { lignes[it.ligne]?.libelle.orEmpty() }
+    val ensemble = if (noms.size < 2) noms.joinToString() else noms.dropLast(1).joinToString(", ") + " et " + noms.last()
+    return "$ensemble pris à ${heure(prises.first().heureReelle.time)}"
+}
 
 /**
  * Une durée en minutes : « 45 min », puis avec [espace] « 2 h », « 4 h 30 », « 1 h 05 » (le temps qui reste avant
@@ -431,5 +431,5 @@ private fun resume(restantes: Int, total: Int) = when {
 }
 
 /** « 1 comprimé », « ½ comprimé », « 2 gélules », « 5 ml » ; « ×2 » pour une unité « autre ». */
-private fun quantite(dose: Quantite, unite: UniteLigne): String =
+internal fun quantite(dose: Quantite, unite: UniteLigne): String =
     if (unite == UniteLigne.AUTRE) "×${dose.affichage()}" else quantiteUnite(dose, unite)

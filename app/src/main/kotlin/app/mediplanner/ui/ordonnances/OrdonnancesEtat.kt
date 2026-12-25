@@ -16,6 +16,7 @@ import app.mediplanner.core.Mention
 import app.mediplanner.core.Rattachement
 import app.mediplanner.core.DelaiAlerteValidite
 import app.mediplanner.core.Duree
+import app.mediplanner.core.DelaiEntrePrises
 import app.mediplanner.core.DenominationCommune
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.GroupeGenerique
@@ -150,8 +151,8 @@ data class ColonneDose(
     val heure: String,
 )
 
-/** Le compteur unique « par prise » d'une ligne si besoin : comme une colonne, sans heure. */
-data class CompteurDose(
+/** Un compteur d'une ligne si besoin, « par prise » ou « espacer d'au moins » : comme une colonne, sans heure. */
+data class CompteurSiBesoin(
     val valeur: String,
     val active: Boolean,
     val plusActif: Boolean,
@@ -182,7 +183,8 @@ data class OptionUnite(val unite: UniteLigne, val libelle: String, val choisie: 
  * Barre du haut : [libelle] modifiable, [rattachement] en petit dessous.
  * [unite] : la pilule à droite de « Combien, et quand ? », qui ouvre [unites].
  * [rythme] : la ligne repliée, qui ouvre la feuille des [rythmes] et des [jours].
- * En [siBesoin], le compteur [parPrise] remplace les [colonnes], et [seuil] donne le seuil minimum ; null hors « si besoin ».
+ * En [siBesoin], le compteur [parPrise] remplace les [colonnes], [delai] donne le délai entre deux prises et [seuil]
+ * le seuil minimum ; tous deux null hors « si besoin ».
  * [uniteModifiable] : faux pour une ligne déjà sur l'ordonnance. [bouton] : l'action principale.
  */
 data class PosologieEtat(
@@ -195,11 +197,12 @@ data class PosologieEtat(
     val rythmes: List<OptionRythme>,
     val jours: List<OptionJour>,
     val siBesoin: Boolean,
-    val parPrise: CompteurDose,
+    val parPrise: CompteurSiBesoin,
     val peutAjouter: Boolean,
     val resume: String,
     val uniteModifiable: Boolean = true,
     val bouton: String = "Ajouter la ligne",
+    val delai: CompteurSiBesoin? = null,
     val seuil: SeuilEtat? = null,
 )
 
@@ -509,17 +512,33 @@ private fun changementsTexte(changements: List<Changement>, unite: UniteLigne): 
         is Changement.RythmeChange -> {
             val avant = it.avant
             val apres = it.apres
-            if (avant is Rythme.SiBesoin && apres is Rythme.SiBesoin) "par prise ${avant.parPrise.affichage()} → ${apres.parPrise.affichage()}"
+            if (avant is Rythme.SiBesoin && apres is Rythme.SiBesoin) changementsSiBesoin(avant, apres)
             else "${rythmeTexte(avant)} → ${rythmeTexte(apres)}"
         }
         is Changement.SeuilMinimumChange -> "seuil ${seuilTexte(it.avant, unite)} → ${seuilTexte(it.apres, unite)}"
     }
 }
 
+/** « par prise 1 → 2, délai 6 h → 8 h », « pas de délai → délai 6 h » : seulement ce qui change. */
+private fun changementsSiBesoin(avant: Rythme.SiBesoin, apres: Rythme.SiBesoin): String = listOfNotNull(
+    "par prise ${avant.parPrise.affichage()} → ${apres.parPrise.affichage()}".takeIf { avant.parPrise != apres.parPrise },
+    changementDelai(avant.delai, apres.delai).takeIf { avant.delai != apres.delai },
+).joinToString(", ")
+
+private fun changementDelai(avant: DelaiEntrePrises?, apres: DelaiEntrePrises?): String {
+    fun texte(d: DelaiEntrePrises?) = d?.let { "délai ${delaiTexte(it)}" } ?: "pas de délai"
+    return if (avant != null && apres != null) "délai ${delaiTexte(avant)} → ${delaiTexte(apres)}" else "${texte(avant)} → ${texte(apres)}"
+}
+
+/** « 6 h ». */
+private fun delaiTexte(d: DelaiEntrePrises) = "${d.heures} h"
+
+private fun entreDeuxPrises(d: DelaiEntrePrises) = "${delaiTexte(d)} entre deux prises"
+
 private fun rythmeTexte(r: Rythme) = when (r) {
     Rythme.TousLesJours -> "tous les jours"
     is Rythme.CertainsJours -> joursTexte(r.jours)
-    is Rythme.SiBesoin -> "si besoin, ${r.parPrise.affichage()} par prise"
+    is Rythme.SiBesoin -> "si besoin, ${r.parPrise.affichage()} par prise" + (r.delai?.let { ", " + entreDeuxPrises(it) } ?: "")
 }
 
 /** Même nature : seule la durée change ; sinon la nature et sa durée. */
@@ -662,7 +681,7 @@ fun posologieEtat(
     ).map { (choix, libelle) -> OptionRythme(choix, libelle, choix == b.choixRythme) },
     jours = optionsJours(b.jours),
     siBesoin = b.choixRythme == ChoixRythme.SI_BESOIN,
-    parPrise = CompteurDose(
+    parPrise = CompteurSiBesoin(
         valeur = b.parPrise.affichage(),
         active = !b.parPrise.estZero,
         plusActif = b.peutPlusParPrise,
@@ -670,6 +689,13 @@ fun posologieEtat(
         description = "Par prise : ${quantiteUnite(b.parPrise, b.unite)}",
     ),
     peutAjouter = b.peutAjouter,
+    delai = CompteurSiBesoin(
+        valeur = b.delai?.let(::delaiTexte) ?: "pas de délai",
+        active = b.delai != null,
+        plusActif = b.peutPlusDelai,
+        moinsActif = b.delai != null,
+        description = "Espacer d'au moins : " + (b.delai?.let(::delaiTexte) ?: "pas de délai"),
+    ).takeIf { b.choixRythme == ChoixRythme.SI_BESOIN },
     seuil = SeuilEtat(
         b.seuilValeur?.toString().orEmpty(),
         listOf(UniteSeuil.UNITES to uniteAuPluriel(b.unite), UniteSeuil.BOITES to "boîtes").map { (u, libelle) -> OptionSeuil(u, libelle, u == b.uniteSeuil) },
@@ -709,13 +735,13 @@ internal fun posologieTexte(l: LigneOrdonnance): String = posologieTexte(l.unite
 /**
  * "½ comprimé le matin, 1 le soir · le lundi" : l'unité n'est écrite qu'une fois, sur la première dose,
  * et le rythme seulement quand ce n'est pas tous les jours.
- * Si besoin : "1 comprimé par prise · si besoin".
+ * Si besoin : "1 comprimé par prise · si besoin · 6 h entre deux prises", sans la fin s'il n'a pas de délai.
  */
 private fun posologieTexte(unite: UniteLigne, dose: (Moment) -> Quantite, rythme: Rythme): String =
     when (rythme) {
         Rythme.TousLesJours -> dosesTexte(unite, dose)
         is Rythme.CertainsJours -> dosesTexte(unite, dose) + " · " + joursTexte(rythme.jours)
-        is Rythme.SiBesoin -> "${quantiteUnite(rythme.parPrise, unite)} par prise · si besoin"
+        is Rythme.SiBesoin -> "${quantiteUnite(rythme.parPrise, unite)} par prise · si besoin" + (rythme.delai?.let { " · " + entreDeuxPrises(it) } ?: "")
     }
 
 private fun dosesTexte(unite: UniteLigne, dose: (Moment) -> Quantite): String =

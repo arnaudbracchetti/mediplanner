@@ -147,6 +147,15 @@ class DemarrageImmediatTest {
     }
 
     @Test
+    fun `une ligne « si besoin » reprise garde son délai entre deux prises`() {
+        val siBesoin = Rythme.SiBesoin(Quantite.unites(1), DelaiEntrePrises(6))
+        val doliprane = LigneOrdonnance(LigneId("l3"), "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), siBesoin)
+        val martin = MARTIN.copy(lignes = listOf(doliprane))
+        val r = Ordonnances(listOf(martin)).renouveler(BrouillonRenouvellement.de(nouvelle(), martin), Demarrage.DES_MAINTENANT, aujourdhui, Compteur())
+        assertEquals(siBesoin, r.ordonnances.liste.last().lignes.single().rythme)
+    }
+
+    @Test
     fun `une ligne retirée n'est pas reprise, une ligne ajoutée ne reprend rien`() {
         val b = BrouillonRenouvellement.de(nouvelle(), MARTIN).retirerLigne(0).ajouterLigne(BrouillonLigne.libre("Doliprane").plus(Moment.SOIR))
         val lignes = ordonnances.renouveler(b, Demarrage.DES_MAINTENANT, aujourdhui, Compteur()).ordonnances.liste.last().lignes

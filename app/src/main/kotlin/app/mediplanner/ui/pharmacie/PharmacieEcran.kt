@@ -34,6 +34,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.mediplanner.R
+import app.mediplanner.ui.composants.BoutonCompact
 import app.mediplanner.ui.composants.BoutonPrincipal
 import app.mediplanner.ui.composants.Texte
 import app.mediplanner.ui.theme.Coins
@@ -45,16 +47,24 @@ import app.mediplanner.ui.theme.encre
 /**
  * L'onglet Pharmacie, sur fond rose : la liste pharmacie, à consulter à la maison avant le passage. Ni cases à cocher ni bouton
  * de scan, la liste se recalcule à chaque lecture du stock. En bas, « À rapporter en pharmacie (N) » ouvre les boîtes hors
- * traitement ([onARapporter]).
+ * traitement ([onARapporter]). À droite du titre, « Mes ordonnances » ([onOrdonnances]) ; dessous si le texte est agrandi.
  */
 @Composable
-fun OngletPharmacieEcran(etat: OngletPharmacieEtat, onARapporter: () -> Unit = {}) {
+fun OngletPharmacieEcran(etat: OngletPharmacieEtat, onARapporter: () -> Unit = {}, onOrdonnances: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Texte(etat.contexte, Typo.action, Modifier.weight(1f))
             Texte(etat.horizon, Typo.hand)
         }
-        Texte("Pharmacie", Typo.headline, Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp).semantics { heading() })
+        FlowRow(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Texte("Pharmacie", Typo.headline, Modifier.semantics { heading() })
+            BoutonCompact("Mes ordonnances", onOrdonnances, icone = R.drawable.ic_doc)
+        }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
             if (etat.vide != null) {
                 Texte(etat.vide, Typo.hand, Modifier.padding(top = 4.dp))

@@ -3,8 +3,10 @@ package app.mediplanner.ui.composants
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.foundation.layout.Arrangement
@@ -19,12 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.painterResource
@@ -32,7 +32,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
 import app.mediplanner.core.PriseId
@@ -53,11 +52,13 @@ import kotlin.math.roundToInt
  * sans prise ce jour-là n'a pas de rond ; une prise figée est atténuée. Chaque état est aussi dit en mots aux lecteurs d'écran.
  *
  * Toucher une prise qui attend l'affiche sur l'accueil ([onChoisir]) ; réglée, manquée ou figée, elle ouvre la feuille
- * « Modifier » ([onModifier]). Sous les ronds, si le traitement a une prescription « si besoin » ou le jour une prise « si besoin », la piste en pointillé de
- * 6h à minuit porte un trait corail à l'heure actuelle et, à leur heure, les prises « si besoin » en petits ronds pervenche,
- * qui ouvrent aussi « Modifier » ; au bout, le lien vers le jour d'avant, « Hier » puis « Jour précédent »,
- * quand ce jour a encore une prise modifiable ([onJourPrecedent]). Un jour passé, la frise passe sur fond blanc,
- * dit le jour sous les ronds et « Aujourd'hui » ramène au jour courant ([onAujourdhui]).
+ * « Modifier » ([onModifier]).
+ *
+ * Un jour passé, la frise passe sur fond blanc et dit le jour sous les ronds. Si le traitement a une prescription « si besoin »
+ * ou le jour une prise « si besoin », une piste en pointillé de 6h à minuit porte ces prises à leur heure, en petits ronds
+ * pervenche, qui ouvrent « Dernières prises ». Au bout, « Jour précédent », quand ce jour a encore une prise modifiable
+ * ([onJourPrecedent]), et « Aujourd'hui », qui ramène au jour courant ([onAujourdhui]). Aujourd'hui, elle n'a que ses ronds :
+ * le lien « Hier » est sur la ligne au-dessus.
  */
 @Composable
 fun Frise(
@@ -80,31 +81,21 @@ fun Frise(
             }
             frise.moments.forEach { m -> Moment(m, { if (m.choisissable) onChoisir(m.prise) else onModifier(m.prise) }, Modifier.weight(1f)) }
         }
-        if (!frise.piste && frise.titre == null && frise.precedent == null && frise.aujourdhui == null) {
-            Spacer(Modifier.height(8.dp))
+        if (!frise.passe) {
+            Spacer(Modifier.height(4.dp))
             return@Column
         }
         // sous les repères, il n'y a plus de place pour le jour : il passe au-dessus de la piste
         if (frise.reperes.isNotEmpty()) frise.titre?.let { Titre(it, Modifier.padding(horizontal = 6.dp)) }
-        Row(Modifier.fillMaxWidth().serre(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().deborder(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val place = Modifier.weight(1f).padding(horizontal = 6.dp)
             if (frise.piste) Piste(frise, onModifier, place) else Box(place) { frise.titre?.let { Titre(it) } }
             frise.precedent?.let { BoutonLien(it, onJourPrecedent, Modifier.padding(horizontal = 4.dp), style = Typo.caption) }
             frise.aujourdhui?.let { BoutonLien(it, onAujourdhui, Modifier.padding(horizontal = 4.dp), style = Typo.caption) }
         }
-        // l'heure des repères ne touche pas le bord
+        // les heures sous la piste ne touchent pas le bord
         if (frise.reperes.isNotEmpty()) Spacer(Modifier.height(4.dp))
     }
-}
-
-/**
- * Retire [marge] de hauteur en haut et en bas sans réduire le contenu, qui déborde d'autant : les liens gardent leur zone
- * tactile de 48 dp, et la frise tient au-dessus de la barre de navigation avec six médicaments.
- */
-internal fun Modifier.serre(marge: Dp) = layout { mesurable, contraintes ->
-    val contenu = mesurable.measure(contraintes)
-    val m = marge.roundToPx()
-    layout(contenu.width, (contenu.height - 2 * m).coerceAtLeast(0)) { contenu.place(0, -m) }
 }
 
 @Composable
@@ -129,27 +120,14 @@ private fun Moment(m: MomentFrise, onToucher: () -> Unit, modifier: Modifier) {
 }
 
 /**
- * Piste en pointillé de 6h à minuit : le jour affiché (un jour passé) ou le trait corail de l'heure actuelle, et les repères
- * des prises « si besoin ».
+ * Piste en pointillé de 6h à minuit : le jour affiché, et les repères des prises « si besoin » avec leurs heures.
  */
 @Composable
 private fun Piste(frise: FriseEtat, onModifier: (PriseId) -> Unit, modifier: Modifier) {
-    if (frise.reperes.isNotEmpty()) return PisteAvecReperes(frise, onModifier, modifier)
+    if (frise.reperes.isNotEmpty()) return PisteAvecHeures(frise.reperes, onModifier, modifier)
     Box(modifier.height(30.dp)) {
-        Canvas(Modifier.matchParentSize()) { tracerPiste(frise.maintenant, 11.dp.toPx()) }
+        Canvas(Modifier.matchParentSize()) { tracerFil(11.dp.toPx()) }
         frise.titre?.let { Titre(it, Modifier.padding(top = 15.dp)) }
-    }
-}
-
-/** Le pointillé à la hauteur [y], et l'heure actuelle à sa place ([maintenant], de 0 à 1). */
-private fun DrawScope.tracerPiste(maintenant: Float?, y: Float) {
-    drawLine(
-        Couleurs.Encre.copy(alpha = 0.45f), Offset(0f, y), Offset(size.width, y), 2.dp.toPx(),
-        pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
-    )
-    maintenant?.let { f ->
-        val x = f * size.width
-        drawLine(Couleurs.Corail, Offset(x, y - 11.dp.toPx()), Offset(x, y + 11.dp.toPx()), 2.5.dp.toPx())
     }
 }
 
@@ -157,58 +135,49 @@ private fun DrawScope.tracerPiste(maintenant: Float?, y: Float) {
 private val LARGEUR_REPERE = 48.dp
 private val ECART_REPERES = 36.dp
 
+/**
+ * Deux ronds trop proches s'écartent d'[ECART_REPERES]. Les heures s'écartent encore entre elles si elles se touchent, sans plus
+ * bouger les ronds.
+ */
 @Composable
-private fun PisteAvecReperes(frise: FriseEtat, onModifier: (PriseId) -> Unit, modifier: Modifier) {
-    Box(modifier.height(48.dp)) {
-        Canvas(Modifier.matchParentSize()) { tracerPiste(frise.maintenant, 18.dp.toPx()) }
-        Layout({ frise.reperes.forEach { Repere(it) { onModifier(it.prise) } } }, Modifier.matchParentSize()) { mesurables, contraintes ->
-            val largeur = LARGEUR_REPERE.roundToPx()
-            val places = mesurables.map { it.measure(Constraints.fixed(largeur, contraintes.maxHeight)) }
-            val centres = placerReperes(frise.reperes.map { it.place * contraintes.maxWidth }, contraintes.maxWidth.toFloat(), ECART_REPERES.toPx())
+private fun PisteAvecHeures(reperes: List<RepereSiBesoin>, onModifier: (PriseId) -> Unit, modifier: Modifier) {
+    BoxWithConstraints(modifier.height(48.dp)) {
+        val densite = LocalDensity.current
+        val largeur = constraints.maxWidth.toFloat()
+        // l'écart se compte entre deux centres, et un rond peut mordre sur le bord : des repères sans largeur
+        val centres = ecarter(reperes.map { it.place * largeur }, reperes.map { 0f }, largeur, with(densite) { ECART_REPERES.toPx() })
+        Canvas(Modifier.matchParentSize()) { tracerFil(18.dp.toPx()) }
+        // chaque repère dit déjà son heure aux lecteurs d'écran
+        Etiquettes(
+            reperes.mapIndexed { i, r -> Etiquette(r.heure, centres[i] / largeur, attenuee = r.figee) },
+            Modifier.padding(top = 27.dp).clearAndSetSemantics {},
+        )
+        Layout({ reperes.forEach { Repere(it) { onModifier(it.prise) } } }, Modifier.matchParentSize()) { mesurables, contraintes ->
+            val places = mesurables.map { it.measure(Constraints.fixed(LARGEUR_REPERE.roundToPx(), contraintes.maxHeight)) }
             layout(contraintes.maxWidth, contraintes.maxHeight) {
-                places.forEachIndexed { i, p -> p.place((centres[i] - largeur / 2f).roundToInt(), 0) }
+                places.forEachIndexed { i, p -> p.place((centres[i] - p.width / 2f).roundToInt(), 0) }
             }
         }
     }
 }
 
-/** Une prise « si besoin » : un petit rond pervenche et son heure ; le toucher ouvre « Modifier ». */
+/** Une prise « si besoin » : un petit rond pervenche ; le toucher, ou son heure dessous, ouvre « Dernières prises » sur cette prise. */
 @Composable
 private fun Repere(r: RepereSiBesoin, onToucher: () -> Unit) {
     val geste = if (r.figee) "ouvrir" else "modifier"
-    Column(
+    Box(
         Modifier
             .clickable(role = Role.Button, onClickLabel = geste, onClick = onToucher)
             .clearAndSetSemantics {
-                contentDescription = "Si besoin à ${r.heure}, ${r.noms}" + if (r.figee) ", figée" else ""
+                contentDescription = "Si besoin à ${r.heure}, ${r.nom}" + if (r.figee) ", figée" else ""
                 onClick(geste) { onToucher(); true }
             }
             .alpha(if (r.figee) 0.45f else 1f)
             .padding(top = 9.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        contentAlignment = Alignment.TopCenter,
     ) {
-        Canvas(Modifier.size(18.dp)) {
-            val bord = 2.dp.toPx()
-            drawCircle(Couleurs.Pervenche)
-            drawCircle(Couleurs.Encre, size.minDimension / 2 - bord / 2, style = Stroke(bord))
-        }
-        Texte(r.heure, Typo.handXs, maxLignes = 1)
+        Canvas(Modifier.size(18.dp)) { tracerPriseSiBesoin(center) }
     }
-}
-
-/**
- * Le centre de chaque repère sur une piste de cette [largeur], d'après sa place [voulus] (dans l'ordre des heures) : deux
- * repères trop proches s'écartent d'au moins [ecart], vers la gauche pour rester avant l'heure actuelle, puis vers la droite
- * au bord. S'ils ne tiennent pas tous, ils se serrent à intervalles égaux.
- */
-internal fun placerReperes(voulus: List<Float>, largeur: Float, ecart: Float): List<Float> {
-    if (voulus.isEmpty()) return emptyList()
-    val pas = if (voulus.size == 1) ecart else minOf(ecart, largeur / (voulus.size - 1))
-    val centres = voulus.toMutableList()
-    for (i in centres.lastIndex - 1 downTo 0) centres[i] = minOf(centres[i], centres[i + 1] - pas)
-    centres[0] = maxOf(centres[0], 0f)
-    for (i in 1..centres.lastIndex) centres[i] = maxOf(centres[i], centres[i - 1] + pas)
-    return centres
 }
 
 /** Le jour affiché, un jour passé : « hier, lundi 21 ». */

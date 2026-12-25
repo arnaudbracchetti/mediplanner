@@ -29,18 +29,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import app.mediplanner.R
 import app.mediplanner.core.LigneId
-import app.mediplanner.ui.accueil.TuileDose
 import app.mediplanner.ui.accueil.TuileEtat
 import app.mediplanner.ui.dessins.DessinDeLaDose
 import app.mediplanner.ui.theme.Couleurs
@@ -129,67 +125,6 @@ private fun Tuile(t: TuileEtat, active: Boolean, onBasculer: () -> Unit, modifie
             }
         }
         if (!t.cochee) TraitRouge(graine, Modifier.matchParentSize())
-    }
-}
-
-/**
- * Les prescriptions « si besoin » en tuiles sur toute la largeur, chacune avec le compteur de sa dose. Rien n'est coché au
- * départ : une tuile cochée passe en citron, au lieu d'être barrée quand elle ne l'est pas. [onBasculer] null, dans la
- * feuille « Modifier » : les tuiles ne se décochent pas.
- */
-@Composable
-fun TuilesDose(
-    tuiles: List<TuileDose>,
-    description: String,
-    onBasculer: ((LigneId) -> Unit)?,
-    onMoins: (LigneId) -> Unit,
-    onPlus: (LigneId) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier.semantics { contentDescription = description }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        tuiles.forEachIndexed { i, t ->
-            TuileDose(t, onBasculer?.let { { it(t.tuile.id) } }, { onMoins(t.tuile.id) }, { onPlus(t.tuile.id) }, graine = i)
-        }
-    }
-}
-
-@Composable
-private fun TuileDose(t: TuileDose, onBasculer: (() -> Unit)?, onMoins: () -> Unit, onPlus: () -> Unit, graine: Int) {
-    val tuile = t.tuile
-    val interactions = remember { MutableInteractionSource() }
-    val appuyee by interactions.collectIsPressedAsState()
-    val focus by interactions.collectIsFocusedAsState()
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 62.dp)
-            .anneauFocus(focus)
-            .encre(
-                if (onBasculer != null && tuile.cochee) Couleurs.Citron else Couleurs.Blanc,
-                ombre = Ombre.Moyenne,
-                graine = graine,
-                enfoncement = { if (appuyee) 1f else 0f },
-            )
-            .then(
-                if (onBasculer == null) Modifier
-                else Modifier.toggleable(tuile.cochee, interactions, indication = null, role = Role.Checkbox, onValueChange = { onBasculer() }),
-            )
-            .semantics(mergeDescendants = true) {
-                contentDescription = listOfNotNull(tuile.nom, tuile.quantite, t.derniere).joinToString(", ")
-                liveRegion = LiveRegionMode.Polite
-            }
-            .padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        DessinDeLaDose(tuile.silhouette, tuile.aspect, tuile.dessin, 28.dp)
-        Column(Modifier.weight(1f)) {
-            Texte(tuile.nom, Typo.small.copy(fontWeight = FontWeight(750), letterSpacing = Typo.item.letterSpacing), maxLignes = 2)
-            Texte(tuile.quantite, Typo.label.copy(fontFamily = Shantell, fontWeight = FontWeight(700), lineHeight = Typo.label.fontSize * 1.2f))
-            t.derniere?.let { Texte(it, Typo.handXs) }
-        }
-        BoutonRond(R.drawable.ic_minus, "Moins de ${tuile.nom}", t.peutMoins, onMoins)
-        BoutonRond(R.drawable.ic_plus, "Plus de ${tuile.nom}", t.peutPlus, onPlus)
     }
 }
 
