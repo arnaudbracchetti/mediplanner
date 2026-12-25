@@ -261,16 +261,20 @@ class AccueilCaptureTest {
         val o = ExemplePrises.avecDelais(delai)
         val toutes = ExemplePrises.matinNote.copy(declarees = prises.toList())
         Ecran(ExemplePrises.etat(toutes, a, ordonnances = o))
-        SiBesoinFeuille(siBesoinEtat(b, toutes, o, { _, ligne -> ExemplePrises.produits[ligne.id] }, a), GestesSiBesoin({}, {}, {}, {}, {}))
+        SiBesoinFeuille(siBesoinEtat(b, toutes, o, { _, ligne -> ExemplePrises.produits[ligne.id] }, a), GestesSiBesoin({}, {}, {}, {}, {}, {}))
     }
 
     private fun ibuprofene(id: String, quand: LocalDateTime) = ExemplePrises.declaree(id, quand, ExemplePrises.IBUPROFENE)
     private val doliprane1140 = ExemplePrises.declaree("d", ExemplePrises.a(11, 40))
     private val ibuprofeneHier = ibuprofene("i", LocalDateTime(ExemplePrises.LUNDI, kotlinx.datetime.LocalTime(21, 0)))
 
-    /** À l'ouverture : trop tôt pour le Doliprane, le délai de l'Ibuprofène passé à 5h00 finit de sortir, le Spasfon jamais pris. */
+    /** À l'ouverture, « Corriger une prise » à droite du titre : trop tôt pour le Doliprane, le délai de l'Ibuprofène passé à 5h00 finit de sortir, le Spasfon jamais pris. */
     @Test
     fun siBesoinTropTot() = feuilleSiBesoin("accueil-22-si-besoin", a1300, ibuprofeneHier, doliprane1140)
+
+    /** Rien n'a jamais été pris : pas de « Corriger une prise » à droite du titre. */
+    @Test
+    fun siBesoinJamaisPris() = feuilleSiBesoin("accueil-42-si-besoin-jamais-pris", a1300)
 
     /** Le Doliprane coché trop tôt : la prise à venir et « puis 19h00 », la pastille orange. */
     @Test

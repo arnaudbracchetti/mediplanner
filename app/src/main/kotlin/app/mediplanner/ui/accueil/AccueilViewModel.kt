@@ -234,10 +234,10 @@ class AccueilViewModel(
         }
     }
 
-    /** « + Si besoin » : ouvre la liste, rien de coché, chaque dose à la dose prescrite. */
-    fun ouvrirSiBesoin() {
+    /** Ouvre la liste, chaque dose à la dose prescrite, [cochee] déjà cochée ; null, par « + Si besoin » : rien de coché. */
+    fun ouvrirSiBesoin(cochee: LigneId? = null) {
         maintenant.value = horloge()
-        brouillonSiBesoin.value = BrouillonSiBesoin()
+        brouillonSiBesoin.value = BrouillonSiBesoin(setOfNotNull(cochee))
     }
 
     fun fermerSiBesoin() {
@@ -310,12 +310,16 @@ class AccueilViewModel(
         brouillon.value = b
     }
 
-    /** Ouvre « Dernières prises » sur ces prises « si besoin », une carte chacune, de jours différents ou non. */
+    /**
+     * Ouvre « Dernières prises » sur ces prises « si besoin », une carte chacune, de jours différents ou non. Par « Corriger
+     * une prise », elle remplace la feuille « Si besoin » : ce qui y était coché est oublié.
+     */
     fun ouvrirDernieresPrises(prises: List<PriseId>) {
         val declarees = lecture.value?.prises?.let { p -> prises.mapNotNull(p::declaree) }.orEmpty()
         if (declarees.isEmpty()) return
         maintenant.value = horloge()
         fermerConfirmation()
+        brouillonSiBesoin.value = null
         brouillonDernieresPrises.value = BrouillonDernieresPrises(declarees.map(BrouillonPriseDeclaree::de))
     }
 

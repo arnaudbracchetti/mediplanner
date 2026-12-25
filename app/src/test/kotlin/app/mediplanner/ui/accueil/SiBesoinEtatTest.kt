@@ -66,6 +66,14 @@ class SiBesoinEtatTest {
     }
 
     @Test
+    fun `« Corriger une prise » porte sur la dernière prise de chaque médicament déjà pris, dans l'ordre des rangées`() {
+        val spasfon = declaree("s", LocalDateTime(2026, 12, 3, 18, 5), SPASFON)
+        assertEquals(listOf("d2", "s"), liste(avec(spasfon, declaree("d1", a(4)), declaree("d2", a(11, 40))), a(13)).dernieres.map { it.valeur })
+        assertEquals(listOf("s"), liste(avec(spasfon), a(13)).dernieres.map { it.valeur })
+        assertEquals(emptyList(), liste(sans, a(13)).dernieres)
+    }
+
+    @Test
     fun `le compteur s'arrête à la plus petite dose et au maximum de l'unité`() {
         val ligne = ordonnances.siBesoin.first()
         val bas = liste(sans, a(13), BrouillonSiBesoin().moins(ligne)).rangees.first().dose

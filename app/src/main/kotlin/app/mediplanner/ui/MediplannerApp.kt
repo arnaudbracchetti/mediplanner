@@ -212,7 +212,7 @@ private fun accueilViewModel(): AccueilViewModel {
 private fun SiBesoin(vm: AccueilViewModel) {
     val etat by vm.siBesoin.collectAsStateWithLifecycle()
     etat?.let {
-        SiBesoinFeuille(it, GestesSiBesoin(vm::basculerSiBesoin, vm::moinsSiBesoin, vm::plusSiBesoin, vm::noterSiBesoin, vm::fermerSiBesoin))
+        SiBesoinFeuille(it, GestesSiBesoin(vm::basculerSiBesoin, vm::moinsSiBesoin, vm::plusSiBesoin, vm::noterSiBesoin, vm::ouvrirDernieresPrises, vm::fermerSiBesoin))
     }
 }
 

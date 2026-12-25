@@ -6,10 +6,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -39,6 +41,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -106,12 +109,13 @@ class AccueilGestesTest {
     private fun feuilleSiBesoin(prises: Prises, cochee: LigneId? = null) = compose.setContent {
         SiBesoinFeuille(
             siBesoinEtat(BrouillonSiBesoin(setOfNotNull(cochee)), prises, ExemplePrises.avecDelais(), { _, _ -> null }, ExemplePrises.a(13)),
-            GestesSiBesoin({ basculees += it }, { moins += it }, { plus += it }, { notees++ }, {}),
+            GestesSiBesoin({ basculees += it }, { moins += it }, { plus += it }, { notees++ }, { corrigees += it }, {}),
         )
     }
     private val moins = mutableListOf<LigneId>()
     private val plus = mutableListOf<LigneId>()
     private var notees = 0
+    private val corrigees = mutableListOf<List<PriseId>>()
     private val doliprane1140 = Prises(declarees = listOf(ExemplePrises.declaree("d", ExemplePrises.a(11, 40))))
 
     @Test
@@ -122,6 +126,38 @@ class AccueilGestesTest {
         compose.onNodeWithContentDescription("Ibuprofène 400 mg, 1 comprimé, jamais prise").performClick()
         compose.onNodeWithContentDescription("Spasfon 80 mg, 2 comprimés, pas de délai saisi, jamais prise").performClick()
         assertEquals(listOf(ExemplePrises.DOLIPRANE, ExemplePrises.IBUPROFENE, ExemplePrises.SPASFON), basculees)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // pour mesurer les vrais textes
+    fun `« Corriger une prise », à droite du titre, ouvre la dernière prise de chaque médicament déjà pris, sans rien noter`() {
+        val prises = Prises(declarees = listOf(ExemplePrises.declaree("s", ExemplePrises.a(9), ExemplePrises.SPASFON)) + doliprane1140.declarees)
+        feuilleSiBesoin(prises, ExemplePrises.DOLIPRANE)
+        val lien = compose.onNodeWithText("Corriger une prise").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val titre = compose.onNodeWithText("Si besoin", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(lien.getUnclippedBoundsInRoot().left >= titre.right)
+        // toute la zone répond, même là où elle déborde de la ligne du titre
+        lien.performTouchInput { click(topLeft + Offset(4f, 4f)) }
+        lien.performTouchInput { click(bottomRight - Offset(4f, 4f)) }
+        assertEquals(List(2) { listOf(PriseId("d"), PriseId("s")) }, corrigees)
+        assertEquals(0, notees)
+        assertEquals(emptyList(), basculees)
+    }
+
+    @Test
+    fun `sans aucune prise « si besoin », pas de lien pour corriger`() {
+        feuilleSiBesoin(Prises())
+        compose.onNodeWithText("Corriger une prise").assertDoesNotExist()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // pour mesurer les vrais textes
+    fun `trois médicaments, dont un coché trop tôt, tiennent sans défiler sous le lien`() {
+        feuilleSiBesoin(doliprane1140, ExemplePrises.DOLIPRANE)
+        compose.onNodeWithText("Corriger une prise").assertIsDisplayed()
+        compose.onNodeWithText("Doliprane : 4 h 40 trop tôt").assertIsDisplayed()
+        val defilement = compose.onNode(hasScrollAction()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        assertEquals(0f, defilement.maxValue())
     }
 
     @Test
