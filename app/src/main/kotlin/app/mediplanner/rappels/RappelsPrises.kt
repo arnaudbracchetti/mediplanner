@@ -217,7 +217,7 @@ object RappelsPrises {
 
     private fun notification(context: Context, canal: String, id: PriseId, etape: EtapeEscalade, sonore: Boolean): Notification.Builder {
         val n = Notification.Builder(context, canal)
-            .setSmallIcon(R.drawable.ic_today)
+            .setSmallIcon(R.drawable.ic_gelule)
             .setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(ouvrir(context, id))
             .addExtras(Bundle().apply { putString(EXTRA_ETAPE, etape.name) })
