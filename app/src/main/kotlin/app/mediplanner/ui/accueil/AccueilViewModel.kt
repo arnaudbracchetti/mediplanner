@@ -324,7 +324,7 @@ class AccueilViewModel(
     fun enregistrerModification() = corriger { b, (prises, ordonnances), mouvements, stock, a ->
         val heure = minOf(b.heure, a)
         when (b) {
-            is BrouillonPrise -> prises.modifier(b.id, b.nonPrises, heure, mouvements, stock, a, IdentifiantsAleatoires)
+            is BrouillonPrise -> prises.modifier(b.id, b.nonPrises, heure, ordonnances, mouvements, stock, a, IdentifiantsAleatoires)
             is BrouillonPriseDeclaree -> prises.modifierDeclaree(b.id, b.doses, heure, ordonnances, mouvements, stock, a, IdentifiantsAleatoires)
         }
     }

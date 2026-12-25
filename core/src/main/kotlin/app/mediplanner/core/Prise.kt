@@ -299,13 +299,14 @@ data class Prises(
      *
      * - Tout décoché : une prise effectuée devient sautée ; une prise manquée ou déjà sautée reste telle quelle.
      * - Quand ce qui a été pris change, les unités de la prise retournent d'abord dans leurs boîtes ([Stock.rendre], d'après
-     *   ses [mouvements] au journal), puis le décompte repart selon le nouvel état. Un changement d'heure seul ne touche
-     *   pas au stock.
+     *   ses [mouvements] au journal), puis le décompte repart selon le nouvel état, dans les boîtes de la ligne reprise si un
+     *   renouvellement est passé entre-temps. Un changement d'heure seul ne touche pas au stock.
      */
     fun modifier(
         id: PriseId,
         nonPrises: Set<LigneId>,
         heure: LocalDateTime,
+        ordonnances: Ordonnances,
         mouvements: List<Mouvement>,
         stock: Stock,
         maintenant: LocalDateTime,
@@ -320,9 +321,8 @@ data class Prises(
         val resteTelleQuelle = rienDePris && prise.statut(maintenant).let { it == StatutPrise.MANQUEE || it == StatutPrise.SAUTEE }
         if (resteTelleQuelle || modifiee == prise) return ResultatPrises(this, emptyList(), stock)
         if (modifiee.prescriptions == prise.prescriptions) return remplacer(modifiee, emptyList(), stock)
-        val rendu = stock.rendre(id, mouvements, maintenant, identifiants)
-        val repris = decompter(id, modifiee.prescriptions, rendu.stock, maintenant, identifiants)
-        return remplacer(modifiee, rendu.effets + repris.effets, repris.stock)
+        val repris = redecompter(id, modifiee.prescriptions, ordonnances, mouvements, stock, maintenant, identifiants)
+        return remplacer(modifiee, repris.effets, repris.stock)
     }
 
     /**
@@ -360,8 +360,7 @@ data class Prises(
 
     /**
      * « Enregistrer » pour la prise « si besoin » [id] : sa nouvelle [heure], de [PriseDeclaree.heureReelleMin] à [maintenant],
-     * et la dose de chacune de ses prescriptions, sans en ajouter ni en retirer. Le stock suit comme pour [modifier] ;
-     * si un renouvellement est passé entre-temps, la nouvelle dose se décompte dans les boîtes de la ligne reprise.
+     * et la dose de chacune de ses prescriptions, sans en ajouter ni en retirer. Le stock suit comme pour [modifier].
      */
     fun modifierDeclaree(
         id: PriseId,
@@ -382,10 +381,8 @@ data class Prises(
         val suivantes = copy(declarees = declarees.map { if (it.id == id) modifiee else it })
         val effet = Effet.PriseDeclareeModifiee(modifiee)
         if (modifiee.prescriptions == prise.prescriptions) return ResultatPrises(suivantes, listOf(effet), stock)
-        val rendu = stock.rendre(id, mouvements, maintenant, identifiants)
-        val aDecompter = modifiee.prescriptions.map { it.copy(ligne = ordonnances.repriseDe(it.ligne)) }
-        val repris = decompter(id, aDecompter, rendu.stock, maintenant, identifiants)
-        return ResultatPrises(suivantes, listOf(effet) + rendu.effets + repris.effets, repris.stock)
+        val repris = redecompter(id, modifiee.prescriptions, ordonnances, mouvements, stock, maintenant, identifiants)
+        return ResultatPrises(suivantes, listOf(effet) + repris.effets, repris.stock)
     }
 
     /** « Annuler » pour la prise « si besoin » [id] : elle disparaît et ses unités retournent dans leurs boîtes. Refusé une fois figée. */
@@ -412,6 +409,25 @@ data class Prises(
             effets += r.effets
         }
         return ResultatStock(apres, effets)
+    }
+
+    /**
+     * Rend les unités de la [prise] à leurs boîtes, puis décompte ses [prescriptions] corrigées. La prise garde ses lignes
+     * d'origine, mais un renouvellement a pu passer leurs boîtes aux lignes des [ordonnances] qui les reprennent.
+     */
+    private fun redecompter(
+        prise: PriseId,
+        prescriptions: List<PrescriptionDePrise>,
+        ordonnances: Ordonnances,
+        mouvements: List<Mouvement>,
+        stock: Stock,
+        maintenant: LocalDateTime,
+        identifiants: Identifiants,
+    ): ResultatStock {
+        val rendu = stock.rendre(prise, mouvements, maintenant, identifiants)
+        val aDecompter = prescriptions.map { it.copy(ligne = ordonnances.repriseDe(it.ligne)) }
+        val repris = decompter(prise, aDecompter, rendu.stock, maintenant, identifiants)
+        return ResultatStock(repris.stock, rendu.effets + repris.effets)
     }
 
     private fun remplacer(prise: Prise, effetsDuStock: List<Effet>, stock: Stock) =

@@ -52,8 +52,8 @@ private class Banc(var prises: Prises = Prises(listOf(MIDI)), var stock: Stock =
     }
 
     fun noter(nonPrises: Set<LigneId>, a: LocalDateTime) = appliquer(prises.noter(MIDI.id, nonPrises, stock, a, this))
-    fun modifier(nonPrises: Set<LigneId>, heure: LocalDateTime, a: LocalDateTime) =
-        appliquer(prises.modifier(MIDI.id, nonPrises, heure, journal, stock, a, this))
+    fun modifier(nonPrises: Set<LigneId>, heure: LocalDateTime, a: LocalDateTime, ordonnances: Ordonnances = Ordonnances(emptyList())) =
+        appliquer(prises.modifier(MIDI.id, nonPrises, heure, ordonnances, journal, stock, a, this))
     fun annuler(a: LocalDateTime) = appliquer(prises.annuler(MIDI.id, journal, stock, a, this))
 }
 
@@ -104,6 +104,32 @@ class ModifierUnePriseTest {
         b.modifier(setOf(RAMIPRIL), mardi(12, 30), mardi(15))
         assertEquals(StatutPrise.EFFECTUEE_EN_PARTIE, b.midi.statut(mardi(15)))
         assertEquals(unites(10, 9), b.unites)
+    }
+
+    @Test
+    fun `après un renouvellement, corriger la prise décompte les boîtes passées aux lignes reprises`() {
+        fun ligne(id: LigneId, reprend: LigneId? = null) =
+            LigneOrdonnance(id, id.valeur, UniteLigne.COMPRIME, Posologie.de(Moment.MIDI to Quantite.unites(1)), reprend = reprend)
+        fun ordonnance(id: String, statut: StatutOrdonnance, vararg lignes: LigneOrdonnance) =
+            Ordonnance(OrdonnanceId(id), LocalDate(2026, 12, 1), "Dr Martin", Nature.Ponctuelle(null), statut, lignes.toList())
+        val reprises = mapOf(RAMIPRIL to LigneId("ramipril2"), KARDEGIC to LigneId("kardegic2"))
+        val renouvelees = Ordonnances(
+            listOf(
+                ordonnance("o1", StatutOrdonnance.ARCHIVEE, ligne(RAMIPRIL), ligne(KARDEGIC)),
+                ordonnance("o2", StatutOrdonnance.ACTIVE, *reprises.map { (avant, apres) -> ligne(apres, reprend = avant) }.toTypedArray()),
+            ),
+        )
+        val b = Banc()
+        b.noter(emptySet(), mardi(13))
+        b.stock = b.stock.copy(
+            equivalences = b.stock.equivalences + b.stock.equivalences.map { it.copy(ligne = reprises.getValue(it.ligne)) },
+            boites = b.stock.boites.map { it.copy(ligne = reprises.getValue(it.ligne!!)) },
+        )
+
+        b.modifier(setOf(KARDEGIC), mardi(13), mardi(14), renouvelees)
+        assertEquals(listOf(9, 10).map { Quantite.unites(it) }, reprises.values.map { b.stock.stockLigne(it) })
+        // l'historique reste sur les lignes de l'ordonnance archivée
+        assertEquals(listOf(RAMIPRIL, KARDEGIC), b.midi.prescriptions.map { it.ligne })
     }
 
     @Test

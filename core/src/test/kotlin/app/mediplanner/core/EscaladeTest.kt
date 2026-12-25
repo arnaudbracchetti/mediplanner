@@ -288,7 +288,7 @@ class NotificationARetirerTest {
     @Test
     fun `une prise réglée ou disparue retire son rappel, et garde sa confirmation`() {
         assertEquals(false, reste(notee(a(12, 40)), EtapeEscalade.A_L_HEURE, a(12, 41)))
-        val rattrapee = Prises(listOf(MIDI)).modifier(MIDI.id, emptySet(), a(12, 30), emptyList(), VIDE, a(15), SANS_IDENTIFIANTS).prises.prise(MIDI.id)
+        val rattrapee = Prises(listOf(MIDI)).modifier(MIDI.id, emptySet(), a(12, 30), Ordonnances(emptyList()), emptyList(), VIDE, a(15), SANS_IDENTIFIANTS).prises.prise(MIDI.id)
         assertEquals(false, reste(rattrapee, EtapeEscalade.MANQUEE, a(15)))
         assertEquals(false, reste(null, EtapeEscalade.MANQUEE, a(15)))
         assertEquals(true, reste(notee(a(12, 40)), EtapeEscalade.TERMINEE, a(12, 41)))

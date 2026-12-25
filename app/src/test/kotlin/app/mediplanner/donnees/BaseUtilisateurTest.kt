@@ -1364,7 +1364,7 @@ class BaseUtilisateurTest {
         val notee = prises.noter(id, emptySet(), base.lireStock(), mardi, ids)
         base.executerPrises(notee.effets)
 
-        val sautee = notee.prises.modifier(id, setOf(ligne), mardi, base.mouvementsDeLaPrise(id), base.lireStock(), mardi, ids)
+        val sautee = notee.prises.modifier(id, setOf(ligne), mardi, ordonnances, base.mouvementsDeLaPrise(id), base.lireStock(), mardi, ids)
         base.executerPrises(sautee.effets)
         assertEquals(sautee.stock, base.lireStock())
         assertEquals(Quantite.unites(28), base.lireStock().stockLigne(ligne))
