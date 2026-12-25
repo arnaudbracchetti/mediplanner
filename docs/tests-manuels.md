@@ -23,7 +23,7 @@ Rappel des étapes, pour une prise prévue à 20h00 :
 
 ## Alarme plein écran (#106)
 
-À finir avant de fermer le ticket.
+Ticket fermé le 25 décembre 2026, avec ces tests encore à faire. Si l'un d'eux échoue, ouvrir un nouveau ticket.
 
 ### Peut se faire en une soirée
 
