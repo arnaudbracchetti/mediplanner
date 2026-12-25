@@ -5,8 +5,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Bundle
 import androidx.compose.ui.graphics.Color
@@ -51,7 +53,9 @@ import kotlinx.datetime.toInstant
  * Le verrou se prend toujours avant celui de la base, jamais l'inverse : la base appelle [apresCommande] une fois le sien rendu.
  */
 object RappelsPrises {
-    private const val CANAL_PRISES = "prises"
+    /** Le son d'un canal ne change plus une fois créé : un nouveau son demande un nouvel identifiant, l'ancien est supprimé. */
+    private const val CANAL_PRISES = "prises_piano"
+    private const val ANCIEN_CANAL_PRISES = "prises"
     private const val CANAL_MANQUEES = "prises_manquees"
     private const val NOTIFICATION = 2
     private const val PREFIXE_TAG = "prise:"
@@ -243,12 +247,23 @@ object RappelsPrises {
         val gestionnaire = gestionnaire(context)
         gestionnaire.createNotificationChannels(
             listOf(
-                NotificationChannel(CANAL_PRISES, "Rappels de prise", NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(CANAL_PRISES, "Rappels de prise", NotificationManager.IMPORTANCE_HIGH).apply { setSound(son(context), SON_DE_NOTIFICATION) },
                 NotificationChannel(CANAL_MANQUEES, "Prises manquées", NotificationManager.IMPORTANCE_LOW),
             ),
         )
+        gestionnaire.deleteNotificationChannel(ANCIEN_CANAL_PRISES)
         if (gestionnaire.areNotificationsEnabled()) gestionnaire.notify(PREFIXE_TAG + id.valeur, NOTIFICATION, n.build())
     }
+
+    /** Le son de l'appli, désigné par son nom : le numéro d'une ressource change d'une version à l'autre. */
+    private fun son(context: Context): Uri =
+        Uri.parse("${ContentResolver.SCHEME_ANDROID_RESOURCE}://${context.packageName}/raw/${context.resources.getResourceEntryName(R.raw.rappel_prise)}")
+
+    /** Volume des notifications, muet en silencieux. */
+    private val SON_DE_NOTIFICATION = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
 
     private fun bouton(context: Context, texte: String, action: String, id: PriseId): Notification.Action {
         val intention = PendingIntent.getBroadcast(

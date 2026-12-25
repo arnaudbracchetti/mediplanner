@@ -185,7 +185,7 @@ Hors V1 (voir §10).
 
   | Délai après l'heure prévue | Action |
   |---|---|
-  | 0 | Notification avec le son des notifications (muette en silencieux) |
+  | 0 | Notification avec un son propre à l'appli, au volume des notifications (muette en silencieux) |
   | +15 min | Relance de la notification, avec son ; la prise passe en retard |
   | +30 min | Alarme plein écran, sonnerie d'alarme même en silencieux ou Ne pas déranger ; elle sonne 1 min puis se tait, la notification reste |
   | toutes les 15 min ensuite | L'alarme revient |
