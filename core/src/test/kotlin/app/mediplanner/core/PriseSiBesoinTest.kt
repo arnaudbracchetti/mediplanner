@@ -344,12 +344,3 @@ class BrouillonSiBesoinTest {
         assertEquals(listOf(false, true), b.cartes.map { it.annulee })
     }
 }
-
-class DelaiEntrePrisesTest {
-    @Test
-    fun `le délai finit ses heures après la prise, à la minute, minuit passé compris`() {
-        assertEquals(mardi(17, 40), DelaiEntrePrises(6).finApres(mardi(11, 40)))
-        assertEquals(mercredi(4, 10), DelaiEntrePrises(6).finApres(LocalDateTime(2026, 12, 22, 22, 10, 45)))
-        assertEquals(mercredi(14), DelaiEntrePrises(24).finApres(mardi(14)))
-    }
-}

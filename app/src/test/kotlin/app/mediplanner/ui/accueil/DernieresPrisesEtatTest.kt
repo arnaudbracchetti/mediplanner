@@ -4,7 +4,7 @@ import app.mediplanner.core.BrouillonDernieresPrises
 import app.mediplanner.core.BrouillonPriseDeclaree
 import app.mediplanner.core.DelaiEntrePrises
 import app.mediplanner.core.LigneId
-import app.mediplanner.core.LigneOrdonnance
+import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Rythme
@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 
 /** La feuille « Dernières prises ». */
 class DernieresPrisesEtatTest {
-    private val ordonnances = ExemplePrises.avecSiBesoin(delai = DelaiEntrePrises(6))
+    private val ordonnances = ExemplePrises.avecDelais()
     private val doliprane = declaree("d", a(11, 40))
     private val spasfon = declaree("s", a(11, 40), SPASFON, Quantite.unites(2))
 
@@ -63,10 +63,9 @@ class DernieresPrisesEtatTest {
 
     @Test
     fun `après un renouvellement, le délai est celui de la nouvelle ordonnance`() {
-        val ancienne = ExemplePrises.avecSiBesoin(StatutOrdonnance.ARCHIVEE, delai = DelaiEntrePrises(6))
-        val o2 = ancienne.liste.last()
-        val reprise: LigneOrdonnance = o2.lignes.first().copy(id = LigneId("doliprane2"), rythme = Rythme.SiBesoin(Quantite.unites(1), DelaiEntrePrises(8)), reprend = DOLIPRANE)
-        val renouvelee = Ordonnances(ancienne.liste + o2.copy(id = app.mediplanner.core.OrdonnanceId("o3"), statut = StatutOrdonnance.ACTIVE, lignes = listOf(reprise)))
+        val o2 = ordonnances.liste.last()
+        val reprise = o2.lignes.first().copy(id = LigneId("doliprane2"), rythme = Rythme.SiBesoin(Quantite.unites(1), DelaiEntrePrises(8)), reprend = DOLIPRANE)
+        val renouvelee = Ordonnances(listOf(o2.copy(statut = StatutOrdonnance.ARCHIVEE), o2.copy(id = OrdonnanceId("o3"), lignes = listOf(reprise))))
         assertEquals("Prochaine prise pas avant 19h40", carte(a(13), BrouillonPriseDeclaree.de(doliprane), renouvelee).precision)
     }
 

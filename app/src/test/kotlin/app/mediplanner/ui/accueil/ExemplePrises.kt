@@ -3,7 +3,6 @@ package app.mediplanner.ui.accueil
 import app.mediplanner.core.Aspect
 import app.mediplanner.core.DelaiEntrePrises
 import app.mediplanner.core.Duree
-import app.mediplanner.core.EtatPrescription
 import app.mediplanner.core.Forme
 import app.mediplanner.core.HeuresReglees
 import app.mediplanner.core.Identifiants
@@ -16,7 +15,6 @@ import app.mediplanner.core.Ordonnance
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Posologie
-import app.mediplanner.core.PrescriptionDePrise
 import app.mediplanner.core.PriseDeclaree
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
@@ -59,6 +57,7 @@ object ExemplePrises {
 
     val DOLIPRANE = LigneId("doliprane")
     val SPASFON = LigneId("spasfon")
+    val IBUPROFENE = LigneId("ibuprofene")
 
     private val UN = Quantite.unites(1)
 
@@ -81,13 +80,25 @@ object ExemplePrises {
         ),
     )
 
-    /** Les mêmes, avec une ordonnance de Doliprane et de Spasfon « si besoin » : active, sauf autre [statut]. [delai] : celui du Doliprane. */
-    fun avecSiBesoin(statut: StatutOrdonnance = StatutOrdonnance.ACTIVE, retireeLe: LocalDate? = null, delai: DelaiEntrePrises? = null) = Ordonnances(
+    /** Les mêmes, avec une ordonnance de Doliprane et de Spasfon « si besoin » : active, sauf autre [statut]. */
+    fun avecSiBesoin(statut: StatutOrdonnance = StatutOrdonnance.ACTIVE, retireeLe: LocalDate? = null) = Ordonnances(
         ordonnances.liste + Ordonnance(
             OrdonnanceId("o2"), LocalDate(2026, 12, 1), "Dr Martin", Nature.Ponctuelle(null), statut,
             listOf(
-                LigneOrdonnance(DOLIPRANE, "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN, delai), retireeLe = retireeLe),
+                LigneOrdonnance(DOLIPRANE, "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN), retireeLe = retireeLe),
                 LigneOrdonnance(SPASFON, "Spasfon 80 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(2)), retireeLe = retireeLe),
+            ),
+        ),
+    )
+
+    /** Trois « si besoin » : Doliprane espacé de 6 h, Ibuprofène de 8 h, Spasfon sans délai. Des délais d'exemple, pas des consignes. */
+    fun avecDelais(doliprane: Int = 6) = Ordonnances(
+        ordonnances.liste + Ordonnance(
+            OrdonnanceId("o2"), LocalDate(2026, 12, 1), "Dr Martin", Nature.Ponctuelle(null), StatutOrdonnance.ACTIVE,
+            listOf(
+                LigneOrdonnance(DOLIPRANE, "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN, DelaiEntrePrises(doliprane))),
+                LigneOrdonnance(IBUPROFENE, "Ibuprofène 400 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN, DelaiEntrePrises(8))),
+                LigneOrdonnance(SPASFON, "Spasfon 80 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(2))),
             ),
         ),
     )
@@ -107,6 +118,8 @@ object ExemplePrises {
         BISOPROLOL to produit("Bisoprolol Zentiva 2,5 mg", null),
         KARDEGIC to produit("Kardégic 75 mg", Aspect(Silhouette.DeForme(Forme.SACHET), Teinte.VERT), UniteLigne.SACHET),
         DOLIPRANE to produit("Doliprane 1000 mg", Aspect(Silhouette.DeForme(Forme.OVALE), Teinte.BLANC)),
+        IBUPROFENE to produit("Ibuprofène Biogaran 400 mg", Aspect(Silhouette.DeForme(Forme.ROND), Teinte.ROSE)),
+        SPASFON to produit("Spasfon 80 mg", Aspect(Silhouette.DeForme(Forme.ROND), Teinte.JAUNE)),
     )
 
     /** Les mêmes, mais la boîte de Ramipril est du 10 mg pour une prescription de 5 mg. */

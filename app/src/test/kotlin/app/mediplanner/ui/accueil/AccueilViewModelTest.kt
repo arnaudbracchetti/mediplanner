@@ -17,10 +17,12 @@ import app.mediplanner.core.Moment
 import app.mediplanner.core.MouvementId
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.Prises
 import app.mediplanner.core.ProduitId
 import app.mediplanner.core.RaisonAjustement
 import app.mediplanner.donnees.BaseUtilisateur
 import app.mediplanner.donnees.DepotStock
+import app.mediplanner.donnees.IdentifiantsAleatoires
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import org.junit.Test
@@ -270,7 +272,7 @@ class AccueilViewModelTest {
         val vm = accueilSiBesoin()
         vm.ouvrirSiBesoin()
         attendre { vm.siBesoin.value != null }
-        val doliprane = vm.siBesoin.value!!.tuiles.first().tuile.id
+        val doliprane = vm.siBesoin.value!!.rangees.first().dose.tuile.id
 
         // rien de coché : maintenir ne note rien
         vm.noterSiBesoin()
@@ -302,14 +304,14 @@ class AccueilViewModelTest {
         attendre { vm.etat.value!!.frise.reperes.isEmpty() }
         vm.ouvrirSiBesoin()
         attendre { vm.siBesoin.value != null }
-        assertNull(vm.siBesoin.value!!.tuiles.first().derniere)
+        assertEquals("jamais prise", vm.siBesoin.value!!.rangees.first().derniere)
     }
 
     /** Doliprane et Spasfon notés ensemble à 14h10. */
     private fun noterLesDeux(vm: AccueilViewModel) {
         vm.ouvrirSiBesoin()
         attendre { vm.siBesoin.value != null }
-        vm.siBesoin.value!!.tuiles.forEach { vm.basculerSiBesoin(it.tuile.id) }
+        vm.siBesoin.value!!.rangees.forEach { vm.basculerSiBesoin(it.dose.tuile.id) }
         vm.noterSiBesoin()
         attendre { vm.etat.value!!.frise.reperes.size == 2 && unites() == Quantite.unites(7) }
     }
@@ -363,6 +365,33 @@ class AccueilViewModelTest {
         vm.enregistrerDernieresPrises()
         attendre { vm.dernieresPrises.value?.enregistrable == false }
         assertEquals(listOf(spasfon), base.genererPrises(heure).declarees.map { it.id })
+    }
+
+    @Test
+    fun `la feuille « si besoin » retrouve une dernière prise notée des jours plus tôt, même après avoir annulé la suivante`() {
+        val vm = accueilSiBesoin()
+        val doliprane = base.lire().siBesoin.first().id
+        val ancienne = LocalDateTime(2026, 12, 14, 9, 0)
+        base.executerPrises(
+            Prises().declarer(mapOf(doliprane to Quantite.unites(1)), base.lire(), base.lireStock(), ancienne, ids, IdentifiantsAleatoires).effets,
+        )
+        vm.rafraichir()
+        vm.ouvrirSiBesoin()
+        attendre { vm.siBesoin.value?.rangees?.first()?.derniere == "dernière prise 14 déc. 9h00" }
+
+        vm.basculerSiBesoin(doliprane)
+        vm.noterSiBesoin()
+        attendre { vm.etat.value!!.frise.reperes.size == 1 }
+        vm.ouvrirSiBesoin()
+        attendre { vm.siBesoin.value?.rangees?.first()?.derniere == "dernière prise aujourd'hui 14h10" }
+        vm.fermerSiBesoin()
+
+        val prise = vm.etat.value!!.frise.reperes.single().prise
+        vm.ouvrirDernieresPrises(listOf(prise))
+        vm.basculerAnnulation(prise)
+        vm.enregistrerDernieresPrises()
+        vm.ouvrirSiBesoin()
+        attendre { vm.siBesoin.value?.rangees?.first()?.derniere == "dernière prise 14 déc. 9h00" }
     }
 
     private fun attendreSansAfficher(condition: () -> Boolean) {

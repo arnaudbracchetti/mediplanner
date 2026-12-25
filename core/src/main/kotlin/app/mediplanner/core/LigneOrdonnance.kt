@@ -73,7 +73,7 @@ value class DelaiEntrePrises(val heures: Int) {
     }
 }
 
-/** L'heure à laquelle le délai est passé après cette [prise], comptée à la minute. */
+/** L'heure où le délai est passé après cette [prise], à la minute : les secondes de la prise ne comptent pas. */
 fun DelaiEntrePrises.finApres(prise: LocalDateTime): LocalDateTime = aLaMinute(minutes(prise) + heures * 60)
 
 /** Jours où une ligne se prend (v1). Type fermé : les rythmes v2 (tous les X jours, paliers) viendront s'y ajouter. */

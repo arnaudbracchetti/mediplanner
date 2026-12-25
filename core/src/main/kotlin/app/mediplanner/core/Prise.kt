@@ -147,9 +147,16 @@ data class Prises(
     fun declareesLe(date: LocalDate): List<PriseDeclaree> = declarees.filter { it.date == date }.sortedBy { it.heureReelle }
 
     /** La dernière prise « si besoin » de la [ligne], ou de celle qu'elle reprend après un renouvellement ; null si aucune. */
-    fun derniereDeclaree(ligne: LigneId, ordonnances: Ordonnances): PriseDeclaree? {
+    fun derniereDeclaree(ligne: LigneId, ordonnances: Ordonnances): PriseDeclaree? = declareesDe(ligne, ordonnances).lastOrNull()
+
+    /** Où en est le délai de cette [ligne] « si besoin », prises d'avant un renouvellement comprises. */
+    fun situation(ligne: LigneOrdonnance, ordonnances: Ordonnances) =
+        SituationSiBesoin((ligne.rythme as? Rythme.SiBesoin)?.delai, declareesDe(ligne.id, ordonnances))
+
+    /** Les prises « si besoin » de la [ligne] et de celles qu'elle reprend, dans l'ordre des heures. */
+    private fun declareesDe(ligne: LigneId, ordonnances: Ordonnances): List<PriseDeclaree> {
         val lignee = ordonnances.lignee(ligne)
-        return declarees.filter { it.ligne in lignee }.maxByOrNull { it.heureReelle }
+        return declarees.filter { it.ligne in lignee }.sortedBy { it.heureReelle }
     }
 
     /** Les prises planifiées du jour [date], dans l'ordre de la journée. */

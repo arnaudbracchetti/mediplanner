@@ -9,10 +9,9 @@ import app.mediplanner.core.Rythme
 import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.finApres
 import app.mediplanner.ui.heure
-import app.mediplanner.ui.jourEtMois
+import app.mediplanner.ui.jourRelatif
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.daysUntil
 
 /**
  * La feuille « Dernières prises » : une carte par prise « si besoin », et un seul « Enregistrer ». [enregistrable] : au moins
@@ -86,7 +85,7 @@ private fun carte(b: BrouillonPriseDeclaree, ligne: LigneOrdonnance?, produit: P
         annulee = b.annulee && !figee,
         figee = figee,
         reglage = if (figee || b.annulee) null else ReglagePrise(
-            jour = jourRelatif(b.heure.date, maintenant.date),
+            jour = jourSiAutre(b.heure.date, maintenant.date),
             heure = heure(b.heure.time),
             peutPlusTot = b.peutPlusTot,
             peutPlusTard = b.peutPlusTard(maintenant),
@@ -100,12 +99,6 @@ private fun carte(b: BrouillonPriseDeclaree, ligne: LigneOrdonnance?, produit: P
 
 /** « 17h40 », « hier 11h40 », « demain 4h10 », « 3 déc. 18h05 ». */
 private fun jourEtHeure(quand: LocalDateTime, aujourdhui: LocalDate) =
-    listOfNotNull(jourRelatif(quand.date, aujourdhui), heure(quand.time)).joinToString(" ")
+    listOfNotNull(jourSiAutre(quand.date, aujourdhui), heure(quand.time)).joinToString(" ")
 
-private fun jourRelatif(jour: LocalDate, aujourdhui: LocalDate): String? = when (aujourdhui.daysUntil(jour)) {
-    0 -> null
-    1 -> "demain"
-    -1 -> "hier"
-    -2 -> "avant-hier"
-    else -> jourEtMois(jour)
-}
+private fun jourSiAutre(jour: LocalDate, aujourdhui: LocalDate) = if (jour == aujourdhui) null else jourRelatif(jour, aujourdhui)
