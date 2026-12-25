@@ -100,10 +100,10 @@ class AccueilViewModel(
 
     /** La feuille « Dernières prises » ouverte par-dessus l'accueil, null sinon. */
     val dernieresPrises: StateFlow<DernieresPrisesEtat?> = combine(lecture, brouillonDernieresPrises, maintenant) { l, b, m ->
-        if (l == null || b == null) null else dernieresPrisesEtat(b, l.ordonnances, l::produit, m)
+        if (l == null || b == null) null else dernieresPrisesEtat(b, l.prises, l.ordonnances, l::produit, m)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** La liste « Si besoin » ouverte par-dessus l'accueil, null sinon. */
+    /** La feuille « Si besoin » ouverte par-dessus l'accueil, null sinon. */
     val siBesoin: StateFlow<SiBesoinEtat?> = combine(lecture, brouillonSiBesoin, maintenant) { l, b, m ->
         if (l == null || b == null) null else siBesoinEtat(b, l.prises, l.ordonnances, l::produit, m)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)

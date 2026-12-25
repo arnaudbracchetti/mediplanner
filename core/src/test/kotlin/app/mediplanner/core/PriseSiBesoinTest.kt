@@ -105,6 +105,26 @@ class PriseSiBesoinTest {
     }
 
     @Test
+    fun `quand deux prises ont pris dans la même boîte, tout est rendu avant de décompter, quel que soit l'ordre des cartes`() {
+        for (aLEnvers in listOf(false, true)) {
+            val b = BancSiBesoin(stock(4).let { s -> s.copy(boites = s.boites.filter { it.id == BoiteId("d") }) })
+            val doliprane = b.doliprane(mardi(14))
+            b.stock = b.stock.copy(
+                equivalences = b.stock.equivalences + Equivalence(PRODUIT, SPASFON.id, un),
+                boites = b.stock.boites.map { it.copy(ligne = SPASFON.id) },
+            )
+            val spasfon = b.declarer(mardi(14), SPASFON.id to Quantite.unites(3)).single()
+            assertEquals(Quantite.ZERO, b.restantesSpasfon)
+
+            val cartes = listOf(b.carte(spasfon.id).copy(dose = Quantite.unites(4)), b.carte(doliprane.id).basculerAnnulation())
+            b.enregistrer(mardi(15), *(if (aLEnvers) cartes.reversed() else cartes).toTypedArray())
+
+            assertEquals(listOf(spasfon.copy(dose = Quantite.unites(4))), b.prises.declarees)
+            assertEquals(Quantite.ZERO, b.restantesSpasfon)
+        }
+    }
+
+    @Test
     fun `des cartes laissées telles quelles, ou dont la prise a disparu, n'écrivent rien`() {
         val b = BancSiBesoin()
         val id = b.doliprane(mardi(14)).id
@@ -257,26 +277,6 @@ class PriseSiBesoinTest {
         assertEquals(emptyList(), b.modifier(prise.id, mardi(13), mercredi(14), deux))
         assertEquals(emptyList(), b.annuler(prise.id, mercredi(14)))
         assertEquals(listOf(prise), b.prises.declarees)
-    }
-
-    @Test
-    fun `la dernière prise d'une prescription est la plus récente, quel que soit l'ordre où on les a notées`() {
-        val b = BancSiBesoin()
-        assertNull(b.prises.derniereDeclaree(DOLIPRANE.id, ORDONNANCES))
-        val premiere = b.doliprane(mardi(9))
-        b.declarer(mardi(14, 10), DOLIPRANE.id to un, SPASFON.id to deux)
-        b.modifier(premiere.id, mardi(9, 30), mardi(15), un)
-        assertEquals(mardi(14, 10), b.prises.derniereDeclaree(DOLIPRANE.id, ORDONNANCES)?.heureReelle)
-        assertNull(b.prises.derniereDeclaree(RAMIPRIL.id, ORDONNANCES))
-    }
-
-    @Test
-    fun `après un renouvellement, la dernière prise se retrouve sur la ligne reprise`() {
-        val b = BancSiBesoin()
-        b.doliprane(mardi(9))
-        val reprise = DOLIPRANE.copy(id = LigneId("doliprane2"), reprend = DOLIPRANE.id)
-        val renouvelees = Ordonnances(listOf(ordonnance("o1", DOLIPRANE, statut = StatutOrdonnance.ARCHIVEE), ordonnance("o2", reprise)))
-        assertEquals(mardi(9), b.prises.derniereDeclaree(reprise.id, renouvelees)?.heureReelle)
     }
 
     @Test

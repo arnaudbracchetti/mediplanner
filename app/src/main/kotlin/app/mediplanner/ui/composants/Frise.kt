@@ -170,13 +170,17 @@ private fun Piste(frise: FriseEtat, onModifier: (PriseId) -> Unit, modifier: Mod
 private val LARGEUR_REPERE = 48.dp
 private val ECART_REPERES = 36.dp
 
-/** Les heures s'écartent quand elles se touchent, celle de la fin du délai comprise, sans déplacer les ronds ni la zone. */
+/**
+ * Deux ronds trop proches s'écartent d'[ECART_REPERES], et la zone du délai part du rond de sa prise, là où il est. Les heures,
+ * celle de la fin du délai comprise, s'écartent encore entre elles si elles se touchent, sans plus bouger les ronds.
+ */
 @Composable
 private fun PisteAvecHeures(frise: FriseEtat, onModifier: (PriseId) -> Unit, modifier: Modifier) {
     BoxWithConstraints(modifier.height(48.dp)) {
         val densite = LocalDensity.current
         val largeur = constraints.maxWidth.toFloat()
-        val centres = placerReperes(frise.reperes.map { it.place * largeur }, largeur, with(densite) { ECART_REPERES.toPx() })
+        // l'écart se compte entre deux centres, et un rond peut mordre sur le bord : des repères sans largeur
+        val centres = ecarter(frise.reperes.map { it.place * largeur }, frise.reperes.map { 0f }, largeur, with(densite) { ECART_REPERES.toPx() })
         Canvas(Modifier.matchParentSize()) {
             val y = 18.dp.toPx()
             tracerFil(y)
@@ -265,21 +269,6 @@ private fun Rangees(rangees: RangeesDelais, onToucher: () -> Unit, modifier: Mod
             }
         }
     }
-}
-
-/**
- * Le centre de chaque repère sur une piste de cette [largeur], d'après sa place [voulus] (dans l'ordre des heures) : deux
- * repères trop proches s'écartent d'au moins [ecart], vers la gauche pour rester avant l'heure actuelle, puis vers la droite
- * au bord. S'ils ne tiennent pas tous, ils se serrent à intervalles égaux.
- */
-internal fun placerReperes(voulus: List<Float>, largeur: Float, ecart: Float): List<Float> {
-    if (voulus.isEmpty()) return emptyList()
-    val pas = if (voulus.size == 1) ecart else minOf(ecart, largeur / (voulus.size - 1))
-    val centres = voulus.toMutableList()
-    for (i in centres.lastIndex - 1 downTo 0) centres[i] = minOf(centres[i], centres[i + 1] - pas)
-    centres[0] = maxOf(centres[0], 0f)
-    for (i in 1..centres.lastIndex) centres[i] = maxOf(centres[i], centres[i - 1] + pas)
-    return centres
 }
 
 /** Le jour affiché, un jour passé : « hier, lundi 21 ». */

@@ -207,7 +207,7 @@ private fun accueilViewModel(): AccueilViewModel {
     }
 }
 
-/** La liste « Si besoin », par-dessus l'accueil et la barre du bas. */
+/** La feuille « Si besoin », par-dessus l'accueil et la barre du bas. */
 @Composable
 private fun SiBesoin(vm: AccueilViewModel) {
     val etat by vm.siBesoin.collectAsStateWithLifecycle()

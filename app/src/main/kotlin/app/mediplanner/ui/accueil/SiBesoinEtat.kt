@@ -6,7 +6,6 @@ import app.mediplanner.core.LigneOrdonnance
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
-import app.mediplanner.core.Quantite
 import app.mediplanner.core.SituationSiBesoin
 import app.mediplanner.core.finApres
 import app.mediplanner.core.minutesEntre
@@ -56,7 +55,7 @@ data class AxeSiBesoin(val avant: String, val apres: String) {
  * Une prescription « si besoin » : sa [dose], ce que dit son [delai] (« pas avant 17h40 », « 6 h passées », « jamais prise »,
  * « pas de délai saisi »), sa [derniere] prise pour les lecteurs d'écran (« dernière prise hier 22h10 ») et sa [ligneDeTemps].
  */
-data class RangeeSiBesoin(val dose: TuileDose, val delai: String, val derniere: String, val ligneDeTemps: LigneDeTempsEtat)
+data class RangeeSiBesoin(val dose: DoseAAjuster, val delai: String, val derniere: String, val ligneDeTemps: LigneDeTempsEtat)
 
 /**
  * La piste d'une prescription, en places de 0 à 1 sur l'axe : ses [prises], la [zone] du délai de la dernière, gardée une
@@ -70,7 +69,7 @@ data class RepereDeTemps(val heure: String, val place: Float)
 data class ZoneDelai(val debut: Float, val fin: Float, val heure: String)
 
 /** Une prescription « si besoin » avec le compteur de sa dose. [peutMoins], [peutPlus] : un pas de moins ou de plus est possible. */
-data class TuileDose(val tuile: TuileEtat, val peutMoins: Boolean, val peutPlus: Boolean)
+data class DoseAAjuster(val tuile: TuileEtat, val peutMoins: Boolean, val peutPlus: Boolean)
 
 /** L'état de la feuille « Si besoin » pour ce [brouillon]. [produits] : comme pour [accueilEtat]. */
 fun siBesoinEtat(
@@ -92,8 +91,9 @@ fun siBesoinEtat(
         rangees = lignes.map { l ->
             val s = situations.getValue(l.id)
             val cochee = l.id in brouillon.cochees
+            val dose = brouillon.dose(l)
             RangeeSiBesoin(
-                dose = tuileDose(l.id, l, brouillon.dose(l), cochee, produits(null, l)),
+                dose = DoseAAjuster(tuile(l.id, l, dose, cochee, produits(null, l)), l.unite.peutMoins(dose), l.unite.peutPlus(dose)),
                 delai = delaiEnMots(s, maintenant),
                 derniere = s.derniere?.let { "dernière prise ${jourRelatif(it.date, maintenant.date)} ${heure(it.heureReelle.time)}" } ?: "jamais prise",
                 ligneDeTemps = ligneDeTemps(s, cochee, maintenant),
@@ -115,16 +115,10 @@ fun siBesoinEtat(
     )
 }
 
-internal fun tuileDose(id: LigneId, ligne: LigneOrdonnance?, dose: Quantite, cochee: Boolean, produit: ProduitDecompte?) = TuileDose(
-    tuile = tuile(id, ligne, dose, cochee, produit),
-    peutMoins = ligne?.unite?.peutMoins(dose) == true,
-    peutPlus = ligne?.unite?.peutPlus(dose) == true,
-)
-
 internal fun delaiEnMots(s: SituationSiBesoin, maintenant: LocalDateTime): String {
     val delai = s.delai ?: return "pas de délai saisi"
     val fin = s.fin ?: return "jamais prise"
-    if (!s.delaiEnCours(maintenant)) return "${duree(delai.heures * 60, espace = true)} passées"
+    if (!s.delaiEnCours(maintenant)) return "${duree(delai.heures * 60, espace = true)} ${if (delai.heures == 1) "passée" else "passées"}"
     return "pas avant ${jourEtHeure(fin, maintenant.date)}"
 }
 

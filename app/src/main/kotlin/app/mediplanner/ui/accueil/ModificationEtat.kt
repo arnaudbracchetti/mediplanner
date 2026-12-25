@@ -8,11 +8,10 @@ import app.mediplanner.core.PriseId
 import app.mediplanner.core.StatutPrise
 import app.mediplanner.ui.heure
 import app.mediplanner.ui.jourDeLaSemaine
-import kotlinx.datetime.DatePeriod
+import app.mediplanner.ui.jourRelatif
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.minus
-import kotlinx.datetime.plus
+import kotlinx.datetime.daysUntil
 
 /**
  * La feuille « Modifier » d'une prise planifiée réglée ou manquée, déjà mise en mots : son [rond], son [titre] (« Midi 12h30 ») et son
@@ -53,7 +52,7 @@ fun modificationEtat(
         saisie = if (figee) null else SaisieModification(
             libelleHeure = libelleHeure(brouillon, prise.date),
             heure = heure(brouillon.heure.time),
-            precisionHeure = precisionHeure(brouillon, maintenant, sinon = "prévue à ${heure(prise.heurePrevue)}"),
+            precisionHeure = precisionHeure(brouillon, maintenant),
             peutPlusTot = brouillon.peutPlusTot,
             peutPlusTard = brouillon.peutPlusTard(maintenant),
             tuiles = tuiles(prise, brouillon.nonPrises, lignes, produits),
@@ -69,10 +68,10 @@ private fun libelleHeure(brouillon: BrouillonPrise, jourDeLaPrise: LocalDate) = 
     if (it == jourDeLaPrise) "Pris à" else "Pris ${jourDeLaSemaine(it)} ${it.day} à"
 }
 
-private fun precisionHeure(brouillon: BrouillonPrise, maintenant: LocalDateTime, sinon: String) = when {
+private fun precisionHeure(brouillon: BrouillonPrise, maintenant: LocalDateTime) = when {
     !brouillon.peutPlusTard(maintenant) -> "pas après maintenant"
     !brouillon.peutPlusTot -> "pas avant ce jour-là"
-    else -> sinon
+    else -> "prévue à ${heure(brouillon.prise.heurePrevue)}"
 }
 
 private fun modifiableJusqua(limite: LocalDateTime, maintenant: LocalDateTime) =
@@ -94,9 +93,5 @@ private fun etatEnMots(prise: Prise, maintenant: LocalDateTime, figee: Boolean):
 }
 
 /** « hier », « aujourd'hui », « demain », sinon « dimanche 20 ». */
-private fun jourEnMots(jour: LocalDate, aujourdhui: LocalDate): String = when (jour) {
-    aujourdhui -> "aujourd'hui"
-    aujourdhui.minus(DatePeriod(days = 1)) -> "hier"
-    aujourdhui.plus(DatePeriod(days = 1)) -> "demain"
-    else -> "${jourDeLaSemaine(jour)} ${jour.day}"
-}
+private fun jourEnMots(jour: LocalDate, aujourdhui: LocalDate): String =
+    if (aujourdhui.daysUntil(jour) in -1..1) jourRelatif(jour, aujourdhui) else "${jourDeLaSemaine(jour)} ${jour.day}"

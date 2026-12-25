@@ -16,15 +16,11 @@ sealed interface BrouillonDeModification {
 
     /** Faux dès que l'heure est celle de [maintenant], à la minute près. */
     fun peutPlusTard(maintenant: LocalDateTime): Boolean = minutes(heure) < minutes(maintenant)
-
-    fun plusTot(): BrouillonDeModification
-
-    /** Le dernier pas s'arrête à [maintenant] : on peut toujours régler l'heure actuelle. */
-    fun plusTard(maintenant: LocalDateTime): BrouillonDeModification
 }
 
 internal fun BrouillonDeModification.heurePlusTot(): LocalDateTime = maxOf(heureMin, aLaMinute(minutes(heure) - BrouillonPrise.PAS_MIN))
 
+/** Le dernier pas s'arrête à [maintenant] : on peut toujours régler l'heure actuelle. */
 internal fun BrouillonDeModification.heurePlusTard(maintenant: LocalDateTime): LocalDateTime =
     if (!peutPlusTard(maintenant)) heure else aLaMinute(minOf(minutes(heure) + BrouillonPrise.PAS_MIN, minutes(maintenant)))
 
@@ -36,8 +32,8 @@ data class BrouillonPrise(val prise: Prise, override val heure: LocalDateTime, v
     val id: PriseId get() = prise.id
     override val heureMin: LocalDateTime get() = prise.heureReelleMin
 
-    override fun plusTot() = copy(heure = heurePlusTot())
-    override fun plusTard(maintenant: LocalDateTime) = copy(heure = heurePlusTard(maintenant))
+    fun plusTot() = copy(heure = heurePlusTot())
+    fun plusTard(maintenant: LocalDateTime) = copy(heure = heurePlusTard(maintenant))
 
     fun basculer(ligne: LigneId): BrouillonPrise = copy(nonPrises = if (ligne in nonPrises) nonPrises - ligne else nonPrises + ligne)
 

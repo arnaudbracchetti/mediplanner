@@ -519,11 +519,16 @@ private fun changementsTexte(changements: List<Changement>, unite: UniteLigne): 
     }
 }
 
-/** « par prise 1 → 2, délai 6 h → 8 h » : seulement ce qui change. */
+/** « par prise 1 → 2, délai 6 h → 8 h », « pas de délai → délai 6 h » : seulement ce qui change. */
 private fun changementsSiBesoin(avant: Rythme.SiBesoin, apres: Rythme.SiBesoin): String = listOfNotNull(
     "par prise ${avant.parPrise.affichage()} → ${apres.parPrise.affichage()}".takeIf { avant.parPrise != apres.parPrise },
-    "délai ${avant.delai?.let(::delaiTexte) ?: "aucun"} → ${apres.delai?.let(::delaiTexte) ?: "aucun"}".takeIf { avant.delai != apres.delai },
+    changementDelai(avant.delai, apres.delai).takeIf { avant.delai != apres.delai },
 ).joinToString(", ")
+
+private fun changementDelai(avant: DelaiEntrePrises?, apres: DelaiEntrePrises?): String {
+    fun texte(d: DelaiEntrePrises?) = d?.let { "délai ${delaiTexte(it)}" } ?: "pas de délai"
+    return if (avant != null && apres != null) "délai ${delaiTexte(avant)} → ${delaiTexte(apres)}" else "${texte(avant)} → ${texte(apres)}"
+}
 
 /** « 6 h ». */
 private fun delaiTexte(d: DelaiEntrePrises) = "${d.heures} h"

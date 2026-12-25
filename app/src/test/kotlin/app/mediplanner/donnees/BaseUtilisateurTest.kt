@@ -1614,20 +1614,38 @@ class BaseUtilisateurTest {
     fun `la dernière prise « si besoin » de chaque prescription se relit même des semaines plus tard, pas les précédentes`() {
         val base = BaseUtilisateur(context, nom = null)
         val o = ordonnanceSiBesoin(base)
-        val (doliprane, spasfon) = o.siBesoin.map { it.id }
+        val (doliprane, spasfon) = o.siBesoin
         fun noter(jour: Int, heure: Int, lignes: List<LigneId>) {
             val a = LocalDateTime(2026, 12, jour, heure, 0)
             base.executerPrises(base.genererPrises(a).declarer(lignes.associateWith { Quantite.unites(1) }, o, base.lireStock(), a, ids, IdentifiantsAleatoires).effets)
         }
-        noter(2, 9, listOf(doliprane, spasfon))
-        noter(3, 9, listOf(doliprane))
-        noter(3, 18, listOf(doliprane))
+        noter(2, 9, listOf(doliprane.id, spasfon.id))
+        noter(2, 18, listOf(doliprane.id))
+        noter(3, 18, listOf(doliprane.id))
 
         val relues = base.genererPrises(LocalDateTime(2026, 12, 22, 9, 0))
 
-        assertEquals(LocalDateTime(2026, 12, 3, 18, 0), relues.derniereDeclaree(doliprane, o)?.heureReelle)
-        assertEquals(LocalDateTime(2026, 12, 2, 9, 0), relues.derniereDeclaree(spasfon, o)?.heureReelle)
+        assertEquals(LocalDateTime(2026, 12, 3, 18, 0), relues.situation(doliprane, o).derniere?.heureReelle)
+        assertEquals(LocalDateTime(2026, 12, 2, 9, 0), relues.situation(spasfon, o).derniere?.heureReelle)
         assertEquals(2, relues.declarees.size)
+    }
+
+    @Test
+    fun `une prise de la veille reculée au jour d'avant ne cache pas celle qui y était déjà, avant comme après l'enregistrement`() {
+        val base = BaseUtilisateur(context, nom = null)
+        val o = ordonnanceSiBesoin(base)
+        val doliprane = o.siBesoin.first()
+        for (a in listOf(LocalDateTime(2026, 12, 20, 12, 0), LocalDateTime(2026, 12, 21, 20, 0))) {
+            base.executerPrises(base.genererPrises(a).declarer(mapOf(doliprane.id to Quantite.unites(1)), o, base.lireStock(), a, ids, IdentifiantsAleatoires).effets)
+        }
+        val mardi = LocalDateTime(2026, 12, 22, 9, 0)
+        val reculee = LocalDateTime(2026, 12, 20, 8, 0)
+
+        val r = enregistrer(base, o, mardi) { cartes -> cartes.map { if (it.heure.date == reculee.date) it else it.copy(heure = reculee) } }
+
+        val avant = listOf(reculee, LocalDateTime(2026, 12, 20, 12, 0))
+        assertEquals(avant, r.prises.situation(doliprane, o).prises.map { it.heureReelle })
+        assertEquals(avant.last(), base.genererPrises(mardi).situation(doliprane, o).derniere?.heureReelle)
     }
 
     private fun ordonnanceSiBesoin(base: BaseUtilisateur): Ordonnances {

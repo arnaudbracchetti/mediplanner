@@ -15,7 +15,7 @@ import app.mediplanner.ui.accueil.ExemplePrises.IBUPROFENE
 import app.mediplanner.ui.accueil.ExemplePrises.SPASFON
 import app.mediplanner.ui.accueil.ExemplePrises.a
 import app.mediplanner.ui.accueil.ExemplePrises.declaree
-import app.mediplanner.ui.composants.placerEtiquettes
+import app.mediplanner.ui.composants.ecarter
 import kotlinx.datetime.LocalDateTime
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -47,6 +47,7 @@ class LigneDeTempsEtatTest {
         assertEquals(listOf("jamais prise", "jamais prise", "pas de délai saisi"), phrases(feuille(a(13))))
         assertEquals("pas avant 17h40", feuille(a(17, 39), doliprane1140).de(DOLIPRANE).delai)
         assertEquals("6 h passées", feuille(a(17, 40), doliprane1140).de(DOLIPRANE).delai)
+        assertEquals("1 h passée", feuille(a(13), doliprane1140, ordonnances = ExemplePrises.avecDelais(1)).de(DOLIPRANE).delai)
         assertEquals("pas avant demain 4h10", feuille(a(22, 30), declaree("d", a(22, 10))).de(DOLIPRANE).delai)
     }
 
@@ -161,14 +162,14 @@ class LigneDeTempsEtatTest {
 
     @Test
     fun `des heures trop proches s'écartent sans se chevaucher ni sortir de la piste`() {
-        assertEquals(listOf(50f, 150f), placerEtiquettes(listOf(50f, 150f), listOf(30f, 30f), 300f, 4f))
-        assertEquals(listOf(66f, 100f), placerEtiquettes(listOf(90f, 100f), listOf(30f, 30f), 300f, 4f))
+        assertEquals(listOf(50f, 150f), ecarter(listOf(50f, 150f), listOf(30f, 30f), 300f, 4f))
+        assertEquals(listOf(66f, 100f), ecarter(listOf(90f, 100f), listOf(30f, 30f), 300f, 4f))
         // au bord, l'étiquette reste entière
-        assertEquals(listOf(15f), placerEtiquettes(listOf(0f), listOf(30f), 300f, 4f))
-        assertEquals(listOf(270f), placerEtiquettes(listOf(300f), listOf(60f), 300f, 4f))
-        assertEquals(listOf(15f, 49f), placerEtiquettes(listOf(5f, 20f), listOf(30f, 30f), 300f, 4f))
+        assertEquals(listOf(15f), ecarter(listOf(0f), listOf(30f), 300f, 4f))
+        assertEquals(listOf(270f), ecarter(listOf(300f), listOf(60f), 300f, 4f))
+        assertEquals(listOf(15f, 49f), ecarter(listOf(5f, 20f), listOf(30f, 30f), 300f, 4f))
         // plus d'heures que de place : elles se serrent
-        assertEquals(listOf(15f, 30f, 45f), placerEtiquettes(listOf(10f, 20f, 30f), listOf(30f, 30f, 30f), 60f, 4f))
-        assertEquals(emptyList(), placerEtiquettes(emptyList(), emptyList(), 300f, 4f))
+        assertEquals(listOf(15f, 30f, 45f), ecarter(listOf(10f, 20f, 30f), listOf(30f, 30f, 30f), 60f, 4f))
+        assertEquals(emptyList(), ecarter(emptyList(), emptyList(), 300f, 4f))
     }
 }

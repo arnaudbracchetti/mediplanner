@@ -170,7 +170,7 @@ class AccueilGestesTest {
         val brouillon = BrouillonDernieresPrises(listOf(cartes[0], cartes[1].basculerAnnulation()))
         compose.setContent {
             DernieresPrisesFeuille(
-                dernieresPrisesEtat(brouillon, ExemplePrises.avecSiBesoin(), { _, _ -> null }, ExemplePrises.a(13)),
+                dernieresPrisesEtat(brouillon, Prises(declarees = cartes.map { it.prise }), ExemplePrises.avecSiBesoin(), { _, _ -> null }, ExemplePrises.a(13)),
                 GestesDernieresPrises(
                     { gestes += "plus tôt ${it.valeur}" }, { gestes += "plus tard ${it.valeur}" }, { gestes += "moins ${it.valeur}" },
                     { gestes += "plus ${it.valeur}" }, { gestes += "annulation ${it.valeur}" }, { gestes += "enregistrer" }, { gestes += "fermer" },

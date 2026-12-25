@@ -665,8 +665,8 @@ class RevueEtRecapitulatifTest {
 
         val pose = BrouillonModification.de(martin).modifierLigne(1, siBesoin.plusDelai().plusDelai())
         assertEquals("soir ½ → 0, tous les jours → si besoin, 1 par prise, 2 h entre deux prises", revueEtat(pose).lignes[1].changements)
-        assertEquals("délai aucun → 1 h", changements(siBesoin) { it.plusDelai() })
-        assertEquals("délai 1 h → aucun", changements(siBesoin.plusDelai()) { it.moinsDelai() })
+        assertEquals("pas de délai → délai 1 h", changements(siBesoin) { it.plusDelai() })
+        assertEquals("délai 1 h → pas de délai", changements(siBesoin.plusDelai()) { it.moinsDelai() })
         assertEquals("par prise 1 → 1½, délai 1 h → 2 h", changements(siBesoin.plusDelai()) { it.plusParPrise().plusDelai() })
         assertEquals("par prise 1 → 1½", changements(siBesoin.plusDelai()) { it.plusParPrise() })
     }

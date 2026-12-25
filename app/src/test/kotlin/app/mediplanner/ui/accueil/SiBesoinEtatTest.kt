@@ -11,7 +11,7 @@ import app.mediplanner.ui.accueil.ExemplePrises.DOLIPRANE
 import app.mediplanner.ui.accueil.ExemplePrises.SPASFON
 import app.mediplanner.ui.accueil.ExemplePrises.a
 import app.mediplanner.ui.accueil.ExemplePrises.declaree
-import app.mediplanner.ui.composants.placerReperes
+import app.mediplanner.ui.composants.ecarter
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import org.junit.Test
@@ -21,7 +21,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** La liste « Si besoin », ses repères dans la frise et le message de confirmation. */
+/** La feuille « Si besoin », ses repères dans la frise et le message de confirmation. */
 class SiBesoinEtatTest {
     private val ordonnances = ExemplePrises.avecSiBesoin()
     private val sans = ExemplePrises.matinNote
@@ -111,12 +111,12 @@ class SiBesoinEtatTest {
 
     @Test
     fun `des repères trop proches s'écartent vers la gauche, sans sortir de la piste ni changer d'ordre`() {
-        assertEquals(listOf(10f, 100f), placerReperes(listOf(10f, 100f), 200f, 30f))
-        assertEquals(listOf(70f, 100f), placerReperes(listOf(95f, 100f), 200f, 30f))
-        assertEquals(listOf(0f, 30f, 60f), placerReperes(listOf(0f, 5f, 10f), 200f, 30f))
+        assertEquals(listOf(10f, 100f), ecarter(listOf(10f, 100f), List(2) { 0f }, 200f, 30f))
+        assertEquals(listOf(70f, 100f), ecarter(listOf(95f, 100f), List(2) { 0f }, 200f, 30f))
+        assertEquals(listOf(0f, 30f, 60f), ecarter(listOf(0f, 5f, 10f), List(3) { 0f }, 200f, 30f))
         // plus de repères que la piste n'en porte à cet écart : ils se serrent
-        assertEquals(listOf(0f, 25f, 50f), placerReperes(listOf(10f, 20f, 30f), 50f, 30f))
-        assertEquals(emptyList(), placerReperes(emptyList(), 50f, 30f))
+        assertEquals(listOf(0f, 25f, 50f), ecarter(listOf(10f, 20f, 30f), List(3) { 0f }, 50f, 30f))
+        assertEquals(emptyList(), ecarter(emptyList(), emptyList(), 50f, 30f))
     }
 
     @Test

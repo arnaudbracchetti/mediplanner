@@ -641,8 +641,9 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
 
     /**
      * Les prises planifiées depuis le jour [depuis], et celles d'avant créées après coup depuis ce jour, encore modifiables
-     * 24 h après leur création ; les prises « si besoin » depuis le même jour, et la dernière de chaque prescription, si
-     * ancienne soit-elle ; le jour de la dernière génération et le nombre de prises rattrapées à annoncer.
+     * 24 h après leur création ; les prises « si besoin » depuis le jour d'avant [depuis], où une prise encore
+     * modifiable peut reculer ([PriseDeclaree.heureReelleMin]), et la dernière de chaque prescription, si ancienne soit-elle ;
+     * le jour de la dernière génération et le nombre de prises rattrapées à annoncer.
      */
     internal fun lirePrises(depuis: LocalDate): Prises = Prises(
         lirePrises(
@@ -661,7 +662,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                 )
             ))
             """.trimIndent(),
-            arrayOf(NATURE_PRISE_DECLAREE, depuis.toString(), NATURE_PRISE_DECLAREE),
+            arrayOf(NATURE_PRISE_DECLAREE, depuis.minus(DatePeriod(days = 1)).toString(), NATURE_PRISE_DECLAREE),
         ),
     )
 

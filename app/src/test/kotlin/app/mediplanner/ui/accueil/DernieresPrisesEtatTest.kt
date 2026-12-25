@@ -6,6 +6,8 @@ import app.mediplanner.core.DelaiEntrePrises
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.OrdonnanceId
 import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.PriseDeclaree
+import app.mediplanner.core.Prises
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.Rythme
 import app.mediplanner.core.StatutOrdonnance
@@ -28,10 +30,15 @@ class DernieresPrisesEtatTest {
     private val spasfon = declaree("s", a(11, 40), SPASFON, Quantite.unites(2))
 
     private fun lundi(h: Int, m: Int = 0) = LocalDateTime(2026, 12, 21, h, m)
-    private fun feuille(maintenant: LocalDateTime, vararg cartes: BrouillonPriseDeclaree, ordonnances: Ordonnances = this.ordonnances) =
-        dernieresPrisesEtat(BrouillonDernieresPrises(cartes.toList()), ordonnances, { _, ligne -> ExemplePrises.produits[ligne.id] }, maintenant)
-    private fun carte(maintenant: LocalDateTime, b: BrouillonPriseDeclaree, ordonnances: Ordonnances = this.ordonnances) =
-        feuille(maintenant, b, ordonnances = ordonnances).cartes.single()
+    private fun feuille(
+        maintenant: LocalDateTime,
+        vararg cartes: BrouillonPriseDeclaree,
+        ordonnances: Ordonnances = this.ordonnances,
+        autres: List<PriseDeclaree> = emptyList(),
+    ) =
+        dernieresPrisesEtat(BrouillonDernieresPrises(cartes.toList()), Prises(declarees = cartes.map { it.prise } + autres), ordonnances, { _, ligne -> ExemplePrises.produits[ligne.id] }, maintenant)
+    private fun carte(maintenant: LocalDateTime, b: BrouillonPriseDeclaree, ordonnances: Ordonnances = this.ordonnances, autres: List<PriseDeclaree> = emptyList()) =
+        feuille(maintenant, b, ordonnances = ordonnances, autres = autres).cartes.single()
 
     @Test
     fun `une carte par médicament, avec son heure et sa dose, et le titre suit leur nombre`() {
@@ -54,6 +61,20 @@ class DernieresPrisesEtatTest {
     }
 
     @Test
+    fun `la prochaine prise part de la plus récente du médicament, sur la feuille ou non, réglages en attente compris`() {
+        val huitHeures = declaree("8h", a(8))
+        val midi = declaree("12h", a(12))
+        val spasfon = declaree("s", a(12, 30), SPASFON)
+        assertEquals("Prochaine prise pas avant 18h00", carte(a(13), BrouillonPriseDeclaree.de(huitHeures), autres = listOf(midi, spasfon)).precision)
+        assertEquals(
+            "Prochaine prise pas avant 14h00",
+            carte(a(13), BrouillonPriseDeclaree.de(midi).copy(heure = a(7)), autres = listOf(huitHeures)).precision,
+        )
+        val annulee = feuille(a(13), BrouillonPriseDeclaree.de(huitHeures), BrouillonPriseDeclaree.de(midi).basculerAnnulation())
+        assertEquals(listOf("Prochaine prise pas avant 14h00", "sera annulée"), annulee.cartes.map { it.precision })
+    }
+
+    @Test
     fun `une prochaine prise d'un autre jour dit lequel`() {
         val soir = BrouillonPriseDeclaree.de(declaree("d", a(22, 10)))
         assertEquals("Prochaine prise pas avant demain 4h10", carte(a(23), soir).precision)
@@ -67,6 +88,9 @@ class DernieresPrisesEtatTest {
         val reprise = o2.lignes.first().copy(id = LigneId("doliprane2"), rythme = Rythme.SiBesoin(Quantite.unites(1), DelaiEntrePrises(8)), reprend = DOLIPRANE)
         val renouvelee = Ordonnances(listOf(o2.copy(statut = StatutOrdonnance.ARCHIVEE), o2.copy(id = OrdonnanceId("o3"), lignes = listOf(reprise))))
         assertEquals("Prochaine prise pas avant 19h40", carte(a(13), BrouillonPriseDeclaree.de(doliprane), renouvelee).precision)
+        // une prise notée depuis, sur la nouvelle ligne, compte aussi
+        val depuis = listOf(declaree("d2", a(12), reprise.id))
+        assertEquals("Prochaine prise pas avant 20h00", carte(a(13), BrouillonPriseDeclaree.de(doliprane), renouvelee, depuis).precision)
     }
 
     @Test

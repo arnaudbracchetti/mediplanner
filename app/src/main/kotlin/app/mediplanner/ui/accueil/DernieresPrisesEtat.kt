@@ -5,9 +5,8 @@ import app.mediplanner.core.BrouillonPriseDeclaree
 import app.mediplanner.core.LigneOrdonnance
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.PriseId
-import app.mediplanner.core.Rythme
+import app.mediplanner.core.Prises
 import app.mediplanner.core.UniteLigne
-import app.mediplanner.core.finApres
 import app.mediplanner.ui.heure
 import app.mediplanner.ui.jourRelatif
 import kotlinx.datetime.LocalDate
@@ -49,20 +48,26 @@ data class ReglagePrise(
     val peutPlus: Boolean,
 )
 
-/** L'état de « Dernières prises » pour ce [brouillon]. [ordonnances] et [produits] : comme pour [accueilEtat]. */
+/**
+ * L'état de « Dernières prises » pour ce [brouillon]. Les [prises] telles qu'en base, celles que la feuille ne montre pas
+ * comprises. [ordonnances] et [produits] : comme pour [accueilEtat].
+ */
 fun dernieresPrisesEtat(
     brouillon: BrouillonDernieresPrises,
+    prises: Prises,
     ordonnances: Ordonnances,
     produits: (PriseId?, LigneOrdonnance) -> ProduitDecompte?,
     maintenant: LocalDateTime,
 ): DernieresPrisesEtat {
     val lignes = ordonnances.liste.flatMap { it.lignes }.associateBy { it.id }
+    val corrigees = prises.corrigees(brouillon, maintenant)
     return DernieresPrisesEtat(
         titre = if (brouillon.cartes.size == 1) "Dernière prise" else "Dernières prises",
         cartes = brouillon.cartes.map { b ->
-            // le délai est celui de l'ordonnance en cours, même si la prise date d'avant un renouvellement
-            val delai = (lignes[ordonnances.repriseDe(b.prise.ligne)]?.rythme as? Rythme.SiBesoin)?.delai
-            val prochaine = delai?.finApres(b.heure)?.let { "Prochaine prise pas avant ${jourEtHeure(it, maintenant.date)}" }
+            // ce que dira l'accueil après « Enregistrer » : le délai de l'ordonnance en cours, même si la prise date d'avant un
+            // renouvellement, depuis la plus récente du médicament, qui peut être une autre prise
+            val fin = lignes[ordonnances.repriseDe(b.prise.ligne)]?.let { corrigees.situation(it, ordonnances).fin }
+            val prochaine = fin?.let { "Prochaine prise pas avant ${jourEtHeure(it, maintenant.date)}" }
             val ligne = lignes[b.prise.ligne]
             carte(b, ligne, ligne?.let { produits(b.prise.id, it) }, prochaine, maintenant)
         },

@@ -275,7 +275,7 @@ class AccueilCaptureTest {
         val o = ExemplePrises.avecDelais()
         Ecran(ExemplePrises.etat(prises, a1300, ordonnances = o))
         DernieresPrisesFeuille(
-            dernieresPrisesEtat(BrouillonDernieresPrises(cartes.toList()), o, { _, ligne -> ExemplePrises.produits[ligne.id] }, a1300),
+            dernieresPrisesEtat(BrouillonDernieresPrises(cartes.toList()), prises, o, { _, ligne -> ExemplePrises.produits[ligne.id] }, a1300),
             GestesDernieresPrises({}, {}, {}, {}, {}, {}, {}),
         )
     }

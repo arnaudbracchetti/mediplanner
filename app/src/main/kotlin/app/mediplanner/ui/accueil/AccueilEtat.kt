@@ -99,7 +99,7 @@ enum class EtatPastille {
 
     /**
      * L'appui long ne fait rien. Prise manquée : elle se note depuis « Modifier » (l'accueil n'en affiche pas, [Prises.aAfficher]) ;
-     * liste « Si besoin » : rien n'est encore coché.
+     * feuille « Si besoin » : rien n'est encore coché.
      */
     INACTIVE;
 

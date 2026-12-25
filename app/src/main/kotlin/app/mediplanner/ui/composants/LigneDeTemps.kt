@@ -80,7 +80,7 @@ internal fun Etiquettes(etiquettes: List<Etiquette>, modifier: Modifier = Modifi
     ) { mesurables, contraintes ->
         val largeur = contraintes.maxWidth
         val places = mesurables.map { it.measure(Constraints(maxWidth = largeur)) }
-        val centres = placerEtiquettes(etiquettes.map { it.place * largeur }, places.map { it.width.toFloat() }, largeur.toFloat(), 4.dp.toPx())
+        val centres = ecarter(etiquettes.map { it.place * largeur }, places.map { it.width.toFloat() }, largeur.toFloat(), 4.dp.toPx())
         layout(largeur, places.maxOfOrNull { it.height } ?: 0) {
             places.forEachIndexed { i, p -> p.place((centres[i] - p.width / 2f).roundToInt(), 0) }
         }
@@ -88,11 +88,11 @@ internal fun Etiquettes(etiquettes: List<Etiquette>, modifier: Modifier = Modifi
 }
 
 /**
- * Le centre de chaque étiquette sur une piste de cette [largeur], d'après sa place [voulus] et sa largeur ([largeurs]), dans
- * l'ordre des heures : entière dans la piste, à [ecart] au moins de la voisine. Comme pour [placerReperes], elles s'écartent vers
- * la gauche, puis vers la droite au bord ; s'il n'y a pas la place, elles se serrent à intervalles égaux.
+ * Le centre de chaque étiquette ou repère sur une piste de cette [largeur], d'après sa place [voulus] et sa largeur
+ * ([largeurs]), dans l'ordre des heures : entier dans la piste, à [ecart] au moins du voisin. Ils s'écartent vers la gauche,
+ * pour rester avant l'heure actuelle, puis vers la droite au bord ; s'il n'y a pas la place, ils se serrent à intervalles égaux.
  */
-internal fun placerEtiquettes(voulus: List<Float>, largeurs: List<Float>, largeur: Float, ecart: Float): List<Float> {
+internal fun ecarter(voulus: List<Float>, largeurs: List<Float>, largeur: Float, ecart: Float): List<Float> {
     if (voulus.isEmpty()) return emptyList()
     val premier = largeurs.first() / 2
     val dernier = largeur - largeurs.last() / 2

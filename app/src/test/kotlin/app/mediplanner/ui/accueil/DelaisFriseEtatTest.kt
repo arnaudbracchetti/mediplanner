@@ -42,6 +42,8 @@ class DelaisFriseEtatTest {
         val passe = zone(a(19))
         assertEquals(enCours.zone, passe.zone)
         assertEquals("Doliprane 1000 mg, 6 h passées, 17h40", passe.description)
+        val uneHeure = frise(ExemplePrises.avecDelais(1, setOf(DOLIPRANE)), a(13), doliprane1140).delai!!
+        assertEquals("Doliprane 1000 mg, 1 h passée, 12h40", uneHeure.description)
     }
 
     @Test
@@ -87,6 +89,9 @@ class DelaisFriseEtatTest {
     fun `une rangée dit le délai passé et l'heure, et le jour quand ce n'est pas aujourd'hui`() {
         val f = frise(ExemplePrises.avecDelais(), a(17, 40), doliprane1140, declaree("i", hier(9), IBUPROFENE), declaree("s", hier(22), SPASFON))
         assertEquals(listOf("PASSE Doliprane | 6 h passées (17h40)", "PASSE Ibuprofène | 8 h passées (hier 17h00)", "SANS_DELAI Spasfon | prise hier 22h00"), f.enRangees())
+        val uneHeure = frise(ExemplePrises.avecDelais(1, setOf(DOLIPRANE, SPASFON)), a(13), doliprane1140).rangees!!
+        assertEquals("1 h passée (12h40)", uneHeure.liste.first().texte)
+        assertEquals("Si besoin. Doliprane : 1 h passée (12h40). Spasfon : jamais prise", uneHeure.description)
         // le reste dit déjà quand : l'heure de demain suffit
         assertEquals("EN_COURS Doliprane | encore 5 h 40 | (4h10)", frise(ExemplePrises.avecDelais(), a(22, 30), declaree("d", a(22, 10))).enRangees().first())
         assertEquals("EN_COURS Doliprane | encore 1 min | (17h40)", frise(ExemplePrises.avecDelais(), a(17, 39), doliprane1140).enRangees().first())

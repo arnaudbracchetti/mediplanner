@@ -29,7 +29,7 @@ data class PriseDeclaree(val id: PriseId, val heureReelle: LocalDateTime, val li
 }
 
 /**
- * La liste « Si besoin » avant de maintenir : les prescriptions [cochees], et les doses ajustées. Une dose pas encore
+ * La feuille « Si besoin » avant de maintenir : les prescriptions [cochees], et les doses ajustées. Une dose pas encore
  * ajustée est la dose prescrite. Ajuster une dose coche la prescription.
  */
 data class BrouillonSiBesoin(val cochees: Set<LigneId> = emptySet(), private val doses: Map<LigneId, Quantite> = emptyMap()) {
@@ -66,8 +66,8 @@ data class BrouillonPriseDeclaree(
     /** Quelque chose a été réglé. */
     val changee: Boolean get() = this != de(prise)
 
-    override fun plusTot() = copy(heure = heurePlusTot())
-    override fun plusTard(maintenant: LocalDateTime) = copy(heure = heurePlusTard(maintenant))
+    fun plusTot() = copy(heure = heurePlusTot())
+    fun plusTard(maintenant: LocalDateTime) = copy(heure = heurePlusTard(maintenant))
 
     fun plus(ligne: LigneOrdonnance) = copy(dose = ligne.unite.plusUnPas(dose))
     fun moins(ligne: LigneOrdonnance) = copy(dose = ligne.unite.moinsUnPas(dose))
