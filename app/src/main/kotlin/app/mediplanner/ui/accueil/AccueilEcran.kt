@@ -80,6 +80,7 @@ fun AccueilEcran(
     pret: Boolean = true,
     onFermerAnnonce: () -> Unit = {},
     onSiBesoin: () -> Unit = {},
+    onDernieresPrises: (List<PriseId>) -> Unit = {},
 ) {
     Box(modifier.fillMaxSize()) {
         if (!pret) {
@@ -95,7 +96,7 @@ fun AccueilEcran(
                 Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 6.dp, end = 8.dp),
             )
         } else {
-            Contenu(etat, onBasculer, onNoter, onModifier, onChoisir, onJourPrecedent, onAujourdhui, onOrdonnances, onReglages, onFermerAnnonce, onSiBesoin)
+            Contenu(etat, onBasculer, onNoter, onModifier, onChoisir, onJourPrecedent, onAujourdhui, onOrdonnances, onReglages, onFermerAnnonce, onSiBesoin, onDernieresPrises)
         }
         Confirmation(
             confirmation,
@@ -119,6 +120,7 @@ private fun Contenu(
     onReglages: () -> Unit,
     onFermerAnnonce: () -> Unit,
     onSiBesoin: () -> Unit,
+    onDernieresPrises: (List<PriseId>) -> Unit,
 ) {
     val prise = etat.prise
     val actives = prise?.pastille?.active == true
@@ -155,7 +157,7 @@ private fun Contenu(
             // le lien garde sa zone tactile de 48 dp sans pousser la frise sous la barre du bas
             if (etat.siBesoin) BoutonLien("+ Si besoin", onSiBesoin, Modifier.serre(14.dp), description = "Noter une prise si besoin", style = Typo.small)
         }
-        Frise(etat.frise, onChoisir, onModifier, onJourPrecedent, onAujourdhui, Modifier.padding(top = 6.dp))
+        Frise(etat.frise, onChoisir, onModifier, onJourPrecedent, onAujourdhui, onDernieresPrises, Modifier.padding(top = 6.dp))
         LienOrdonnances(onOrdonnances, Modifier.align(Alignment.CenterHorizontally).padding(top = 20.dp))
         // place pour la snackbar quand elle recouvre le bas
         Spacer(Modifier.height(72.dp))

@@ -253,7 +253,7 @@ private fun Accueil(vm: AccueilViewModel, onOrdonnances: () -> Unit, onReglages:
     val etat by vm.etat.collectAsStateWithLifecycle()
     val pret by vm.pret.collectAsStateWithLifecycle()
     val confirmation by vm.confirmation.collectAsStateWithLifecycle()
-    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::ouvrirModificationNotee, vm::ouvrirModification, vm::choisir, vm::jourPrecedent, vm::aujourdhui, onOrdonnances, onReglages, pret = pret, onFermerAnnonce = vm::fermerAnnonce, onSiBesoin = vm::ouvrirSiBesoin)
+    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::ouvrirModificationNotee, vm::ouvrirModification, vm::choisir, vm::jourPrecedent, vm::aujourdhui, onOrdonnances, onReglages, pret = pret, onFermerAnnonce = vm::fermerAnnonce, onSiBesoin = vm::ouvrirSiBesoin, onDernieresPrises = vm::ouvrirDernieresPrises)
 }
 
 @Composable

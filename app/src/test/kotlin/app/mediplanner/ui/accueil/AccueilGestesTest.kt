@@ -1,7 +1,18 @@
 package app.mediplanner.ui.accueil
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -14,17 +25,24 @@ import app.mediplanner.core.BrouillonPriseDeclaree
 import app.mediplanner.core.BrouillonSiBesoin
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
+import app.mediplanner.core.PriseDeclaree
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
+import app.mediplanner.core.StatutOrdonnance
+import app.mediplanner.ui.composants.BarreNavigation
 import app.mediplanner.ui.composants.DUREE_APPUI_MS
+import app.mediplanner.ui.composants.Onglet
+import app.mediplanner.ui.theme.Couleurs
+import kotlinx.datetime.LocalDateTime
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
-/** Ce qui ouvre la feuille « Modifier » depuis l'accueil et la frise. */
+/** Ce qui ouvre les feuilles « Modifier » et « Dernières prises » depuis l'accueil et la frise, et les gestes des feuilles « si besoin ». */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h780dp-xhdpi")
 class AccueilGestesTest {
@@ -75,7 +93,7 @@ class AccueilGestesTest {
         val prises = ExemplePrises.matinNote.copy(declarees = listOf(ExemplePrises.declaree("d", ExemplePrises.a(10, 15))))
         compose.setContent {
             AccueilEcran(
-                ExemplePrises.etat(prises, ExemplePrises.a(13), ordonnances = ExemplePrises.avecSiBesoin()),
+                ExemplePrises.etat(prises, ExemplePrises.a(13), ordonnances = ExemplePrises.avecSiBesoin(seulement = setOf(ExemplePrises.DOLIPRANE))),
                 null, {}, {}, {}, { modifiees += it }, { choisies += it }, {}, {}, {}, {}, onSiBesoin = { ouvertures++ },
             )
         }
@@ -133,7 +151,7 @@ class AccueilGestesTest {
             .mapIndexed { i, ligne -> ExemplePrises.declaree("d$i", ExemplePrises.a(10, 15), ligne) }
         compose.setContent {
             AccueilEcran(
-                ExemplePrises.etat(ExemplePrises.matinNote.copy(declarees = ensemble), ExemplePrises.a(13), ordonnances = ExemplePrises.avecSiBesoin()),
+                ExemplePrises.etat(ExemplePrises.matinNote.copy(declarees = ensemble), ExemplePrises.a(13), ordonnances = ExemplePrises.avecSiBesoin(StatutOrdonnance.ARCHIVEE)),
                 null, {}, {}, {}, { modifiees += it }, { choisies += it }, {}, {}, {}, {},
             )
         }
@@ -168,5 +186,79 @@ class AccueilGestesTest {
         }
         compose.onNodeWithText("Enregistrer").performClick()
         assertEquals(listOf("plus tôt d", "plus tard d", "moins d", "plus d", "annulation d", "annulation s", "enregistrer"), gestes)
+    }
+
+    private val ouvertes = mutableListOf<List<PriseId>>()
+
+    /** L'accueil de 13h00 et la barre du bas : midi à faire, ou noté sans tout, et la veille à portée de « Hier ». */
+    private fun accueilAvecDelais(vararg declarees: PriseDeclaree, midiNote: Boolean = false, seulement: Set<LigneId>? = null) {
+        val hier = ExemplePrises.avecHier
+        val idMidi = hier.du(ExemplePrises.MARDI).single { it.moment == Moment.MIDI }.id
+        val prises = if (midiNote) hier.noter(idMidi, setOf(ExemplePrises.RAMIPRIL), ExemplePrises.a(12, 52)).prises else hier
+        val o = seulement?.let { ExemplePrises.avecDelais(seulement = it) } ?: ExemplePrises.avecDelais()
+        compose.setContent {
+            Column {
+                Box(Modifier.weight(1f).testTag("écran")) {
+                    AccueilEcran(
+                        ExemplePrises.etat(prises.copy(declarees = declarees.toList()), ExemplePrises.a(13), ordonnances = o),
+                        null, {}, {}, {}, { modifiees += it }, { choisies += it }, {}, {}, {}, {}, onDernieresPrises = { ouvertes += it },
+                    )
+                }
+                BarreNavigation(Onglet.AUJOURDHUI, Couleurs.JaunePastille, lignesEnStockBas = 0, onChoisir = {})
+            }
+        }
+    }
+
+    @Test
+    fun `les rangées des délais sont un seul bouton, qui ouvre la dernière prise de chaque médicament déjà pris`() {
+        accueilAvecDelais(
+            ExemplePrises.declaree("d1", ExemplePrises.a(4)), ExemplePrises.declaree("d2", ExemplePrises.a(11, 40)),
+            ExemplePrises.declaree("s", LocalDateTime(2026, 12, 3, 18, 5), ExemplePrises.SPASFON),
+        )
+        val zone = compose.onNodeWithContentDescription("Si besoin. Doliprane : encore 4 h 40 (17h40). Ibuprofène : jamais prise. Spasfon : prise 3 déc. 18h05")
+        zone.assertHeightIsAtLeast(48.dp).assertIsEnabled()
+        assertEquals("ouvrir les dernières prises", zone.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        zone.performTouchInput { click(centerLeft + Offset(20f, 0f)) }
+        zone.performTouchInput { click(bottomRight - Offset(4f, 4f)) }
+        assertEquals(List(2) { listOf(PriseId("d2"), PriseId("s")) }, ouvertes)
+    }
+
+    @Test
+    fun `rien n'a jamais été pris, la zone est inactive`() {
+        accueilAvecDelais()
+        val zone = compose.onNodeWithContentDescription("Si besoin. Doliprane : jamais prise", substring = true)
+        zone.assertIsNotEnabled().performTouchInput { click() }
+        assertEquals(emptyList(), ouvertes)
+    }
+
+    @Test
+    fun `une seule rangée garde un bouton de 48 dp`() {
+        compose.setContent {
+            AccueilEcran(
+                ExemplePrises.etat(Prises(), ExemplePrises.a(0, 30), ordonnances = ExemplePrises.avecDelais(seulement = setOf(ExemplePrises.DOLIPRANE))),
+                null, {}, {}, {}, {}, {}, {}, {}, {}, {},
+            )
+        }
+        compose.onNodeWithContentDescription("Si besoin. Doliprane : jamais prise").assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun `un seul médicament, la piste dit son délai et le rond ouvre sa prise`() {
+        accueilAvecDelais(ExemplePrises.declaree("d", ExemplePrises.a(11, 40)), seulement = setOf(ExemplePrises.DOLIPRANE))
+        compose.onNodeWithContentDescription("Doliprane 1000 mg, pas avant 17h40").assertExists()
+        compose.onNodeWithContentDescription("Si besoin à 11h40, Doliprane 1000 mg").performTouchInput { click() }
+        assertEquals(listOf(PriseId("d")), modifiees)
+    }
+
+    @Test
+    fun `six tuiles et trois rangées tiennent sans défiler au-dessus de la barre du bas`() {
+        // midi noté sans Ramipril : la frise a une ligne de plus que midi à faire
+        accueilAvecDelais(ExemplePrises.declaree("d", ExemplePrises.a(11, 40)), midiNote = true)
+        compose.onNodeWithContentDescription("Kardégic 75 mg, 1 sachet").assertIsDisplayed()
+        compose.onNodeWithText("Hier").assertIsDisplayed()
+        val zone = compose.onNodeWithContentDescription("Si besoin. Doliprane", substring = true).getUnclippedBoundsInRoot()
+        val barre = compose.onNodeWithTag("écran").getUnclippedBoundsInRoot().bottom
+        // le cadre de la frise dépasse un peu la zone, avec son ombre
+        assertTrue(zone.bottom + 8.dp <= barre, "la zone finit à ${zone.bottom}, la barre commence à $barre")
     }
 }

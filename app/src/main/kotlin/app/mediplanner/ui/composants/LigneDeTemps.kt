@@ -7,12 +7,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -21,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.mediplanner.ui.accueil.AxeSiBesoin
+import app.mediplanner.ui.accueil.CarreDelai
 import app.mediplanner.ui.accueil.LigneDeTempsEtat
 import app.mediplanner.ui.theme.Couleurs
 import app.mediplanner.ui.theme.Typo
@@ -60,13 +64,18 @@ fun LigneDeTemps(etat: LigneDeTempsEtat, cochee: Boolean, modifier: Modifier = M
     }
 }
 
-/** Un [texte] sous une piste, centré sur sa [place] de 0 à 1 ; [forte], en gras. */
-private class Etiquette(val texte: String, val place: Float, val forte: Boolean = false)
+/** Un [texte] sous une piste, centré sur sa [place] de 0 à 1 ; [forte], en gras ; [attenuee], pour une prise figée. */
+internal class Etiquette(val texte: String, val place: Float, val forte: Boolean = false, val attenuee: Boolean = false)
 
 @Composable
-private fun Etiquettes(etiquettes: List<Etiquette>, modifier: Modifier = Modifier) {
+internal fun Etiquettes(etiquettes: List<Etiquette>, modifier: Modifier = Modifier) {
     Layout(
-        { etiquettes.forEach { Texte(it.texte, if (it.forte) Typo.handXs.copy(fontWeight = FontWeight(700)) else Typo.handXs, maxLignes = 1) } },
+        {
+            etiquettes.forEach {
+                val style = if (it.forte) Typo.handXs.copy(fontWeight = FontWeight(700)) else Typo.handXs
+                Texte(it.texte, style, Modifier.alpha(if (it.attenuee) 0.45f else 1f), maxLignes = 1)
+            }
+        },
         modifier.fillMaxWidth(),
     ) { mesurables, contraintes ->
         val largeur = contraintes.maxWidth
@@ -105,6 +114,12 @@ internal fun DrawScope.tracerFil(y: Float) = drawLine(
     pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
 )
 
+/** Les points d'encre qui séparent deux rangées, à la hauteur [y]. */
+internal fun DrawScope.tracerPointsDeSeparation(y: Float = 0f) = drawLine(
+    Couleurs.Encre.copy(alpha = .4f), Offset(0f, y), Offset(size.width, y), 2.dp.toPx(), StrokeCap.Round,
+    PathEffect.dashPathEffect(floatArrayOf(.1f, 4.dp.toPx())),
+)
+
 /** Le trait corail de l'heure actuelle, à sa [place] de 0 à 1, qui dépasse la piste de [demiHauteur] de chaque côté. */
 internal fun DrawScope.tracerMaintenant(place: Float, y: Float, demiHauteur: Float) {
     val x = place * size.width
@@ -139,17 +154,35 @@ internal fun DrawScope.tracerZoneDelai(debut: Float, fin: Float, y: Float, aVeni
     fun coin(rayon: Int) = CornerRadius(rayon.dp.toPx())
     val contour = Path().apply { addRoundRect(RoundRect(zone, coin(8), coin(6), coin(9), coin(7))) }
     val opacite = if (aVenir) 0.55f else 1f
-    clipPath(contour) {
-        drawRect(Couleurs.Papier, zone.topLeft, zone.size, opacite)
-        // des bandes de 5 dp tous les 9 dp, mesurés en travers, penchées à 55°
-        val penche = zone.height * 0.7f
-        val pas = 9.dp.toPx() / 0.82f
-        var x = zone.left
-        while (x < zone.right + penche) {
-            drawLine(Couleurs.Orange, Offset(x - penche, zone.bottom), Offset(x, zone.top), 5.dp.toPx(), alpha = opacite)
-            x += pas
-        }
-    }
+    hachurer(contour, zone, bande = 5.dp.toPx(), opacite)
     val tirets = if (aVenir) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())) else null
     drawPath(contour, Couleurs.Encre, opacite, Stroke(2.dp.toPx(), pathEffect = tirets))
+}
+
+/** Des bandes orange sur papier, larges de [bande], dans le [contour] que [zone] entoure. */
+private fun DrawScope.hachurer(contour: Path, zone: Rect, bande: Float, opacite: Float = 1f) = clipPath(contour) {
+    drawRect(Couleurs.Papier, zone.topLeft, zone.size, opacite)
+    // pour 5 dp de bande, une tous les 9 dp, mesurés en travers, penchées à 55°
+    val penche = zone.height * 0.7f
+    val pas = bande * 1.8f / 0.82f
+    var x = zone.left
+    while (x < zone.right + penche) {
+        drawLine(Couleurs.Orange, Offset(x - penche, zone.bottom), Offset(x, zone.top), bande, alpha = opacite)
+        x += pas
+    }
+}
+
+/** Le carré d'une rangée de la frise, sur toute la surface : hachuré comme la zone du délai, menthe, ou en pointillé. */
+internal fun DrawScope.tracerCarreDelai(carre: CarreDelai) {
+    val bord = 1.5.dp.toPx()
+    val zone = Rect(Offset(bord / 2, bord / 2), Size(size.width - bord, size.height - bord))
+    fun coin(rayon: Int) = CornerRadius(rayon.dp.toPx())
+    val contour = Path().apply { addRoundRect(RoundRect(zone, coin(4), coin(3), coin(5), coin(4))) }
+    when (carre) {
+        CarreDelai.EN_COURS -> hachurer(contour, zone, bande = 3.dp.toPx())
+        CarreDelai.PASSE -> drawPath(contour, Couleurs.Menthe)
+        CarreDelai.SANS_DELAI -> Unit
+    }
+    val tirets = if (carre == CarreDelai.SANS_DELAI) PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())) else null
+    drawPath(contour, Couleurs.Encre, style = Stroke(bord, pathEffect = tirets))
 }

@@ -80,26 +80,31 @@ object ExemplePrises {
         ),
     )
 
-    /** Les mêmes, avec une ordonnance de Doliprane et de Spasfon « si besoin » : active, sauf autre [statut]. */
-    fun avecSiBesoin(statut: StatutOrdonnance = StatutOrdonnance.ACTIVE, retireeLe: LocalDate? = null) = Ordonnances(
+    /** Les mêmes, avec une ordonnance de Doliprane et de Spasfon « si besoin » : active, sauf autre [statut]. [seulement] : comme pour [avecDelais]. */
+    fun avecSiBesoin(
+        statut: StatutOrdonnance = StatutOrdonnance.ACTIVE, retireeLe: LocalDate? = null, seulement: Set<LigneId> = setOf(DOLIPRANE, SPASFON),
+    ) = Ordonnances(
         ordonnances.liste + Ordonnance(
             OrdonnanceId("o2"), LocalDate(2026, 12, 1), "Dr Martin", Nature.Ponctuelle(null), statut,
             listOf(
                 LigneOrdonnance(DOLIPRANE, "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN), retireeLe = retireeLe),
                 LigneOrdonnance(SPASFON, "Spasfon 80 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(2)), retireeLe = retireeLe),
-            ),
+            ).filter { it.id in seulement },
         ),
     )
 
-    /** Trois « si besoin » : Doliprane espacé de 6 h, Ibuprofène de 8 h, Spasfon sans délai. Des délais d'exemple, pas des consignes. */
-    fun avecDelais(doliprane: Int = 6) = Ordonnances(
+    /**
+     * Trois « si besoin » : Doliprane espacé de 6 h, Ibuprofène de 8 h, Spasfon sans délai. Des délais d'exemple, pas des consignes.
+     * [seulement] : ceux du traitement, tous d'office.
+     */
+    fun avecDelais(doliprane: Int = 6, seulement: Set<LigneId> = setOf(DOLIPRANE, IBUPROFENE, SPASFON)) = Ordonnances(
         ordonnances.liste + Ordonnance(
             OrdonnanceId("o2"), LocalDate(2026, 12, 1), "Dr Martin", Nature.Ponctuelle(null), StatutOrdonnance.ACTIVE,
             listOf(
                 LigneOrdonnance(DOLIPRANE, "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN, DelaiEntrePrises(doliprane))),
                 LigneOrdonnance(IBUPROFENE, "Ibuprofène 400 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN, DelaiEntrePrises(8))),
                 LigneOrdonnance(SPASFON, "Spasfon 80 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(2))),
-            ),
+            ).filter { it.id in seulement },
         ),
     )
 

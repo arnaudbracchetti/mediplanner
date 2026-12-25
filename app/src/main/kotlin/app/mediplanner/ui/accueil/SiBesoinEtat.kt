@@ -121,12 +121,11 @@ internal fun tuileDose(id: LigneId, ligne: LigneOrdonnance?, dose: Quantite, coc
     peutPlus = ligne?.unite?.peutPlus(dose) == true,
 )
 
-private fun delaiEnMots(s: SituationSiBesoin, maintenant: LocalDateTime): String {
+internal fun delaiEnMots(s: SituationSiBesoin, maintenant: LocalDateTime): String {
     val delai = s.delai ?: return "pas de délai saisi"
     val fin = s.fin ?: return "jamais prise"
     if (!s.delaiEnCours(maintenant)) return "${duree(delai.heures * 60, espace = true)} passées"
-    val jour = if (fin.date == maintenant.date) "" else jourRelatif(fin.date, maintenant.date) + " "
-    return "pas avant $jour${heure(fin.time)}"
+    return "pas avant ${jourEtHeure(fin, maintenant.date)}"
 }
 
 private fun ligneDeTemps(s: SituationSiBesoin, cochee: Boolean, maintenant: LocalDateTime): LigneDeTempsEtat {

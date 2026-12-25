@@ -3,8 +3,14 @@ package app.mediplanner.ui.composants
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,7 +31,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.painterResource
@@ -34,10 +40,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.mediplanner.R
 import app.mediplanner.core.PriseId
 import app.mediplanner.ui.accueil.FriseEtat
 import app.mediplanner.ui.accueil.MomentFrise
+import app.mediplanner.ui.accueil.RangeesDelais
 import app.mediplanner.ui.accueil.RepereSiBesoin
 import app.mediplanner.ui.accueil.RondFrise
 import app.mediplanner.ui.theme.Couleurs
@@ -58,6 +66,10 @@ import kotlin.math.roundToInt
  * qui ouvrent « Dernières prises » ; au bout, le lien vers le jour d'avant, « Hier » puis « Jour précédent »,
  * quand ce jour a encore une prise modifiable ([onJourPrecedent]). Un jour passé, la frise passe sur fond blanc,
  * dit le jour sous les ronds et « Aujourd'hui » ramène au jour courant ([onAujourdhui]).
+ *
+ * Avec un seul médicament « si besoin », la piste porte aussi la zone hachurée de sa dernière prise (prototype
+ * si-besoin-espacement, variante B). Avec plusieurs, ou de minuit à 6h, une rangée par médicament la remplace : toute la zone
+ * ouvre « Dernières prises » ([onDernieresPrises]).
  */
 @Composable
 fun Frise(
@@ -66,6 +78,7 @@ fun Frise(
     onModifier: (PriseId) -> Unit,
     onJourPrecedent: () -> Unit,
     onAujourdhui: () -> Unit,
+    onDernieresPrises: (List<PriseId>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -80,22 +93,30 @@ fun Frise(
             }
             frise.moments.forEach { m -> Moment(m, { if (m.choisissable) onChoisir(m.prise) else onModifier(m.prise) }, Modifier.weight(1f)) }
         }
-        if (!frise.piste && frise.titre == null && frise.precedent == null && frise.aujourdhui == null) {
+        if (!frise.piste && frise.rangees == null && frise.titre == null && frise.precedent == null && frise.aujourdhui == null) {
             Spacer(Modifier.height(8.dp))
             return@Column
         }
         // sous les repères, il n'y a plus de place pour le jour : il passe au-dessus de la piste
         if (frise.reperes.isNotEmpty()) frise.titre?.let { Titre(it, Modifier.padding(horizontal = 6.dp)) }
-        Row(Modifier.fillMaxWidth().serre(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val rangees = frise.rangees
+        Row(Modifier.fillMaxWidth().serre(8.dp), verticalAlignment = if (rangees != null) Alignment.Bottom else Alignment.CenterVertically) {
             val place = Modifier.weight(1f).padding(horizontal = 6.dp)
-            if (frise.piste) Piste(frise, onModifier, place) else Box(place) { frise.titre?.let { Titre(it) } }
+            when {
+                rangees != null -> Rangees(rangees, { onDernieresPrises(rangees.dernieres) }, place)
+                frise.piste -> Piste(frise, onModifier, place)
+                else -> Box(place) { frise.titre?.let { Titre(it) } }
+            }
             frise.precedent?.let { BoutonLien(it, onJourPrecedent, Modifier.padding(horizontal = 4.dp), style = Typo.caption) }
             frise.aujourdhui?.let { BoutonLien(it, onAujourdhui, Modifier.padding(horizontal = 4.dp), style = Typo.caption) }
         }
-        // l'heure des repères ne touche pas le bord
-        if (frise.reperes.isNotEmpty()) Spacer(Modifier.height(4.dp))
+        // les heures sous la piste ne touchent pas le bord
+        if (frise.aDesHeures) Spacer(Modifier.height(4.dp))
     }
 }
+
+/** Sous la piste, des heures : celles des repères, ou la fin du délai. */
+private val FriseEtat.aDesHeures get() = reperes.isNotEmpty() || delai != null
 
 /**
  * Retire [marge] de hauteur en haut et en bas sans réduire le contenu, qui déborde d'autant : les liens gardent leur zone
@@ -130,47 +151,63 @@ private fun Moment(m: MomentFrise, onToucher: () -> Unit, modifier: Modifier) {
 
 /**
  * Piste en pointillé de 6h à minuit : le jour affiché (un jour passé) ou le trait corail de l'heure actuelle, et les repères
- * des prises « si besoin ».
+ * des prises « si besoin », avec la zone du délai.
  */
 @Composable
 private fun Piste(frise: FriseEtat, onModifier: (PriseId) -> Unit, modifier: Modifier) {
-    if (frise.reperes.isNotEmpty()) return PisteAvecReperes(frise, onModifier, modifier)
+    if (frise.aDesHeures) return PisteAvecHeures(frise, onModifier, modifier)
     Box(modifier.height(30.dp)) {
-        Canvas(Modifier.matchParentSize()) { tracerPiste(frise.maintenant, 11.dp.toPx()) }
+        Canvas(Modifier.matchParentSize()) {
+            val y = 11.dp.toPx()
+            tracerFil(y)
+            frise.maintenant?.let { tracerMaintenant(it, y, y) }
+        }
         frise.titre?.let { Titre(it, Modifier.padding(top = 15.dp)) }
     }
-}
-
-/** Le pointillé à la hauteur [y], et l'heure actuelle à sa place ([maintenant], de 0 à 1). */
-private fun DrawScope.tracerPiste(maintenant: Float?, y: Float) {
-    tracerFil(y)
-    maintenant?.let { tracerMaintenant(it, y, 11.dp.toPx()) }
 }
 
 /** La zone tactile d'un repère, et l'écart au moins entre deux : l'heure de chacun reste lisible. */
 private val LARGEUR_REPERE = 48.dp
 private val ECART_REPERES = 36.dp
 
+/** Les heures s'écartent quand elles se touchent, celle de la fin du délai comprise, sans déplacer les ronds ni la zone. */
 @Composable
-private fun PisteAvecReperes(frise: FriseEtat, onModifier: (PriseId) -> Unit, modifier: Modifier) {
-    Box(modifier.height(48.dp)) {
-        Canvas(Modifier.matchParentSize()) { tracerPiste(frise.maintenant, 18.dp.toPx()) }
+private fun PisteAvecHeures(frise: FriseEtat, onModifier: (PriseId) -> Unit, modifier: Modifier) {
+    BoxWithConstraints(modifier.height(48.dp)) {
+        val densite = LocalDensity.current
+        val largeur = constraints.maxWidth.toFloat()
+        val centres = placerReperes(frise.reperes.map { it.place * largeur }, largeur, with(densite) { ECART_REPERES.toPx() })
+        Canvas(Modifier.matchParentSize()) {
+            val y = 18.dp.toPx()
+            tracerFil(y)
+            frise.delai?.zone?.let { zone ->
+                // au bord gauche, le rond de la dernière prise a pu s'écarter vers la droite : la zone part de lui
+                val rond = centres.lastOrNull()?.takeIf { frise.reperes.last().place == zone.debut }
+                tracerZoneDelai(rond ?: (zone.debut * size.width), zone.fin * size.width, y)
+            }
+            frise.maintenant?.let { tracerMaintenant(it, y, 11.dp.toPx()) }
+        }
+        val heures = frise.reperes.mapIndexed { i, r -> Etiquette(r.heure, centres[i] / largeur, attenuee = r.figee) }
+        val fin = frise.delai?.zone?.let { Etiquette(it.heure, it.fin, forte = true) }
+        // chaque repère dit déjà son heure aux lecteurs d'écran
+        Etiquettes(
+            heures + listOfNotNull(fin),
+            Modifier.padding(top = 27.dp).clearAndSetSemantics { frise.delai?.let { contentDescription = it.description } },
+        )
         Layout({ frise.reperes.forEach { Repere(it) { onModifier(it.prise) } } }, Modifier.matchParentSize()) { mesurables, contraintes ->
-            val largeur = LARGEUR_REPERE.roundToPx()
-            val places = mesurables.map { it.measure(Constraints.fixed(largeur, contraintes.maxHeight)) }
-            val centres = placerReperes(frise.reperes.map { it.place * contraintes.maxWidth }, contraintes.maxWidth.toFloat(), ECART_REPERES.toPx())
+            val places = mesurables.map { it.measure(Constraints.fixed(LARGEUR_REPERE.roundToPx(), contraintes.maxHeight)) }
             layout(contraintes.maxWidth, contraintes.maxHeight) {
-                places.forEachIndexed { i, p -> p.place((centres[i] - largeur / 2f).roundToInt(), 0) }
+                places.forEachIndexed { i, p -> p.place((centres[i] - p.width / 2f).roundToInt(), 0) }
             }
         }
     }
 }
 
-/** Une prise « si besoin » : un petit rond pervenche et son heure ; le toucher ouvre « Dernières prises » sur cette prise. */
+/** Une prise « si besoin » : un petit rond pervenche ; le toucher, ou son heure dessous, ouvre « Dernières prises » sur cette prise. */
 @Composable
 private fun Repere(r: RepereSiBesoin, onToucher: () -> Unit) {
     val geste = if (r.figee) "ouvrir" else "modifier"
-    Column(
+    Box(
         Modifier
             .clickable(role = Role.Button, onClickLabel = geste, onClick = onToucher)
             .clearAndSetSemantics {
@@ -179,10 +216,54 @@ private fun Repere(r: RepereSiBesoin, onToucher: () -> Unit) {
             }
             .alpha(if (r.figee) 0.45f else 1f)
             .padding(top = 9.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        contentAlignment = Alignment.TopCenter,
     ) {
         Canvas(Modifier.size(18.dp)) { tracerPriseSiBesoin(center) }
-        Texte(r.heure, Typo.handXs, maxLignes = 1)
+    }
+}
+
+/**
+ * Une rangée par médicament « si besoin » : son carré, son nom et son délai. Un seul bouton pour toute la zone, inactif tant
+ * que rien n'a été pris. Les délais s'alignent entre eux et passent avant les noms, qui
+ * se coupent s'ils sont trop longs, sans leur prendre toute la place quand le texte est agrandi.
+ */
+@Composable
+private fun Rangees(rangees: RangeesDelais, onToucher: () -> Unit, modifier: Modifier) {
+    val actif = rangees.dernieres.isNotEmpty()
+    val geste = "ouvrir les dernières prises"
+    BoxWithConstraints(
+        modifier
+            .clickable(enabled = actif, role = Role.Button, onClickLabel = geste, onClick = onToucher)
+            .clearAndSetSemantics {
+                contentDescription = rangees.description
+                role = Role.Button
+                if (actif) onClick(geste) { onToucher(); true } else disabled()
+            }
+            .drawBehind { tracerPointsDeSeparation(12.dp.toPx()) }
+            .heightIn(min = 48.dp)
+            .padding(top = 15.dp, bottom = 9.dp),
+    ) {
+        // les trois colonnes gardent la même hauteur de rangée, même quand le texte est agrandi
+        val rangee = Modifier.height(with(LocalDensity.current) { maxOf(22.dp, 18.sp.toDp()) })
+        val pourLeDelai = maxWidth * .68f
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column {
+                rangees.liste.forEach { r -> Box(rangee, contentAlignment = Alignment.Center) { Canvas(Modifier.size(14.dp, 12.dp)) { tracerCarreDelai(r.carre) } } }
+            }
+            Column(Modifier.weight(1f, fill = false)) {
+                rangees.liste.forEach { r ->
+                    Box(rangee, contentAlignment = Alignment.CenterStart) { Texte(r.nom, Typo.caption.copy(fontWeight = FontWeight(700)), maxLignes = 1) }
+                }
+            }
+            Column(Modifier.widthIn(max = pourLeDelai)) {
+                rangees.liste.forEach { r ->
+                    Row(rangee, verticalAlignment = Alignment.CenterVertically) {
+                        r.reste?.let { Texte("$it ", Typo.handXs.copy(fontWeight = FontWeight(700)), maxLignes = 1) }
+                        Texte(r.texte, Typo.handXs, maxLignes = 1)
+                    }
+                }
+            }
+        }
     }
 }
 

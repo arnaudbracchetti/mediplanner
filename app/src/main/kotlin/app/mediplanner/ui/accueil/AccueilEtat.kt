@@ -144,7 +144,10 @@ data class MomentFrise(
  * précédent » depuis un jour passé, null quand le jour d'avant n'a plus de prise modifiable), le lien [aujourdhui] qui
  * ramène au jour courant (null aujourd'hui). [piste] : la piste de 6h à minuit, faite pour situer les prises « si besoin »,
  * n'est tracée que si le traitement a une prescription « si besoin », ou si une prise du jour y a son repère ([reperes]). [maintenant] : la place de l'heure actuelle sur cette
- * piste, de 0 à 1 (null un jour passé ou sans piste).
+ * piste, de 0 à 1 (null un jour passé ou sans piste). [delai] : sur la piste d'aujourd'hui, le délai du seul médicament « si
+ * besoin » du traitement, null sans délai saisi ou s'il finit avant 6h. [rangees] : aujourd'hui, à la place de la piste et de ses
+ * repères, une rangée par médicament « si besoin » dès qu'il y en a plusieurs au traitement ; de minuit à 6h, que la piste ne
+ * montre pas, même pour un seul.
  */
 data class FriseEtat(
     val moments: List<MomentFrise>,
@@ -156,6 +159,8 @@ data class FriseEtat(
     val piste: Boolean,
     val maintenant: Float?,
     val reperes: List<RepereSiBesoin>,
+    val delai: DelaiSurLaPiste?,
+    val rangees: RangeesDelais?,
 )
 
 /**
@@ -206,7 +211,7 @@ fun accueilEtat(
         date = dateCourte(maintenant.date),
         resume = resume(duJour.count { it.enAttente(maintenant) }, duJour.size),
         prise = prise?.let { priseAffichee(prises, it, lignes, produits, decochees, maintenant, choisie) },
-        frise = frise(prises, prise?.id, jourAffiche(jourFrise, maintenant), lignes, siBesoin, maintenant),
+        frise = frise(prises, prise?.id, jourAffiche(jourFrise, maintenant), ordonnances, lignes, maintenant),
         annonce = annonce(prises.aAnnoncer),
         siBesoin = siBesoin,
     )
@@ -280,21 +285,24 @@ internal fun doseASortir(dose: Quantite, unite: UniteLigne, produit: ProduitDeco
     return DoseASortir(enUnites, "${quantite(enUnites, produit.unite)} ${deNom(produit.nom)}", autreDosage = true)
 }
 
-/** La frise du [jour] : aujourd'hui, ou un jour passé. [siBesoin] : le traitement a une prescription « si besoin », la piste est tracée. */
+/** La frise du [jour] : aujourd'hui, ou un jour passé. */
 private fun frise(
     prises: Prises,
     affichee: PriseId?,
     jour: LocalDate,
+    ordonnances: Ordonnances,
     lignes: Map<LigneId, LigneOrdonnance>,
-    siBesoin: Boolean,
     maintenant: LocalDateTime,
 ): FriseEtat {
+    val siBesoin = ordonnances.siBesoin
     val passe = jour != maintenant.date
     val hier = jour == maintenant.date.minus(UN_JOUR)
-    val reperes = prises.declareesLe(jour).map { p ->
+    val rangees = if (passe || siBesoin.isEmpty() || (siBesoin.size == 1 && maintenant.time >= DEBUT_PISTE)) null
+    else rangeesDelais(siBesoin, prises, ordonnances, maintenant)
+    val reperes = if (rangees != null) emptyList() else prises.declareesLe(jour).map { p ->
         RepereSiBesoin(p.id, heure(p.heureReelle.time), placeSurLaPiste(p.heureReelle.time), lignes[p.ligne]?.libelle.orEmpty(), figee = !p.estModifiable(maintenant))
     }
-    val piste = siBesoin || reperes.isNotEmpty()
+    val piste = rangees == null && (siBesoin.isNotEmpty() || reperes.isNotEmpty())
     return FriseEtat(
         moments = prises.du(jour).map { p -> momentFrise(p, p.id == affichee, lignes, maintenant) },
         jour = jour,
@@ -309,14 +317,17 @@ private fun frise(
         piste = piste,
         maintenant = if (passe || !piste) null else placeSurLaPiste(maintenant.time),
         reperes = reperes,
+        delai = siBesoin.singleOrNull()?.takeIf { !passe && rangees == null }?.let { delaiSurLaPiste(it, prises.situation(it, ordonnances), maintenant) },
+        rangees = rangees,
     )
 }
 
 /** La piste de la frise commence à 6h. */
-private const val DEBUT_PISTE_MIN = 6 * 60
+private val DEBUT_PISTE = LocalTime(6, 0)
+private val DEBUT_PISTE_MIN = DEBUT_PISTE.hour * 60
 
 /** De 0 à 6h, et avant, à 1 à minuit. */
-private fun placeSurLaPiste(t: LocalTime): Float =
+internal fun placeSurLaPiste(t: LocalTime): Float =
     ((t.hour * 60 + t.minute - DEBUT_PISTE_MIN).toFloat() / (24 * 60 - DEBUT_PISTE_MIN)).coerceIn(0f, 1f)
 
 /** Ce que le statut de la prise affichée décide sur l'écran : l'étiquette près de l'heure, et la pastille. */

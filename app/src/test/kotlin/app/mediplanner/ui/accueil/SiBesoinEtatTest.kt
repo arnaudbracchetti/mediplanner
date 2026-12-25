@@ -1,12 +1,14 @@
 package app.mediplanner.ui.accueil
 
 import app.mediplanner.core.BrouillonSiBesoin
+import app.mediplanner.core.LigneId
 import app.mediplanner.core.PriseDeclaree
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
 import app.mediplanner.core.Quantite
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.ui.accueil.ExemplePrises.DOLIPRANE
+import app.mediplanner.ui.accueil.ExemplePrises.SPASFON
 import app.mediplanner.ui.accueil.ExemplePrises.a
 import app.mediplanner.ui.accueil.ExemplePrises.declaree
 import app.mediplanner.ui.composants.placerReperes
@@ -26,8 +28,8 @@ class SiBesoinEtatTest {
 
     private fun avec(vararg declarees: PriseDeclaree) = sans.copy(declarees = declarees.toList())
     private fun avecSeulement(vararg declarees: PriseDeclaree) = Prises(declarees = declarees.toList())
-    private fun ecran(prises: Prises, a: LocalDateTime, jourFrise: JourFrise? = null) =
-        requireNotNull(ExemplePrises.etat(prises, a, jourFrise = jourFrise, ordonnances = ordonnances))
+    private fun ecran(prises: Prises, a: LocalDateTime, jourFrise: JourFrise? = null, seulement: Set<LigneId> = setOf(DOLIPRANE, SPASFON)) =
+        requireNotNull(ExemplePrises.etat(prises, a, jourFrise = jourFrise, ordonnances = ExemplePrises.avecSiBesoin(seulement = seulement)))
     private fun liste(prises: Prises, a: LocalDateTime, b: BrouillonSiBesoin = BrouillonSiBesoin()) =
         siBesoinEtat(b, prises, ordonnances, { _, ligne -> ExemplePrises.produits[ligne.id] }, a)
 
@@ -45,7 +47,7 @@ class SiBesoinEtatTest {
         val e = ecran(Prises(), a(13))
         assertNull(e.prise)
         assertTrue(e.siBesoin)
-        assertTrue(e.frise.piste)
+        assertNotNull(e.frise.rangees)
         assertEquals("Rien de prévu aujourd'hui", e.resume)
     }
 
@@ -76,7 +78,7 @@ class SiBesoinEtatTest {
 
     @Test
     fun `les prises « si besoin » du jour sont des repères sur la piste, jamais sur la pastille`() {
-        val e = ecran(avec(declaree("soir", a(18)), declaree("nuit", a(2, 5)), declaree("hier", LocalDateTime(2026, 12, 21, 20, 0))), a(19))
+        val e = ecran(avec(declaree("soir", a(18)), declaree("nuit", a(2, 5)), declaree("hier", LocalDateTime(2026, 12, 21, 20, 0))), a(19), seulement = setOf(DOLIPRANE))
         assertEquals(listOf("2h05", "18h00"), e.frise.reperes.map { it.heure })
         assertEquals(listOf(0f, 12f / 18f), e.frise.reperes.map { it.place })
         assertEquals("Doliprane 1000 mg", e.frise.reperes.last().nom)

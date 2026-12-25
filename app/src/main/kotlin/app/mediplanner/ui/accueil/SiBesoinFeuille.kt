@@ -16,11 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -39,6 +36,7 @@ import app.mediplanner.ui.composants.FeuilleDuBas
 import app.mediplanner.ui.composants.LigneDeTemps
 import app.mediplanner.ui.composants.Pastille
 import app.mediplanner.ui.composants.Texte
+import app.mediplanner.ui.composants.tracerPointsDeSeparation
 import app.mediplanner.ui.dessins.DessinDeLaDose
 import app.mediplanner.ui.theme.Coins
 import app.mediplanner.ui.theme.Couleurs
@@ -101,12 +99,7 @@ private fun Rangee(r: RangeeSiBesoin, premiere: Boolean, gestes: GestesSiBesoin)
         Modifier
             .fillMaxWidth()
             .drawBehind {
-                if (!premiere) {
-                    drawLine(
-                        Couleurs.Encre.copy(alpha = .4f), Offset.Zero, Offset(size.width, 0f), 2.dp.toPx(), StrokeCap.Round,
-                        PathEffect.dashPathEffect(floatArrayOf(.1f, 4.dp.toPx())),
-                    )
-                }
+                if (!premiere) tracerPointsDeSeparation()
                 // le citron déborde sur la marge de la carte, sans toucher les pointillés
                 if (tuile.cochee || appuyee) {
                     val marge = 8.dp.toPx()

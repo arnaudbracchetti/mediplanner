@@ -267,6 +267,10 @@ class AccueilViewModelTest {
         }
     }
 
+    /** Les rangées de la frise, une par médicament « si besoin », et la dernière prise de chacun. */
+    private fun rangees(vm: AccueilViewModel) = vm.etat.value!!.frise.rangees!!
+    private fun dernieres(vm: AccueilViewModel) = rangees(vm).dernieres
+
     @Test
     fun `une prise « si besoin » se coche, s'ajuste, se note, puis se modifie et s'annule, et sa boîte suit`() {
         val vm = accueilSiBesoin()
@@ -276,12 +280,12 @@ class AccueilViewModelTest {
 
         // rien de coché : maintenir ne note rien
         vm.noterSiBesoin()
-        assertEquals(emptyList(), vm.etat.value!!.frise.reperes)
+        assertEquals(emptyList(), dernieres(vm))
 
         vm.basculerSiBesoin(doliprane)
         vm.plusSiBesoin(doliprane)
         vm.noterSiBesoin()
-        attendre { vm.siBesoin.value == null && vm.etat.value!!.frise.reperes.size == 1 }
+        attendre { vm.siBesoin.value == null && dernieres(vm).size == 1 }
         assertEquals("Doliprane 1000 mg pris à 14h10", vm.confirmation.value)
         attendre { unites() == Quantite.parse("6,5") }
 
@@ -293,7 +297,7 @@ class AccueilViewModelTest {
         vm.plusTotSiBesoin(prise)
         vm.enregistrerDernieresPrises()
         attendre { unites() == Quantite.unites(7) }
-        attendre { vm.etat.value!!.frise.reperes.single().heure == "14h05" }
+        attendre { rangees(vm).liste.first().texte == "prise 14h05" }
 
         vm.ouvrirModification(prise)
         attendre { vm.dernieresPrises.value != null }
@@ -301,7 +305,7 @@ class AccueilViewModelTest {
         vm.basculerAnnulation(prise)
         vm.enregistrerDernieresPrises()
         attendre { unites() == Quantite.unites(8) }
-        attendre { vm.etat.value!!.frise.reperes.isEmpty() }
+        attendre { dernieres(vm).isEmpty() }
         vm.ouvrirSiBesoin()
         attendre { vm.siBesoin.value != null }
         assertEquals("jamais prise", vm.siBesoin.value!!.rangees.first().derniere)
@@ -313,11 +317,11 @@ class AccueilViewModelTest {
         attendre { vm.siBesoin.value != null }
         vm.siBesoin.value!!.rangees.forEach { vm.basculerSiBesoin(it.dose.tuile.id) }
         vm.noterSiBesoin()
-        attendre { vm.etat.value!!.frise.reperes.size == 2 && unites() == Quantite.unites(7) }
+        attendre { dernieres(vm).size == 2 && unites() == Quantite.unites(7) }
     }
 
     @Test
-    fun `« Modifier » de la snackbar ouvre les prises notées ensemble, un rond seulement la sienne, et fermer ne change rien`() {
+    fun `« Modifier » de la snackbar ouvre les prises notées ensemble, une prise seulement la sienne, et fermer ne change rien`() {
         val vm = accueilSiBesoin()
         noterLesDeux(vm)
         assertEquals("Doliprane 1000 mg et Spasfon 80 mg pris à 14h10", vm.confirmation.value)
@@ -333,7 +337,7 @@ class AccueilViewModelTest {
         assertEquals(2, base.genererPrises(heure).declarees.size)
         assertEquals(Quantite.unites(7), unites())
 
-        vm.ouvrirModification(vm.etat.value!!.frise.reperes.last().prise)
+        vm.ouvrirModification(dernieres(vm).last())
         attendre { vm.dernieresPrises.value != null }
         assertEquals(listOf("Spasfon 80 mg"), vm.dernieresPrises.value!!.cartes.map { it.tuile.nom })
         // rouverte, la carte repart de la prise, pas de ce qu'on avait réglé
@@ -349,7 +353,7 @@ class AccueilViewModelTest {
         vm.ouvrirDernieresPrises(listOf(spasfon))
         vm.plusTotSiBesoin(spasfon)
         vm.enregistrerDernieresPrises()
-        attendre { vm.etat.value!!.frise.reperes.map { it.heure } == listOf("14h05", "14h10") }
+        attendre { rangees(vm).liste.map { it.texte } == listOf("prise 14h10", "prise 14h05") }
 
         vm.ouvrirDernieresPrises(listOf(doliprane, spasfon))
         vm.basculerAnnulation(doliprane)
@@ -378,20 +382,58 @@ class AccueilViewModelTest {
         vm.rafraichir()
         vm.ouvrirSiBesoin()
         attendre { vm.siBesoin.value?.rangees?.first()?.derniere == "dernière prise 14 déc. 9h00" }
+        assertEquals("prise 14 déc. 9h00", rangees(vm).liste.first().texte)
 
         vm.basculerSiBesoin(doliprane)
         vm.noterSiBesoin()
-        attendre { vm.etat.value!!.frise.reperes.size == 1 }
+        attendre { rangees(vm).liste.first().texte == "prise 14h10" }
         vm.ouvrirSiBesoin()
         attendre { vm.siBesoin.value?.rangees?.first()?.derniere == "dernière prise aujourd'hui 14h10" }
         vm.fermerSiBesoin()
 
-        val prise = vm.etat.value!!.frise.reperes.single().prise
+        val prise = dernieres(vm).first()
         vm.ouvrirDernieresPrises(listOf(prise))
         vm.basculerAnnulation(prise)
         vm.enregistrerDernieresPrises()
         vm.ouvrirSiBesoin()
         attendre { vm.siBesoin.value?.rangees?.first()?.derniere == "dernière prise 14 déc. 9h00" }
+    }
+
+    /** L'appli reste ouverte, sans un geste : l'horloge du téléphone passe à [a], et l'accueil la relit de lui-même. */
+    private fun laisserPasser(a: LocalDateTime) {
+        heure = a
+        shadowOf(Looper.getMainLooper()).idleFor(30, TimeUnit.SECONDS)
+    }
+
+    @Test
+    fun `sans rien toucher, l'accueil suit la fin du délai, minuit et 6h`() {
+        val brouillon = BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 1)).avecPrescripteur("Dr Nguyen").ponctuelle().ajouterLigne(
+            (1..6).fold(BrouillonLigne.libre("Doliprane 1000 mg").avecRythme(ChoixRythme.SI_BESOIN).choisirParPrise(Quantite.unites(1))) { b, _ -> b.plusDelai() },
+        )
+        base.executer(base.lire().creer(brouillon, ids).effets)
+        val doliprane = base.lire().siBesoin.single().id
+        fun prendre(a: LocalDateTime) = base.executerPrises(
+            Prises().declarer(mapOf(doliprane to Quantite.unites(1)), base.lire(), base.lireStock(), a, ids, IdentifiantsAleatoires).effets,
+        )
+        prendre(LocalDateTime(2026, 12, 22, 11, 40))
+        heure = LocalDateTime(2026, 12, 22, 17, 39)
+        val vm = accueil().also { it.rafraichir() }
+        fun delai() = vm.etat.value?.frise?.delai
+        attendre { delai()?.description == "Doliprane 1000 mg, pas avant 17h40" }
+        laisserPasser(LocalDateTime(2026, 12, 22, 17, 40))
+        assertEquals("Doliprane 1000 mg, 6 h passées, 17h40", delai()?.description)
+
+        prendre(LocalDateTime(2026, 12, 22, 22, 10))
+        vm.rafraichir()
+        attendre { delai()?.description == "Doliprane 1000 mg, pas avant demain 4h10" }
+        fun rangee() = vm.etat.value?.frise?.rangees?.liste?.single()
+        laisserPasser(LocalDateTime(2026, 12, 23, 0, 0))
+        attendre { rangee()?.reste == "encore 4 h 10" }
+        laisserPasser(LocalDateTime(2026, 12, 23, 4, 10))
+        assertEquals("6 h passées (4h10)", rangee()?.texte)
+        laisserPasser(LocalDateTime(2026, 12, 23, 6, 0))
+        assertNull(rangee())
+        assertEquals(true, vm.etat.value?.frise?.piste)
     }
 
     private fun attendreSansAfficher(condition: () -> Boolean) {

@@ -98,7 +98,7 @@ private fun carte(b: BrouillonPriseDeclaree, ligne: LigneOrdonnance?, produit: P
 }
 
 /** « 17h40 », « hier 11h40 », « demain 4h10 », « 3 déc. 18h05 ». */
-private fun jourEtHeure(quand: LocalDateTime, aujourdhui: LocalDate) =
+internal fun jourEtHeure(quand: LocalDateTime, aujourdhui: LocalDate) =
     listOfNotNull(jourSiAutre(quand.date, aujourdhui), heure(quand.time)).joinToString(" ")
 
 private fun jourSiAutre(jour: LocalDate, aujourdhui: LocalDate) = if (jour == aujourdhui) null else jourRelatif(jour, aujourdhui)

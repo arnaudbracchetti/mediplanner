@@ -305,8 +305,8 @@ class AccueilEtatTest {
     }
 
     @Test
-    fun `avec une prescription « si besoin », la frise d'aujourd'hui place l'heure actuelle sur la piste de 6h à minuit, sans lien quand la veille n'a rien de modifiable`() {
-        val f = requireNotNull(ExemplePrises.etat(matinNote, a(13), ordonnances = ExemplePrises.avecSiBesoin())).frise
+    fun `avec une seule prescription « si besoin », la frise d'aujourd'hui place l'heure actuelle sur la piste de 6h à minuit, sans lien quand la veille n'a rien de modifiable`() {
+        val f = requireNotNull(ExemplePrises.etat(matinNote, a(13), ordonnances = ExemplePrises.avecSiBesoin(seulement = setOf(ExemplePrises.DOLIPRANE)))).frise
         assertEquals(true, f.piste)
         assertEquals(false, f.passe)
         assertNull(f.titre)
