@@ -55,6 +55,7 @@ import app.mediplanner.core.Rythme
 import app.mediplanner.core.SeuilCouverture
 import app.mediplanner.core.HorizonPharmacie
 import app.mediplanner.core.MemoireRappelStockBas
+import app.mediplanner.core.VeilleSamsung
 import app.mediplanner.core.SeuilMinimum
 import app.mediplanner.core.UniteSeuil
 import app.mediplanner.core.StatutBoite
@@ -163,6 +164,17 @@ interface DepotRappelStockBas {
     fun enregistrer(memoire: MemoireRappelStockBas)
 }
 
+/** Ce que la section « Rappels » des Réglages retient, faute de pouvoir le lire sur le téléphone. */
+interface DepotRappels {
+    /** La ligne « Jamais en veille » de Samsung, à faire tant qu'elle n'a jamais été cochée. */
+    fun lireVeilleSamsung(): VeilleSamsung
+    fun enregistrer(veille: VeilleSamsung)
+
+    /** Quand le dernier redémarrage du téléphone a fait reposer les alarmes, null s'il n'y en a pas eu. */
+    fun lireAlarmesReposeesLe(): LocalDateTime?
+    fun enregistrerAlarmesReposees(quand: LocalDateTime)
+}
+
 /** Identifiants uniques, pour que l'export et l'import ne mélangent jamais deux lignes. */
 object IdentifiantsAleatoires : Identifiants, IdentifiantsDePrises {
     override fun ordonnance() = OrdonnanceId(UUID.randomUUID().toString())
@@ -184,7 +196,7 @@ object IdentifiantsAleatoires : Identifiants, IdentifiantsDePrises {
  * [nom] null : base en mémoire, pour les tests.
  */
 class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
-    SQLiteOpenHelper(context, nom, null, VERSION), DepotOrdonnances, DepotStock, DepotReglages, DepotRappelStockBas, DepotHeuresDesMoments, DepotPrises {
+    SQLiteOpenHelper(context, nom, null, VERSION), DepotOrdonnances, DepotStock, DepotReglages, DepotRappelStockBas, DepotHeuresDesMoments, DepotPrises, DepotRappels {
 
     /**
      * Appelé après chaque écriture qui peut changer le stock bas, une fois la transaction validée : mouvements et changements
@@ -937,6 +949,16 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         }
     }
 
+    override fun lireVeilleSamsung(): VeilleSamsung =
+        lireReglage(REGLAGE_VEILLE_SAMSUNG)?.let(VeilleSamsung::valueOf) ?: VeilleSamsung.A_FAIRE
+
+    /** Sans [apresChangement] : ni le stock bas ni les prises n'en dépendent. */
+    override fun enregistrer(veille: VeilleSamsung) = ecrireReglage(writableDatabase, REGLAGE_VEILLE_SAMSUNG, veille.name)
+
+    override fun lireAlarmesReposeesLe(): LocalDateTime? = lireReglage(REGLAGE_ALARMES_REPOSEES)?.let(LocalDateTime::parse)
+
+    override fun enregistrerAlarmesReposees(quand: LocalDateTime) = ecrireReglage(writableDatabase, REGLAGE_ALARMES_REPOSEES, quand.toString())
+
     private fun lireReglage(cle: String): String? =
         readableDatabase.rawQuery("SELECT valeur FROM reglage WHERE cle = ?", arrayOf(cle)).use { c ->
             if (c.moveToFirst()) c.getString(0) else null
@@ -1498,6 +1520,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         private const val REGLAGE_SEUIL_COUVERTURE = "seuil_couverture"
         private const val REGLAGE_HORIZON_PHARMACIE = "horizon_pharmacie"
         private const val REGLAGE_RAPPELS_STOCK_BAS = "rappels_stock_bas"
+        private const val REGLAGE_VEILLE_SAMSUNG = "veille_samsung"
+        private const val REGLAGE_ALARMES_REPOSEES = "alarmes_reposees_au_demarrage"
         private const val REGLAGE_JOURS_ALTERNATIFS = "heures_alternatives_jours"
         private const val JEU_HABITUELLES = "HABITUELLES"
         private const val JEU_ALTERNATIVES = "ALTERNATIVES"

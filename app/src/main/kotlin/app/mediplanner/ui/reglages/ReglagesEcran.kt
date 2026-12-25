@@ -40,7 +40,8 @@ import app.mediplanner.ui.theme.Typo
 import app.mediplanner.ui.theme.encre
 
 /**
- * Écran Réglages, ouvert depuis l'en-tête d'Aujourd'hui. Une section par réglage : « Heures des prises » ([heures], null
+ * Écran Réglages, ouvert depuis l'en-tête d'Aujourd'hui. Une section par réglage : « Rappels » ([rappels], gestes dans
+ * [actionsRappels]), « Heures des prises » ([heures], null
  * tant qu'elles ne sont pas lues, gestes dans [actionsHeures]), « Stock », puis « Base médicaments ».
  * Sans état : tout vient de [etat] (null tant que les réglages ne sont pas lus) ; [onMettreAJour] lance une vérification
  * de la base, [onMoinsSeuil] et [onPlusSeuil] changent le seuil de couverture, [onMoinsHorizon] et [onPlusHorizon] l'horizon de
@@ -59,6 +60,8 @@ fun ReglagesEcran(
     modifier: Modifier = Modifier,
     heures: SectionHeures? = null,
     actionsHeures: ActionsHeures = ActionsHeures(),
+    rappels: SectionRappels? = null,
+    actionsRappels: ActionsRappels = ActionsRappels(),
 ) {
     Column(
         modifier
@@ -69,6 +72,7 @@ fun ReglagesEcran(
     ) {
         BarreRetour("Réglages", onRetour, Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp).semantics { heading() })
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
+            if (rappels != null) SectionDesRappels(rappels, actionsRappels)
             if (heures != null) SectionHeuresDesMoments(heures, actionsHeures)
             if (etat != null) {
                 SectionStock(etat.stock, onMoinsSeuil, onPlusSeuil, onMoinsHorizon, onPlusHorizon, onBasculerRappels)

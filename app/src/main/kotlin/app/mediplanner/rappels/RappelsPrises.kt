@@ -29,9 +29,11 @@ import app.mediplanner.core.Prises
 import app.mediplanner.core.REPORT_MIN
 import app.mediplanner.core.RappelDePrise
 import app.mediplanner.core.alarmeASuivre
+import app.mediplanner.core.alarmeEnRetard
 import app.mediplanner.core.escalade
 import app.mediplanner.core.finDeManquee
 import app.mediplanner.core.notificationReste
+import app.mediplanner.core.priseDEssai
 import app.mediplanner.core.rappelsAMontrer
 import app.mediplanner.donnees.BaseUtilisateur
 import app.mediplanner.donnees.IdentifiantsAleatoires
@@ -50,6 +52,8 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
 
 /**
  * Exécute l'escalade des prises décidée par le module métier (ADR 0006) : une alarme exacte et une notification par prise,
@@ -71,6 +75,9 @@ object RappelsPrises {
      * mise à jour de celle qui est restée affichée depuis la sonnerie d'avant.
      */
     private val NOTIFICATIONS_ALARME = listOf(3, 4)
+
+    /** À part de l'alarme des prises : l'escalade qui suit son cours ne retire pas l'essai. */
+    private const val NOTIFICATION_ESSAI = 5
     private const val PREFIXE_TAG = "prise:"
 
     /** L'étape que dit une notification affichée, gardée avec elle : [EtapeEscalade.TERMINEE] pour « Midi pris à 13h00 ». */
@@ -80,10 +87,14 @@ object RappelsPrises {
     private const val EXTRA_PRISES = "prises"
 
     private const val ACTION_ECHEANCE = "app.mediplanner.ECHEANCE_PRISE"
+    private const val ACTION_ESSAI = "app.mediplanner.ESSAI"
     private const val ACTION_PRIS = "app.mediplanner.PRIS"
     private const val ACTION_REPORTER = "app.mediplanner.REPORTER"
     private const val ACTION_REPORTER_ALARME = "app.mediplanner.REPORTER_ALARME"
     private const val ACTION_TAIRE = "app.mediplanner.TAIRE"
+
+    /** L'heure pour laquelle une échéance est posée, en millisecondes : à l'arrivée, elle dit son retard. */
+    private const val EXTRA_ECHEANCE = "echeance"
 
     /** Le nom de l'extra qui demande à [MainActivity] d'ouvrir l'accueil sur une prise ; sa valeur est son identifiant. */
     const val EXTRA_PRISE = "prise"
@@ -141,7 +152,7 @@ object RappelsPrises {
         when (val suite = l.prises.liste.alarmeASuivre(occasion, touchees, enAlarmeAffichees(context), l.maintenant)) {
             AlarmeASuivre.Inchangee -> Unit
             AlarmeASuivre.Retirer -> {
-                SonnerieAlarme.taire(garderNotification = false)
+                if (SonnerieAlarme.numero != NOTIFICATION_ESSAI) SonnerieAlarme.taire(garderNotification = false)
                 NOTIFICATIONS_ALARME.forEach(gestionnaire(context)::cancel)
             }
             is AlarmeASuivre.Montrer -> montrerAlarme(context, suite)
@@ -150,15 +161,63 @@ object RappelsPrises {
     internal fun recevoir(context: Context, intent: Intent) {
         when (intent.action) {
             ACTION_REPORTER_ALARME -> return reporterAlarme(context)
+            ACTION_ESSAI -> return essai(context)
             ACTION_TAIRE -> return SonnerieAlarme.taire(garderNotification = false)
         }
         val chemin = intent.data?.schemeSpecificPart?.split('/') ?: return
         when (intent.action) {
-            ACTION_ECHEANCE -> echeance(context, LocalDate.parse(chemin[1]), Moment.valueOf(chemin[2]))
+            ACTION_ECHEANCE -> {
+                controlerRetard(context, intent)
+                echeance(context, LocalDate.parse(chemin[1]), Moment.valueOf(chemin[2]))
+            }
             ACTION_PRIS -> noter(context, PriseId(chemin[1]))
             ACTION_REPORTER -> reporter(context, PriseId(chemin[1]))
         }
     }
+
+    /** Une alarme arrivée trop tard fait revérifier la ligne Samsung des Réglages ; c'est [alarmeEnRetard] qui en décide. */
+    private fun controlerRetard(context: Context, intent: Intent) {
+        val posee = intent.getLongExtra(EXTRA_ECHEANCE, 0).takeIf { it > 0 } ?: return
+        val echeance = Instant.fromEpochMilliseconds(posee).toLocalDateTime(TimeZone.currentSystemDefault())
+        val base = BaseUtilisateur.de(context)
+        if (!alarmeEnRetard(echeance, heureDuTelephone(), base.lireAlarmesReposeesLe())) return
+        Log.w("RappelsPrises", "Alarme en retard, posée pour $echeance")
+        base.enregistrer(base.lireVeilleSamsung().apresAlarmeEnRetard())
+    }
+
+    /** « Essayer l'alarme » : posée comme l'alarme d'une prise, pour l'heure [quand]. */
+    fun programmerEssai(context: Context, quand: LocalDateTime) = context.getSystemService(AlarmManager::class.java)
+        .setAlarmClock(AlarmManager.AlarmClockInfo(millis(quand), ouvrirEssai(context)), diffusion(context, ACTION_ESSAI, URI_ESSAI))
+
+    /**
+     * L'alarme d'essai a sonné : même sonnerie et même plein écran qu'une prise, sans « Pris » ni « Reporter ». Une vraie alarme
+     * en cours passe avant.
+     */
+    private fun essai(context: Context): Unit = synchronized(verrou) {
+        val l = lire(context)
+        val prise = l.prises.liste.priseDEssai(l.maintenant)
+        if (prise != null) {
+            val texte = texteDeLAlarme(context, listOf(prise))
+            val n = notificationAlarme(context, texte.copy(titre = "Essai : ${texte.titre}"), ouvrirEssai(context))
+            gestionnaire(context).cancel(NOTIFICATION_ESSAI)
+            sonner(context, NOTIFICATION_ESSAI, n, ouvrirEssai(context))
+        }
+        _changements.tryEmit(Unit)
+        Unit
+    }
+
+    /** L'essai fermé : il se tait et sa notification s'en va. Une vraie alarme qui a pris sa place continue. */
+    fun finirEssai(context: Context) = synchronized(verrou) {
+        if (SonnerieAlarme.numero == NOTIFICATION_ESSAI) SonnerieAlarme.taire(garderNotification = false)
+        gestionnaire(context).cancel(NOTIFICATION_ESSAI)
+    }
+
+    /** L'intention qui ouvre l'alarme vient de l'essai. */
+    fun estEssai(intent: Intent?): Boolean = intent?.data == URI_ESSAI
+
+    private fun ouvrirEssai(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, 0, Intent(Intent.ACTION_VIEW, URI_ESSAI, context, AlarmeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
+    )
 
     /** L'alarme de la prise du [moment] le jour [date] a sonné. */
     private fun echeance(context: Context, date: LocalDate, moment: Moment) = synchronized(verrou) {
@@ -222,17 +281,18 @@ object RappelsPrises {
         val alarmes = context.getSystemService(AlarmManager::class.java)
         val jours = (-1..1).map { maintenant.date.plus(DatePeriod(days = it)) } + prises.liste.map { it.date }
         for (jour in jours.toSet()) for (moment in Moment.entries) {
-            val intention = PendingIntent.getBroadcast(
-                context, 0,
-                Intent(ACTION_ECHEANCE, Uri.parse("mediplanner:echeance/$jour/${moment.name}"), context, RecepteurRappelPrise::class.java),
-                PendingIntent.FLAG_IMMUTABLE,
-            )
             val prise = prises.du(jour).firstOrNull { it.moment == moment }
             val escalade = prise?.escalade(maintenant)
+            // une alarme du passage en manquée peut être en train d'arriver : on la laisse, avec l'heure qu'elle porte
+            if (escalade?.etape == EtapeEscalade.MANQUEE) continue
             val quand = escalade?.prochaine
+            val intention = PendingIntent.getBroadcast(
+                context, 0,
+                Intent(ACTION_ECHEANCE, Uri.parse("mediplanner:echeance/$jour/${moment.name}"), context, RecepteurRappelPrise::class.java)
+                    .putExtra(EXTRA_ECHEANCE, quand?.let(::millis) ?: 0),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
             when {
-                // une alarme du passage en manquée peut être en train d'arriver : on la laisse
-                escalade?.etape == EtapeEscalade.MANQUEE -> Unit
                 quand == null -> alarmes.cancel(intention)
                 prise.escalade(quand).etape in PRIORITAIRES -> alarmes.setAlarmClock(AlarmManager.AlarmClockInfo(millis(quand), ouvrir(context, prise.id)), intention)
                 else -> alarmes.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis(quand), intention)
@@ -285,14 +345,41 @@ object RappelsPrises {
      * place : Android n'affiche que trois boutons.
      */
     private fun montrerAlarme(context: Context, alarme: AlarmeASuivre.Montrer) {
-        val base = BaseUtilisateur.de(context)
-        val stock = base.lireStock()
         val prises = alarme.prises
-        val texte = texteAlarme(prises, base.lire().liste.flatMap { it.lignes }) { prise, ligne -> produitDecompte(prise.id, ligne, stock, emptyList(), AspectsConnus()) }
         val ouvrir = PendingIntent.getActivity(
             context, 0, Intent(context, AlarmeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = Notification.Builder(context, CANAL_ALARME)
+        val n = notificationAlarme(context, texteDeLAlarme(context, prises), ouvrir)
+            .addExtras(Bundle().apply { putStringArray(EXTRA_PRISES, prises.map { it.id.valeur }.toTypedArray()) })
+        if (prises.size <= 2) {
+            prises.forEach { n.addAction(bouton(context, if (prises.size == 1) "Pris" else "${it.moment.libelle} pris", ACTION_PRIS, it.id)) }
+        }
+        val reporter = if (prises.size == 1) "Reporter $REPORT_MIN min" else "Reporter les ${prises.size}"
+        n.addAction(Notification.Action.Builder(null, reporter, diffusion(context, ACTION_REPORTER_ALARME, URI_ALARME)).build())
+        val gestionnaire = gestionnaire(context)
+        // la vraie alarme prend la place de l'essai
+        gestionnaire.cancel(NOTIFICATION_ESSAI)
+        val affichee = alarmeAffichee(context)?.id
+        val numero = if (alarme.sonne) NOTIFICATIONS_ALARME.first { it != affichee } else affichee ?: NOTIFICATIONS_ALARME.first()
+        if (alarme.sonne) {
+            if (affichee != null) gestionnaire.cancel(affichee)
+            sonner(context, numero, n, ouvrir)
+        } else {
+            creerCanaux(context)
+            muette(n, "alarme")
+            if (gestionnaire.areNotificationsEnabled()) gestionnaire.notify(numero, n.build())
+        }
+    }
+
+    private fun texteDeLAlarme(context: Context, prises: List<Prise>): TexteRappelPrise {
+        val base = BaseUtilisateur.de(context)
+        val stock = base.lireStock()
+        return texteAlarme(prises, base.lire().liste.flatMap { it.lignes }) { prise, ligne -> produitDecompte(prise.id, ligne, stock, emptyList(), AspectsConnus()) }
+    }
+
+    /** La notification d'une alarme, d'une prise ou d'essai ; la toucher ouvre l'alarme par [ouvrir], la balayer la fait taire. */
+    private fun notificationAlarme(context: Context, texte: TexteRappelPrise, ouvrir: PendingIntent): Notification.Builder =
+        Notification.Builder(context, CANAL_ALARME)
             .setSmallIcon(R.drawable.ic_gelule)
             .setColor(couleur(EtapeEscalade.ALARME).toArgb())
             .setCategory(Notification.CATEGORY_ALARM)
@@ -302,29 +389,19 @@ object RappelsPrises {
             .setStyle(Notification.BigTextStyle().bigText(texte.lignes.joinToString("\n")))
             .setContentIntent(ouvrir)
             .setDeleteIntent(diffusion(context, ACTION_TAIRE, URI_ALARME))
-            .addExtras(Bundle().apply { putStringArray(EXTRA_PRISES, prises.map { it.id.valeur }.toTypedArray()) })
-        if (prises.size <= 2) {
-            prises.forEach { n.addAction(bouton(context, if (prises.size == 1) "Pris" else "${it.moment.libelle} pris", ACTION_PRIS, it.id)) }
-        }
-        val reporter = if (prises.size == 1) "Reporter $REPORT_MIN min" else "Reporter les ${prises.size}"
-        n.addAction(Notification.Action.Builder(null, reporter, diffusion(context, ACTION_REPORTER_ALARME, URI_ALARME)).build())
+
+    /** Affiche l'alarme [n] sous ce [numero], en plein écran par [ouvrir], avec la sonnerie d'alarme. */
+    private fun sonner(context: Context, numero: Int, n: Notification.Builder, ouvrir: PendingIntent) {
         creerCanaux(context)
-        val gestionnaire = gestionnaire(context)
-        val affichee = alarmeAffichee(context)?.id
-        val numero = if (alarme.sonne) NOTIFICATIONS_ALARME.first { it != affichee } else affichee ?: NOTIFICATIONS_ALARME.first()
-        if (alarme.sonne) {
-            n.setFullScreenIntent(ouvrir, true)
-            if (affichee != null) gestionnaire.cancel(affichee)
-            try {
-                return SonnerieAlarme.sonner(context, numero, n.build())
-            } catch (e: IllegalStateException) {
-                // Android refuse le service : l'alarme s'affiche quand même en plein écran, sans sonnerie
-                Log.e("RappelsPrises", "Sonnerie d'alarme refusée", e)
-            }
-        } else {
-            muette(n, "alarme")
+        val notification = n.setFullScreenIntent(ouvrir, true).build()
+        try {
+            SonnerieAlarme.sonner(context, numero, notification)
+        } catch (e: IllegalStateException) {
+            // Android refuse le service : l'alarme s'affiche quand même en plein écran, sans sonnerie
+            Log.e("RappelsPrises", "Sonnerie d'alarme refusée", e)
+            val gestionnaire = gestionnaire(context)
+            if (gestionnaire.areNotificationsEnabled()) gestionnaire.notify(numero, notification)
         }
-        if (gestionnaire.areNotificationsEnabled()) gestionnaire.notify(numero, n.build())
     }
 
     /** Après « Pris » ou « Reporter » : une phrase, sans bouton ni son, à la place du rappel. */
@@ -358,6 +435,16 @@ object RappelsPrises {
         creerCanaux(context)
         val gestionnaire = gestionnaire(context)
         if (gestionnaire.areNotificationsEnabled()) gestionnaire.notify(PREFIXE_TAG + id.valeur, NOTIFICATION, n.build())
+    }
+
+    /**
+     * Les rappels de prise ont le droit de s'afficher : ni l'appli ni les canaux qui portent l'escalade ne sont coupés. Un canal
+     * pas encore créé ne l'est pas.
+     */
+    internal fun notificationsAutorisees(context: Context): Boolean {
+        val gestionnaire = gestionnaire(context)
+        return gestionnaire.areNotificationsEnabled() &&
+            listOf(CANAL_PRISES, CANAL_ALARME).none { gestionnaire.getNotificationChannel(it)?.importance == NotificationManager.IMPORTANCE_NONE }
     }
 
     private fun creerCanaux(context: Context) {
@@ -400,6 +487,7 @@ object RappelsPrises {
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     private val URI_ALARME: Uri = Uri.parse("mediplanner:alarme")
+    private val URI_ESSAI: Uri = Uri.parse("mediplanner:essai")
 
     /** Une adresse par prise : Android distingue les intentions par elle, pas par leurs extras. */
     private fun uri(id: PriseId): Uri = Uri.parse("mediplanner:prise/${id.valeur}")

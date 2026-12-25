@@ -38,7 +38,7 @@ data class RappelDePrise(val prise: Prise, val etape: EtapeEscalade, val sonore:
 private const val RELANCE_MIN = Prise.RETARD_MIN
 
 /** Délai de la première alarme après l'heure prévue. */
-private const val ALARME_MIN = 30
+internal const val ALARME_MIN = 30
 
 /** L'alarme revient au bout de ce délai. */
 private const val RETOUR_ALARME_MIN = 15
@@ -190,4 +190,4 @@ fun notificationReste(
 }
 
 /** Cette heure plus [n] minutes, sans les secondes. */
-private fun LocalDateTime.plusMinutes(n: Int): LocalDateTime = aLaMinute(minutes(this) + n)
+internal fun LocalDateTime.plusMinutes(n: Int): LocalDateTime = aLaMinute(minutes(this) + n)

@@ -1,6 +1,11 @@
 package app.mediplanner.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +27,13 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.mediplanner.core.FiabiliteRappels
 import app.mediplanner.core.PriseId
 import app.mediplanner.donnees.MiseAJourBaseMedicaments
 import app.mediplanner.donnees.BaseMedicamentsSqlite
 import app.mediplanner.donnees.BaseUtilisateur
 import app.mediplanner.donnees.IdentifiantsAleatoires
+import app.mediplanner.rappels.EcransAndroid
 import app.mediplanner.rappels.RappelsPrises
 import app.mediplanner.ui.accueil.AccueilEcran
 import app.mediplanner.ui.ordonnances.OrdonnancesNavigation
@@ -48,7 +55,10 @@ import app.mediplanner.ui.pharmacie.OngletPharmacieEcran
 import app.mediplanner.ui.pharmacie.aRapporter
 import app.mediplanner.ui.pharmacie.ongletPharmacie
 import app.mediplanner.ui.reglages.ActionsHeures
+import app.mediplanner.ui.reglages.ActionsRappels
 import app.mediplanner.ui.reglages.HeuresDesMomentsViewModel
+import app.mediplanner.ui.reglages.RappelsViewModel
+import app.mediplanner.ui.reglages.ReglageRappel
 import app.mediplanner.ui.reglages.ReglagesEcran
 import app.mediplanner.ui.stock.StockNavigation
 import app.mediplanner.ui.stock.StockViewModel
@@ -127,17 +137,19 @@ fun MediplannerApp(
             onPriseOuverte()
         }
     }
+    val rappels = rappelsViewModel()
     // « Pris » ou « Reporter » touché dans le volet des notifications, l'appli ouverte derrière
-    LaunchedEffect(accueil, stock) {
+    LaunchedEffect(accueil, stock, rappels) {
         RappelsPrises.changements.collect {
             accueil.rafraichir()
             stock.relire()
+            rappels.rafraichir()
         }
     }
     Column(Modifier.fillMaxSize().background(if (pleinEcran) Couleurs.Papier else fond)) {
         Box(Modifier.weight(1f)) {
             when (onglet) {
-                Onglet.AUJOURDHUI -> Accueil(accueil, onOrdonnances = { ordonnancesOuvertes = true }, onReglages = { reglagesOuverts = true })
+                Onglet.AUJOURDHUI -> Accueil(accueil, rappels, onOrdonnances = { ordonnancesOuvertes = true }, onReglages = { reglagesOuverts = true })
                 Onglet.STOCK -> StockNavigation(stock, heureDuTelephone().date)
                 Onglet.PHARMACIE -> Pharmacie(stock, onOrdonnances = { ordonnancesOuvertes = true })
                 else -> EcranProvisoire(onglet.libelle)
@@ -245,16 +257,18 @@ private fun DernieresPrises(vm: AccueilViewModel) {
 }
 
 @Composable
-private fun Accueil(vm: AccueilViewModel, onOrdonnances: () -> Unit, onReglages: () -> Unit) {
+private fun Accueil(vm: AccueilViewModel, rappels: RappelsViewModel, onOrdonnances: () -> Unit, onReglages: () -> Unit) {
     // à chaque retour sur l'accueil : ouverture de l'appli, fin d'une saisie d'ordonnance ou d'un réglage d'heure
-    LifecycleResumeEffect(vm) {
+    LifecycleResumeEffect(vm, rappels) {
         vm.rafraichir()
+        rappels.rafraichir()
         onPauseOrDispose { }
     }
+    val etatRappels by rappels.etat.collectAsStateWithLifecycle()
     val etat by vm.etat.collectAsStateWithLifecycle()
     val pret by vm.pret.collectAsStateWithLifecycle()
     val confirmation by vm.confirmation.collectAsStateWithLifecycle()
-    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::ouvrirModificationNotee, vm::ouvrirModification, vm::choisir, vm::jourPrecedent, vm::aujourdhui, onOrdonnances, onReglages, pret = pret, onFermerAnnonce = vm::fermerAnnonce, gestesPetitesPastilles = GestesPetitesPastilles(vm::noterPetitePastille, vm::ouvrirSiBesoin))
+    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::ouvrirModificationNotee, vm::ouvrirModification, vm::choisir, vm::jourPrecedent, vm::aujourdhui, onOrdonnances, onReglages, pret = pret, onFermerAnnonce = vm::fermerAnnonce, gestesPetitesPastilles = GestesPetitesPastilles(vm::noterPetitePastille, vm::ouvrirSiBesoin), fiabilite = etatRappels?.fiabilite ?: FiabiliteRappels.SURE)
 }
 
 @Composable
@@ -268,6 +282,38 @@ private fun Ordonnances(onFermer: () -> Unit) {
 }
 
 @Composable
+private fun rappelsViewModel(): RappelsViewModel {
+    val context = LocalContext.current.applicationContext
+    return viewModel {
+        val base = BaseUtilisateur.de(context)
+        RappelsViewModel(base, base, base, { EcransAndroid.lire(context) }, { RappelsPrises.programmerEssai(context, it) }, ::heureDuTelephone)
+    }
+}
+
+/**
+ * Ouvre le réglage d'une ligne de la section « Rappels ». Les notifications se demandent d'abord par le dialogue d'Android ; après
+ * deux refus il ne s'affiche plus, on ouvre alors leur écran de réglages.
+ */
+@Composable
+private fun ouvrirReglage(): (ReglageRappel) -> Unit {
+    val activite = LocalActivity.current ?: return {}
+    var explicableAvant by rememberSaveable { mutableStateOf(false) }
+    fun explicable() = activite.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+    val demande = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { accordee ->
+        if (!accordee && !explicableAvant && !explicable()) EcransAndroid.ouvrir(activite, ReglageRappel.NOTIFICATIONS)
+    }
+    return { reglage ->
+        val permise = activite.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (reglage == ReglageRappel.NOTIFICATIONS && !permise) {
+            explicableAvant = explicable()
+            demande.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            EcransAndroid.ouvrir(activite, reglage)
+        }
+    }
+}
+
+@Composable
 private fun Reglages(onFermer: () -> Unit) {
     val context = LocalContext.current.applicationContext
     BackHandler(onBack = onFermer)
@@ -275,12 +321,23 @@ private fun Reglages(onFermer: () -> Unit) {
     val etat by vm.etat.collectAsStateWithLifecycle()
     val heuresVm = viewModel { HeuresDesMomentsViewModel(BaseUtilisateur.de(context)) }
     val heures by heuresVm.etat.collectAsStateWithLifecycle()
+    val rappelsVm = rappelsViewModel()
+    // au retour du dialogue ou de l'écran d'Android
+    LifecycleResumeEffect(rappelsVm) {
+        rappelsVm.rafraichir()
+        onPauseOrDispose { }
+    }
+    // l'alarme d'essai sonne, ou une alarme en retard fait revérifier la ligne Samsung
+    LaunchedEffect(rappelsVm) { RappelsPrises.changements.collect { rappelsVm.rafraichir() } }
+    val rappels by rappelsVm.etat.collectAsStateWithLifecycle()
     ReglagesEcran(
         etat, onFermer, vm::mettreAJour,
         onMoinsSeuil = vm::moinsSeuil, onPlusSeuil = vm::plusSeuil, onMoinsHorizon = vm::moinsHorizon, onPlusHorizon = vm::plusHorizon,
         onBasculerRappels = vm::basculerRappels,
         heures = heures,
         actionsHeures = ActionsHeures(heuresVm::choisirHeure, heuresVm::basculerAlternatives, heuresVm::basculerJour),
+        rappels = rappels?.section,
+        actionsRappels = ActionsRappels(ouvrirReglage(), rappelsVm::basculerVeille, rappelsVm::essayer),
     )
 }
 

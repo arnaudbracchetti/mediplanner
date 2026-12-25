@@ -179,7 +179,7 @@ data class Prises(
         val demain = aujourdhui.plus(UN_JOUR)
         val couvertJusquau = derniereGeneration?.plus(UN_JOUR)
         val debut = couvertJusquau?.plus(UN_JOUR)?.let { minOf(it, aujourdhui) } ?: aujourdhui
-        val planifiees = ordonnances.traitement.filter { it.rythme !is Rythme.SiBesoin }
+        val planifiees = ordonnances.planifiees
         val liste = liste.toMutableList()
         val effets = mutableListOf<Effet>()
         var jour = debut

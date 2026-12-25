@@ -122,6 +122,10 @@ class SonnerieAlarme : Service() {
         /** Tient le téléphone éveillé depuis la réception de l'alarme : écran éteint, il se rendormirait avant la fin. */
         private var eveil: PowerManager.WakeLock? = null
 
+        /** Le numéro de la dernière notification avec laquelle on a demandé de sonner, 0 avant la première. */
+        @Volatile var numero = 0
+            private set
+
         private val _sonne = MutableStateFlow(false)
 
         /** L'alarme sonne en ce moment. */
@@ -134,6 +138,7 @@ class SonnerieAlarme : Service() {
         @Synchronized
         fun sonner(context: Context, numero: Int, notification: Notification) {
             annulee = false
+            this.numero = numero
             context.startForegroundService(Intent(context, SonnerieAlarme::class.java).putExtra(EXTRA_NUMERO, numero).putExtra(EXTRA_NOTIFICATION, notification))
             val verrou = eveil ?: context.getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mediplanner:alarme").apply { setReferenceCounted(false) }.also { eveil = it }

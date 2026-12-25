@@ -3,6 +3,7 @@ package app.mediplanner.ui.alarme
 import app.mediplanner.core.Moment
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
+import app.mediplanner.core.priseDEssai
 import app.mediplanner.ui.accueil.ExemplePrises
 import app.mediplanner.ui.accueil.noter
 import kotlinx.datetime.LocalDateTime
@@ -35,6 +36,20 @@ class AlarmeEtatTest {
         val c = e.cartouches.single() as CartoucheAlarme.EnAttente
         assertEquals(listOf("Soir", "20h00", "+1h20"), listOf(c.moment, c.heurePrevue, c.retard))
         assertEquals(listOf("Metformine 1000 mg" to "1 comprimé"), c.medicaments.map { it.nom to it.quantite })
+    }
+
+    @Test
+    fun `une vraie alarme n'a pas de bandeau d'essai`() {
+        assertNull(etat(soiree, a21h30)!!.essai)
+    }
+
+    @Test
+    fun `l'essai a son bandeau, et un bouton pour le fermer au lieu de reporter`() {
+        val e = alarmeDEssaiEtat(soiree.liste.priseDEssai(ExemplePrises.a(14, 2))!!, ExemplePrises.ordonnances, { _, _ -> null }, ExemplePrises.a(14, 2))!!
+
+        assertEquals("Essai : rien n'est noté ni décompté.", e.essai)
+        assertEquals("Fermer l'essai", e.reporter)
+        assertEquals("+30 min", (e.cartouches.single() as CartoucheAlarme.EnAttente).retard)
     }
 
     @Test

@@ -1,6 +1,6 @@
 # Tests manuels sur le téléphone
 
-Ce qui ne peut pas être vérifié par les tests automatiques : le son, l'écran verrouillé, la veille et les réglages de Samsung. Téléphone de référence : Galaxy S25, Android 17. Dernière mise à jour : 25 décembre 2026, tickets #108 à #114.
+Ce qui ne peut pas être vérifié par les tests automatiques : le son, l'écran verrouillé, la veille et les réglages de Samsung. Téléphone de référence : Galaxy S25, Android 17. Dernière mise à jour : 25 décembre 2026, tickets #107 à #114.
 
 Quand un test est fait, cocher la case et ajouter la date. S'il échoue, noter l'heure exacte : elle sert à retrouver le problème dans le journal du téléphone.
 
@@ -85,6 +85,17 @@ Le ticket #103 est fermé depuis le 25 décembre 2026, avec ces tests encore à 
 - [ ] **19. Plusieurs médicaments.** Avec au moins deux prescriptions « si besoin » actives, en noter une, puis toucher une pastille et l'autre, d'un seul pouce.
   Attendu : une petite pastille par médicament, trois par ligne, dans l'ordre de la feuille ; « pas avant... » sur deux lignes sous le nom, seulement pour un délai en cours, et rien sous les autres. On ne se trompe pas de pastille, et les libellés se lisent sans se toucher. Un nom long (« Paracétamol ») est entier, en lettres plus étroites. S'il y a « puis Coucher 21h30 » au-dessus, ou « Hier » à droite de « Rien à prendre pour l'instant. », toucher juste sous le lien l'ouvre bien, sans ouvrir la feuille « Si besoin ». « Corriger une prise » ouvre « Dernières prises » avec la dernière prise de chaque médicament déjà pris.
 
-## À venir
+## Section « Rappels » des Réglages (#107)
 
-- **Section « Rappels » des Réglages (#107)** : pas encore développée. Son test sur le S25 est prévu dans le ticket ; les étapes seront à ajouter ici.
+Il faut au moins une prise programmée. Aucun de ces tests ne note de prise ni ne décompte le stock.
+
+- [ ] **20. Rien au lancement.** Désinstaller n'est pas nécessaire : couper les notifications de mediplanner dans les paramètres Android, puis ouvrir l'appli.
+  Attendu : aucun dialogue. L'accueil a le bandeau « Les rappels ne peuvent pas sonner, corriger » et une pastille orange sur l'icône des réglages. Toucher le bandeau ouvre les Réglages sur la section « Rappels ».
+- [ ] **21. Chaque ligne ouvre le bon écran.** Toucher le bouton de chaque ligne, régler, revenir.
+  Attendu : Notifications ouvre le dialogue d'Android, ou leurs réglages si Android ne le montre plus. Batterie ouvre le dialogue « sans restriction ». « Ouvrir la liste » ouvre la liste Samsung « Applis jamais en veille ». Au retour, la ligne passe à « fait » sans rien toucher d'autre, sauf la ligne Samsung, qui se coche par « C'est fait ».
+- [ ] **22. Lignes qui n'apparaissent que coupées.** Mettre le volume des alarmes à zéro, puis couper les notifications plein écran de mediplanner (Paramètres > Applis > Accès spécial).
+  Attendu : une ligne « Volume des alarmes », avec seulement la pastille sur l'accueil ; puis une ligne « Plein écran », avec le bandeau en plus. Réglées, les deux lignes disparaissent. **Remettre le volume.**
+- [ ] **23. Essayer l'alarme.** Toucher « Essayer l'alarme », verrouiller le téléphone et attendre 1 minute. Recommencer en silencieux.
+  Attendu : l'écran s'allume sur l'alarme avec le bandeau « Essai », les médicaments de la prochaine prise, et la sonnerie. « Fermer l'essai », ou « pris » maintenu, la fait taire et la ferme. Ni prise notée, ni stock changé.
+- [ ] **24. Alarme en retard.** Pas de test simple : si un rappel arrive un jour plus de 10 min après son heure, ouvrir les Réglages.
+  Attendu : la ligne « Jamais en veille » dit « à vérifier » et l'icône des réglages a sa pastille.

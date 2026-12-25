@@ -1,5 +1,7 @@
 package app.mediplanner.ui.accueil
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -12,6 +14,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -30,9 +35,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import app.mediplanner.ui.theme.Coins
 import app.mediplanner.ui.theme.Couleurs
 import app.mediplanner.ui.theme.Ombre
@@ -43,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import app.mediplanner.R
+import app.mediplanner.core.FiabiliteRappels
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
 import app.mediplanner.core.PriseId
@@ -51,7 +63,9 @@ import app.mediplanner.ui.composants.FormeEtiquette
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import app.mediplanner.ui.composants.BoutonIcone
 import app.mediplanner.ui.composants.BoutonPetit
@@ -70,7 +84,8 @@ import app.mediplanner.ui.theme.Typo
 /**
  * Écran Aujourd'hui (maquette de référence docs/design/maquettes/accueil.html), sans la barre du bas.
  * Sans état : tout vient de [etat], les gestes remontent par les callbacks. [onOrdonnances] ne sert que sans aucune prise, les
- * ordonnances s'ouvrent sinon par l'onglet Pharmacie.
+ * ordonnances s'ouvrent sinon par l'onglet Pharmacie. [fiabilite] : bloqués, les rappels ont un bandeau qui ouvre les réglages ;
+ * fragiles, seulement une pastille sur l'icône des réglages.
  */
 @Composable
 fun AccueilEcran(
@@ -89,6 +104,7 @@ fun AccueilEcran(
     pret: Boolean = true,
     onFermerAnnonce: () -> Unit = {},
     gestesPetitesPastilles: GestesPetitesPastilles = GestesPetitesPastilles({}, {}),
+    fiabilite: FiabiliteRappels = FiabiliteRappels.SURE,
 ) {
     Box(modifier.fillMaxSize()) {
         if (!pret) {
@@ -100,12 +116,12 @@ fun AccueilEcran(
                 // rien à prendre du tout : c'est ici qu'on vient saisir sa première ordonnance
                 BoutonPetit("Mes ordonnances", onOrdonnances, Modifier.padding(top = 16.dp), icone = R.drawable.ic_doc)
             }
-            AccesReglages(
-                onReglages,
-                Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(end = 8.dp).deborder(vertical = 10.dp),
-            )
+            Column(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars), horizontalAlignment = Alignment.End) {
+                AccesReglages(onReglages, fiabilite, Modifier.padding(end = 8.dp).deborder(vertical = 10.dp))
+                if (fiabilite == FiabiliteRappels.BLOQUEE) RappelsBloques(onReglages, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp))
+            }
         } else {
-            Contenu(etat, onBasculer, onNoter, onModifier, onChoisir, onJourPrecedent, onAujourdhui, onReglages, onFermerAnnonce, gestesPetitesPastilles)
+            Contenu(etat, onBasculer, onNoter, onModifier, onChoisir, onJourPrecedent, onAujourdhui, onReglages, onFermerAnnonce, gestesPetitesPastilles, fiabilite)
         }
         Confirmation(
             confirmation,
@@ -128,6 +144,7 @@ private fun Contenu(
     onReglages: () -> Unit,
     onFermerAnnonce: () -> Unit,
     gestesPetitesPastilles: GestesPetitesPastilles,
+    fiabilite: FiabiliteRappels,
 ) {
     val prise = etat.prise
     val actives = prise?.pastille?.active == true
@@ -143,8 +160,9 @@ private fun Contenu(
             Texte(etat.resume, Typo.handSm)
             // l'icône est centrée dans sa cible de 48 dp : on la décale pour l'aligner sur la marge, et la cible déborde de la
             // ligne pour ne pas prendre de hauteur
-            AccesReglages(onReglages, Modifier.offset(x = 12.dp).deborder(vertical = 10.dp))
+            AccesReglages(onReglages, fiabilite, Modifier.offset(x = 12.dp).deborder(vertical = 10.dp))
         }
+        if (fiabilite == FiabiliteRappels.BLOQUEE) RappelsBloques(onReglages, Modifier.padding(top = 6.dp))
         etat.annonce?.let { Annonce(it, onFermerAnnonce, Modifier.padding(top = 6.dp)) }
         if (prise != null) {
             // une prise réglée se touche n'importe où pour la modifier, sauf sur une petite pastille
@@ -325,7 +343,49 @@ private fun Annonce(texte: String, onFermer: () -> Unit, modifier: Modifier = Mo
     }
 }
 
-/** Accès aux réglages, discret, au bout de l'en-tête. */
+/** Bandeau orange : les rappels ne peuvent pas sonner. Le toucher n'importe où ouvre la section « Rappels », en haut des réglages. */
 @Composable
-private fun AccesReglages(onClick: () -> Unit, modifier: Modifier = Modifier) =
-    BoutonIcone(R.drawable.ic_settings, "Réglages", onClick, modifier)
+private fun RappelsBloques(onCorriger: () -> Unit, modifier: Modifier = Modifier) {
+    val interactions = remember { MutableInteractionSource() }
+    val focus by interactions.collectIsFocusedAsState()
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .anneauFocus(focus)
+            .encre(Couleurs.Orange, Coins.Carte, Ombre.Petite, graine = 37)
+            .clickable(interactions, LocalIndication.current, role = Role.Button, onClick = onCorriger)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Texte(
+            buildAnnotatedString {
+                append("Les rappels ne peuvent pas sonner, ")
+                withStyle(SpanStyle(fontWeight = FontWeight(800), textDecoration = TextDecoration.Underline)) { append("corriger") }
+            },
+            Typo.small,
+        )
+    }
+}
+
+/** Accès aux réglages, discret, au bout de l'en-tête ; une pastille orange « ! » quand un réglage des rappels est à revoir. */
+@Composable
+private fun AccesReglages(onClick: () -> Unit, fiabilite: FiabiliteRappels, modifier: Modifier = Modifier) {
+    val aRevoir = fiabilite != FiabiliteRappels.SURE
+    Box(modifier) {
+        BoutonIcone(R.drawable.ic_settings, if (aRevoir) "Réglages, rappels à vérifier" else "Réglages", onClick)
+        if (aRevoir) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 3.dp).size(18.dp)
+                    .background(Couleurs.Orange, CircleShape).border(2.dp, Couleurs.Encre, CircleShape)
+                    .clearAndSetSemantics { testTag = "pastille-reglages" }
+                    .drawBehind {
+                        // dessiné, pas écrit : il garde sa taille avec un texte agrandi
+                        val x = size.width / 2
+                        drawLine(Couleurs.Encre, Offset(x, size.height * .27f), Offset(x, size.height * .55f), 2.dp.toPx(), StrokeCap.Round)
+                        drawCircle(Couleurs.Encre, 1.2.dp.toPx(), Offset(x, size.height * .73f))
+                    },
+            )
+        }
+    }
+}

@@ -59,6 +59,7 @@ class RecepteurPrises : BroadcastReceiver() {
         val appli = context.applicationContext
         thread(name = "generation-prises") {
             try {
+                if (intent.action == Intent.ACTION_BOOT_COMPLETED) BaseUtilisateur.de(appli).enregistrerAlarmesReposees(heureDuTelephone())
                 GenerationPrises.regenerer(appli)
                 if (GenerationPrises.rappelsAReprendre(intent)) RappelsPrises.reprendre(appli)
             } catch (e: SQLException) {

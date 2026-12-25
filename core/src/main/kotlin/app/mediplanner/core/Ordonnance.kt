@@ -141,6 +141,9 @@ data class Ordonnances(val liste: List<Ordonnance>) {
     /** Les prescriptions « si besoin » du [traitement] : celles qu'on peut noter à tout moment ([Prises.declarer]). */
     val siBesoin: List<LigneOrdonnance> get() = traitement.filter { it.rythme is Rythme.SiBesoin }
 
+    /** Les autres prescriptions du [traitement] : celles dont les prises se créent d'elles-mêmes, et se rappellent ([Prises.generer]). */
+    val planifiees: List<LigneOrdonnance> get() = traitement.filter { it.rythme !is Rythme.SiBesoin }
+
     /** La ligne [id] et celles qu'elle reprend, de renouvellement en renouvellement (ADR 0014). */
     internal fun lignee(id: LigneId): Set<LigneId> {
         val reprises = liste.flatMap { it.lignes }.associate { it.id to it.reprend }

@@ -1,12 +1,9 @@
 package app.mediplanner
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.database.SQLException
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -35,8 +32,6 @@ class MainActivity : ComponentActivity() {
     /** La prise demandée par l'appui sur sa notification, ouverte puis oubliée. */
     private var priseDemandee by mutableStateOf<PriseId?>(null)
 
-    private val permissionNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -49,10 +44,6 @@ class MainActivity : ComponentActivity() {
                     priseDemandee = priseDemandee, onPriseOuverte = { priseDemandee = null },
                 )
             }
-        }
-        // les rappels ont besoin de la permission de notifier ; Android cesse de la demander après deux refus
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            permissionNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 

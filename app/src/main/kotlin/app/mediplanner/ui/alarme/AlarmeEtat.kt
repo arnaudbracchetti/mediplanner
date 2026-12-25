@@ -17,9 +17,13 @@ import kotlinx.datetime.LocalDateTime
 
 /**
  * Tout ce que l'alarme plein écran affiche, déjà mis en mots : l'[heure] en grand, le [titre] quand plusieurs prises
- * attendent (« 2 prises en retard »), un cartouche par prise, et le bouton [reporter] qui les reporte toutes.
+ * attendent (« 2 prises en retard »), un cartouche par prise, et le bouton [reporter] qui les reporte toutes. [essai] : le
+ * bandeau de « Essayer l'alarme », null pour une vraie alarme ; [reporter] ferme alors l'essai.
  */
-data class AlarmeEtat(val heure: String, val titre: String?, val cartouches: List<CartoucheAlarme>, val reporter: String)
+data class AlarmeEtat(val heure: String, val titre: String?, val cartouches: List<CartoucheAlarme>, val reporter: String, val essai: String? = null)
+
+/** Le bandeau de l'alarme d'essai. */
+internal const val TEXTE_ESSAI = "Essai : rien n'est noté ni décompté."
 
 /** Une prise de l'alarme. */
 sealed interface CartoucheAlarme {
@@ -38,6 +42,15 @@ sealed interface CartoucheAlarme {
     /** Réglée pendant que l'alarme est ouverte : une ligne, « Soir pris à 21h30 ». */
     data class Reglee(override val prise: PriseId, val texte: String) : CartoucheAlarme
 }
+
+/** L'état de l'alarme d'essai, avec les médicaments de cette [prise] d'essai ; null quand elle n'a plus rien à montrer. */
+fun alarmeDEssaiEtat(
+    prise: Prise,
+    ordonnances: Ordonnances,
+    produits: (PriseId?, LigneOrdonnance) -> ProduitDecompte?,
+    maintenant: LocalDateTime,
+): AlarmeEtat? = alarmeEtat(Prises(listOf(prise)), emptySet(), ordonnances, produits, maintenant)
+    ?.copy(reporter = "Fermer l'essai", essai = TEXTE_ESSAI)
 
 /**
  * L'état de l'alarme [maintenant], ou null quand plus aucune prise n'en est à l'étape alarme : elle se ferme. [vues] : les

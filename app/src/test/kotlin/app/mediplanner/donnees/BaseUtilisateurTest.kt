@@ -53,6 +53,7 @@ import app.mediplanner.core.UniteSeuil
 import app.mediplanner.core.SeuilCouverture
 import app.mediplanner.core.HorizonPharmacie
 import app.mediplanner.core.MemoireRappelStockBas
+import app.mediplanner.core.VeilleSamsung
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -72,6 +73,7 @@ import app.mediplanner.core.TypeMouvement
 import org.robolectric.RuntimeEnvironment
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private val PRODUIT_SPASFON = Produit("3400930000045", "Spasfon 80 mg", "plaquette(s) de 30 comprimé(s)", 30)
@@ -600,6 +602,26 @@ class BaseUtilisateurTest {
         base.enregistrerRappelsStockBas(false)
 
         assertFalse(base.lireRappelsStockBas())
+    }
+
+    @Test
+    fun `la veille Samsung est à faire au départ, puis se relit telle qu'enregistrée`() {
+        val base = BaseUtilisateur(context, nom = null)
+        assertEquals(VeilleSamsung.A_FAIRE, base.lireVeilleSamsung())
+
+        base.enregistrer(VeilleSamsung.A_VERIFIER)
+
+        assertEquals(VeilleSamsung.A_VERIFIER, base.lireVeilleSamsung())
+    }
+
+    @Test
+    fun `les alarmes reposées après un redémarrage se relisent à leur heure`() {
+        val base = BaseUtilisateur(context, nom = null)
+        assertNull(base.lireAlarmesReposeesLe())
+
+        base.enregistrerAlarmesReposees(LocalDateTime(2026, 12, 22, 7, 4, 30))
+
+        assertEquals(LocalDateTime(2026, 12, 22, 7, 4, 30), base.lireAlarmesReposeesLe())
     }
 
     @Test

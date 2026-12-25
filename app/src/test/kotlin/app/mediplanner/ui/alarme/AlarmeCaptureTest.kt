@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performTouchInput
 import app.mediplanner.core.Moment
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
+import app.mediplanner.core.priseDEssai
 import app.mediplanner.ui.accueil.ExemplePrises
 import app.mediplanner.ui.accueil.noter
 import app.mediplanner.ui.composants.DUREE_APPUI_MS
@@ -61,6 +62,14 @@ class AlarmeCaptureTest {
     fun uneValidee() {
         afficher(SOIREE_EN_ALARME.noter(soir, emptySet(), ExemplePrises.a(21, 30)).prises, ExemplePrises.a(21, 30), vues = setOf(soir, coucher))
         capture("alarme-3-une-validee")
+    }
+
+    @Test
+    fun essai() {
+        val a = ExemplePrises.a(14, 2)
+        val etat = alarmeDEssaiEtat(ExemplePrises.soireeRapprochee.liste.priseDEssai(a)!!, ExemplePrises.ordonnances, { _, ligne -> ExemplePrises.produits[ligne.id] }, a)!!
+        compose.setContent { AlarmeEcran(etat, {}, {}, {}) }
+        capture("alarme-5-essai")
     }
 
     /** La jauge verte, aux deux tiers de l'appui. */

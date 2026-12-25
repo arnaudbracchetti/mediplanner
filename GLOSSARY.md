@@ -141,6 +141,13 @@ _Avoid_: prise « prise » (dire effectuée), oubliée (dire manquée), notée �
 Suite des rappels d'une prise tant qu'elle n'est pas réglée : notification à l'heure prévue, relance à 15 minutes, alarme plein écran à 30 minutes qui sonne même en silencieux et revient toutes les 15 minutes, jusqu'à ce que la prise soit manquée. Reporter coupe les rappels 15 minutes sans repousser le passage en manquée. Plusieurs prises en alarme en même temps partagent une seule alarme.
 _Avoid_: relance (c'est une étape de l'escalade), snooze
 
+**Fiabilité des rappels**:
+Ce qu'on peut attendre des rappels avec les réglages actuels du téléphone : sûrs, fragiles (ils pourraient arriver en retard ou sans son) ou bloqués (ils ne peuvent pas sonner). Rien n'est signalé tant que le traitement n'a aucune ligne planifiée.
+
+**Alarme d'essai**:
+Alarme lancée depuis les Réglages pour vérifier que le téléphone sonne. Elle montre les lignes d'une vraie prise, mais n'en est pas une : elle ne note rien et ne décompte rien.
+_Avoid_: test
+
 ## Hors V1
 
 Termes prévus par le PRD et gardés pour plus tard. En V1, il n'y a pas de contenants : une prise décompte directement les boîtes.

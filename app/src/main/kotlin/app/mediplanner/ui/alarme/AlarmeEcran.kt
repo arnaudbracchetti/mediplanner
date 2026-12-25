@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
+import app.mediplanner.core.ID_ESSAI
 import app.mediplanner.core.PriseId
 import app.mediplanner.ui.accueil.EtatPastille
 import app.mediplanner.ui.accueil.Etiquette
@@ -55,7 +56,8 @@ import app.mediplanner.ui.theme.encre
 
 /**
  * L'alarme plein écran, par-dessus l'écran verrouillé (DESIGN.md, Alarme plein écran). Sans état : tout vient de [etat].
- * [onNoter] : la pastille d'une prise maintenue ; [onOuvrir] : un cartouche touché, pour déverrouiller et décocher.
+ * [onNoter] : la pastille d'une prise maintenue ; [onOuvrir] : un cartouche touché, pour déverrouiller et décocher ;
+ * [onReporter] : le bouton du bas, qui ferme l'alarme si c'est un essai.
  */
 @Composable
 fun AlarmeEcran(etat: AlarmeEtat, onNoter: (PriseId) -> Unit, onOuvrir: (PriseId) -> Unit, onReporter: () -> Unit, modifier: Modifier = Modifier) {
@@ -73,6 +75,7 @@ fun AlarmeEcran(etat: AlarmeEtat, onNoter: (PriseId) -> Unit, onOuvrir: (PriseId
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Texte(etat.heure, Typo.horloge, Modifier.semantics { heading() }, maxLignes = 1)
+            etat.essai?.let { BandeauEssai(it) }
             etat.titre?.let { Texte(it, Typo.hand, Modifier.padding(top = 6.dp)) }
             Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 etat.cartouches.forEachIndexed { i, c ->
@@ -87,12 +90,24 @@ fun AlarmeEcran(etat: AlarmeEtat, onNoter: (PriseId) -> Unit, onOuvrir: (PriseId
         }
         BoutonPetit(etat.reporter, onReporter, Modifier.fillMaxWidth())
         Texte(
-            "Pas tout pris ? Touche une prise pour déverrouiller.",
+            if (etat.essai == null) "Pas tout pris ? Touche une prise pour déverrouiller." else "Maintenir « pris » ferme aussi l'essai.",
             Typo.handSm.copy(textAlign = TextAlign.Center),
             Modifier.padding(top = 12.dp, bottom = 16.dp),
         )
     }
 }
+
+/** Pour ne jamais prendre l'essai pour une vraie prise à faire. */
+@Composable
+private fun BandeauEssai(texte: String) = Texte(
+    texte,
+    Typo.action.copy(textAlign = TextAlign.Center),
+    Modifier
+        .padding(top = 12.dp)
+        .fillMaxWidth()
+        .encre(Couleurs.Pervenche, Coins.Carte, Ombre.Petite, graine = 41)
+        .padding(horizontal = 14.dp, vertical = 10.dp),
+)
 
 /** Une prise qui attend : à gauche, ce qu'il faut prendre, à toucher pour déverrouiller ; à droite, sa pastille. */
 @Composable
@@ -108,7 +123,7 @@ private fun Cartouche(c: CartoucheAlarme.EnAttente, graine: Int, onNoter: () -> 
             Modifier
                 .weight(1f)
                 .anneauFocus(focus)
-                .clickable(interactions, LocalIndication.current, role = Role.Button, onClickLabel = "déverrouiller pour dire ce que tu n'as pas pris", onClick = onOuvrir)
+                .clickable(interactions, LocalIndication.current, role = Role.Button, onClickLabel = if (c.prise == ID_ESSAI) "fermer l'essai" else "déverrouiller pour dire ce que tu n'as pas pris", onClick = onOuvrir)
                 .padding(vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
