@@ -2,15 +2,14 @@ package app.mediplanner.ui.reglages
 
 import app.mediplanner.core.FiabiliteRappels
 import app.mediplanner.core.ReglagesTelephone
-import app.mediplanner.core.VeilleSamsung
 
 /** Un réglage du téléphone dont dépendent les rappels, dans l'ordre de la section. */
 enum class ReglageRappel { NOTIFICATIONS, BATTERIE, VEILLE_SAMSUNG, PLEIN_ECRAN, VOLUME }
 
 /**
  * Une ligne de la liste de contrôle : son [etat] en mots (« fait », « à faire », « à vérifier »), [fait] pour sa couleur, et
- * le [bouton] qui ouvre le dialogue ou l'écran d'Android. [cochee] : la case « C'est fait », null si l'appli lit le réglage
- * elle-même.
+ * le [bouton] qui ouvre le dialogue ou l'écran d'Android. [aConfirmer] : l'appli ne peut pas lire ce réglage, l'utilisateur
+ * dit lui-même « C'est vérifié ».
  */
 data class LigneRappel(
     val reglage: ReglageRappel,
@@ -19,7 +18,7 @@ data class LigneRappel(
     val etat: String,
     val fait: Boolean,
     val bouton: String,
-    val cochee: Boolean? = null,
+    val aConfirmer: Boolean = false,
 )
 
 /** Où en est « Essayer l'alarme ». */
@@ -43,9 +42,11 @@ data class SectionRappels(val lignes: List<LigneRappel>, val essaiActif: Boolean
 data class RappelsEtat(val section: SectionRappels, val fiabilite: FiabiliteRappels)
 
 /**
- * La section « Rappels » d'après le [telephone], la ligne Samsung ([veille]) et l'état de l'[essai].
+ * La section « Rappels » d'après le [telephone], l'alarme en retard encore à vérifier ([retardAVerifier]) et l'état
+ * de l'[essai]. Rien ne demande d'ajouter l'appli aux « Applis jamais en veille » de Samsung : une appli en batterie sans
+ * restriction n'y figure pas.
  */
-fun sectionRappels(telephone: ReglagesTelephone, veille: VeilleSamsung, essai: EtatEssai): SectionRappels = SectionRappels(
+fun sectionRappels(telephone: ReglagesTelephone, retardAVerifier: Boolean, essai: EtatEssai): SectionRappels = SectionRappels(
     lignes = listOfNotNull(
         ligne(
             ReglageRappel.NOTIFICATIONS, "Notifications", "Pour les prises, et aussi le stock bas.",
@@ -55,7 +56,7 @@ fun sectionRappels(telephone: ReglagesTelephone, veille: VeilleSamsung, essai: E
             ReglageRappel.BATTERIE, "Batterie sans restriction", "Pour sonner à l'heure, même en veille.",
             telephone.batterieSansRestriction, "Autoriser",
         ),
-        if (telephone.samsung) ligneSamsung(veille) else null,
+        if (telephone.samsung && retardAVerifier) LIGNE_APPLIS_EN_VEILLE else null,
         if (telephone.pleinEcran) null else ligne(
             ReglageRappel.PLEIN_ECRAN, "Plein écran", "Pour voir l'alarme sur l'écran verrouillé.", fait = false, "Autoriser",
         ),
@@ -75,20 +76,12 @@ fun sectionRappels(telephone: ReglagesTelephone, veille: VeilleSamsung, essai: E
 private fun ligne(reglage: ReglageRappel, titre: String, explication: String, fait: Boolean, bouton: String) =
     LigneRappel(reglage, titre, explication, if (fait) "fait" else "à faire", fait, if (fait) "Ouvrir" else bouton)
 
-private fun ligneSamsung(veille: VeilleSamsung) = LigneRappel(
+private val LIGNE_APPLIS_EN_VEILLE = LigneRappel(
     ReglageRappel.VEILLE_SAMSUNG,
-    "Jamais en veille",
-    if (veille == VeilleSamsung.A_VERIFIER) {
-        "Une alarme est arrivée en retard. Vérifie que mediplanner est toujours dans la liste."
-    } else {
-        "Samsung endort les applis peu ouvertes. Ajoute mediplanner à la liste, puis coche."
-    },
-    etat = when (veille) {
-        VeilleSamsung.A_FAIRE -> "à faire"
-        VeilleSamsung.FAIT -> "fait"
-        VeilleSamsung.A_VERIFIER -> "à vérifier"
-    },
-    fait = veille == VeilleSamsung.FAIT,
+    "Applis en veille",
+    "Une alarme est arrivée en retard. Si mediplanner est dans la liste, retire-le.",
+    etat = "à vérifier",
+    fait = false,
     bouton = "Ouvrir la liste",
-    cochee = veille == VeilleSamsung.FAIT,
+    aConfirmer = true,
 )

@@ -1,16 +1,11 @@
 package app.mediplanner.ui.reglages
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.dp
-import app.mediplanner.core.VeilleSamsung
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,21 +23,21 @@ class RappelsSectionTest {
     private fun afficher(essai: EtatEssai = EtatEssai.POSSIBLE) = compose.setContent {
         Column {
             SectionDesRappels(
-                sectionRappels(SAMSUNG_NEUF, VeilleSamsung.A_FAIRE, essai),
-                ActionsRappels({ gestes += it.name }, { gestes += "c'est fait" }, { gestes += "essayer" }),
+                sectionRappels(SAMSUNG_NEUF, retardAVerifier = true, essai),
+                ActionsRappels({ gestes += it.name }, { gestes += "c'est vérifié" }, { gestes += "essayer" }),
             )
         }
     }
 
     @Test
-    fun `chaque ligne ouvre son réglage, la ligne Samsung se coche, et l'alarme s'essaie`() {
+    fun `chaque ligne ouvre son réglage, le retard se confirme, et l'alarme s'essaie`() {
         afficher()
         compose.onNodeWithContentDescription("Autoriser : Notifications").performClick()
         compose.onNodeWithContentDescription("Autoriser : Batterie sans restriction").performClick()
-        compose.onNodeWithContentDescription("Ouvrir la liste : Jamais en veille").performClick()
-        compose.onNode(isToggleable()).assertIsOff().assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithContentDescription("Ouvrir la liste : Applis en veille").performClick()
+        compose.onNodeWithContentDescription("C'est vérifié : Applis en veille").performClick()
         compose.onNodeWithText("Essayer l'alarme").performClick()
-        assertEquals(listOf("NOTIFICATIONS", "BATTERIE", "VEILLE_SAMSUNG", "c'est fait", "essayer"), gestes)
+        assertEquals(listOf("NOTIFICATIONS", "BATTERIE", "VEILLE_SAMSUNG", "c'est vérifié", "essayer"), gestes)
     }
 
     @Test

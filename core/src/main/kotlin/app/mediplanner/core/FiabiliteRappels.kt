@@ -12,20 +12,6 @@ data class ReglagesTelephone(
     val volumeAlarmesNul: Boolean,
 )
 
-/** Le réglage « Jamais en veille » de Samsung : l'appli ne peut pas le lire, l'utilisateur le coche lui-même. */
-enum class VeilleSamsung {
-    A_FAIRE,
-    FAIT,
-
-    /** Coché, mais une alarme est arrivée en retard depuis : la mise en veille a peut-être repris. */
-    A_VERIFIER;
-
-    /** « C'est fait » : coche la ligne, ou la décoche. */
-    fun basculer(): VeilleSamsung = if (this == FAIT) A_FAIRE else FAIT
-
-    fun apresAlarmeEnRetard(): VeilleSamsung = if (this == FAIT) A_VERIFIER else this
-}
-
 /** Ce qu'on peut attendre des rappels. */
 enum class FiabiliteRappels {
     /** Tout est réglé, ou aucune prise n'est programmée : rien à signaler. */
@@ -41,12 +27,13 @@ enum class FiabiliteRappels {
 /**
  * Ce qu'on peut attendre des rappels de ces ordonnances. Sans prescription planifiée, rien à signaler, quels que soient les
  * réglages. Une prescription d'un jour par semaine compte tous les jours, même si sa prochaine prise n'est pas encore créée.
+ * [retardAVerifier] : une alarme est arrivée en retard ([alarmeEnRetard]), et l'utilisateur n'a pas encore vérifié pourquoi.
  */
-fun Ordonnances.fiabiliteRappels(telephone: ReglagesTelephone, veille: VeilleSamsung): FiabiliteRappels = when {
+fun Ordonnances.fiabiliteRappels(telephone: ReglagesTelephone, retardAVerifier: Boolean): FiabiliteRappels = when {
     planifiees.isEmpty() -> FiabiliteRappels.SURE
     !telephone.notifications || !telephone.pleinEcran -> FiabiliteRappels.BLOQUEE
     !telephone.batterieSansRestriction || telephone.volumeAlarmesNul -> FiabiliteRappels.FRAGILE
-    telephone.samsung && veille != VeilleSamsung.FAIT -> FiabiliteRappels.FRAGILE
+    telephone.samsung && retardAVerifier -> FiabiliteRappels.FRAGILE
     else -> FiabiliteRappels.SURE
 }
 

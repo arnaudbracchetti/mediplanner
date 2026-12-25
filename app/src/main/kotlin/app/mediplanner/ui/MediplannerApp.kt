@@ -337,7 +337,7 @@ private fun Reglages(onFermer: () -> Unit) {
         heures = heures,
         actionsHeures = ActionsHeures(heuresVm::choisirHeure, heuresVm::basculerAlternatives, heuresVm::basculerJour),
         rappels = rappels?.section,
-        actionsRappels = ActionsRappels(ouvrirReglage(), rappelsVm::basculerVeille, rappelsVm::essayer),
+        actionsRappels = ActionsRappels(ouvrirReglage(), rappelsVm::confirmerVerification, rappelsVm::essayer),
     )
 }
 

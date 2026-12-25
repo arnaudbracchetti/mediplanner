@@ -52,8 +52,8 @@ class RappelsViewModel(
 
     fun rafraichir() = agir { }
 
-    /** « C'est fait », sur la ligne Samsung. */
-    fun basculerVeille() = agir { depot.enregistrer(depot.lireVeilleSamsung().basculer()) }
+    /** « C'est vérifié », sur la ligne des applis en veille : elle s'en va jusqu'au prochain retard. */
+    fun confirmerVerification() = agir { depot.enregistrerRetardAVerifier(false) }
 
     /** « Essayer l'alarme » : une vraie alarme dans 1 minute. */
     fun essayer() = agir {
@@ -83,10 +83,10 @@ class RappelsViewModel(
         val a = horloge()
         val liste = prises.genererPrises(a).liste
         val telephone = lireTelephone()
-        val veille = depot.lireVeilleSamsung()
+        val retard = depot.lireRetardAVerifier()
         return RappelsEtat(
-            sectionRappels(telephone, veille, etatEssai(liste, a)),
-            ordonnances.lire().fiabiliteRappels(telephone, veille),
+            sectionRappels(telephone, retard, etatEssai(liste, a)),
+            ordonnances.lire().fiabiliteRappels(telephone, retard),
         )
     }
 

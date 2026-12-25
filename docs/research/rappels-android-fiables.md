@@ -10,7 +10,7 @@ Sources lues le 21/12/2026, surtout developer.android.com, source.android.com et
 - **Programmation** : `setAlarmClock()` pour l'heure prévue et pour l'alarme à 30 min (le système sort de Doze pour elles, jamais décalées), `setExactAndAllowWhileIdle()` acceptable pour les relances de 15 min (limite : une par 9 min et par appli en Doze). Toutes demandent la permission d'alarme exacte.
 - **Plein écran** : `USE_FULL_SCREEN_INTENT` est accordée par défaut à l'installation sur Android 14+ ; seul le Play Store la retire. Hors Play Store elle devrait donc être active, mais l'utilisateur peut la couper : vérifier `canUseFullScreenIntent()` et sinon ouvrir `ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT`. Le plein écran n'apparaît que téléphone verrouillé ou écran éteint ; en cours d'usage, c'est une notification flottante.
 - **Sonner malgré silencieux et Ne pas déranger** : jouer la sonnerie soi-même avec `AudioAttributes.USAGE_ALARM`, depuis un service de premier plan démarré par l'alarme. Les alarmes forment une catégorie à part dans Ne pas déranger, autorisée ou non par l'utilisateur ; l'accès Ne pas déranger (`ACCESS_NOTIFICATION_POLICY`) n'est pas nécessaire. À partir d'Android 17 (cible 37), l'audio en arrière-plan exige un service de premier plan, et la dérogation prévue vise justement "permission d'alarme exacte + `USAGE_ALARM`".
-- **Batterie et Samsung** : les alarmes exactes passent Doze sans exemption. Le vrai risque est Samsung : une appli "en veille" (après environ 3 jours sans usage) voit ses alarmes, jobs et services de premier plan restreints, une appli "en veille profonde" (environ 16 jours) ne fait plus rien. **Action utilisateur indispensable** : mettre mediplanner dans "Applis jamais en veille" et en batterie "Sans restriction".
+- **Batterie et Samsung** : les alarmes exactes passent Doze sans exemption. Le vrai risque est Samsung : une appli "en veille" (après environ 3 jours sans usage) voit ses alarmes, jobs et services de premier plan restreints, une appli "en veille profonde" (environ 16 jours) ne fait plus rien. **Action utilisateur indispensable** : mettre mediplanner en batterie "Sans restriction", ce qui exclut la liste "Applis jamais en veille" (constaté sur le S25, section 4).
 - **Reprogrammation** : les alarmes disparaissent à l'extinction et à l'arrêt forcé (Android 15 annule toutes les `PendingIntent`). Reposer tout sur `BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`, `TIME_SET`, `TIMEZONE_CHANGED` (déjà fait pour le stock bas). Après un redémarrage, `BOOT_COMPLETED` n'arrive qu'au premier déverrouillage, sauf récepteur `directBootAware` sur `LOCKED_BOOT_COMPLETED`.
 - **Écran verrouillé** : une action de notification qui envoie un broadcast s'exécute sans déverrouiller, sauf si on demande `setAuthenticationRequired(true)`. La doc dit qu'avec `false` "l'OS décide" : à vérifier sur le S25.
 - **Android 16** : rien de nouveau sur les alarmes, le plein écran ou Ne pas déranger dans les pages de changements de comportement. Le changement qui compte vient avec **Android 17** (audio en arrière-plan).
@@ -116,10 +116,17 @@ D'après [Samsung, App management](https://developer.samsung.com/mobile/app-mana
 
 Le risque concret : un utilisateur qui ne fait que répondre aux notifications sans ouvrir l'appli pendant 3 jours. Je ne sais pas si une action sur une notification compte comme "usage" pour Samsung. Android compte une notification vue comme activité pour App Standby, mais pas forcément Samsung.
 
-**Actions utilisateur indispensables** (écran d'installation guidée, puis contrôle à chaque ouverture) :
+**Constaté sur le S25 (One UI 9, Android 17, le 25/12/2026)** : "Sans restriction" et "Applis jamais en veille" s'excluent.
 
-1. Batterie de l'appli "Sans restriction" : `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, vérifié par `isIgnoringBatteryOptimizations()`.
-2. mediplanner dans "Applis jamais en veille" : intent Samsung ci-dessus (`activity_type` 2), avec repli sur les réglages de l'appli si l'intent échoue. Pas d'API connue pour vérifier ce réglage : il faudra se fier à l'utilisateur ou détecter des alarmes en retard.
+- En batterie "Sans restriction", l'écran d'ajout de "Applis jamais en veille" ne propose pas mediplanner ; en "Optimisé", il le propose.
+- Une fois l'appli ajoutée à la liste, la repasser en "Sans restriction" l'en retire.
+- En "Sans restriction", l'écran d'ajout de "Applications en veille" ne la propose pas non plus, et Android la classe dans le seau "exempted" (`am get-standby-bucket` : 5).
+
+J'en déduis que Samsung laisse de côté les applis "Sans restriction" pour sa mise en veille, **mais ce n'est écrit nulle part** : seul le test 11 de `docs/tests-manuels.md` (3 jours sans ouvrir l'appli) le dira. Le même masquage est décrit par des utilisateurs sur la [communauté Samsung](https://us.community.samsung.com/t5/Legacy-S-Phones/Stopping-Apps-from-Deep-Sleep/m-p/2566427).
+
+**Action utilisateur indispensable** (contrôlée à chaque retour dans l'appli) : batterie de l'appli "Sans restriction" : `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, vérifié par `isIgnoringBatteryOptimizations()`.
+
+Pas d'API connue pour lire les listes de Samsung. Choix retenu (#107) : on n'en demande aucune, mais une alarme arrivée plus de 10 min en retard fait contrôler "Applications en veille" (`activity_type` 0).
 
 ## 5. Reprogrammation
 
@@ -159,7 +166,7 @@ Le risque concret : un utilisateur qui ne fait que répondre aux notifications s
 | Alarmes exactes (`SCHEDULE_EXACT_ALARM`, repli) | non | activer "Alarmes et rappels" | `ACTION_REQUEST_SCHEDULE_EXACT_ALARM` | `canScheduleExactAlarms()` |
 | Plein écran (`USE_FULL_SCREEN_INTENT`) | oui hors Play Store (déduit, non écrit) | rien, sauf si coupé | `ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT` | `canUseFullScreenIntent()` |
 | Batterie "Sans restriction" | non | accepter | `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | `isIgnoringBatteryOptimizations()` |
-| Samsung "Applis jamais en veille" | non | ajouter l'appli | intent `com.samsung.android.lool` (`activity_type` 2) | aucune API connue |
+| Samsung "Applis jamais en veille" | - | **ne pas demander** : incompatible avec "Sans restriction" | - | - |
 | Alarmes dans Ne pas déranger, volume d'alarme | réglages système | ne pas bloquer, volume non nul | texte d'aide | volume lisible, Ne pas déranger non |
 | Accès Ne pas déranger | non | **ne pas demander** | - | - |
 | Démarrage | - | ouvrir l'appli une fois | - | - |

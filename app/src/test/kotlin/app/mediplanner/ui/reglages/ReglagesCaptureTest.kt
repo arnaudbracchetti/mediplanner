@@ -4,7 +4,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import app.mediplanner.core.HeuresReglees
 import app.mediplanner.core.Moment
-import app.mediplanner.core.VeilleSamsung
 import app.mediplanner.donnees.EtatBaseMedicaments
 import app.mediplanner.donnees.PublicationBase
 import app.mediplanner.donnees.ResultatMiseAJour
@@ -75,15 +74,15 @@ class ReglagesCaptureTest {
     private fun capturerRappels(section: SectionRappels, fichier: String) = capturer(reglagesEtat(base), fichier, sectionHeures(HeuresReglees()), section)
 
     @Test
-    fun rappelsAFaire() = capturerRappels(sectionRappels(SAMSUNG_NEUF, VeilleSamsung.A_FAIRE, EtatEssai.SANS_PRISE), "reglages-7-rappels-a-faire.png")
+    fun rappelsAFaire() = capturerRappels(sectionRappels(SAMSUNG_NEUF, retardAVerifier = false, EtatEssai.SANS_PRISE), "reglages-7-rappels-a-faire.png")
 
     @Test
-    fun rappelsFaits() = capturerRappels(sectionRappels(SAMSUNG_REGLE, VeilleSamsung.FAIT, EtatEssai.LANCE), "reglages-8-rappels-faits.png")
+    fun rappelsFaits() = capturerRappels(sectionRappels(SAMSUNG_REGLE, retardAVerifier = false, EtatEssai.LANCE), "reglages-8-rappels-faits.png")
 
     /** Le pire cas : les cinq lignes tiennent sur un écran, avec « Essayer l'alarme ». */
     @Test
     fun rappelsCinqLignes() = capturerRappels(
-        sectionRappels(SAMSUNG_NEUF.copy(pleinEcran = false, volumeAlarmesNul = true), VeilleSamsung.A_VERIFIER, EtatEssai.POSSIBLE),
+        sectionRappels(SAMSUNG_NEUF.copy(pleinEcran = false, volumeAlarmesNul = true), retardAVerifier = true, EtatEssai.POSSIBLE),
         "reglages-9-rappels-cinq-lignes.png",
     )
 }

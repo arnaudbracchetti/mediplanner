@@ -53,7 +53,6 @@ import app.mediplanner.core.UniteSeuil
 import app.mediplanner.core.SeuilCouverture
 import app.mediplanner.core.HorizonPharmacie
 import app.mediplanner.core.MemoireRappelStockBas
-import app.mediplanner.core.VeilleSamsung
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -605,13 +604,15 @@ class BaseUtilisateurTest {
     }
 
     @Test
-    fun `la veille Samsung est à faire au départ, puis se relit telle qu'enregistrée`() {
+    fun `aucun retard n'est à vérifier au départ, puis il le reste jusqu'à ce qu'on l'efface`() {
         val base = BaseUtilisateur(context, nom = null)
-        assertEquals(VeilleSamsung.A_FAIRE, base.lireVeilleSamsung())
+        assertFalse(base.lireRetardAVerifier())
 
-        base.enregistrer(VeilleSamsung.A_VERIFIER)
+        base.enregistrerRetardAVerifier(true)
+        assertTrue(base.lireRetardAVerifier())
 
-        assertEquals(VeilleSamsung.A_VERIFIER, base.lireVeilleSamsung())
+        base.enregistrerRetardAVerifier(false)
+        assertFalse(base.lireRetardAVerifier())
     }
 
     @Test

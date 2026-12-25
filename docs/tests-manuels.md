@@ -61,10 +61,10 @@ Prévu par la spec, sans trace d'un test jusqu'ici.
 
 - [ ] **10. Téléphone immobile depuis plus d'une heure.** Appli fermée, téléphone débranché et posé écran éteint au moins 1 h avant l'heure de la prise.
   Attendu : la notification arrive à l'heure prévue, puis l'alarme à +30 min.
-- [ ] **11. Trois jours sans ouvrir l'appli, avec « Applis jamais en veille ».** Ajouter mediplanner à cette liste (Paramètres > Batterie > Limites d'utilisation en arrière-plan). Pendant 3 jours, répondre seulement depuis les notifications et l'alarme.
-  Attendu : tous les rappels arrivent à l'heure.
-- [ ] **12. Trois jours sans ouvrir l'appli, sans ce réglage.** Retirer mediplanner de la liste et recommencer.
-  Résultat inconnu : Samsung peut limiter les alarmes. Noter les rappels absents ou en retard. **Ne pas compter sur l'appli pendant ces 3 jours : prévoir un autre rappel.**
+- [ ] **11. Trois jours sans ouvrir l'appli.** Batterie « Sans restriction » (ligne « fait » dans les Réglages). Pendant 3 jours, répondre seulement depuis les notifications et l'alarme. **Ne pas compter sur l'appli pendant ces 3 jours : prévoir un autre rappel.**
+  Attendu : tous les rappels arrivent à l'heure. Noter les rappels absents ou en retard : c'est le seul moyen de savoir si « Sans restriction » suffit contre la mise en veille de Samsung.
+
+Le test 12 n'existe plus : il comparait avec la liste « Applis jamais en veille », où une appli « Sans restriction » ne peut pas figurer.
 
 ## Prises « si besoin » (#103, #108 à #114)
 
@@ -92,10 +92,10 @@ Il faut au moins une prise programmée. Aucun de ces tests ne note de prise ni n
 - [ ] **20. Rien au lancement.** Désinstaller n'est pas nécessaire : couper les notifications de mediplanner dans les paramètres Android, puis ouvrir l'appli.
   Attendu : aucun dialogue. L'accueil a le bandeau « Les rappels ne peuvent pas sonner, corriger » et une pastille orange sur l'icône des réglages. Toucher le bandeau ouvre les Réglages sur la section « Rappels ».
 - [ ] **21. Chaque ligne ouvre le bon écran.** Toucher le bouton de chaque ligne, régler, revenir.
-  Attendu : Notifications ouvre le dialogue d'Android, ou leurs réglages si Android ne le montre plus. Batterie ouvre le dialogue « sans restriction ». « Ouvrir la liste » ouvre la liste Samsung « Applis jamais en veille ». Au retour, la ligne passe à « fait » sans rien toucher d'autre, sauf la ligne Samsung, qui se coche par « C'est fait ».
+  Attendu : Notifications ouvre le dialogue d'Android, ou leurs réglages si Android ne le montre plus. Batterie ouvre le dialogue « sans restriction ». Au retour, la ligne passe à « fait » sans rien toucher d'autre.
 - [ ] **22. Lignes qui n'apparaissent que coupées.** Mettre le volume des alarmes à zéro, puis couper les notifications plein écran de mediplanner (Paramètres > Applis > Accès spécial).
   Attendu : une ligne « Volume des alarmes », avec seulement la pastille sur l'accueil ; puis une ligne « Plein écran », avec le bandeau en plus. Réglées, les deux lignes disparaissent. **Remettre le volume.**
 - [ ] **23. Essayer l'alarme.** Toucher « Essayer l'alarme », verrouiller le téléphone et attendre 1 minute. Recommencer en silencieux.
   Attendu : l'écran s'allume sur l'alarme avec le bandeau « Essai », les médicaments de la prochaine prise, et la sonnerie. « Fermer l'essai », ou « pris » maintenu, la fait taire et la ferme. Ni prise notée, ni stock changé.
 - [ ] **24. Alarme en retard.** Pas de test simple : si un rappel arrive un jour plus de 10 min après son heure, ouvrir les Réglages.
-  Attendu : la ligne « Jamais en veille » dit « à vérifier » et l'icône des réglages a sa pastille.
+  Attendu : une ligne « Applis en veille » dit « à vérifier » et l'icône des réglages a sa pastille. « Ouvrir la liste » ouvre « Applications en veille » de Samsung. « C'est vérifié » retire la ligne et la pastille.

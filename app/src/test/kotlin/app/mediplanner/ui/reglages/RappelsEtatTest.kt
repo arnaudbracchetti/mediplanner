@@ -1,7 +1,6 @@
 package app.mediplanner.ui.reglages
 
 import app.mediplanner.core.ReglagesTelephone
-import app.mediplanner.core.VeilleSamsung
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -14,15 +13,15 @@ internal val SAMSUNG_NEUF = ReglagesTelephone(
 internal val SAMSUNG_REGLE = SAMSUNG_NEUF.copy(notifications = true, batterieSansRestriction = true)
 
 class RappelsEtatTest {
-    private fun section(telephone: ReglagesTelephone, veille: VeilleSamsung = VeilleSamsung.A_FAIRE, essai: EtatEssai = EtatEssai.POSSIBLE) =
-        sectionRappels(telephone, veille, essai)
+    private fun section(telephone: ReglagesTelephone, retard: Boolean = false, essai: EtatEssai = EtatEssai.POSSIBLE) =
+        sectionRappels(telephone, retard, essai)
 
     private fun SectionRappels.etats() = lignes.map { it.titre to it.etat }
 
     @Test
-    fun `sur un Samsung neuf, trois lignes à faire, dans l'ordre`() {
+    fun `sur un Samsung neuf, deux lignes à faire, dans l'ordre`() {
         assertEquals(
-            listOf("Notifications" to "à faire", "Batterie sans restriction" to "à faire", "Jamais en veille" to "à faire"),
+            listOf("Notifications" to "à faire", "Batterie sans restriction" to "à faire"),
             section(SAMSUNG_NEUF).etats(),
         )
     }
@@ -30,33 +29,34 @@ class RappelsEtatTest {
     @Test
     fun `une ligne réglée reste, avec son état`() {
         assertEquals(
-            listOf("Notifications" to "fait", "Batterie sans restriction" to "fait", "Jamais en veille" to "fait"),
-            section(SAMSUNG_REGLE, VeilleSamsung.FAIT).etats(),
+            listOf("Notifications" to "fait", "Batterie sans restriction" to "fait"),
+            section(SAMSUNG_REGLE).etats(),
         )
     }
 
     @Test
-    fun `la veille est une ligne de Samsung seulement`() {
-        assertEquals(listOf(ReglageRappel.NOTIFICATIONS, ReglageRappel.BATTERIE), section(SAMSUNG_NEUF.copy(samsung = false)).lignes.map { it.reglage })
+    fun `une alarme en retard ajoute la ligne des applis en veille, sur un Samsung seulement`() {
+        val ligne = section(SAMSUNG_REGLE, retard = true).lignes.last()
+        assertEquals("Applis en veille" to "à vérifier", ligne.titre to ligne.etat)
+        assertEquals("Une alarme est arrivée en retard. Si mediplanner est dans la liste, retire-le.", ligne.explication)
+        assertFalse(ligne.fait)
+
+        assertEquals(
+            listOf(ReglageRappel.NOTIFICATIONS, ReglageRappel.BATTERIE),
+            section(SAMSUNG_REGLE.copy(samsung = false), retard = true).lignes.map { it.reglage },
+        )
     }
 
     @Test
     fun `le plein écran coupé et le volume à zéro n'ont une ligne que dans ce cas, à la fin`() {
-        val lignes = section(SAMSUNG_REGLE.copy(pleinEcran = false, volumeAlarmesNul = true), VeilleSamsung.FAIT).lignes
+        val lignes = section(SAMSUNG_REGLE.copy(pleinEcran = false, volumeAlarmesNul = true)).lignes
 
-        assertEquals(listOf("Plein écran" to "à faire", "Volume des alarmes" to "à faire"), lignes.drop(3).map { it.titre to it.etat })
+        assertEquals(listOf("Plein écran" to "à faire", "Volume des alarmes" to "à faire"), lignes.drop(2).map { it.titre to it.etat })
     }
 
     @Test
-    fun `seule la ligne Samsung se coche à la main, et elle dit pourquoi la vérifier`() {
-        val aFaire = section(SAMSUNG_REGLE, VeilleSamsung.A_FAIRE)
-        assertEquals(listOf(null, null, false), aFaire.lignes.map { it.cochee })
-        assertEquals(true, section(SAMSUNG_REGLE, VeilleSamsung.FAIT).lignes.last().cochee)
-
-        val aVerifier = section(SAMSUNG_REGLE, VeilleSamsung.A_VERIFIER).lignes.last()
-        assertEquals("à vérifier", aVerifier.etat)
-        assertEquals(false, aVerifier.cochee)
-        assertEquals("Une alarme est arrivée en retard. Vérifie que mediplanner est toujours dans la liste.", aVerifier.explication)
+    fun `seule la ligne des applis en veille se confirme à la main`() {
+        assertEquals(listOf(false, false, true), section(SAMSUNG_REGLE, retard = true).lignes.map { it.aConfirmer })
     }
 
     @Test

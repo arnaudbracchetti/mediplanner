@@ -6,7 +6,6 @@ import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.FiabiliteRappels
 import app.mediplanner.core.Moment
 import app.mediplanner.core.Ordonnances
-import app.mediplanner.core.VeilleSamsung
 import app.mediplanner.donnees.BaseUtilisateur
 import app.mediplanner.donnees.IdentifiantsAleatoires
 import kotlinx.datetime.LocalDate
@@ -53,19 +52,21 @@ class RappelsViewModelTest {
         vm.rafraichir()
 
         attendre { vm.ligne(ReglageRappel.NOTIFICATIONS).etat == "fait" }
-        assertEquals(FiabiliteRappels.FRAGILE, vm.etat.value!!.fiabilite)
+        assertEquals(FiabiliteRappels.SURE, vm.etat.value!!.fiabilite)
     }
 
     @Test
-    fun `« C'est fait » se garde d'une ouverture à l'autre et éteint la pastille`() {
+    fun `« C'est vérifié » retire la ligne du retard et éteint la pastille, jusqu'au prochain retard`() {
         prescrire()
+        base.enregistrerRetardAVerifier(true)
         val vm = rappels()
+        assertEquals("à vérifier", vm.ligne(ReglageRappel.VEILLE_SAMSUNG).etat)
+        assertEquals(FiabiliteRappels.FRAGILE, vm.etat.value!!.fiabilite)
 
-        vm.basculerVeille()
+        vm.confirmerVerification()
 
         attendre { vm.etat.value!!.fiabilite == FiabiliteRappels.SURE }
-        assertEquals(VeilleSamsung.FAIT, base.lireVeilleSamsung())
-        assertEquals("fait", rappels().ligne(ReglageRappel.VEILLE_SAMSUNG).etat)
+        assertEquals(listOf(ReglageRappel.NOTIFICATIONS, ReglageRappel.BATTERIE), rappels().etat.value!!.section.lignes.map { it.reglage })
     }
 
     @Test
