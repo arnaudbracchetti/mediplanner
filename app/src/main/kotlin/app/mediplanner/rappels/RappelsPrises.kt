@@ -175,14 +175,14 @@ object RappelsPrises {
         }
     }
 
-    /** Une alarme arrivée trop tard fait revérifier la ligne Samsung des Réglages ; c'est [alarmeEnRetard] qui en décide. */
+    /** Une alarme arrivée trop tard ajoute la ligne « Applis en veille » aux Réglages d'un Samsung ; c'est [alarmeEnRetard] qui en décide. */
     private fun controlerRetard(context: Context, intent: Intent) {
         val posee = intent.getLongExtra(EXTRA_ECHEANCE, 0).takeIf { it > 0 } ?: return
         val echeance = Instant.fromEpochMilliseconds(posee).toLocalDateTime(TimeZone.currentSystemDefault())
         val base = BaseUtilisateur.de(context)
         if (!alarmeEnRetard(echeance, heureDuTelephone(), base.lireAlarmesReposeesLe())) return
         Log.w("RappelsPrises", "Alarme en retard, posée pour $echeance")
-        base.enregistrer(base.lireVeilleSamsung().apresAlarmeEnRetard())
+        base.enregistrerRetardAVerifier(true)
     }
 
     /** « Essayer l'alarme » : posée comme l'alarme d'une prise, pour l'heure [quand]. */

@@ -55,7 +55,6 @@ import app.mediplanner.core.Rythme
 import app.mediplanner.core.SeuilCouverture
 import app.mediplanner.core.HorizonPharmacie
 import app.mediplanner.core.MemoireRappelStockBas
-import app.mediplanner.core.VeilleSamsung
 import app.mediplanner.core.SeuilMinimum
 import app.mediplanner.core.UniteSeuil
 import app.mediplanner.core.StatutBoite
@@ -166,9 +165,9 @@ interface DepotRappelStockBas {
 
 /** Ce que la section « Rappels » des Réglages retient, faute de pouvoir le lire sur le téléphone. */
 interface DepotRappels {
-    /** La ligne « Jamais en veille » de Samsung, à faire tant qu'elle n'a jamais été cochée. */
-    fun lireVeilleSamsung(): VeilleSamsung
-    fun enregistrer(veille: VeilleSamsung)
+    /** Une alarme est arrivée en retard, et l'utilisateur n'a pas encore dit l'avoir vérifié. */
+    fun lireRetardAVerifier(): Boolean
+    fun enregistrerRetardAVerifier(aVerifier: Boolean)
 
     /** Quand le dernier redémarrage du téléphone a fait reposer les alarmes, null s'il n'y en a pas eu. */
     fun lireAlarmesReposeesLe(): LocalDateTime?
@@ -949,11 +948,10 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         }
     }
 
-    override fun lireVeilleSamsung(): VeilleSamsung =
-        lireReglage(REGLAGE_VEILLE_SAMSUNG)?.let(VeilleSamsung::valueOf) ?: VeilleSamsung.A_FAIRE
+    override fun lireRetardAVerifier(): Boolean = lireReglage(REGLAGE_RETARD_A_VERIFIER).toBoolean()
 
     /** Sans [apresChangement] : ni le stock bas ni les prises n'en dépendent. */
-    override fun enregistrer(veille: VeilleSamsung) = ecrireReglage(writableDatabase, REGLAGE_VEILLE_SAMSUNG, veille.name)
+    override fun enregistrerRetardAVerifier(aVerifier: Boolean) = ecrireReglage(writableDatabase, REGLAGE_RETARD_A_VERIFIER, aVerifier.toString())
 
     override fun lireAlarmesReposeesLe(): LocalDateTime? = lireReglage(REGLAGE_ALARMES_REPOSEES)?.let(LocalDateTime::parse)
 
@@ -1520,7 +1518,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         private const val REGLAGE_SEUIL_COUVERTURE = "seuil_couverture"
         private const val REGLAGE_HORIZON_PHARMACIE = "horizon_pharmacie"
         private const val REGLAGE_RAPPELS_STOCK_BAS = "rappels_stock_bas"
-        private const val REGLAGE_VEILLE_SAMSUNG = "veille_samsung"
+        private const val REGLAGE_RETARD_A_VERIFIER = "retard_alarme_a_verifier"
         private const val REGLAGE_ALARMES_REPOSEES = "alarmes_reposees_au_demarrage"
         private const val REGLAGE_JOURS_ALTERNATIFS = "heures_alternatives_jours"
         private const val JEU_HABITUELLES = "HABITUELLES"

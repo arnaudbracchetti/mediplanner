@@ -36,9 +36,9 @@ object EcransAndroid {
             // le dialogue ne s'ouvre plus une fois accepté : on revient dessus par la fiche de l'appli
             ReglageRappel.BATTERIE ->
                 if (sansRestriction(context)) emptyList() else listOf(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, appli))
-            // la liste « Applis jamais en veille » (docs/research/rappels-android-fiables.md, section 4)
+            // la liste « Applications en veille » (docs/research/rappels-android-fiables.md, section 4)
             ReglageRappel.VEILLE_SAMSUNG -> listOf(
-                Intent("com.samsung.android.sm.ACTION_OPEN_CHECKABLE_LISTACTIVITY").setPackage("com.samsung.android.lool").putExtra("activity_type", 2),
+                Intent("com.samsung.android.sm.ACTION_OPEN_CHECKABLE_LISTACTIVITY").setPackage("com.samsung.android.lool").putExtra("activity_type", 0),
             )
             ReglageRappel.PLEIN_ECRAN -> listOf(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, appli))
             ReglageRappel.VOLUME -> listOf(Intent(Settings.Panel.ACTION_VOLUME), Intent(Settings.ACTION_SOUND_SETTINGS))

@@ -201,6 +201,7 @@ Ce fichier est la référence visuelle de l'appli. Les valeurs de l'en-tête fon
 | Tous les dessins : icônes, comprimés, mascottes, gribouillis, filtre de tremblement | `docs/design/system/sprite.js` (source unique) |
 | Les mêmes dessins en SVG séparés, pour Android Studio | `docs/design/assets/` (générés par `node docs/design/tools/export-assets.mjs`) |
 | Les mêmes dessins en Vector Drawables, pour l'appli | `app/src/main/res/drawable/` (générés par `bash docs/design/tools/export-drawables.sh`) |
+| L'icône de l'appli : la pastille avec la gélule en attente, sur fond jaune | `app/src/main/res/mipmap-anydpi/ic_launcher.xml` (dessins générés par `node docs/design/tools/export-icone.mjs`) |
 | Polices auto-hébergées | `docs/design/system/fonts/` (maquettes, woff2) et `app/src/main/res/font/` (appli, TTF variables) |
 | Jetons et trait dessiné en Compose | `app/src/main/kotlin/app/mediplanner/ui/theme/` (`Couleurs`, `Typo`, `Encre`) |
 | Écran de référence "Aujourd'hui" | `docs/design/maquettes/accueil.html` |
@@ -421,7 +422,7 @@ Un écran à part, par-dessus l'écran verrouillé, sur fond corail ("maintenant
 **Essai.** "Essayer l'alarme" ouvre le même écran, avec un bandeau pervenche sous l'heure, "Essai : rien n'est noté ni décompté.", et "Fermer l'essai" à la place de "Reporter". Maintenir la pastille le ferme aussi : la phrase du bas le dit. Il montre les médicaments de la prochaine prise, comme si elle avait 30 min de retard.
 
 ### Section "Rappels" des Réglages
-Tout en haut des Réglages : une seule carte blanche, une rangée par réglage du téléphone, séparées par un filet. Dans chaque rangée, le nom, l'étiquette d'état ("fait" menthe, "à faire" ou "à vérifier" orange), une phrase courte et un bouton compact qui ouvre l'écran d'Android. La rangée Samsung a en plus la case "C'est fait". Une phrase par rangée, sur une ligne si possible : les trois rangées habituelles tiennent sur un écran avec "Essayer l'alarme". Sous la carte, "Essayer l'alarme" et sa phrase.
+Tout en haut des Réglages : une seule carte blanche, une rangée par réglage du téléphone, séparées par un filet. Dans chaque rangée, le nom, l'étiquette d'état ("fait" menthe, "à faire" ou "à vérifier" orange), une phrase courte et un bouton compact qui ouvre l'écran d'Android. La rangée "Applis en veille", sur Samsung après une alarme en retard, a en plus un bouton compact "C'est vérifié", qui la retire. Une phrase par rangée, sur une ligne si possible : même les cinq rangées tiennent sur un écran avec "Essayer l'alarme". Sous la carte, "Essayer l'alarme" et sa phrase.
 
 Sur l'accueil, l'icône des réglages porte une pastille orange "!" de 18 dp dès qu'un réglage est à revoir. Un bandeau orange "Les rappels ne peuvent pas sonner, corriger" s'y ajoute sous la date si les rappels sont bloqués ; il se touche en entier.
 

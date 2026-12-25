@@ -1,36 +1,27 @@
 package app.mediplanner.ui.reglages
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.mediplanner.R
 import app.mediplanner.ui.composants.BoutonCompact
 import app.mediplanner.ui.composants.BoutonPetit
 import app.mediplanner.ui.composants.Filet
 import app.mediplanner.ui.composants.FormeEtiquette
 import app.mediplanner.ui.composants.Texte
-import app.mediplanner.ui.composants.deborder
 import app.mediplanner.ui.theme.Coins
 import app.mediplanner.ui.theme.Couleurs
 import app.mediplanner.ui.theme.Ombre
@@ -41,8 +32,8 @@ import app.mediplanner.ui.theme.encre
 class ActionsRappels(
     /** Le bouton d'une ligne : ouvre le dialogue ou l'écran d'Android. */
     val onOuvrir: (ReglageRappel) -> Unit = {},
-    /** « C'est fait », sur la ligne Samsung. */
-    val onBasculerVeille: () -> Unit = {},
+    /** « C'est vérifié », sur la ligne des applis en veille. */
+    val onConfirmer: () -> Unit = {},
     val onEssayer: () -> Unit = {},
 )
 
@@ -93,25 +84,7 @@ private fun Ligne(ligne: LigneRappel, actions: ActionsRappels) {
         ) {
             // « Ouvrir » ne dit pas quoi à qui n'entend que le bouton
             BoutonCompact(ligne.bouton, { actions.onOuvrir(ligne.reglage) }, Modifier.semantics { contentDescription = "${ligne.bouton} : ${ligne.titre}" })
-            ligne.cochee?.let { CestFait(it, actions.onBasculerVeille) }
+            if (ligne.aConfirmer) BoutonCompact("C'est vérifié", actions.onConfirmer, Modifier.semantics { contentDescription = "C'est vérifié : ${ligne.titre}" })
         }
-    }
-}
-
-/** La case « C'est fait » : 48 dp à toucher, qui débordent de la ligne comme le bouton à côté. */
-@Composable
-private fun CestFait(cochee: Boolean, onBasculer: () -> Unit) {
-    Row(
-        Modifier
-            .deborder(vertical = 7.dp)
-            .heightIn(min = 48.dp)
-            .toggleable(cochee, role = Role.Checkbox, onValueChange = { onBasculer() }),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(Modifier.size(30.dp).encre(if (cochee) Couleurs.Citron else Couleurs.Blanc, Coins.dp(8, 6, 9, 7), Ombre.Petite, graine = 47), contentAlignment = Alignment.Center) {
-            if (cochee) Image(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp))
-        }
-        Texte("C'est fait", Typo.small)
     }
 }

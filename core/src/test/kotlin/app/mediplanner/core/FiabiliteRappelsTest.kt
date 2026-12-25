@@ -23,8 +23,8 @@ private val TOUT_REGLE = ReglagesTelephone(
 )
 
 class FiabiliteRappelsTest {
-    private fun fiabilite(telephone: ReglagesTelephone, veille: VeilleSamsung = VeilleSamsung.FAIT, ordonnances: Ordonnances = traitement(Rythme.TousLesJours)) =
-        ordonnances.fiabiliteRappels(telephone, veille)
+    private fun fiabilite(telephone: ReglagesTelephone, retard: Boolean = false, ordonnances: Ordonnances = traitement(Rythme.TousLesJours)) =
+        ordonnances.fiabiliteRappels(telephone, retard)
 
     private fun traitement(rythme: Rythme, statut: StatutOrdonnance = StatutOrdonnance.ACTIVE) = Ordonnances(
         listOf(
@@ -49,16 +49,15 @@ class FiabiliteRappelsTest {
     }
 
     @Test
-    fun `batterie, veille Samsung ou volume à zéro, les rappels sont fragilisés`() {
+    fun `batterie, alarme en retard ou volume à zéro, les rappels sont fragilisés`() {
         assertEquals(FiabiliteRappels.FRAGILE, fiabilite(TOUT_REGLE.copy(batterieSansRestriction = false)))
         assertEquals(FiabiliteRappels.FRAGILE, fiabilite(TOUT_REGLE.copy(volumeAlarmesNul = true)))
-        assertEquals(FiabiliteRappels.FRAGILE, fiabilite(TOUT_REGLE, VeilleSamsung.A_FAIRE))
-        assertEquals(FiabiliteRappels.FRAGILE, fiabilite(TOUT_REGLE, VeilleSamsung.A_VERIFIER))
+        assertEquals(FiabiliteRappels.FRAGILE, fiabilite(TOUT_REGLE, retard = true))
     }
 
     @Test
-    fun `la veille Samsung ne compte pas sur un autre téléphone`() {
-        assertEquals(FiabiliteRappels.SURE, fiabilite(TOUT_REGLE.copy(samsung = false), VeilleSamsung.A_FAIRE))
+    fun `une alarme en retard n'accuse la mise en veille que sur un Samsung`() {
+        assertEquals(FiabiliteRappels.SURE, fiabilite(TOUT_REGLE.copy(samsung = false), retard = true))
     }
 
     @Test
@@ -86,20 +85,6 @@ class FiabiliteRappelsTest {
         assertEquals(true, alarmeEnRetard(a(13), a(13, 15), alarmesReposeesLe = a(9)))
         // l'horloge a reculé depuis ce redémarrage : il ne compte plus
         assertEquals(true, alarmeEnRetard(a(13), a(13, 15), alarmesReposeesLe = a(18)))
-    }
-
-    @Test
-    fun `une alarme en retard fait revérifier la veille Samsung cochée, pas celle qui reste à faire`() {
-        assertEquals(VeilleSamsung.A_VERIFIER, VeilleSamsung.FAIT.apresAlarmeEnRetard())
-        assertEquals(VeilleSamsung.A_VERIFIER, VeilleSamsung.A_VERIFIER.apresAlarmeEnRetard())
-        assertEquals(VeilleSamsung.A_FAIRE, VeilleSamsung.A_FAIRE.apresAlarmeEnRetard())
-    }
-
-    @Test
-    fun `« C'est fait » coche la ligne, et la décoche`() {
-        assertEquals(VeilleSamsung.FAIT, VeilleSamsung.A_FAIRE.basculer())
-        assertEquals(VeilleSamsung.FAIT, VeilleSamsung.A_VERIFIER.basculer())
-        assertEquals(VeilleSamsung.A_FAIRE, VeilleSamsung.FAIT.basculer())
     }
 
     @Test
