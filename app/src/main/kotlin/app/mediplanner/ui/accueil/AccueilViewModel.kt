@@ -376,7 +376,7 @@ class AccueilViewModel(
 
     fun plusDose(prise: PriseId) = surCarte(prise) { b -> ligne(b.prise.ligne)?.let(b::plus) ?: b }
 
-    /** « Annuler » sur une carte, puis « Garder » : rien n'est supprimé avant [enregistrerDernieresPrises]. */
+    /** « Supprimer » sur une carte, puis « Garder » : rien n'est supprimé avant [enregistrerDernieresPrises]. */
     fun basculerAnnulation(prise: PriseId) = surCarte(prise) { it.basculerAnnulation() }
 
     private fun surCarte(prise: PriseId, action: (BrouillonPriseDeclaree) -> BrouillonPriseDeclaree) =

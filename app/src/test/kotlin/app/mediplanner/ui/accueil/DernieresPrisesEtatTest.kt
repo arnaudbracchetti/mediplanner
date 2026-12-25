@@ -71,7 +71,7 @@ class DernieresPrisesEtatTest {
             carte(a(13), BrouillonPriseDeclaree.de(midi).copy(heure = a(7)), autres = listOf(huitHeures)).precision,
         )
         val annulee = feuille(a(13), BrouillonPriseDeclaree.de(huitHeures), BrouillonPriseDeclaree.de(midi).basculerAnnulation())
-        assertEquals(listOf("Prochaine prise pas avant 14h00", "sera annulée"), annulee.cartes.map { it.precision })
+        assertEquals(listOf("Prochaine prise pas avant 14h00", "sera supprimée"), annulee.cartes.map { it.precision })
     }
 
     @Test
@@ -120,7 +120,7 @@ class DernieresPrisesEtatTest {
         val reglee = BrouillonPriseDeclaree.de(doliprane).plusTot()
         val annulee = carte(a(13), reglee.basculerAnnulation())
         assertTrue(annulee.annulee)
-        assertEquals("sera annulée", annulee.precision)
+        assertEquals("sera supprimée", annulee.precision)
         assertNull(annulee.reglage)
         assertEquals(carte(a(13), reglee), carte(a(13), reglee.basculerAnnulation().basculerAnnulation()))
     }

@@ -78,8 +78,8 @@ Le ticket #103 est fermé depuis le 25 décembre 2026, avec ces tests encore à 
   Attendu : « Prochaine prise pas avant... » suit l'heure. Une fois enregistré, le rond et la zone hachurée se déplacent et le stock suit la nouvelle dose.
 - [ ] **16. Deux prises proches.** Noter une seconde prise moins de 2 h après la première, malgré « Maintiens quand même », puis toucher chaque rond.
   Attendu : les deux ronds sont côte à côte, leurs heures se lisent, chacun ouvre sa propre prise, et seule la seconde a une zone hachurée. Leurs zones tactiles se chevauchent un peu : c'est ce qu'on vérifie.
-- [ ] **17. Annuler.** Toucher chaque rond, puis « Annuler » et « Enregistrer ».
-  Attendu : la carte dit « sera annulée », et rien ne change avant « Enregistrer ». Ensuite le rond et sa zone disparaissent et les unités reviennent dans le stock.
+- [ ] **17. Supprimer.** Toucher chaque rond, puis « Supprimer » et « Enregistrer ».
+  Attendu : la carte dit « sera supprimée », et rien ne change avant « Enregistrer ». Ensuite le rond et sa zone disparaissent et les unités reviennent dans le stock.
 - [ ] **18. Remettre une prise à la veille.** Juste après minuit, noter une prise, toucher la rangée du médicament dans la frise et reculer l'heure avant minuit.
   Attendu : de minuit à 6h, une rangée « encore... » remplace la piste. « hier » s'écrit au-dessus de l'heure, et une fois enregistrée la prise est sur la piste d'hier, sans zone hachurée, par le lien « Hier ». La rangée d'aujourd'hui compte le délai depuis la nouvelle heure. À partir de 6h, la piste revient.
 - [ ] **19. Plusieurs médicaments.** Avec au moins deux prescriptions « si besoin » actives, en noter une, regarder la frise, puis toucher les rangées n'importe où.

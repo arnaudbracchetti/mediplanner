@@ -179,7 +179,7 @@ class AccueilGestesTest {
         }
         val boutons = listOf(
             "5 minutes plus tôt, Doliprane 1000 mg", "5 minutes plus tard, Doliprane 1000 mg", "Moins de Doliprane 1000 mg", "Plus de Doliprane 1000 mg",
-            "Annuler la prise de Doliprane 1000 mg", "Garder la prise de Spasfon 80 mg",
+            "Supprimer la prise de Doliprane 1000 mg", "Garder la prise de Spasfon 80 mg",
         )
         for (nom in boutons) {
             compose.onNodeWithContentDescription(nom).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()

@@ -72,7 +72,7 @@ data class BrouillonPriseDeclaree(
     fun plus(ligne: LigneOrdonnance) = copy(dose = ligne.unite.plusUnPas(dose))
     fun moins(ligne: LigneOrdonnance) = copy(dose = ligne.unite.moinsUnPas(dose))
 
-    /** « Annuler », puis « Garder ». */
+    /** « Supprimer », puis « Garder ». */
     fun basculerAnnulation() = copy(annulee = !annulee)
 
     companion object {

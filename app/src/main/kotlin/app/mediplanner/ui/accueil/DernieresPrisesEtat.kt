@@ -20,8 +20,8 @@ data class DernieresPrisesEtat(val titre: String, val cartes: List<CartePrise>, 
 
 /**
  * La carte d'une [prise] : son médicament et le dessin de sa dose ([tuile]). [precision], sous le nom : « Prochaine prise pas
- * avant 17h40 », « sera annulée » ou « hier 11h40, ne se modifie plus » ; null quand la prescription n'a pas de délai.
- * [annulee] : le nom est barré, et « Garder » remplace « Annuler ». [figee] : ni l'un ni l'autre. [reglage] : null pour une
+ * avant 17h40 », « sera supprimée » ou « hier 11h40, ne se modifie plus » ; null quand la prescription n'a pas de délai.
+ * [annulee] : le nom est barré, et « Garder » remplace « Supprimer ». [figee] : ni l'un ni l'autre. [reglage] : null pour une
  * prise annulée ou figée.
  */
 data class CartePrise(
@@ -84,7 +84,7 @@ private fun carte(b: BrouillonPriseDeclaree, ligne: LigneOrdonnance?, produit: P
         tuile = tuile(b.prise.ligne, ligne, dose, cochee = true, produit),
         precision = when {
             figee -> "${jourEtHeure(b.prise.heureReelle, maintenant.date)}, ne se modifie plus"
-            b.annulee -> "sera annulée"
+            b.annulee -> "sera supprimée"
             else -> prochaine
         },
         annulee = b.annulee && !figee,

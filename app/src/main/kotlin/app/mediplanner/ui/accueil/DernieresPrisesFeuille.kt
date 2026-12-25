@@ -35,7 +35,7 @@ import app.mediplanner.ui.theme.Ombre
 import app.mediplanner.ui.theme.Typo
 import app.mediplanner.ui.theme.encre
 
-/** Les gestes de la feuille « Dernières prises » ; [onBasculerAnnulation] : « Annuler », puis « Garder ». */
+/** Les gestes de la feuille « Dernières prises » ; [onBasculerAnnulation] : « Supprimer », puis « Garder ». */
 class GestesDernieresPrises(
     val onPlusTot: (PriseId) -> Unit,
     val onPlusTard: (PriseId) -> Unit,
@@ -90,10 +90,10 @@ private fun Carte(c: CartePrise, gestes: GestesDernieresPrises, graine: Int) {
             }
             if (!c.figee) {
                 BoutonLien(
-                    if (c.annulee) "Garder" else "Annuler",
+                    if (c.annulee) "Garder" else "Supprimer",
                     { gestes.onBasculerAnnulation(c.prise) },
                     Modifier.widthIn(min = 48.dp),
-                    description = if (c.annulee) "Garder la prise de $nom" else "Annuler la prise de $nom",
+                    description = if (c.annulee) "Garder la prise de $nom" else "Supprimer la prise de $nom",
                     style = if (c.annulee) Typo.label else Typo.label.copy(color = Couleurs.RougeTexte),
                 )
             }
