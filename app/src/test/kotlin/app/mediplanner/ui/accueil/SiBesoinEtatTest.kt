@@ -149,6 +149,10 @@ class SiBesoinEtatTest {
         assertNull(s.doses.single().derniere)
         assertTrue(s.annulable)
 
+        val laVeille = feuille(BrouillonPriseDeclaree.de(prise).copy(heure = LocalDateTime(2026, 12, 21, 0, 0)), a(17)).saisie!!
+        assertEquals("Pris lundi 21 à" to "pas avant la veille", laVeille.libelleHeure to laVeille.precisionHeure)
+        assertFalse(laVeille.peutPlusTot)
+
         val figee = feuille(BrouillonPriseDeclaree.de(prise), LocalDateTime(LocalDate(2026, 12, 23), a(16, 40).time))
         assertEquals("Si besoin, hier", figee.titre)
         assertEquals("effectuée à 16h40", figee.etat)

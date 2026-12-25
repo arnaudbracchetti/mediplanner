@@ -4,6 +4,7 @@ import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 
 /**
@@ -22,8 +23,11 @@ data class PriseDeclaree(val id: PriseId, val heureReelle: LocalDateTime, val pr
 
     fun estModifiable(maintenant: LocalDateTime): Boolean = maintenant < modifiableJusqua
 
-    /** L'heure la plus ancienne qu'on puisse régler dans « Modifier » : le début du jour de la prise, comme [Prise.heureReelleMin]. */
-    val heureReelleMin: LocalDateTime get() = LocalDateTime(date, LocalTime(0, 0))
+    /**
+     * L'heure la plus ancienne qu'on puisse régler dans « Modifier » : le début de la veille. Sans moment, rien ne rattache la
+     * prise à son jour : prise à 23h50 et notée à 0h10, elle se remet au soir d'avant.
+     */
+    val heureReelleMin: LocalDateTime get() = LocalDateTime(date.minus(DatePeriod(days = 1)), LocalTime(0, 0))
 }
 
 /**

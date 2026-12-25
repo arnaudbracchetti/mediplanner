@@ -118,7 +118,10 @@ private fun libelleHeure(brouillon: BrouillonDeModification, jourDeLaPrise: Loca
 
 private fun precisionHeure(brouillon: BrouillonDeModification, maintenant: LocalDateTime, sinon: String) = when {
     !brouillon.peutPlusTard(maintenant) -> "pas après maintenant"
-    !brouillon.peutPlusTot -> "pas avant ce jour-là"
+    !brouillon.peutPlusTot -> when (brouillon) {
+        is BrouillonPrise -> "pas avant ce jour-là"
+        is BrouillonPriseDeclaree -> "pas avant la veille"
+    }
     else -> sinon
 }
 

@@ -155,16 +155,28 @@ class PriseSiBesoinTest {
     }
 
     @Test
-    fun `l'heure va du début du jour de la prise à maintenant, et aucune prescription ne se retire`() {
+    fun `l'heure va du début de la veille de la prise à maintenant, et aucune prescription ne se retire`() {
         val b = BancSiBesoin()
         val id = b.declarer(mardi(14), DOLIPRANE.id to un, SPASFON.id to deux).id
         val doses = arrayOf(DOLIPRANE.id to un, SPASFON.id to deux)
         assertFailsWith<IllegalStateException> { b.modifier(id, mardi(15, 1), mardi(15), *doses) }
-        assertFailsWith<IllegalStateException> { b.modifier(id, LocalDateTime(2026, 12, 21, 23, 59), mardi(15), *doses) }
+        assertFailsWith<IllegalStateException> { b.modifier(id, LocalDateTime(2026, 12, 20, 23, 59), mardi(15), *doses) }
         assertFailsWith<IllegalStateException> { b.modifier(id, mardi(14), mardi(15), DOLIPRANE.id to un) }
         assertFailsWith<IllegalStateException> { b.modifier(id, mardi(14), mardi(15), DOLIPRANE.id to un, SPASFON.id to Quantite.ZERO) }
         b.modifier(id, mardi(0), mardi(15), *doses)
         assertEquals(mardi(0), b.prises.declaree(id)!!.heureReelle)
+    }
+
+    @Test
+    fun `prise à 23h50 et notée à 0h10, elle se remet à la veille au soir`() {
+        val b = BancSiBesoin()
+        val id = b.declarer(mercredi(0, 10), DOLIPRANE.id to un).id
+        val quatrePas = (1..4).fold(BrouillonPriseDeclaree.de(b.prises.declaree(id)!!)) { brouillon, _ -> brouillon.plusTot() }
+        assertEquals(mardi(23, 50), quatrePas.heure)
+        b.modifier(id, quatrePas.heure, mercredi(0, 12), DOLIPRANE.id to un)
+        assertEquals(listOf(id), b.prises.declareesLe(MARDI).map { it.id })
+        assertEquals(Quantite.unites(7), b.restantes)
+        assertTrue(b.prises.declaree(id)!!.estModifiable(mercredi(23, 49)))
     }
 
     @Test
@@ -264,6 +276,7 @@ class BrouillonSiBesoinTest {
         assertEquals(mardi(14, 10), b.plusTard(mardi(14, 10)).heure)
         assertEquals(mapOf(DOLIPRANE.id to Quantite.parse("1,5")), b.plus(DOLIPRANE).doses)
         assertEquals(mapOf(DOLIPRANE.id to Quantite.DEMI), b.moins(DOLIPRANE).moins(DOLIPRANE).doses)
-        assertFalse(b.copy(heure = mardi(0)).peutPlusTot)
+        assertTrue(b.copy(heure = mardi(0)).peutPlusTot)
+        assertFalse(b.copy(heure = LocalDateTime(2026, 12, 21, 0, 0)).peutPlusTot)
     }
 }
