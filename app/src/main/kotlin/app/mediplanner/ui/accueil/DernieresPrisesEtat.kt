@@ -67,7 +67,7 @@ fun dernieresPrisesEtat(
             // ce que dira l'accueil après « Enregistrer » : le délai de l'ordonnance en cours, même si la prise date d'avant un
             // renouvellement, depuis la plus récente du médicament, qui peut être une autre prise
             val fin = lignes[ordonnances.repriseDe(b.prise.ligne)]?.let { corrigees.situation(it, ordonnances).fin }
-            val prochaine = fin?.let { "Prochaine prise pas avant ${jourEtHeure(it, maintenant.date)}" }
+            val prochaine = fin?.let { "Prochaine prise ${pasAvant(jourEtHeure(it, maintenant.date))}" }
             val ligne = lignes[b.prise.ligne]
             carte(b, ligne, ligne?.let { produits(b.prise.id, it) }, prochaine, maintenant)
         },

@@ -32,6 +32,7 @@ import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.ui.composants.DUREE_APPUI_MS
+import app.mediplanner.ui.composants.GestesPetitesPastilles
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.datetime.LocalDateTime
@@ -96,7 +97,7 @@ class AccueilGestesTest {
         AccueilEcran(
             ExemplePrises.etat(prises.copy(declarees = prises.declarees + doliprane1140.declarees), ExemplePrises.a(13), jourFrise = jourFrise, ordonnances = ordonnances),
             null, { basculees += it }, { notees++ }, {}, { modifiees += it }, { choisies += it }, { jours++ }, {}, {}, {},
-            onNoterSiBesoin = { notes += it }, onSiBesoin = { details += it },
+            gestesPetitesPastilles = GestesPetitesPastilles({ notes += it }, { details += it }),
         )
     }
     private var jours = 0

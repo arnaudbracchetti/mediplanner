@@ -22,9 +22,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -35,7 +35,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
 import app.mediplanner.R
 import app.mediplanner.ui.accueil.EtatPastille
 import app.mediplanner.ui.accueil.Humeur
@@ -113,19 +112,7 @@ fun Pastille(
             Canvas(Modifier.fillMaxSize()) {
                 // anneau : cercle de rayon 112, dans une grille de 236 (maquette)
                 val echelle = size.minDimension / 236f
-                val epaisseur = epaisseurJauge * echelle
-                val rayon = 112f * echelle
-                if (progres.value > 0f) {
-                    drawArc(
-                        color = couleurAnneau,
-                        startAngle = -90f,
-                        sweepAngle = 360f * progres.value,
-                        useCenter = false,
-                        topLeft = Offset(center.x - rayon, center.y - rayon),
-                        size = Size(rayon * 2, rayon * 2),
-                        style = Stroke(epaisseur, cap = StrokeCap.Round),
-                    )
-                }
+                tracerAnneau(couleurAnneau, progres.value, rayon = 112f * echelle, epaisseur = epaisseurJauge * echelle, StrokeCap.Round)
             }
             Image(
                 painterResource(mascotte),
@@ -145,14 +132,16 @@ fun Pastille(
                     },
             )
         }
-        Texte(libelle, Typo.label.copy(fontWeight = FontWeight(750), textAlign = TextAlign.Center), Modifier.deborder(debordLibelle))
+        Texte(libelle, Typo.label.copy(fontWeight = FontWeight(750), textAlign = TextAlign.Center), Modifier.deborder(horizontal = debordLibelle))
     }
 }
 
-/** Laisse au contenu [debord] de plus de chaque côté, sans que ce qui l'entoure le voie. */
-private fun Modifier.deborder(debord: Dp) = layout { mesurable, contraintes ->
-    val d = debord.roundToPx()
-    val contenu = mesurable.measure(contraintes.offset(horizontal = 2 * d))
-    val largeur = (contenu.width - 2 * d).coerceAtLeast(0)
-    layout(largeur, contenu.height) { contenu.place((largeur - contenu.width) / 2, 0) }
+/** L'anneau d'une pastille : la [part] du tour, depuis le haut, dans le sens des aiguilles d'une montre. */
+internal fun DrawScope.tracerAnneau(couleur: Color, part: Float, rayon: Float, epaisseur: Float, bout: StrokeCap) {
+    if (part <= 0f) return
+    drawArc(
+        couleur, startAngle = -90f, sweepAngle = 360f * part, useCenter = false,
+        topLeft = Offset(center.x - rayon, center.y - rayon), size = Size(rayon * 2, rayon * 2),
+        style = Stroke(epaisseur, cap = bout),
+    )
 }

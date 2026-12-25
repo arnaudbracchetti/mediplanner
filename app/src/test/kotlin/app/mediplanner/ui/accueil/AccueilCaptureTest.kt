@@ -403,4 +403,15 @@ class AccueilCaptureTest {
         "accueil-53-si-besoin-texte-agrandi", 3, ExemplePrises.declaree("d", ExemplePrises.a(18)), ibuprofene("i", ExemplePrises.a(15)),
         a = ExemplePrises.a(20), prises = ExemplePrises.matinNote, texte = 1.5f,
     )
+
+    /** Des noms trop longs pour leur colonne : ils se resserrent en lettres plus étroites, entiers. */
+    @Test
+    fun siBesoinNomsLongs() = capture("accueil-54-si-besoin-noms-longs") {
+        val e = ExemplePrises.etat(ExemplePrises.avecHier.copy(declarees = listOf(doliprane1140, ibuprofene0900)), a1300, ordonnances = ExemplePrises.avecDelais())!!
+        Ecran(e.copy(petitesPastilles = e.petitesPastilles.zip(listOf("Paracétamol", "Métoclopramide", "Phloroglucinol")) { p, nom -> p.copy(nom = nom) }))
+    }
+
+    /** À 115 %, le plus grand texte où elles restent à côté de la grande : deux délais côte à côte ne se touchent pas. */
+    @Test
+    fun siBesoinTexte115() = petites("accueil-55-si-besoin-texte-115", 3, doliprane1140, ibuprofene0900, texte = 1.15f)
 }

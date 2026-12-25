@@ -122,8 +122,11 @@ internal fun delaiEnMots(s: SituationSiBesoin, maintenant: LocalDateTime): Strin
     val delai = s.delai ?: return "pas de délai saisi"
     val fin = s.fin ?: return "jamais prise"
     if (!s.delaiEnCours(maintenant)) return "${duree(delai.heures * 60, espace = true)} ${if (delai.heures == 1) "passée" else "passées"}"
-    return "pas avant ${jourEtHeure(fin, maintenant.date)}"
+    return pasAvant(jourEtHeure(fin, maintenant.date))
 }
+
+/** « pas avant 17h40 » : le délai court encore. [separateur] : un retour à la ligne quand la place manque. */
+internal fun pasAvant(heure: String, separateur: String = " ") = "pas avant$separateur$heure"
 
 private fun ligneDeTemps(s: SituationSiBesoin, cochee: Boolean, maintenant: LocalDateTime): LigneDeTempsEtat {
     fun place(t: LocalDateTime) = AxeSiBesoin.place(minutesEntre(maintenant, t))

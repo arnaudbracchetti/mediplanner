@@ -38,7 +38,7 @@ import app.mediplanner.ui.composants.FeuilleDuBas
 import app.mediplanner.ui.composants.LigneDeTemps
 import app.mediplanner.ui.composants.Pastille
 import app.mediplanner.ui.composants.Texte
-import app.mediplanner.ui.composants.serre
+import app.mediplanner.ui.composants.deborder
 import app.mediplanner.ui.composants.tracerPointsDeSeparation
 import app.mediplanner.ui.dessins.DessinDeLaDose
 import app.mediplanner.ui.theme.Coins
@@ -70,7 +70,7 @@ fun SiBesoinFeuille(etat: SiBesoinEtat, gestes: GestesSiBesoin) {
         gestes.onFermer,
         // le lien garde sa zone tactile de 48 dp sans agrandir la feuille : trois médicaments tiennent sans défiler
         apresTitre = if (etat.dernieres.isEmpty()) null else {
-            { BoutonLien("Corriger une prise", { gestes.onCorriger(etat.dernieres) }, Modifier.serre(12.dp), style = Typo.label) }
+            { BoutonLien("Corriger une prise", { gestes.onCorriger(etat.dernieres) }, Modifier.deborder(vertical = 12.dp), style = Typo.label) }
         },
     ) {
         Column(

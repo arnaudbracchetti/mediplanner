@@ -12,10 +12,26 @@ import app.mediplanner.R
 private fun variable(res: Int, poids: Int) =
     Font(res, FontWeight(poids), variationSettings = FontVariation.Settings(FontVariation.weight(poids)))
 
+/** [LARGEURS] : de la lettre normale à la plus étroite que la police sache dessiner. */
+private val LARGEURS = listOf(100f, 85f, 75f)
+
 private val POIDS = listOf(300, 500, 600, 650, 700, 750, 800)
 
 /** Grotesque qui structure l'écran. */
 val Bricolage = FontFamily(POIDS.map { variable(R.font.bricolage_grotesque, it) })
+
+/**
+ * La même en 750, de plus en plus étroite : un nom trop long pour sa petite pastille se resserre, parce que 12 sp est déjà le
+ * minimum.
+ */
+val BricolageResserree = LARGEURS.map { largeur ->
+    FontFamily(
+        Font(
+            R.font.bricolage_grotesque, FontWeight(750),
+            variationSettings = FontVariation.Settings(FontVariation.weight(750), FontVariation.width(largeur)),
+        ),
+    )
+}
 
 /** Écriture au feutre : heures, quantités, consignes. Jamais pour un titre ni un bouton. */
 val Shantell = FontFamily(POIDS.map { variable(R.font.shantell_sans, it) })

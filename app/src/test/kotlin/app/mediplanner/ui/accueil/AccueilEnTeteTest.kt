@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -14,9 +15,13 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -26,15 +31,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
 import app.mediplanner.ui.composants.BarreNavigation
+import app.mediplanner.ui.composants.GestesPetitesPastilles
 import app.mediplanner.ui.composants.Onglet
 import app.mediplanner.ui.theme.Couleurs
 import kotlin.test.assertEquals
@@ -84,12 +92,14 @@ class AccueilEnTeteTest {
     private var etat: AccueilEtat by mutableStateOf(enRetard)
     private var texte: Float by mutableStateOf(1f)
     private val choisies = mutableListOf<PriseId>()
+    private val details = mutableListOf<LigneId>()
+    private var jours = 0
 
     private fun afficher(e: AccueilEtat = enRetard) {
         etat = e
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, texte)) {
-                AccueilEcran(etat, null, {}, {}, {}, {}, { choisies += it }, {}, {}, {}, {})
+                AccueilEcran(etat, null, {}, {}, {}, {}, { choisies += it }, { jours++ }, {}, {}, {}, gestesPetitesPastilles = GestesPetitesPastilles({}, { details += it }))
             }
         }
     }
@@ -208,13 +218,30 @@ class AccueilEnTeteTest {
         fun SemanticsNode.textes(): List<String> =
             config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + children.flatMap { it.textes() }
         afficher()
-        for (e in listOf(enRetard, soirEnAvance, coucherEnAvance, notee)) {
+        for (e in listOf(enRetard, soirEnAvance, coucherEnAvance, notee, avecPetites(3, a1300), avecPetites(3, a1300, prises = priseNotee))) {
             passer(e)
             val p = e.prise!!
-            val textes = compose.onRoot(useUnmergedTree = true).fetchSemanticsNode().textes()
-            val debut = textes.indexOf(p.moment)
-            assertEquals(listOf(p.moment, p.heure, p.etiquette.mots), textes.subList(debut, debut + 3))
+            // l'arbre fusionné est celui que les lecteurs d'écran parcourent
+            for (fusionne in listOf(false, true)) {
+                val textes = compose.onRoot(useUnmergedTree = !fusionne).fetchSemanticsNode().textes()
+                val debut = textes.indexOf(p.moment)
+                assertEquals(listOf(p.moment, p.heure, p.etiquette.mots), textes.subList(debut, debut + 3), "fusionné : $fusionne")
+            }
             assertTrue(isHeading().matches(moment().fetchSemanticsNode()), "le moment est un titre")
+        }
+    }
+
+    @Test
+    fun `une fois notée, la prise est un seul bouton, qui dit le moment, l'heure puis l'écart, et pas les petites pastilles`() {
+        afficher(avecPetites(3, a1300, prises = priseNotee))
+        val p = etat.prise!!
+        val bouton = compose.onNode(hasText(p.moment) and hasText(p.etiquette.mots) and hasClickAction()).fetchSemanticsNode()
+        assertEquals(listOf(p.moment, p.heure, p.etiquette.mots), bouton.config[SemanticsProperties.Text].take(3).map { it.text })
+        assertEquals("modifier", bouton.config[SemanticsActions.OnClick].label)
+        val dits = bouton.config[SemanticsProperties.Text].map { it.text } + bouton.config[SemanticsProperties.ContentDescription]
+        for (petite in etat.petitesPastilles) {
+            assertTrue(dits.none { petite.nom in it }, "$dits")
+            compose.onNodeWithContentDescription(petite.description).assertHasClickAction()
         }
     }
 
@@ -244,6 +271,12 @@ class AccueilEnTeteTest {
         avecPetites(n, ExemplePrises.a(19, 40), decochees = mapOf(soir to setOf(ExemplePrises.METFORMINE))),
     )
 
+    /** Plus rien à prendre, « Hier » au bout de la phrase ; puis aucune prise planifiée. */
+    private fun sansPrise(n: Int, attente: Boolean = true) = listOf(
+        avecPetites(n, ExemplePrises.a(22), attente, prises = ExemplePrises.plusRienAPrendre),
+        avecPetites(n, a1300, attente, prises = Prises()),
+    )
+
     private fun petite(p: PetitePastille) = compose.onNodeWithContentDescription(p.description, useUnmergedTree = true)
 
     @Test
@@ -264,19 +297,95 @@ class AccueilEnTeteTest {
     fun `les libellés de deux petites pastilles voisines ne se touchent pas, ni celui de la grande, même quand tous les délais courent`() {
         afficher()
         // le Spasfon n'a pas de délai : la plus à droite est une pastille en attente quand on l'échange avec l'Ibuprofène
-        for (base in situations(3)) for (ordre in listOf(listOf(0, 1, 2), listOf(0, 2, 1))) {
-            passer(base.copy(petitesPastilles = ordre.map(base.petitesPastilles::get)))
+        for (taille in listOf(1f, 1.1f, 1.15f, 1.3f, 1.5f)) for (base in situations(3) + sansPrise(3)) for (ordre in listOf(listOf(0, 1, 2), listOf(0, 2, 1))) {
+            passer(base.copy(petitesPastilles = ordre.map(base.petitesPastilles::get)), taille)
+            val cas = "$taille ${base.prise?.moment} ${base.prise?.libellePastille}"
             val textes = etat.petitesPastilles.map { p ->
-                listOfNotNull(p.nom, p.attente?.let { "pas avant\n${it.heure}" }).map { t ->
-                    val x = petite(p).cadre()
-                    compose.onAllNodesWithText(t, useUnmergedTree = true).let { n -> List(n.fetchSemanticsNodes().size) { n[it].cadre() } }.single { it.left >= x.left - 1.dp && it.right <= x.right + 1.dp }
+                listOfNotNull(p.nom to 1, p.attente?.let { "pas avant\n${it.heure}" to 2 }).map { (t, lignes) ->
+                    // deux délais peuvent finir à la même heure : celui de cette pastille est sous son milieu
+                    val milieu = petite(p).cadre().let { (it.left + it.right) / 2 }
+                    val noeuds = compose.onAllNodesWithText(t, useUnmergedTree = true)
+                    val n = List(noeuds.fetchSemanticsNodes().size, noeuds::get).single { it.cadre().run { left <= milieu && milieu <= right } }
+                    assertEquals(lignes, n.miseEnPage().lineCount, "$cas : « $t »")
+                    n.cadre()
                 }
             }
-            for ((a, b) in textes.zipWithNext()) assertTrue(a.maxOf { it.right } + 2.dp <= b.minOf { it.left }, "$a et $b se touchent")
-            val libelle = compose.onAllNodesWithText(base.prise!!.libellePastille, useUnmergedTree = true).onFirst().cadre()
-            for (t in textes.last()) assertTrue(t.right + 2.dp <= libelle.left || t.bottom <= libelle.top, "${t.right} touche « ${base.prise.libellePastille} », ${libelle.left}")
+            for ((a, b) in textes.zipWithNext()) assertTrue(a.maxOf { it.right } + 2.dp <= b.minOf { it.left }, "$cas : $a et $b se touchent")
+            assertTrue(textes.first().all { it.left >= 0.dp } && textes.last().all { it.right <= 360.dp }, "$cas : hors de l'écran")
+            val noeudLibelle = compose.onAllNodesWithText(base.prise?.libellePastille ?: continue, useUnmergedTree = true).onFirst()
+            val libelle = noeudLibelle.cadre()
+            // sur deux lignes, le texte ne va pas jusqu'aux bords de son cadre
+            val gauche = libelle.left + noeudLibelle.miseEnPage().let { page -> with(page.layoutInput.density) { (0 until page.lineCount).minOf(page::getLineLeft).toDp() } }
+            for (t in textes.last()) assertTrue(t.right + 2.dp <= gauche || t.bottom <= libelle.top || t.top >= libelle.bottom, "$cas : ${t.right} touche le libellé, $gauche")
             assertTrue(libelle.right <= 360.dp)
-            for (p in etat.petitesPastilles) assertEquals(1, noeud(p.nom).miseEnPage().lineCount)
+        }
+    }
+
+    /** Les plus longs noms d'un seul mot, parmi les dénominations courantes. */
+    @Test
+    fun `un nom courant d'un seul mot reste entier sous sa petite pastille`() {
+        afficher()
+        for (taille in listOf(1f, 1.15f)) for (nom in listOf(
+            "Paracétamol", "Ibuprofène", "Kétoprofène", "Dompéridone", "Pantoprazole", "Racécadotril", "Prednisolone", "Acétylleucine",
+            "Phloroglucinol", "Métoclopramide", "Chlorphénamine",
+        )) {
+            // avec un texte agrandi, 14 lettres ne tiennent plus, même au plus étroit : elles finissent par « … »
+            if (taille > 1f && nom.length == 14 && nom != "Phloroglucinol") continue
+            val base = avecPetites(3, a1300)
+            passer(base.copy(petitesPastilles = base.petitesPastilles.map { it.copy(nom = nom, description = "$nom ${it.nom}") }), taille)
+            for (n in noeuds(nom)) {
+                val page = n.miseEnPage()
+                assertTrue(page.lineCount == 1 && !page.isLineEllipsized(0) && !page.didOverflowHeight, "$taille : $nom est coupé")
+            }
+            for ((a, b) in noeuds(nom).map { it.cadre() }.zipWithNext()) assertTrue(a.right + 2.dp <= b.left, "$taille : deux $nom se touchent")
+        }
+    }
+
+    private fun noeuds(texte: String) = compose.onAllNodesWithText(texte, useUnmergedTree = true).let { n -> List(n.fetchSemanticsNodes().size, n::get) }
+
+    private fun DpRect.ecart(b: DpRect): Dp = maxOf(b.left - right, left - b.right, maxOf(b.top - bottom, top - b.bottom))
+
+    /** Les liens « puis » et « Hier », s'ils sont là, et chaque petite pastille. */
+    private fun cibles() = etat.petitesPastilles.map { compose.onNodeWithContentDescription(it.description) } +
+        listOfNotNull(
+            etat.prise?.puis?.let { compose.onNodeWithContentDescription("puis ${it.texte}, afficher") },
+            etat.frise.precedent?.let { compose.onNodeWithText(it) },
+        )
+
+    @Test
+    fun `les petites pastilles et les liens font 48 dp au moins, à 8 dp les uns des autres`() {
+        afficher()
+        for (taille in listOf(1f, 1.15f, 1.3f, 2f)) for (n in 1..5) for (attente in listOf(true, false)) {
+            val puis = avecPetites(n, ExemplePrises.a(20, 30), attente, choisie = coucher)
+            for (e in listOf(avecPetites(n, a1300, attente), puis, puis.copy(prise = puis.prise!!.copy(avantLHeure = false))) + sansPrise(n, attente)) {
+                passer(e, taille)
+                val cadres = cibles().map { it.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).cadre() }
+                for ((i, a) in cadres.withIndex()) for (b in cadres.drop(i + 1)) assertTrue(a.ecart(b) >= 7.5.dp, "$taille, $n, ${e.prise?.moment} : $a et $b sont à ${a.ecart(b)}")
+            }
+        }
+    }
+
+    @Test
+    fun `de vrais touchers aux bords de « puis », de « Hier » et des petites pastilles atteignent leur cible`() {
+        afficher()
+        fun bords(n: SemanticsNodeInteraction) = n.performTouchInput {
+            for (y in listOf(top + 2f, centerY, bottom - 2f)) for (x in listOf(left + 2f, centerX, right - 2f)) click(Offset(x, y))
+        }
+        val puis = avecPetites(3, ExemplePrises.a(20, 30), choisie = coucher)
+        for (e in listOf(puis, puis.copy(prise = puis.prise!!.copy(avantLHeure = false))) + sansPrise(3)) {
+            passer(e)
+            choisies.clear(); details.clear(); jours = 0
+            e.prise?.puis?.let {
+                bords(compose.onNodeWithContentDescription("puis ${it.texte}, afficher"))
+                assertEquals(List(9) { _ -> it.prise }, choisies)
+            }
+            if (e.frise.precedent != null) {
+                bords(compose.onNodeWithText("Hier"))
+                assertEquals(9, jours)
+            }
+            assertEquals(emptyList(), details)
+            for (p in e.petitesPastilles) bords(petite(p))
+            assertEquals(e.petitesPastilles.flatMap { p -> List(9) { p.tuile.id } }, details)
         }
     }
 
@@ -299,34 +408,45 @@ class AccueilEnTeteTest {
         assertEquals(c[0].left to c[1].left, c[3].left to c[4].left)
     }
 
-    /** Où commençait « Mes ordonnances » avant les petites pastilles (4f4a076), pour un, deux et trois médicaments. */
+    /**
+     * Où commençait « Mes ordonnances » avant les petites pastilles (4f4a076), de un à cinq médicaments, et de combien on
+     * dépasse encore (0 : pas plus haut qu'avant). Tous les délais courent, le cas le plus haut. Les dépassements connus sont
+     * dits dans DESIGN.md : ils ne doivent pas grandir.
+     */
     @Test
-    fun `avec un à trois médicaments « si besoin », l'écran n'est pas plus haut qu'avant les petites pastilles`() {
-        val avant = listOf(
-            // midi en retard
-            listOf(611.5.dp, 627.5.dp, 649.5.dp),
-            // le soir en avance
-            listOf(446.5.dp, 462.5.dp, 484.5.dp),
-            // le coucher en avance, avec puis
-            listOf(446.5.dp, 462.5.dp, 484.5.dp),
-            // midi noté
-            listOf(626.dp, 642.dp, 664.dp),
-            // le soir à sauter
-            listOf(446.5.dp, 462.5.dp, 484.5.dp),
-            // plus rien à prendre
-            listOf(292.5.dp, 308.5.dp, 330.5.dp),
-            // aucune prise planifiée
-            listOf(189.5.dp, 240.5.dp, 262.5.dp),
+    fun `avec un à trois médicaments « si besoin », l'écran n'est pas plus haut qu'avant, et au-delà il ne dépasse pas plus que prévu`() {
+        class Cas(val nom: String, val avant: List<Double>, val depasse: List<Double>, val etat: (Int) -> AccueilEtat)
+        val rien = listOf(0.0, 0.0, 0.0, 0.0, 0.0)
+        val soiree = ExemplePrises.a(21, 40)
+        val coucherDuMardi = ExemplePrises.avecHier.du(ExemplePrises.MARDI).single { it.moment == Moment.COUCHER }.id
+        val hier = JourFrise(ExemplePrises.LUNDI, ExemplePrises.MARDI)
+        val cas = listOf(
+            Cas("midi en retard", listOf(611.5, 627.5, 649.5, 671.5, 693.5), rien) { situations(it)[0] },
+            Cas("soir en avance", listOf(446.5, 462.5, 484.5, 506.5, 528.5), listOf(0.0, 0.0, 0.0, 0.0, 1.5)) { situations(it)[1] },
+            Cas("coucher en avance, avec puis", listOf(446.5, 462.5, 484.5, 506.5, 528.5), listOf(0.0, 0.0, 0.0, 13.0, 21.0)) { situations(it)[2] },
+            Cas("midi noté", listOf(626.0, 642.0, 664.0, 686.0, 708.0), rien) { situations(it)[3] },
+            Cas("soir à sauter", listOf(446.5, 462.5, 484.5, 506.5, 528.5), rien) { situations(it)[4] },
+            Cas("soir en retard, avec puis", listOf(446.5, 462.5, 484.5, 506.5, 528.5), listOf(0.0, 0.0, 0.0, 0.0, 5.0)) {
+                avecPetites(it, soiree, prises = ExemplePrises.soireeRapprochee)
+            },
+            Cas("plus rien à prendre", listOf(292.5, 308.5, 330.5, 352.5, 374.5), listOf(0.0, 0.0, 0.0, 8.0, 16.0)) { sansPrise(it)[0] },
+            Cas("aucune prise planifiée", listOf(189.5, 240.5, 262.5, 284.5, 306.5), listOf(0.0, 0.0, 0.0, 8.0, 16.0)) { sansPrise(it)[1] },
+            // un jour passé, la frise garde sa piste : la hauteur des petites pastilles s'y ajoute
+            Cas("frise d'hier, midi", List(5) { 607.5 }, listOf(0.0, 0.0, 0.0, 61.5, 91.5)) {
+                avecPetites(it, a1300, prises = ExemplePrises.avecHier, jourFrise = hier)
+            },
+            Cas("frise d'hier, coucher en avance avec puis", List(5) { 442.5 }, listOf(0.0, 39.0, 39.0, 105.0, 135.0)) {
+                avecPetites(it, ExemplePrises.a(20, 50), prises = ExemplePrises.avecHier, choisie = coucherDuMardi, jourFrise = hier)
+            },
+            Cas("frise d'hier, plus rien à prendre", List(5) { 288.5 }, listOf(0.0, 34.0, 34.0, 100.0, 130.0)) {
+                avecPetites(it, ExemplePrises.a(22), prises = ExemplePrises.plusRienAPrendre, jourFrise = hier)
+            },
         )
         afficher()
-        for (n in 1..3) {
-            val rien = avecPetites(n, ExemplePrises.a(22), prises = ExemplePrises.plusRienAPrendre)
-            val aucune = avecPetites(n, a1300, prises = Prises())
-            for ((i, e) in (situations(n) + rien + aucune).withIndex()) {
-                passer(e)
-                val haut = compose.onNodeWithText("Mes ordonnances").cadre().top
-                assertTrue(haut <= avant[i][n - 1], "$n, ${e.prise?.moment} ${e.prise?.libellePastille} : $haut, ${avant[i][n - 1]} avant")
-            }
+        for (c in cas) for (n in 1..5) {
+            passer(c.etat(n))
+            val depasse = compose.onNodeWithText("Mes ordonnances").cadre().top - c.avant[n - 1].dp
+            assertTrue(depasse <= c.depasse[n - 1].dp, "${c.nom}, $n : dépasse de $depasse, ${c.depasse[n - 1]} connus")
         }
     }
 

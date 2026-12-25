@@ -276,7 +276,7 @@ Dix tailles, toujours les mêmes, de 12 à 40 sp (l'heure de l'alarme plein écr
 - **Action** (700, 15 sp, 1.2) : petit bouton, lien ("Pas tout pris ?"), ligne de contexte en haut d'écran ("Sam. 12 déc.").
 - **Small** (600, 14 sp, 1.3) : texte dense dans un petit contenant. Nom de médicament dans une tuile (en 750), sélecteur de contenant, autocollant, message de confirmation.
 - **Label** (650, 13 sp, 1.25) : précision sous un nom ("pendant le repas", "20 mg · ×1").
-- **Caption** (650, 12 sp, 1.2) : libellés de la barre du bas, noms des moments dans la frise, compteur d'alerte.
+- **Caption** (650, 12 sp, 1.2) : libellés de la barre du bas, noms des moments dans la frise, compteur d'alerte, noms sous les petites pastilles (en 750). Un de ces noms, trop long pour sa colonne, se resserre : même taille, lettres plus étroites (axe de largeur de la police, 85 puis 75 %).
 
 **Shantell Sans (écrit à la main)**
 - **Hand-lg** (700, 17 sp) : quantité en bout de ligne (×1, ×½, 1 sachet).
@@ -302,7 +302,7 @@ Structure d'un onglet, de haut en bas : ligne de contexte (date à gauche, résu
 
 Les listes de médicaments passent en tuiles sur deux colonnes (gap 12 dp). Un nombre impair laisse la dernière tuile sur toute la largeur. À partir de 7 ou 8 médicaments, l'écran défile, la pastille reste en haut.
 
-Cibles tactiles de 48 dp au minimum, 8 dp entre deux cibles. L'action principale fait 56 dp de haut ou plus.
+Cibles tactiles de 48 dp au minimum, 8 dp entre deux cibles. Quand la place manque, le dessin ou le texte peut déborder de sa cible, jamais l'inverse. L'action principale fait 56 dp de haut ou plus.
 
 ## Elevation & Depth
 
@@ -374,19 +374,21 @@ Tout est dessiné à main levée : contour de 2,5 dp couleur encre qui ondule l�
 - Fond encre, texte papier, action en citron, visible 5 secondes. Elle confirme une prise avec l'heure et ce qui manque ("Midi pris à 13h00, sans Ramipril", "Midi sauté"), avec "Modifier".
 
 ### En-tête de la prise
-À gauche de la pastille, le moment en Display et, à sa droite sur deux lignes, l'heure prévue puis l'écart : "Midi", "12h30", "+30 min". Le retard garde son étiquette corail, "dans 3 h 30" s'écrit à la main sans cadre, "pris à 13h00" et "sautée" gardent leur étiquette. Dessous, s'il y a lieu, "puis Coucher 21h30" (lien de 48 dp) et le cadre en pointillé "Avant l'heure, sans rappel", sur une ligne. Puis, s'il y en a, les petites pastilles "si besoin" ; "puis Coucher 21h30" se resserre alors autour de son texte, sans perdre ses 48 dp à toucher. À 360 dp de large, tout tient à côté de la pastille. Quand la place manque (texte du système agrandi), l'heure et l'écart passent sous le moment : on ne coupe jamais un texte. Les lecteurs d'écran disent le moment (titre), l'heure, puis l'écart.
+À gauche de la pastille, le moment en Display et, à sa droite sur deux lignes, l'heure prévue puis l'écart : "Midi", "12h30", "+30 min". Le retard garde son étiquette corail, "dans 3 h 30" s'écrit à la main sans cadre, "pris à 13h00" et "sautée" gardent leur étiquette. Dessous, s'il y a lieu, "puis Coucher 21h30" (lien de 48 dp) et le cadre en pointillé "Avant l'heure, sans rappel", sur une ligne. Puis, s'il y en a, les petites pastilles "si besoin" ; "puis Coucher 21h30" ne prend alors que la hauteur de son texte : ses 48 dp à toucher montent sur le moment, qui ne se touche pas, au lieu de descendre sur les petites pastilles. À 360 dp de large, tout tient à côté de la pastille. Quand la place manque (texte du système agrandi), l'heure et l'écart passent sous le moment : on ne coupe jamais un texte. Les lecteurs d'écran disent le moment (titre), l'heure, puis l'écart.
 
 ### La pastille (signature)
 Le bouton de validation d'une prise. Disque blanc irrégulier avec une mascotte, ombre grande. Un appui long de 1,1 s remplit un anneau d'encre tremblé autour du disque, puis la prise est notée : l'anneau passe en menthe et la mascotte saute, contente. S'il manque un médicament, l'anneau est orange et le libellé dit "Maintiens (4/5)". Pour un "si besoin" pris trop tôt, c'est le disque qui est orange ("Maintiens quand même"). Au clavier, Entrée maintenue. L'appui long évite les validations par erreur ; on corrige ou annule par "Modifier", dans la snackbar ou depuis la frise, pendant 24 heures.
 
 ### Les petites pastilles "si besoin"
-Une par prescription "si besoin" active, dans l'ordre de la feuille "Si besoin", sous le moment et à gauche de la grande pastille : un disque blanc irrégulier de 42 dp, ombre petite, avec le dessin de la dose, dans une zone tactile de 50 dp qui comprend aussi le nom. Le nom est sans son dosage, en Caption. Trois par ligne, puis une ligne de plus ; un médicament seul a son texte à droite du disque. Un nom d'un seul mot trop long se coupe, un nom de plusieurs mots passe sur deux lignes. Elles restent là quand la prise est notée, quand la frise montre un jour passé, et sans prise à afficher, sous "Rien à prendre pour l'instant.".
+Une par prescription "si besoin" active, dans l'ordre de la feuille "Si besoin", sous le moment et à gauche de la grande pastille : un disque blanc irrégulier de 42 dp, ombre petite, avec le dessin de la dose, dans une zone tactile d'au moins 48 dp qui comprend aussi le nom et l'heure. Entre deux zones voisines, 8 dp : le nom et l'heure en débordent un peu, pas le disque. Le nom est sans son dosage, en Caption. Trois par ligne, puis une ligne de plus ; un médicament seul a son texte à droite du disque. Un nom trop long se resserre en lettres plus étroites avant tout : "Paracétamol", "Métoclopramide" restent entiers à la taille de texte normale. Un nom de plusieurs mots passe sur deux lignes ; un seul mot qui ne tient toujours pas finit par "…". Elles restent là quand la prise est notée, quand la frise montre un jour passé, et sans prise à afficher, sous "Rien à prendre pour l'instant.".
 
 **Une heure sous le nom veut dire "attends".** Tant que le délai court, "pas avant 17h40" en Hand-xs sur fond orange, sur deux lignes à plusieurs, sur une ligne pour un seul, et un arc orange autour du disque pour la part du délai qui reste. Rien dans tous les autres cas : délai passé, pas de délai saisi, jamais prise. Pas de "jamais" : il se lisait "ne jamais prendre". L'heure est écrite sans "demain", faute de place ; les lecteurs d'écran le disent. Tout avance seul avec l'horloge, et minuit n'y change rien.
 
 Les maintenir 1,1 s note la prise tout de suite, à la dose prescrite : l'anneau d'encre se remplit comme sur la grande, puis vient le message de confirmation, avec "Modifier". Un délai en cours ne bloque rien et ne demande rien de plus, seul l'orange prévient. Les toucher (moins de 0,4 s) ouvre la feuille "Si besoin", ce médicament déjà coché. Relâcher entre les deux ne fait rien. Au clavier, Entrée et Entrée maintenue. Elles ne touchent jamais à la prise planifiée. Pour les lecteurs d'écran, chacune est un bouton, "Doliprane 1000 mg, 1 comprimé, pas avant 17h40", avec deux actions, "noter la prise" et "ouvrir le détail".
 
-À côté de la grande pastille, elles débordent de 15 dp dans la marge gauche pour que deux libellés voisins ne se touchent pas. Au-delà de 115 % de taille de texte, à plusieurs, elles passent sous la grande pastille, sur toute la largeur, et par deux au-delà de 160 %.
+À côté de la grande pastille, elles débordent de 18 dp dans la marge gauche pour que deux libellés voisins ne se touchent pas, jusqu'à 115 % de taille de texte. Au-delà, à plusieurs, elles passent sous la grande pastille, sur toute la largeur, et par deux au-delà de 150 %. Sous "Rien à prendre pour l'instant.", elles débordent de même à gauche et s'arrêtent avant "Hier", dont la zone tactile descend à leur hauteur.
+
+**Hauteur.** Jusqu'à trois médicaments, l'accueil d'aujourd'hui n'est pas plus haut qu'avec l'ancienne piste, à la taille de texte normale. La seconde ligne, à partir de quatre, le dépasse dans certains cas, quand tous les délais courent : 13 à 21 dp avec "puis" et "Avant l'heure" ensemble, 8 à 16 dp sans prise à afficher, 5 dp au plus sinon. Avec la frise d'un jour passé, qui garde sa piste, dès deux médicaments, et au-delà de 115 % de texte, il est nettement plus haut. L'écran défile alors : on ne serre pas davantage, les noms et les heures passent avant.
 
 Conséquence acceptée : le jour même, seule la dernière prise de chaque médicament se corrige, par "Corriger une prise" dans la feuille.
 

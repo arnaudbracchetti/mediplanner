@@ -290,14 +290,14 @@ class AccueilViewModelTest {
         vm.plusSiBesoin(spasfon)
         vm.fermerSiBesoin()
 
-        vm.noterSiBesoin(spasfon)
+        vm.noterPetitePastille(spasfon)
         assertEquals("Spasfon 80 mg pris à 14h10", vm.confirmation.value)
         attendre { enBase().map { it.ligne to it.dose } == listOf(spasfon to Quantite.unites(2)) }
         assertNull(vm.siBesoin.value)
         assertEquals(affichee, vm.etat.value!!.prise)
 
-        vm.noterSiBesoin(doliprane)
-        vm.noterSiBesoin(doliprane)
+        vm.noterPetitePastille(doliprane)
+        vm.noterPetitePastille(doliprane)
         assertEquals("Doliprane 1000 mg pris à 14h10", vm.confirmation.value)
         attendre { enBase().size == 3 && unites() == Quantite.unites(6) }
         vm.ouvrirModificationNotee()
@@ -312,7 +312,7 @@ class AccueilViewModelTest {
         vm.noter()
         attendre { vm.etat.value?.prise?.pastille == EtatPastille.NOTEE }
         val notee = vm.etat.value!!.prise
-        vm.noterSiBesoin(petites(vm).first().tuile.id)
+        vm.noterPetitePastille(petites(vm).first().tuile.id)
         attendre { enBase().size == 1 }
         assertEquals(notee, vm.etat.value!!.prise)
     }
@@ -324,13 +324,13 @@ class AccueilViewModelTest {
         val doliprane = vm.siBesoin.value!!.rangees.first().dose.tuile.id
 
         // rien de coché : maintenir ne note rien
-        vm.noterSiBesoin()
+        vm.noterCochees()
         assertNull(vm.confirmation.value)
         assertEquals(emptyList(), enBase())
 
         vm.basculerSiBesoin(doliprane)
         vm.plusSiBesoin(doliprane)
-        vm.noterSiBesoin()
+        vm.noterCochees()
         attendre { vm.siBesoin.value == null && enBase().size == 1 }
         assertEquals("Doliprane 1000 mg pris à 14h10", vm.confirmation.value)
         attendre { unites() == Quantite.parse("6,5") }
@@ -378,7 +378,7 @@ class AccueilViewModelTest {
     private fun noterLesDeux(vm: AccueilViewModel) {
         ouvrirSansRienCocher(vm)
         vm.siBesoin.value!!.rangees.forEach { vm.basculerSiBesoin(it.dose.tuile.id) }
-        vm.noterSiBesoin()
+        vm.noterCochees()
         attendre { enBase().size == 2 && unites() == Quantite.unites(7) }
     }
 
@@ -465,7 +465,7 @@ class AccueilViewModelTest {
         vm.ouvrirSiBesoin(doliprane)
         attendre { vm.siBesoin.value?.rangees?.first()?.derniere == "dernière prise 14 déc. 9h00" }
 
-        vm.noterSiBesoin()
+        vm.noterCochees()
         attendre { vm.siBesoin.value == null }
         vm.ouvrirSiBesoin(doliprane)
         attendre { vm.siBesoin.value?.rangees?.first()?.derniere == "dernière prise aujourd'hui 14h10" }

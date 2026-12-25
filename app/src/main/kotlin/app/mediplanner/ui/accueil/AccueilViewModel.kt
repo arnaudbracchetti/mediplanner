@@ -241,7 +241,7 @@ class AccueilViewModel(
     }
 
     /** Une petite pastille maintenue : note cette [ligne] tout de suite, à la dose prescrite, délai passé ou non. La prise affichée ne bouge pas. */
-    fun noterSiBesoin(ligne: LigneId) = declarer(BrouillonSiBesoin(setOf(ligne)))
+    fun noterPetitePastille(ligne: LigneId) = declarer(BrouillonSiBesoin(setOf(ligne)))
 
     fun fermerSiBesoin() {
         brouillonSiBesoin.value = null
@@ -256,7 +256,7 @@ class AccueilViewModel(
     private fun ligne(id: LigneId): LigneOrdonnance? = lecture.value?.ordonnances?.liste?.flatMap { it.lignes }?.firstOrNull { it.id == id }
 
     /** Note une prise par prescription « si besoin » cochée, toutes à l'heure actuelle ; leur dose est décomptée comme pour [noter]. */
-    fun noterSiBesoin() {
+    fun noterCochees() {
         brouillonSiBesoin.value?.let(::declarer)
     }
 

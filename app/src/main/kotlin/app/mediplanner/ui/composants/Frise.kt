@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
@@ -33,7 +32,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
 import app.mediplanner.core.PriseId
@@ -89,7 +87,7 @@ fun Frise(
         }
         // sous les repères, il n'y a plus de place pour le jour : il passe au-dessus de la piste
         if (frise.reperes.isNotEmpty()) frise.titre?.let { Titre(it, Modifier.padding(horizontal = 6.dp)) }
-        Row(Modifier.fillMaxWidth().serre(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().deborder(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val place = Modifier.weight(1f).padding(horizontal = 6.dp)
             if (frise.piste) Piste(frise, onModifier, place) else Box(place) { frise.titre?.let { Titre(it) } }
             frise.precedent?.let { BoutonLien(it, onJourPrecedent, Modifier.padding(horizontal = 4.dp), style = Typo.caption) }
@@ -98,16 +96,6 @@ fun Frise(
         // les heures sous la piste ne touchent pas le bord
         if (frise.reperes.isNotEmpty()) Spacer(Modifier.height(4.dp))
     }
-}
-
-/**
- * Retire [marge] de hauteur en haut et en bas sans réduire le contenu, qui déborde d'autant : les liens gardent leur zone
- * tactile de 48 dp, et la frise tient au-dessus de la barre de navigation avec six médicaments.
- */
-internal fun Modifier.serre(marge: Dp) = layout { mesurable, contraintes ->
-    val contenu = mesurable.measure(contraintes)
-    val m = marge.roundToPx()
-    layout(contenu.width, (contenu.height - 2 * m).coerceAtLeast(0)) { contenu.place(0, -m) }
 }
 
 @Composable

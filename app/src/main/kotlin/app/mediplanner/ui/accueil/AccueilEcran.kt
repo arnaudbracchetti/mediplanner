@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import app.mediplanner.R
 import app.mediplanner.core.LigneId
+import app.mediplanner.core.Moment
 import app.mediplanner.core.PriseId
 import app.mediplanner.ui.composants.BoutonLien
 import app.mediplanner.ui.composants.FormeEtiquette
@@ -56,11 +57,13 @@ import app.mediplanner.ui.composants.BoutonPetit
 import app.mediplanner.ui.composants.Confirmation
 import app.mediplanner.ui.composants.EtiquetteEtat
 import app.mediplanner.ui.composants.Frise
+import app.mediplanner.ui.composants.GestesPetitesPastilles
 import app.mediplanner.ui.composants.Pastille
 import app.mediplanner.ui.composants.PetitesPastilles
+import app.mediplanner.ui.composants.TEXTE_PETITES_DESSOUS
 import app.mediplanner.ui.composants.Texte
 import app.mediplanner.ui.composants.Tuiles
-import app.mediplanner.ui.composants.serre
+import app.mediplanner.ui.composants.deborder
 import app.mediplanner.ui.theme.Typo
 
 /**
@@ -83,8 +86,7 @@ fun AccueilEcran(
     modifier: Modifier = Modifier,
     pret: Boolean = true,
     onFermerAnnonce: () -> Unit = {},
-    onNoterSiBesoin: (LigneId) -> Unit = {},
-    onSiBesoin: (LigneId) -> Unit = {},
+    gestesPetitesPastilles: GestesPetitesPastilles = GestesPetitesPastilles({}, {}),
 ) {
     Box(modifier.fillMaxSize()) {
         if (!pret) {
@@ -97,10 +99,10 @@ fun AccueilEcran(
             }
             AccesReglages(
                 onReglages,
-                Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(end = 8.dp).serre(10.dp),
+                Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(end = 8.dp).deborder(vertical = 10.dp),
             )
         } else {
-            Contenu(etat, onBasculer, onNoter, onModifier, onChoisir, onJourPrecedent, onAujourdhui, onOrdonnances, onReglages, onFermerAnnonce, onNoterSiBesoin, onSiBesoin)
+            Contenu(etat, onBasculer, onNoter, onModifier, onChoisir, onJourPrecedent, onAujourdhui, onOrdonnances, onReglages, onFermerAnnonce, gestesPetitesPastilles)
         }
         Confirmation(
             confirmation,
@@ -123,8 +125,7 @@ private fun Contenu(
     onOrdonnances: () -> Unit,
     onReglages: () -> Unit,
     onFermerAnnonce: () -> Unit,
-    onNoterSiBesoin: (LigneId) -> Unit,
-    onSiBesoin: (LigneId) -> Unit,
+    gestesPetitesPastilles: GestesPetitesPastilles,
 ) {
     val prise = etat.prise
     val actives = prise?.pastille?.active == true
@@ -140,7 +141,7 @@ private fun Contenu(
             Texte(etat.resume, Typo.handSm)
             // l'icône est centrée dans sa cible de 48 dp : on la décale pour l'aligner sur la marge, et la cible déborde de la
             // ligne pour ne pas prendre de hauteur
-            AccesReglages(onReglages, Modifier.offset(x = 12.dp).serre(10.dp))
+            AccesReglages(onReglages, Modifier.offset(x = 12.dp).deborder(vertical = 10.dp))
         }
         etat.annonce?.let { Annonce(it, onFermerAnnonce, Modifier.padding(top = 6.dp)) }
         if (prise != null) {
@@ -151,7 +152,7 @@ private fun Contenu(
                 if (!prise.pastille.notee) Modifier else Modifier
                     .anneauFocus(focus)
                     .clickable(interactions, indication = null, role = Role.Button, onClickLabel = "modifier") { onModifier(prise.id) },
-            ) { BlocPrise(prise, etat.petitesPastilles, onBasculer, onNoter, onChoisir, onNoterSiBesoin, onSiBesoin) }
+            ) { BlocPrise(prise, etat.petitesPastilles, onBasculer, onNoter, onChoisir, gestesPetitesPastilles) }
             // la consigne tient sur une ligne juste au-dessus de la frise ; elle laisse sa place même quand elle ne sert plus
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Texte(if (actives) "Touche ce que tu n'as pas pris." else "", Typo.handSm, Modifier.weight(1f), maxLignes = 1)
@@ -163,10 +164,11 @@ private fun Contenu(
                 Texte("Rien à prendre pour l'instant.", Typo.hand, Modifier.weight(1f))
                 LienHier(etat.frise, onJourPrecedent)
             }
-            PetitesPastilles(etat.petitesPastilles, onNoterSiBesoin, onSiBesoin)
+            // « Hier » descend plus bas que la phrase : à plusieurs, la dernière colonne s'arrête avant lui
+            PetitesPastilles(etat.petitesPastilles, gestesPetitesPastilles, libreADroite = 52.dp)
         }
         Frise(etat.frise, onChoisir, onModifier, onJourPrecedent, onAujourdhui, Modifier.padding(top = 6.dp))
-        LienOrdonnances(onOrdonnances, Modifier.align(Alignment.CenterHorizontally).padding(top = 20.dp))
+        LienOrdonnances(onOrdonnances, Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp))
         // place pour la snackbar quand elle recouvre le bas
         Spacer(Modifier.height(72.dp))
     }
@@ -177,7 +179,7 @@ private fun Contenu(
 private fun LienHier(frise: FriseEtat, onJourPrecedent: () -> Unit) {
     val texte = frise.precedent?.takeIf { !frise.passe } ?: return
     // le lien garde sa zone tactile de 48 dp sans pousser la frise sous la barre du bas
-    BoutonLien(texte, onJourPrecedent, Modifier.widthIn(min = 48.dp).serre(14.dp), style = Typo.small, alignement = Alignment.CenterEnd)
+    BoutonLien(texte, onJourPrecedent, Modifier.widthIn(min = 48.dp).deborder(vertical = 14.dp), style = Typo.small, alignement = Alignment.CenterEnd)
 }
 
 /** La prise affichée : son moment, son heure, la pastille qui la note et ses médicaments en tuiles ; les petites pastilles « si besoin » sous le moment. */
@@ -188,24 +190,19 @@ private fun BlocPrise(
     onBasculer: (LigneId) -> Unit,
     onNoter: () -> Unit,
     onChoisir: (PriseId) -> Unit,
-    onNoterSiBesoin: (LigneId) -> Unit,
-    onSiBesoin: (LigneId) -> Unit,
+    gestesPetitesPastilles: GestesPetitesPastilles,
 ) {
     // un texte agrandi ne laisse pas la place de trois noms à côté de la grande pastille : les petites passent dessous, sur toute la largeur
-    val dessous = petites.size > 1 && LocalDensity.current.fontScale > 1.15f
+    val dessous = petites.size > 1 && LocalDensity.current.fontScale > TEXTE_PETITES_DESSOUS
     // la pastille a déjà du vide autour de son disque : 4 dp suffisent, et « Coucher », « pris à 22h45 » tient sans passer dessous
     Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             MomentEtHeure(prise)
             prise.puis?.let { puis ->
-                // 48 dp à toucher, sans pousser les petites pastilles
-                Row(if (petites.isEmpty()) Modifier else Modifier.serre(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Texte("puis ", Typo.handSm)
-                    BoutonLien(puis.texte, { onChoisir(puis.prise) }, description = "puis ${puis.texte}, afficher", style = Typo.handSm)
-                }
+                LienPuis(puis, auDessusDesPetites = petites.isNotEmpty()) { onChoisir(puis.prise) }
             }
-            if (prise.avantLHeure) AvantLHeure(if (petites.isEmpty()) Modifier.padding(top = 6.dp) else Modifier.padding(top = 2.dp, bottom = 4.dp))
-            if (!dessous) PetitesPastilles(petites, onNoterSiBesoin, onSiBesoin, serrees = true)
+            if (prise.avantLHeure) AvantLHeure(if (petites.isEmpty()) Modifier.padding(top = 6.dp) else Modifier.padding(vertical = 2.dp))
+            if (!dessous) PetitesPastilles(petites, gestesPetitesPastilles, libreADroite = 5.dp)
         }
         Pastille(
             etat = prise.pastille,
@@ -219,8 +216,23 @@ private fun BlocPrise(
             debordLibelle = 14.dp,
         )
     }
-    if (dessous) PetitesPastilles(petites, onNoterSiBesoin, onSiBesoin, Modifier.padding(top = 4.dp))
+    if (dessous) PetitesPastilles(petites, gestesPetitesPastilles, Modifier.padding(top = 4.dp))
     Tuiles(prise.tuiles, prise.descriptionTuiles, actives = prise.pastille.active, onBasculer = onBasculer, modifier = Modifier.padding(top = 12.dp))
+}
+
+/**
+ * « puis Coucher 21h30 ». [auDessusDesPetites] : il garde ses 48 dp à toucher, mais il ne prend que la place de son texte et sa
+ * zone monte sur le moment, qui ne se touche pas, au lieu de descendre sur les petites pastilles.
+ */
+@Composable
+private fun LienPuis(puis: Puis, auDessusDesPetites: Boolean, onClick: () -> Unit) {
+    val ligne = with(LocalDensity.current) { (Typo.handSm.fontSize * Typo.handSm.lineHeight.value).toDp() }
+    val modifier = if (!auDessusDesPetites) Modifier else Modifier.deborder(haut = (46.dp - ligne).coerceAtLeast(0.dp), bas = (-6).dp)
+    val alignement = if (auDessusDesPetites) Alignment.BottomStart else Alignment.CenterStart
+    Row(modifier, verticalAlignment = if (auDessusDesPetites) Alignment.Bottom else Alignment.CenterVertically) {
+        Texte("puis ", Typo.handSm)
+        BoutonLien(puis.texte, onClick, description = "puis ${puis.texte}, afficher", style = Typo.handSm, alignement = alignement)
+    }
 }
 
 /**
@@ -228,15 +240,14 @@ private fun BlocPrise(
  * et l'écart passent sous le moment, côte à côte ou l'un sous l'autre. L'ordre de lecture reste moment, heure, écart.
  */
 @Composable
-private fun MomentEtHeure(prise: PriseAffichee, modifier: Modifier = Modifier) {
+private fun MomentEtHeure(prise: PriseAffichee) {
     Layout(
         content = {
             // « Coucher » ne tient à côté de l'heure qu'en plus petit
-            Texte(prise.moment, if (prise.moment.length > 6) Typo.headline else Typo.display, Modifier.semantics { heading() })
+            Texte(prise.moment, if (prise.moment == Moment.COUCHER.libelle) Typo.headline else Typo.display, Modifier.semantics { heading() })
             Texte(prise.heure, Typo.hand.copy(lineHeight = 1.15.em))
             EtiquetteEtat(prise.etiquette, serree = true)
         },
-        modifier = modifier,
     ) { mesurables, contraintes ->
         val libres = contraintes.copy(minWidth = 0, minHeight = 0)
         val textes = mesurables.map { it.measure(libres) }

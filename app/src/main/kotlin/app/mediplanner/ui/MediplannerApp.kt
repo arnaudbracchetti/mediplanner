@@ -39,6 +39,7 @@ import app.mediplanner.ui.accueil.GestesSiBesoin
 import app.mediplanner.ui.accueil.ModificationFeuille
 import app.mediplanner.ui.accueil.SiBesoinFeuille
 import app.mediplanner.ui.composants.BarreNavigation
+import app.mediplanner.ui.composants.GestesPetitesPastilles
 import app.mediplanner.ui.composants.Onglet
 import app.mediplanner.ui.composants.Texte
 import app.mediplanner.ui.pharmacie.ARapporterEcran
@@ -212,7 +213,7 @@ private fun accueilViewModel(): AccueilViewModel {
 private fun SiBesoin(vm: AccueilViewModel) {
     val etat by vm.siBesoin.collectAsStateWithLifecycle()
     etat?.let {
-        SiBesoinFeuille(it, GestesSiBesoin(vm::basculerSiBesoin, vm::moinsSiBesoin, vm::plusSiBesoin, vm::noterSiBesoin, vm::ouvrirDernieresPrises, vm::fermerSiBesoin))
+        SiBesoinFeuille(it, GestesSiBesoin(vm::basculerSiBesoin, vm::moinsSiBesoin, vm::plusSiBesoin, vm::noterCochees, vm::ouvrirDernieresPrises, vm::fermerSiBesoin))
     }
 }
 
@@ -253,7 +254,7 @@ private fun Accueil(vm: AccueilViewModel, onOrdonnances: () -> Unit, onReglages:
     val etat by vm.etat.collectAsStateWithLifecycle()
     val pret by vm.pret.collectAsStateWithLifecycle()
     val confirmation by vm.confirmation.collectAsStateWithLifecycle()
-    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::ouvrirModificationNotee, vm::ouvrirModification, vm::choisir, vm::jourPrecedent, vm::aujourdhui, onOrdonnances, onReglages, pret = pret, onFermerAnnonce = vm::fermerAnnonce, onNoterSiBesoin = vm::noterSiBesoin, onSiBesoin = vm::ouvrirSiBesoin)
+    AccueilEcran(etat, confirmation, vm::basculer, vm::noter, vm::ouvrirModificationNotee, vm::ouvrirModification, vm::choisir, vm::jourPrecedent, vm::aujourdhui, onOrdonnances, onReglages, pret = pret, onFermerAnnonce = vm::fermerAnnonce, gestesPetitesPastilles = GestesPetitesPastilles(vm::noterPetitePastille, vm::ouvrirSiBesoin))
 }
 
 @Composable
