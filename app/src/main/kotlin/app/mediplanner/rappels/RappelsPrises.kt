@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import app.mediplanner.MainActivity
 import app.mediplanner.R
 import app.mediplanner.core.EtapeEscalade
@@ -29,6 +31,7 @@ import app.mediplanner.ui.accueil.messageConfirmation
 import app.mediplanner.ui.accueil.produitDecompte
 import app.mediplanner.ui.heureDuTelephone
 import app.mediplanner.ui.stock.AspectsConnus
+import app.mediplanner.ui.theme.Couleurs
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -218,12 +221,21 @@ object RappelsPrises {
     private fun notification(context: Context, canal: String, id: PriseId, etape: EtapeEscalade, sonore: Boolean): Notification.Builder {
         val n = Notification.Builder(context, canal)
             .setSmallIcon(R.drawable.ic_gelule)
+            .setColor(couleur(etape).toArgb())
             .setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(ouvrir(context, id))
             .addExtras(Bundle().apply { putString(EXTRA_ETAPE, etape.name) })
         // sur un canal qui sonne, seul un groupe dont le résumé porte l'alerte rend une notification muette
         if (!sonore) n.setGroup(PREFIXE_TAG + id.valeur).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
         return n
+    }
+
+    /** Le fond de l'icône, avec le même rôle par couleur que dans l'appli (DESIGN.md) ; le titre dit toujours l'état en mots. */
+    private fun couleur(etape: EtapeEscalade): Color = when (etape) {
+        EtapeEscalade.AVANT, EtapeEscalade.A_L_HEURE, EtapeEscalade.RELANCE -> Couleurs.Corail
+        EtapeEscalade.REPORTEE -> Couleurs.Pervenche
+        EtapeEscalade.MANQUEE -> Couleurs.Encre
+        EtapeEscalade.TERMINEE -> Couleurs.Menthe
     }
 
     /** Sans permission de notifier, rien ne s'affiche ; l'escalade continue quand même. */
