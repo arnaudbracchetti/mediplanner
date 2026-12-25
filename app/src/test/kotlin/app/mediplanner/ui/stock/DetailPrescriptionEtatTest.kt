@@ -303,7 +303,7 @@ class DetailPrescriptionEtatTest {
         val tard = Mouvement(MouvementId("m9"), BoiteId("b2"), RAMIPRIL.id, LocalDateTime(2026, 12, 19, 0, 40), TypeMouvement.PRISE, Quantite.parse("-1"), prise = soirVeille.id)
         val ceMatin = tard.copy(id = MouvementId("m10"), le = LocalDateTime(2026, 12, 19, 8, 4), prise = matin.id)
 
-        val siBesoin = PriseDeclaree(PriseId("p-besoin"), LocalDateTime(2026, 12, 19, 10, 0), emptyList())
+        val siBesoin = PriseDeclaree(PriseId("p-besoin"), LocalDateTime(2026, 12, 19, 10, 0), RAMIPRIL.id, Quantite.unites(1))
         val dansLaJournee = tard.copy(id = MouvementId("m11"), le = siBesoin.heureReelle, prise = siBesoin.id)
 
         val aujourdhui = checkNotNull(

@@ -2,6 +2,7 @@ package app.mediplanner.core
 
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 
 @JvmInline
 value class LigneId(val valeur: String)
@@ -71,6 +72,9 @@ value class DelaiEntrePrises(val heures: Int) {
         const val MAXIMUM = 24
     }
 }
+
+/** L'heure à laquelle le délai est passé après cette [prise], comptée à la minute. */
+fun DelaiEntrePrises.finApres(prise: LocalDateTime): LocalDateTime = aLaMinute(minutes(prise) + heures * 60)
 
 /** Jours où une ligne se prend (v1). Type fermé : les rythmes v2 (tous les X jours, paliers) viendront s'y ajouter. */
 sealed interface Rythme {

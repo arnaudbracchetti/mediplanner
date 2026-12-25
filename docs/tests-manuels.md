@@ -74,14 +74,14 @@ Ticket fermé le 25 décembre 2026, avec ces tests encore à faire. Si l'un d'eu
   Attendu : un petit rond pervenche apparaît sur la frise à l'heure actuelle, et la prise affichée sur l'accueil ne change pas.
 - [ ] **14. Dernière prise et stock.** Rouvrir la liste, puis le détail de la prescription dans le stock.
   Attendu : la tuile dit « Dernière : aujourd'hui... » avec le temps écoulé, le stock a baissé de la dose prise et le journal dit « Prise si besoin » avec la date.
-- [ ] **15. Modifier l'heure et la dose.** Toucher le rond, changer l'heure et la dose, enregistrer.
-  Attendu : le rond se déplace et le stock suit la nouvelle dose.
+- [ ] **15. Modifier l'heure et la dose.** Toucher le rond, changer l'heure et la dose dans « Dernière prise », enregistrer.
+  Attendu : si un délai est saisi, « Prochaine prise pas avant... » suit l'heure. Une fois enregistré, le rond se déplace et le stock suit la nouvelle dose.
 - [ ] **16. Deux prises proches.** Noter une seconde prise moins de 2 h après la première, puis toucher chaque rond.
   Attendu : les deux ronds sont côte à côte, leurs heures se lisent, et chacun ouvre sa propre prise. Leurs zones tactiles se chevauchent un peu : c'est ce qu'on vérifie.
-- [ ] **17. Annuler.** Toucher chaque rond, puis « Annuler la prise ».
-  Attendu : le rond disparaît et les unités reviennent dans le stock.
+- [ ] **17. Annuler.** Toucher chaque rond, puis « Annuler » et « Enregistrer ».
+  Attendu : la carte dit « sera annulée », et rien ne change avant « Enregistrer ». Ensuite le rond disparaît et les unités reviennent dans le stock.
 - [ ] **18. Remettre une prise à la veille.** Juste après minuit, noter une prise, toucher son rond et reculer l'heure avant minuit.
-  Attendu : le libellé dit le jour (« Pris jeudi 24 à »), et une fois enregistrée la prise est sur la frise d'hier, par le lien « Hier ».
+  Attendu : « hier » s'écrit au-dessus de l'heure, et une fois enregistrée la prise est sur la frise d'hier, par le lien « Hier ».
 
 ## À venir
 

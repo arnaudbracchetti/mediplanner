@@ -5,15 +5,12 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 
 /**
- * Ce que toute feuille « Modifier » a en commun : la prise [id] et son [heure] réelle, réglée par pas de
- * [BrouillonPrise.PAS_MIN] minutes, de [heureMin] à maintenant.
+ * Ce que la correction de toute prise a en commun : son [heure] réelle, réglée par pas de [BrouillonPrise.PAS_MIN] minutes,
+ * de [heureMin] à maintenant.
  */
 sealed interface BrouillonDeModification {
-    val id: PriseId
     val heure: LocalDateTime
     val heureMin: LocalDateTime
-
-    fun estModifiable(maintenant: LocalDateTime): Boolean
 
     val peutPlusTot: Boolean get() = heure > heureMin
 
@@ -36,10 +33,9 @@ internal fun BrouillonDeModification.heurePlusTard(maintenant: LocalDateTime): L
  * les prescriptions [nonPrises]. L'heure se règle par pas de [PAS_MIN] minutes, de [Prise.heureReelleMin] à maintenant.
  */
 data class BrouillonPrise(val prise: Prise, override val heure: LocalDateTime, val nonPrises: Set<LigneId>) : BrouillonDeModification {
-    override val id: PriseId get() = prise.id
+    val id: PriseId get() = prise.id
     override val heureMin: LocalDateTime get() = prise.heureReelleMin
 
-    override fun estModifiable(maintenant: LocalDateTime) = prise.estModifiable(maintenant)
     override fun plusTot() = copy(heure = heurePlusTot())
     override fun plusTard(maintenant: LocalDateTime) = copy(heure = heurePlusTard(maintenant))
 

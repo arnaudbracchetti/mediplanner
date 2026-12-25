@@ -172,7 +172,7 @@ private fun PisteAvecReperes(frise: FriseEtat, onModifier: (PriseId) -> Unit, mo
     }
 }
 
-/** Une prise « si besoin » : un petit rond pervenche et son heure ; le toucher ouvre « Modifier ». */
+/** Une prise « si besoin » : un petit rond pervenche et son heure ; le toucher ouvre « Dernières prises » sur cette prise. */
 @Composable
 private fun Repere(r: RepereSiBesoin, onToucher: () -> Unit) {
     val geste = if (r.figee) "ouvrir" else "modifier"
@@ -180,7 +180,7 @@ private fun Repere(r: RepereSiBesoin, onToucher: () -> Unit) {
         Modifier
             .clickable(role = Role.Button, onClickLabel = geste, onClick = onToucher)
             .clearAndSetSemantics {
-                contentDescription = "Si besoin à ${r.heure}, ${r.noms}" + if (r.figee) ", figée" else ""
+                contentDescription = "Si besoin à ${r.heure}, ${r.nom}" + if (r.figee) ", figée" else ""
                 onClick(geste) { onToucher(); true }
             }
             .alpha(if (r.figee) 0.45f else 1f)

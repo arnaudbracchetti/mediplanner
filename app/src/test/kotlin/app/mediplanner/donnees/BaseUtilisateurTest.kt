@@ -60,6 +60,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import app.mediplanner.core.PrescriptionDePrise
+import app.mediplanner.core.ResultatPrises
+import app.mediplanner.core.Prises
+import app.mediplanner.core.PriseDeclaree
+import app.mediplanner.core.BrouillonPriseDeclaree
+import app.mediplanner.core.BrouillonDernieresPrises
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.StatutBoite
 import app.mediplanner.core.StatutPrise
@@ -68,6 +73,8 @@ import org.robolectric.RuntimeEnvironment
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+
+private val PRODUIT_SPASFON = Produit("3400930000045", "Spasfon 80 mg", "plaquette(s) de 30 comprimé(s)", 30)
 
 /** La base utilisateur relit ce qu'elle a enregistré, y compris une base créée par une version précédente. */
 @RunWith(RobolectricTestRunner::class)
@@ -1422,35 +1429,185 @@ class BaseUtilisateurTest {
     }
 
     @Test
-    fun `une prise « si besoin » notée, modifiée puis annulée se relit, suit sa boîte, et ne prévient pas les rappels`() {
+    fun `des prises « si besoin » notées ensemble, modifiées puis annulées se relisent, suivent leur boîte, et ne préviennent pas les rappels`() {
         val base = BaseUtilisateur(context, nom = null)
         val o = ordonnanceSiBesoin(base)
         val (doliprane, spasfon) = o.siBesoin.map { it.id }
-        base.executer(listOf(Effet.ProduitCree(produit), Effet.EquivalenceCreee(Equivalence(produit.id, doliprane, Quantite.unites(1)))))
-        base.executer(base.lireStock().entrer(BrouillonEntree().ajouter(produit, doliprane).avecUnitesParBoite(0, 8), o, LocalDateTime(2026, 12, 19, 10, 30), ids).effets)
+        entrerDolipraneEtSpasfon(base, o)
         val a = LocalDateTime(2026, 12, 22, 14, 10)
         val rappels = mutableListOf<List<PriseId>>()
         base.apresCommandePrises = { rappels += it }
 
-        val notee = base.genererPrises(a).declarer(mapOf(doliprane to Quantite.unites(2), spasfon to Quantite.unites(1)), o, base.lireStock(), a, ids, IdentifiantsAleatoires)
-        base.executerPrises(notee.effets)
-        val prise = notee.prises.declarees.single()
-        assertEquals(notee.prises, base.genererPrises(a))
-        assertEquals(notee.stock, base.lireStock())
-        assertEquals(listOf(prise), base.prisesDuJournal(doliprane).declarees)
+        val notees = noterEnsemble(base, o, a)
+        assertEquals(notees.prises, base.genererPrises(a))
+        assertEquals(notees.stock, base.lireStock())
+        val (dolipranePris, spasfonPris) = notees.prises.declarees
+        assertEquals(listOf(dolipranePris), base.prisesDuJournal(doliprane).declarees)
+        assertEquals(listOf(spasfonPris), base.prisesDuJournal(spasfon).declarees)
 
-        val modifiee = notee.prises.modifierDeclaree(
-            prise.id, prise.doses + (doliprane to Quantite.unites(1)), LocalDateTime(2026, 12, 22, 13, 0), o, base.mouvementsDeLaPrise(prise.id), base.lireStock(), a, ids,
-        )
-        base.executerPrises(modifiee.effets)
-        assertEquals(modifiee.prises, base.genererPrises(a))
+        val corrigees = enregistrer(base, o, a) { (d, s) ->
+            listOf(d.copy(heure = LocalDateTime(2026, 12, 22, 13, 0), dose = Quantite.unites(1)), s.basculerAnnulation())
+        }
+        assertEquals(listOf(dolipranePris.copy(heureReelle = LocalDateTime(2026, 12, 22, 13, 0), dose = Quantite.unites(1))), corrigees.prises.declarees)
+        assertEquals(corrigees.prises, base.genererPrises(a))
+        assertEquals(corrigees.stock, base.lireStock())
         assertEquals(Quantite.unites(7), base.lireStock().stockLigne(doliprane))
-
-        val annulee = modifiee.prises.annulerDeclaree(prise.id, base.mouvementsDeLaPrise(prise.id), base.lireStock(), a, ids)
-        base.executerPrises(annulee.effets)
-        assertEquals(emptyList(), base.genererPrises(a).declarees)
-        assertEquals(Quantite.unites(8), base.lireStock().stockLigne(doliprane))
+        assertEquals(Quantite.unites(30), base.lireStock().stockLigne(spasfon))
         assertEquals(emptyList(), rappels)
+    }
+
+    @Test
+    fun `une base de la version 23 découpe ses prises « si besoin » à plusieurs médicaments, une par médicament, à la même heure`() {
+        val a = LocalDateTime(2026, 12, 22, 14, 10)
+        lateinit var avant: Prises
+        val base = baseV23("utilisateur-v23.db") { v23 ->
+            val o = ordonnanceSiBesoin(v23)
+            entrerDolipraneEtSpasfon(v23, o)
+            noterEnsemble(v23, o, LocalDateTime(2026, 12, 22, 9, 0), Quantite.unites(1))
+            avant = noterEnsemble(v23, o, a).prises
+            reunir(v23)
+        }
+        val o = base.lire()
+        val (doliprane, spasfon) = o.siBesoin.map { it.id }
+        val stock = base.lireStock()
+
+        val prises = base.genererPrises(a)
+
+        assertEquals(avant.declarees.map { Triple(it.heureReelle, it.ligne, it.dose) }, prises.declarees.map { Triple(it.heureReelle, it.ligne, it.dose) })
+        assertEquals(4, prises.declarees.map { it.id }.toSet().size)
+        prises.declarees.forEach { p -> assertEquals(setOf(p.ligne), base.mouvementsDeLaPrise(p.id).map { it.ligne }.toSet()) }
+        assertEquals(stock, base.lireStock())
+
+        // annuler le dernier Doliprane rend ses 2 unités, et celles-là seulement
+        enregistrer(base, o, a) { cartes -> cartes.takeLast(2).map { if (it.prise.ligne == doliprane) it.basculerAnnulation() else it } }
+        assertEquals(Quantite.unites(7), base.lireStock().stockLigne(doliprane))
+        assertEquals(Quantite.unites(27), base.lireStock().stockLigne(spasfon))
+        assertEquals(3, base.genererPrises(a).declarees.size)
+    }
+
+    @Test
+    fun `une prise à un seul médicament passe la version 24 telle quelle`() {
+        val a = LocalDateTime(2026, 12, 22, 14, 10)
+        lateinit var avant: Prises
+        val base = baseV23("utilisateur-v23-seule.db") { v23 ->
+            val o = ordonnanceSiBesoin(v23)
+            avant = v23.genererPrises(a).declarer(mapOf(o.siBesoin.first().id to Quantite.unites(1)), o, v23.lireStock(), a, ids, IdentifiantsAleatoires)
+                .also { v23.executerPrises(it.effets) }.prises
+        }
+        assertEquals(avant, base.genererPrises(a))
+    }
+
+    @Test
+    fun `corrigée après un renouvellement puis découpée, une prise annulée rend les bonnes unités à la ligne reprise`() {
+        val a = LocalDateTime(2026, 12, 22, 14, 10)
+        val base = baseV23("utilisateur-v23-renouvelee.db") { v23 ->
+            val o = ordonnanceSiBesoin(v23)
+            entrerDolipraneEtSpasfon(v23, o)
+            noterEnsemble(v23, o, a)
+            val renouvelees = renouveler(v23, o)
+            // la dose des deux change : rendues, puis décomptées sur les lignes reprises
+            enregistrer(v23, renouvelees, a) { (d, s) -> listOf(d.copy(dose = Quantite.unites(3)), s.copy(dose = Quantite.unites(4))) }
+            reunir(v23)
+        }
+        val o = base.lire()
+        val (doliprane, spasfon) = o.siBesoin.map { it.id }
+        val (dolipranePris, spasfonPris) = base.genererPrises(a).declarees
+        fun journal(prise: PriseDeclaree) = base.mouvementsDeLaPrise(prise.id).map { Triple(it.type, it.ligne, it.variation) }
+        assertEquals(
+            listOf(
+                Triple(TypeMouvement.OUVERTURE, dolipranePris.ligne, Quantite.ZERO),
+                Triple(TypeMouvement.PRISE, dolipranePris.ligne, Quantite.unites(-2)),
+                Triple(TypeMouvement.PRISE_ANNULEE, doliprane, Quantite.unites(2)),
+                Triple(TypeMouvement.PRISE, doliprane, Quantite.unites(-3)),
+            ),
+            journal(dolipranePris),
+        )
+        assertEquals(listOf(-2, 2, -4).map { Quantite.unites(it) }, journal(spasfonPris).drop(1).map { it.third })
+
+        enregistrer(base, o, a) { (d, s) -> listOf(d, s.basculerAnnulation()) }
+        assertEquals(Quantite.unites(5), base.lireStock().stockLigne(doliprane))
+        assertEquals(Quantite.unites(30), base.lireStock().stockLigne(spasfon))
+
+        enregistrer(base, o, a) { (d) -> listOf(d.basculerAnnulation()) }
+        assertEquals(Quantite.unites(8), base.lireStock().stockLigne(doliprane))
+        assertEquals(emptyList(), base.genererPrises(a).declarees)
+    }
+
+    @Test
+    fun `une boîte déplacée vers l'autre médicament garde, une fois la prise découpée, l'annulation de celui qu'elle avait servi`() {
+        val a = LocalDateTime(2026, 12, 22, 14, 10)
+        val base = baseV23("utilisateur-v23-deplacee.db") { v23 ->
+            val o = ordonnanceSiBesoin(v23)
+            val (doliprane) = o.siBesoin.map { it.id }
+            entrerDolipraneEtSpasfon(v23, o)
+            noterEnsemble(v23, o, a)
+            val boite = v23.lireStock().boites.single { it.produit == PRODUIT_SPASFON.id }
+            v23.executer(v23.lireStock().reaffecter(boite.id, Affectation.Manuelle(doliprane, Quantite.unites(1)), o, a, ids).effets)
+            // rendues à la boîte, passée sur le Doliprane ; le Spasfon n'a plus de boîte à décompter
+            enregistrer(v23, o, a) { (d, s) -> listOf(d, s.copy(dose = Quantite.unites(1))) }
+            reunir(v23)
+        }
+        val o = base.lire()
+        val (dolipranePris, spasfonPris) = base.genererPrises(a).declarees
+        assertEquals(listOf(TypeMouvement.OUVERTURE, TypeMouvement.PRISE), base.mouvementsDeLaPrise(dolipranePris.id).map { it.type })
+        assertEquals(TypeMouvement.PRISE_ANNULEE, base.mouvementsDeLaPrise(spasfonPris.id).last().type)
+
+        enregistrer(base, o, a) { cartes -> cartes.map { it.basculerAnnulation() } }
+        assertEquals(listOf(8, 30).map { Quantite.unites(it) }.toSet(), base.lireStock().boites.map { it.unitesRestantes }.toSet())
+    }
+
+    /** Une base remplie par [remplir], puis ramenée à la version 23 ; rendue mise à jour. */
+    private fun baseV23(nom: String, remplir: (BaseUtilisateur) -> Unit): BaseUtilisateur {
+        context.deleteDatabase(nom)
+        BaseUtilisateur(context, nom).use { v23 ->
+            remplir(v23)
+            v23.writableDatabase.version = 23
+        }
+        return BaseUtilisateur(context, nom)
+    }
+
+    /** Réunit les prises « si besoin » de la même heure en une seule à plusieurs médicaments, comme jusqu'à la version 23. */
+    private fun reunir(base: BaseUtilisateur) {
+        val db = base.writableDatabase
+        base.lirePrises(LocalDate(2026, 12, 1)).declarees.groupBy { it.heureReelle }.values.forEach { ensemble ->
+            val premiere = ensemble.first().id.valeur
+            ensemble.drop(1).forEachIndexed { i, p ->
+                db.execSQL("UPDATE prescription_prise SET prise_id = ?, position = ? WHERE prise_id = ?", arrayOf<Any>(premiere, i + 1, p.id.valeur))
+                db.execSQL("UPDATE mouvement SET prise_id = ? WHERE prise_id = ?", arrayOf(premiere, p.id.valeur))
+                db.execSQL("DELETE FROM prise WHERE id = ?", arrayOf(p.id.valeur))
+            }
+        }
+    }
+
+    /** Une boîte de 8 pour le Doliprane, une de 30 pour le Spasfon. */
+    private fun entrerDolipraneEtSpasfon(base: BaseUtilisateur, o: Ordonnances) {
+        val (doliprane, spasfon) = o.siBesoin.map { it.id }
+        base.executer(listOf(produit to doliprane, PRODUIT_SPASFON to spasfon).flatMap { (p, l) -> listOf(Effet.ProduitCree(p), Effet.EquivalenceCreee(Equivalence(p.id, l, Quantite.unites(1)))) })
+        val entree = BrouillonEntree().ajouter(produit, doliprane).avecUnitesParBoite(0, 8).ajouter(PRODUIT_SPASFON, spasfon)
+        base.executer(base.lireStock().entrer(entree, o, LocalDateTime(2026, 12, 19, 10, 30), ids).effets)
+    }
+
+    /** Note à l'heure [a] du Doliprane et du Spasfon, [dose] de chacun. */
+    private fun noterEnsemble(base: BaseUtilisateur, o: Ordonnances, a: LocalDateTime, dose: Quantite = Quantite.unites(2)): ResultatPrises =
+        base.genererPrises(a).declarer(o.siBesoin.associate { it.id to dose }, o, base.lireStock(), a, ids, IdentifiantsAleatoires)
+            .also { base.executerPrises(it.effets) }
+
+    /** « Enregistrer » dans « Dernières prises », sur les cartes de toutes les prises « si besoin » que [regler] a réglées. */
+    private fun enregistrer(base: BaseUtilisateur, o: Ordonnances, a: LocalDateTime, regler: (List<BrouillonPriseDeclaree>) -> List<BrouillonPriseDeclaree>): ResultatPrises {
+        val prises = base.genererPrises(a)
+        val mouvements = prises.declarees.flatMap { base.mouvementsDeLaPrise(it.id) }
+        return prises.enregistrer(BrouillonDernieresPrises(regler(prises.declarees.map(BrouillonPriseDeclaree::de))), o, mouvements, base.lireStock(), a, ids)
+            .also { base.executerPrises(it.effets) }
+    }
+
+    /** Renouvelle l'ordonnance à l'identique, dès maintenant : ses boîtes passent aux lignes reprises. */
+    private fun renouveler(base: BaseUtilisateur, o: Ordonnances): Ordonnances {
+        val jour = LocalDate(2026, 12, 22)
+        val brouillon = BrouillonRenouvellement.de(BrouillonOrdonnance.nouvelle(jour).avecPrescripteur("Dr Martin").avecDuree(3), o.liste.single())
+        val geste = o.renouveler(brouillon, Demarrage.DES_MAINTENANT, jour, ids)
+        val stock = base.lireStock()
+        base.executer(geste.effets + stock.apresGeste(geste, stock.queDeviennentCesBoites(o, geste), LocalDateTime(2026, 12, 22, 14, 30), ids).effets)
+        return base.lire()
     }
 
     @Test

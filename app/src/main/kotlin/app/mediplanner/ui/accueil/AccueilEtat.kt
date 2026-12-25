@@ -110,14 +110,14 @@ enum class EtatPastille {
 }
 enum class Humeur { ATTENTE, INQUIETE, CONTENTE }
 
-/** Le rond d'une prise dans la frise (spec #93, La frise). [SI_BESOIN] : une prise déclarée, seulement en tête de sa feuille « Modifier ». */
+/** Le rond d'une prise dans la frise (spec #93, La frise). [SI_BESOIN] : une prise déclarée, seulement en tête de « Dernières prises ». */
 enum class RondFrise { EFFECTUEE, EN_PARTIE, MAINTENANT, MANQUEE, SAUTEE, A_VENIR, SI_BESOIN }
 
 /**
- * Une [prise] « si besoin » sur la piste de la frise : son [heure], sa [place] de 0 (6h, et avant) à 1 (minuit), les [noms] des
- * médicaments pris. La toucher ouvre la feuille « Modifier ». [figee] : plus de 24 h, atténuée.
+ * Une [prise] « si besoin » sur la piste de la frise : son [heure], sa [place] de 0 (6h, et avant) à 1 (minuit), le [nom] du
+ * médicament pris. La toucher ouvre la feuille « Dernières prises » sur elle. [figee] : plus de 24 h, atténuée.
  */
-data class RepereSiBesoin(val prise: PriseId, val heure: String, val place: Float, val noms: String, val figee: Boolean)
+data class RepereSiBesoin(val prise: PriseId, val heure: String, val place: Float, val nom: String, val figee: Boolean)
 
 /**
  * Une [prise] dans la frise : son moment, son heure prévue, ce qui s'est passé ([detail]) ; [affichee] : entourée de
@@ -289,7 +289,7 @@ private fun frise(
     val passe = jour != maintenant.date
     val hier = jour == maintenant.date.minus(UN_JOUR)
     val reperes = prises.declareesLe(jour).map { p ->
-        RepereSiBesoin(p.id, heure(p.heureReelle.time), placeSurLaPiste(p.heureReelle.time), noms(p, lignes), figee = !p.estModifiable(maintenant))
+        RepereSiBesoin(p.id, heure(p.heureReelle.time), placeSurLaPiste(p.heureReelle.time), lignes[p.ligne]?.libelle.orEmpty(), figee = !p.estModifiable(maintenant))
     }
     val piste = siBesoin || reperes.isNotEmpty()
     return FriseEtat(
@@ -315,12 +315,6 @@ private const val DEBUT_PISTE_MIN = 6 * 60
 /** De 0 à 6h, et avant, à 1 à minuit. */
 private fun placeSurLaPiste(t: LocalTime): Float =
     ((t.hour * 60 + t.minute - DEBUT_PISTE_MIN).toFloat() / (24 * 60 - DEBUT_PISTE_MIN)).coerceIn(0f, 1f)
-
-/** Les médicaments d'une prise « si besoin » : « Doliprane 1000 mg », « Doliprane 1000 mg et Spasfon 80 mg ». */
-private fun noms(p: PriseDeclaree, lignes: Map<LigneId, LigneOrdonnance>): String {
-    val noms = p.prescriptions.map { lignes[it.ligne]?.libelle.orEmpty() }
-    return if (noms.size < 2) noms.joinToString() else noms.dropLast(1).joinToString(", ") + " et " + noms.last()
-}
 
 /** Ce que le statut de la prise affichée décide sur l'écran : l'étiquette près de l'heure, et la pastille. */
 private data class Allure(val etiquette: Etiquette, val pastille: EtatPastille, val humeur: Humeur, val libellePastille: String)
@@ -402,9 +396,13 @@ fun messageConfirmation(prise: Prise, ordonnances: Ordonnances): String {
     }
 }
 
-/** Après avoir noté une [prise] « si besoin » : « Doliprane 1000 mg pris à 16h40 ». */
-fun messageConfirmation(prise: PriseDeclaree, ordonnances: Ordonnances): String =
-    "${noms(prise, ordonnances.liste.flatMap { it.lignes }.associateBy { it.id })} pris à ${heure(prise.heureReelle.time)}"
+/** Après avoir noté ensemble des [prises] « si besoin » : « Doliprane 1000 mg et Spasfon 80 mg pris à 16h40 ». */
+fun messageConfirmation(prises: List<PriseDeclaree>, ordonnances: Ordonnances): String {
+    val lignes = ordonnances.liste.flatMap { it.lignes }.associateBy { it.id }
+    val noms = prises.map { lignes[it.ligne]?.libelle.orEmpty() }
+    val ensemble = if (noms.size < 2) noms.joinToString() else noms.dropLast(1).joinToString(", ") + " et " + noms.last()
+    return "$ensemble pris à ${heure(prises.first().heureReelle.time)}"
+}
 
 /**
  * Une durée en minutes : « 45 min », puis avec [espace] « 2 h », « 4 h 30 », « 1 h 05 » (le temps qui reste avant
@@ -431,5 +429,5 @@ private fun resume(restantes: Int, total: Int) = when {
 }
 
 /** « 1 comprimé », « ½ comprimé », « 2 gélules », « 5 ml » ; « ×2 » pour une unité « autre ». */
-private fun quantite(dose: Quantite, unite: UniteLigne): String =
+internal fun quantite(dose: Quantite, unite: UniteLigne): String =
     if (unite == UniteLigne.AUTRE) "×${dose.affichage()}" else quantiteUnite(dose, unite)

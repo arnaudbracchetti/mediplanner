@@ -1,6 +1,5 @@
 package app.mediplanner.ui.accueil
 
-import app.mediplanner.core.BrouillonPriseDeclaree
 import app.mediplanner.core.BrouillonSiBesoin
 import app.mediplanner.core.PriseDeclaree
 import app.mediplanner.core.PriseId
@@ -20,7 +19,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** La liste « Si besoin », ses repères dans la frise et leur feuille « Modifier ». */
+/** La liste « Si besoin », ses repères dans la frise et le message de confirmation. */
 class SiBesoinEtatTest {
     private val ordonnances = ExemplePrises.avecSiBesoin()
     private val sans = ExemplePrises.matinNote
@@ -96,7 +95,7 @@ class SiBesoinEtatTest {
         val e = ecran(avec(declaree("soir", a(18)), declaree("nuit", a(2, 5)), declaree("hier", LocalDateTime(2026, 12, 21, 20, 0))), a(19))
         assertEquals(listOf("2h05", "18h00"), e.frise.reperes.map { it.heure })
         assertEquals(listOf(0f, 12f / 18f), e.frise.reperes.map { it.place })
-        assertEquals("Doliprane 1000 mg", e.frise.reperes.last().noms)
+        assertEquals("Doliprane 1000 mg", e.frise.reperes.last().nom)
         assertEquals(ecran(sans, a(19)).prise, e.prise)
     }
 
@@ -121,7 +120,7 @@ class SiBesoinEtatTest {
     fun `un repère reste accessible quand sa prescription sort du traitement`() {
         val f = ExemplePrises.etat(avec(declaree("d", a(10))), a(13), ordonnances = ExemplePrises.avecSiBesoin(StatutOrdonnance.ARCHIVEE))!!.frise
         assertTrue(f.piste)
-        assertEquals("Doliprane 1000 mg", f.reperes.single().noms)
+        assertEquals("Doliprane 1000 mg", f.reperes.single().nom)
     }
 
     @Test
@@ -135,34 +134,10 @@ class SiBesoinEtatTest {
     }
 
     @Test
-    fun `« Modifier » règle l'heure et la dose, la tuile ne se décoche pas`() {
-        val prise = declaree("d", a(16, 40), DOLIPRANE to Quantite.unites(1))
-        fun feuille(b: BrouillonPriseDeclaree, a: LocalDateTime) = modificationEtat(b, ordonnances, { _, ligne -> ExemplePrises.produits[ligne.id] }, a)
-        val f = feuille(BrouillonPriseDeclaree.de(prise), a(17))
-        assertEquals("Si besoin", f.titre)
-        assertEquals(RondFrise.SI_BESOIN, f.rond)
-        assertEquals("effectuée à 16h40 · modifiable jusqu'à demain 16h40", f.etat)
-        val s = assertNotNull(f.saisie)
-        assertEquals("Pris à" to "16h40", s.libelleHeure to s.heure)
-        assertEquals(emptyList(), s.tuiles)
-        assertEquals("1 comprimé", s.doses.single().tuile.quantite)
-        assertNull(s.doses.single().derniere)
-        assertTrue(s.annulable)
-
-        val laVeille = feuille(BrouillonPriseDeclaree.de(prise).copy(heure = LocalDateTime(2026, 12, 21, 0, 0)), a(17)).saisie!!
-        assertEquals("Pris lundi 21 à" to "pas avant la veille", laVeille.libelleHeure to laVeille.precisionHeure)
-        assertFalse(laVeille.peutPlusTot)
-
-        val figee = feuille(BrouillonPriseDeclaree.de(prise), LocalDateTime(LocalDate(2026, 12, 23), a(16, 40).time))
-        assertEquals("Si besoin, hier", figee.titre)
-        assertEquals("effectuée à 16h40", figee.etat)
-        assertNull(figee.saisie)
-    }
-
-    @Test
-    fun `le message dit ce qui a été pris et l'heure`() {
-        assertEquals("Doliprane 1000 mg pris à 16h40", messageConfirmation(declaree("d", a(16, 40)), ordonnances))
-        val deux = declaree("d", a(16, 40), DOLIPRANE to Quantite.unites(1), ExemplePrises.SPASFON to Quantite.unites(2))
+    fun `un seul message dit tout ce qui a été pris ensemble, et l'heure`() {
+        val doliprane = declaree("d", a(16, 40))
+        assertEquals("Doliprane 1000 mg pris à 16h40", messageConfirmation(listOf(doliprane), ordonnances))
+        val deux = listOf(doliprane, declaree("s", a(16, 40), ExemplePrises.SPASFON, Quantite.unites(2)))
         assertEquals("Doliprane 1000 mg et Spasfon 80 mg pris à 16h40", messageConfirmation(deux, ordonnances))
     }
 }

@@ -503,7 +503,45 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 22) ajouterReportDesPrises(db)
         // version 23 : délai entre deux prises d'un « si besoin » (ticket #108) ; les lignes déjà là n'en ont pas
         if (ancienne < 23) ajouterDelaiEntrePrises(db)
+        // version 24 : une prise « si besoin » par médicament (ticket #109)
+        if (ancienne < 24) decouperPrisesDeclarees(db)
     }
+
+    /**
+     * Découpe chaque prise « si besoin » à plusieurs médicaments en une prise par médicament, à la même heure : la première
+     * prescription garde la prise, les autres en reçoivent une nouvelle, avec leurs mouvements de stock, pour qu'annuler
+     * chacune rende ses unités.
+     *
+     * Un mouvement « prise » ou « ouverture » est sur la ligne de la prescription, ou sur une ligne qui l'a reprise si la
+     * prise a été corrigée après un renouvellement. Une « prise annulée » est sur la ligne où la boîte se trouvait alors, qui
+     * peut être celle d'un autre médicament : elle suit la dernière « prise » de la même boîte, qu'elle a rendue.
+     */
+    private fun decouperPrisesDeclarees(db: SQLiteDatabase) {
+        val reprises = lignes(db, "SELECT id, reprend_id FROM ligne WHERE reprend_id IS NOT NULL").associate { (id, reprend) -> id to reprend }
+        fun lignee(ligne: String) = generateSequence(ligne) { reprises[it] }.take(reprises.size + 1)
+        lignes(
+            db,
+            "SELECT pp.prise_id, pp.ligne_id FROM prescription_prise pp JOIN prise p ON p.id = pp.prise_id " +
+                "WHERE p.nature = '$NATURE_PRISE_DECLAREE' ORDER BY p.rowid, pp.position",
+        ).groupBy({ it[0] }, { it[1] }).filterValues { it.size > 1 }.forEach { (prise, prescriptions) ->
+            val nouvelles = prescriptions.drop(1).associateWith { IdentifiantsAleatoires.prise().valeur }
+            nouvelles.forEach { (ligne, nouvelle) ->
+                db.execSQL("INSERT INTO prise (id, nature, date, heure_reelle) SELECT ?, nature, date, heure_reelle FROM prise WHERE id = ?", arrayOf(nouvelle, prise))
+                db.execSQL("UPDATE prescription_prise SET prise_id = ?, position = 0 WHERE prise_id = ? AND ligne_id = ?", arrayOf(nouvelle, prise, ligne))
+            }
+            val servie = mutableMapOf<String, String>()
+            lignes(db, "SELECT id, boite_id, ligne_id, type FROM mouvement WHERE prise_id = ? ORDER BY rowid", prise).forEach { (mouvement, boite, ligne, type) ->
+                val rendue = if (type == TypeMouvement.PRISE_ANNULEE.name) servie[boite] else null
+                val prescription = rendue ?: lignee(ligne).firstOrNull { it in prescriptions } ?: return@forEach
+                servie[boite] = prescription
+                nouvelles[prescription]?.let { db.execSQL("UPDATE mouvement SET prise_id = ? WHERE id = ?", arrayOf(it, mouvement)) }
+            }
+        }
+    }
+
+    /** Les lignes que rend cette requête, toutes leurs colonnes en texte et jamais nulles. */
+    private fun lignes(db: SQLiteDatabase, requete: String, vararg arguments: String): List<List<String>> =
+        db.rawQuery(requete, arguments).use { c -> buildList { while (c.moveToNext()) add(List(c.columnCount, c::getString)) } }
 
     /** Délai entre deux prises d'une ligne « si besoin », en heures ; null sans délai. Sans effet sur une base qui l'a déjà. */
     private fun ajouterDelaiEntrePrises(db: SQLiteDatabase) {
@@ -530,7 +568,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
 
     /**
      * Les prises (ADR 0011). [nature] PLANIFIEE (date, moment, heure prévue, uniques par date et moment) ou
-     * DECLAREE (« si besoin » : date et heure réelle seulement). Heures locales (ADR 0010) ; creee_apres_coup_le pour une prise rattrapée,
+     * DECLAREE (« si besoin » : date et heure réelle seulement, une seule prescription). Heures locales (ADR 0010) ; creee_apres_coup_le pour une prise rattrapée,
      * reportee_jusqua pour des rappels reportés.
      * Les prescriptions d'une prise : la ligne, la dose copiée en millièmes (ADR 0009), l'état PRISE ou NON_PRISE, null
      * tant que la prise n'est pas réglée.
@@ -659,14 +697,15 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         }
     }
 
-    /** Les prises « si besoin » qui remplissent la [condition], de la plus ancienne à la plus récente. */
+    /** Les prises « si besoin » qui remplissent la [condition], de la plus ancienne à la plus récente ; à la même heure, dans l'ordre où elles ont été notées. */
     private fun lireDeclarees(condition: String, arguments: Array<String>): List<PriseDeclaree> {
         val prescriptions = lirePrescriptions(condition, arguments)
-        return readableDatabase.rawQuery("SELECT p.* FROM prise p WHERE $condition ORDER BY p.heure_reelle", arguments).use { c ->
+        return readableDatabase.rawQuery("SELECT p.* FROM prise p WHERE $condition ORDER BY p.heure_reelle, p.rowid", arguments).use { c ->
             buildList {
                 while (c.moveToNext()) {
                     val id = c.texte("id")
-                    add(PriseDeclaree(PriseId(id), LocalDateTime.parse(c.texte("heure_reelle")), prescriptions[id].orEmpty()))
+                    val prescription = prescriptions.getValue(id).single()
+                    add(PriseDeclaree(PriseId(id), LocalDateTime.parse(c.texte("heure_reelle")), prescription.ligne, prescription.dose))
                 }
             }
         }
@@ -731,6 +770,9 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         put("date", p.date.toString())
         put("heure_reelle", p.heureReelle.toString())
     }
+
+    /** La seule prescription d'une prise « si besoin », toujours prise. */
+    private fun prescription(p: PriseDeclaree) = PrescriptionDePrise(p.ligne, p.dose, EtatPrescription.PRISE)
 
     /** Les colonnes des heures forcées, ajoutées en version 2 ; une base passée de la version 1 à 17 d'un coup ne les a pas. */
     private fun retirerHeuresForcees(db: SQLiteDatabase) {
@@ -1179,8 +1221,8 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                 Effet.PrisesARecalculer -> Unit
                 is Effet.PriseCreee -> inserer(db, effet.prise.id, valeurs(effet.prise), effet.prise.prescriptions)
                 is Effet.PriseModifiee -> modifier(db, effet.prise.id, valeurs(effet.prise), effet.prise.prescriptions)
-                is Effet.PriseDeclareeCreee -> inserer(db, effet.prise.id, valeurs(effet.prise), effet.prise.prescriptions)
-                is Effet.PriseDeclareeModifiee -> modifier(db, effet.prise.id, valeurs(effet.prise), effet.prise.prescriptions)
+                is Effet.PriseDeclareeCreee -> inserer(db, effet.prise.id, valeurs(effet.prise), listOf(prescription(effet.prise)))
+                is Effet.PriseDeclareeModifiee -> modifier(db, effet.prise.id, valeurs(effet.prise), listOf(prescription(effet.prise)))
                 is Effet.PriseSupprimee -> db.delete("prise", "id = ?", arrayOf(effet.prise.valeur))
                 is Effet.PrisesGenerees -> ecrireReglage(db, REGLAGE_DERNIERE_GENERATION, effet.le.toString())
                 is Effet.PrisesAAnnoncer -> ecrireReglage(db, REGLAGE_PRISES_A_ANNONCER, effet.nombre.toString())
@@ -1440,7 +1482,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 23
+        private const val VERSION = 24
         private const val NATURE_PRISE_PLANIFIEE = "PLANIFIEE"
         private const val NATURE_PRISE_DECLAREE = "DECLAREE"
         private const val REGLAGE_DERNIERE_GENERATION = "prises_derniere_generation"

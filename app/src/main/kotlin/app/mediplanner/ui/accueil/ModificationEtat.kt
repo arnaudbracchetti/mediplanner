@@ -1,9 +1,6 @@
 package app.mediplanner.ui.accueil
 
-import app.mediplanner.core.BrouillonDeModification
 import app.mediplanner.core.BrouillonPrise
-import app.mediplanner.core.BrouillonPriseDeclaree
-import app.mediplanner.core.LigneId
 import app.mediplanner.core.LigneOrdonnance
 import app.mediplanner.core.Ordonnances
 import app.mediplanner.core.Prise
@@ -18,7 +15,7 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 
 /**
- * La feuille « Modifier » d'une prise réglée ou manquée, déjà mise en mots : son [rond], son [titre] (« Midi 12h30 ») et son
+ * La feuille « Modifier » d'une prise planifiée réglée ou manquée, déjà mise en mots : son [rond], son [titre] (« Midi 12h30 ») et son
  * [etat] (« effectuée à 13h00 · modifiable jusqu'à demain 12h30 »). [saisie] : ce qui se règle, null une fois la prise figée.
  */
 data class ModificationEtat(val rond: RondFrise, val titre: String, val etat: String, val saisie: SaisieModification?)
@@ -26,7 +23,6 @@ data class ModificationEtat(val rond: RondFrise, val titre: String, val etat: St
 /**
  * Ce qui se règle dans la feuille : l'[heure] réelle, son [libelleHeure] (« Pris à », avec le jour quand ce n'est pas celui de
  * la prise) et ses bornes, dites par [precisionHeure] ; les [tuiles]. [annulable] : « Annuler la prise », pour une prise réglée.
- * [doses] : pour une prise « si besoin », ses prescriptions avec leur compteur à la place des [tuiles] ; elles ne se décochent pas.
  */
 data class SaisieModification(
     val libelleHeure: String,
@@ -37,29 +33,16 @@ data class SaisieModification(
     val tuiles: List<TuileEtat>,
     val descriptionTuiles: String,
     val annulable: Boolean,
-    val doses: List<TuileDose> = emptyList(),
 )
 
 /** L'état de la feuille « Modifier » pour ce [brouillon]. [ordonnances] et [produits] : comme pour [accueilEtat]. */
 fun modificationEtat(
-    brouillon: BrouillonDeModification,
+    brouillon: BrouillonPrise,
     ordonnances: Ordonnances,
     produits: (PriseId?, LigneOrdonnance) -> ProduitDecompte?,
     maintenant: LocalDateTime,
 ): ModificationEtat {
     val lignes = ordonnances.liste.flatMap { it.lignes }.associateBy { it.id }
-    return when (brouillon) {
-        is BrouillonPrise -> modificationPlanifiee(brouillon, lignes, produits, maintenant)
-        is BrouillonPriseDeclaree -> modificationSiBesoin(brouillon, lignes, produits, maintenant)
-    }
-}
-
-private fun modificationPlanifiee(
-    brouillon: BrouillonPrise,
-    lignes: Map<LigneId, LigneOrdonnance>,
-    produits: (PriseId?, LigneOrdonnance) -> ProduitDecompte?,
-    maintenant: LocalDateTime,
-): ModificationEtat {
     val prise = brouillon.prise
     val aujourdhui = maintenant.date
     val figee = !prise.estModifiable(maintenant)
@@ -80,48 +63,15 @@ private fun modificationPlanifiee(
     )
 }
 
-/** La feuille d'une prise « si besoin » : l'heure et la dose de chaque prescription. Elle ne se décoche pas, elle s'annule. */
-private fun modificationSiBesoin(
-    brouillon: BrouillonPriseDeclaree,
-    lignes: Map<LigneId, LigneOrdonnance>,
-    produits: (PriseId?, LigneOrdonnance) -> ProduitDecompte?,
-    maintenant: LocalDateTime,
-): ModificationEtat {
-    val prise = brouillon.prise
-    val figee = !prise.estModifiable(maintenant)
-    return ModificationEtat(
-        rond = RondFrise.SI_BESOIN,
-        titre = "Si besoin" + jourSiPasse(prise.date, maintenant.date),
-        etat = "effectuée à ${heure(prise.heureReelle.time)}" + if (figee) "" else modifiableJusqua(prise.modifiableJusqua, maintenant),
-        saisie = if (figee) null else SaisieModification(
-            libelleHeure = libelleHeure(brouillon, prise.date),
-            heure = heure(brouillon.heure.time),
-            precisionHeure = precisionHeure(brouillon, maintenant, sinon = "par pas de ${BrouillonPrise.PAS_MIN} min"),
-            peutPlusTot = brouillon.peutPlusTot,
-            peutPlusTard = brouillon.peutPlusTard(maintenant),
-            tuiles = emptyList(),
-            descriptionTuiles = "Médicaments pris",
-            annulable = true,
-            doses = prise.prescriptions.map { pp ->
-                val ligne = lignes[pp.ligne]
-                tuileDose(pp.ligne, ligne, brouillon.doses.getValue(pp.ligne), cochee = true, ligne?.let { produits(prise.id, it) })
-            },
-        ),
-    )
-}
-
 private fun jourSiPasse(jour: LocalDate, aujourdhui: LocalDate) = if (jour == aujourdhui) "" else ", ${jourEnMots(jour, aujourdhui)}"
 
-private fun libelleHeure(brouillon: BrouillonDeModification, jourDeLaPrise: LocalDate) = brouillon.heure.date.let {
+private fun libelleHeure(brouillon: BrouillonPrise, jourDeLaPrise: LocalDate) = brouillon.heure.date.let {
     if (it == jourDeLaPrise) "Pris à" else "Pris ${jourDeLaSemaine(it)} ${it.day} à"
 }
 
-private fun precisionHeure(brouillon: BrouillonDeModification, maintenant: LocalDateTime, sinon: String) = when {
+private fun precisionHeure(brouillon: BrouillonPrise, maintenant: LocalDateTime, sinon: String) = when {
     !brouillon.peutPlusTard(maintenant) -> "pas après maintenant"
-    !brouillon.peutPlusTot -> when (brouillon) {
-        is BrouillonPrise -> "pas avant ce jour-là"
-        is BrouillonPriseDeclaree -> "pas avant la veille"
-    }
+    !brouillon.peutPlusTot -> "pas avant ce jour-là"
     else -> sinon
 }
 

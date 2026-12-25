@@ -6,6 +6,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.unit.dp
+import app.mediplanner.core.BrouillonDernieresPrises
+import app.mediplanner.core.BrouillonPriseDeclaree
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
 import app.mediplanner.core.PriseId
@@ -93,5 +98,48 @@ class AccueilGestesTest {
         compose.onNodeWithContentDescription("Doliprane 1000 mg, 1 comprimé").performClick()
         assertEquals(listOf(ExemplePrises.DOLIPRANE), basculees)
         assertEquals(listOf(ExemplePrises.DOLIPRANE), plus)
+    }
+
+    @Test
+    fun `des prises « si besoin » de la même heure restent toutes touchables sur la piste, chacune ouvre la sienne`() {
+        val ensemble = listOf(ExemplePrises.DOLIPRANE, ExemplePrises.SPASFON, ExemplePrises.KARDEGIC)
+            .mapIndexed { i, ligne -> ExemplePrises.declaree("d$i", ExemplePrises.a(10, 15), ligne) }
+        compose.setContent {
+            AccueilEcran(
+                ExemplePrises.etat(ExemplePrises.matinNote.copy(declarees = ensemble), ExemplePrises.a(13), ordonnances = ExemplePrises.avecSiBesoin()),
+                null, {}, {}, {}, { modifiees += it }, { choisies += it }, {}, {}, {}, {},
+            )
+        }
+        for (nom in listOf("Doliprane 1000 mg", "Spasfon 80 mg", "Kardégic 75 mg")) {
+            // un vrai toucher, au milieu du rond : le repère voisin pourrait le recouvrir
+            compose.onNodeWithContentDescription("Si besoin à 10h15, $nom").performTouchInput { click() }
+        }
+        assertEquals(ensemble.map { it.id }, modifiees)
+    }
+
+    @Test
+    fun `dans « Dernières prises », chaque bouton agit sur sa carte et un seul enregistre`() {
+        val gestes = mutableListOf<String>()
+        val cartes = listOf(ExemplePrises.declaree("d", ExemplePrises.a(10)), ExemplePrises.declaree("s", ExemplePrises.a(10), ExemplePrises.SPASFON))
+            .map(BrouillonPriseDeclaree::de)
+        val brouillon = BrouillonDernieresPrises(listOf(cartes[0], cartes[1].basculerAnnulation()))
+        compose.setContent {
+            DernieresPrisesFeuille(
+                dernieresPrisesEtat(brouillon, ExemplePrises.avecSiBesoin(), { _, _ -> null }, ExemplePrises.a(13)),
+                GestesDernieresPrises(
+                    { gestes += "plus tôt ${it.valeur}" }, { gestes += "plus tard ${it.valeur}" }, { gestes += "moins ${it.valeur}" },
+                    { gestes += "plus ${it.valeur}" }, { gestes += "annulation ${it.valeur}" }, { gestes += "enregistrer" }, { gestes += "fermer" },
+                ),
+            )
+        }
+        val boutons = listOf(
+            "5 minutes plus tôt, Doliprane 1000 mg", "5 minutes plus tard, Doliprane 1000 mg", "Moins de Doliprane 1000 mg", "Plus de Doliprane 1000 mg",
+            "Annuler la prise de Doliprane 1000 mg", "Garder la prise de Spasfon 80 mg",
+        )
+        for (nom in boutons) {
+            compose.onNodeWithContentDescription(nom).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
+        }
+        compose.onNodeWithText("Enregistrer").performClick()
+        assertEquals(listOf("plus tôt d", "plus tard d", "moins d", "plus d", "annulation d", "annulation s", "enregistrer"), gestes)
     }
 }

@@ -1,6 +1,7 @@
 package app.mediplanner.ui.accueil
 
 import app.mediplanner.core.Aspect
+import app.mediplanner.core.DelaiEntrePrises
 import app.mediplanner.core.Duree
 import app.mediplanner.core.EtatPrescription
 import app.mediplanner.core.Forme
@@ -80,20 +81,19 @@ object ExemplePrises {
         ),
     )
 
-    /** Les mêmes, avec une ordonnance de Doliprane et de Spasfon « si besoin » : active, sauf autre [statut]. */
-    fun avecSiBesoin(statut: StatutOrdonnance = StatutOrdonnance.ACTIVE, retireeLe: LocalDate? = null) = Ordonnances(
+    /** Les mêmes, avec une ordonnance de Doliprane et de Spasfon « si besoin » : active, sauf autre [statut]. [delai] : celui du Doliprane. */
+    fun avecSiBesoin(statut: StatutOrdonnance = StatutOrdonnance.ACTIVE, retireeLe: LocalDate? = null, delai: DelaiEntrePrises? = null) = Ordonnances(
         ordonnances.liste + Ordonnance(
             OrdonnanceId("o2"), LocalDate(2026, 12, 1), "Dr Martin", Nature.Ponctuelle(null), statut,
             listOf(
-                LigneOrdonnance(DOLIPRANE, "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN), retireeLe = retireeLe),
+                LigneOrdonnance(DOLIPRANE, "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN, delai), retireeLe = retireeLe),
                 LigneOrdonnance(SPASFON, "Spasfon 80 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(2)), retireeLe = retireeLe),
             ),
         ),
     )
 
-    /** Une prise « si besoin », d'un Doliprane sauf autres [doses]. */
-    fun declaree(id: String, quand: LocalDateTime, vararg doses: Pair<LigneId, Quantite> = arrayOf(DOLIPRANE to UN)) =
-        PriseDeclaree(PriseId(id), quand, doses.map { (ligne, dose) -> PrescriptionDePrise(ligne, dose, EtatPrescription.PRISE) })
+    /** Une prise « si besoin », d'un Doliprane sauf autre [ligne]. */
+    fun declaree(id: String, quand: LocalDateTime, ligne: LigneId = DOLIPRANE, dose: Quantite = UN) = PriseDeclaree(PriseId(id), quand, ligne, dose)
 
     private fun produit(nom: String, aspect: Aspect?, unite: UniteLigne = UniteLigne.COMPRIME, ratio: Quantite = UN) =
         ProduitDecompte(nom, unite, ratio, aspect)

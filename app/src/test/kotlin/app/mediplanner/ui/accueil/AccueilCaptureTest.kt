@@ -9,7 +9,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import app.mediplanner.core.BrouillonPrise
+import app.mediplanner.core.BrouillonDernieresPrises
 import app.mediplanner.core.BrouillonPriseDeclaree
+import app.mediplanner.core.DelaiEntrePrises
+import app.mediplanner.core.LigneId
+import app.mediplanner.core.LigneOrdonnance
+import app.mediplanner.core.Ordonnances
+import app.mediplanner.core.Posologie
+import app.mediplanner.core.Rythme
+import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.BrouillonSiBesoin
 import app.mediplanner.core.Moment
 import app.mediplanner.core.PriseId
@@ -26,6 +34,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+
+private val IBUPROFENE = LigneId("ibuprofene")
 
 /**
  * Captures de l'écran Aujourd'hui, à comparer avec docs/design/maquettes/accueil.html.
@@ -237,13 +247,51 @@ class AccueilCaptureTest {
     @Test
     fun listeSiBesoinCochee() = liste("accueil-23-si-besoin-cochee", BrouillonSiBesoin().moins(ExemplePrises.avecSiBesoin().siBesoin.first()))
 
-    @Test
-    fun modifierSiBesoin() = capture("accueil-24-modifier-si-besoin") {
-        val o = ExemplePrises.avecSiBesoin()
-        val b = BrouillonPriseDeclaree.de(siBesoinDuJour.declarees.first())
-        Ecran(ExemplePrises.etat(siBesoinDuJour, a1300, ordonnances = o))
-        ModificationFeuille(modificationEtat(b, o, { _, ligne -> ExemplePrises.produits[ligne.id] }, a1300), GestesModification({}, {}, {}, {}, {}, {}))
+    /** « Dernières prises » sur ces [cartes], au-dessus de l'accueil de 13h00. */
+    private fun dernieresPrises(nom: String, vararg cartes: BrouillonPriseDeclaree) = capture(nom) {
+        val prises = ExemplePrises.avecHier.copy(declarees = cartes.map { it.prise })
+        // un troisième médicament « si besoin », pour la feuille à trois cartes
+        val o = ExemplePrises.avecSiBesoin(delai = DelaiEntrePrises(6)).let { o ->
+            Ordonnances(
+                o.liste.dropLast(1) + o.liste.last().let { it.copy(lignes = it.lignes + LigneOrdonnance(IBUPROFENE, "Ibuprofène 400 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(1), DelaiEntrePrises(8)))) },
+            )
+        }
+        Ecran(ExemplePrises.etat(prises, a1300, ordonnances = o))
+        DernieresPrisesFeuille(
+            dernieresPrisesEtat(BrouillonDernieresPrises(cartes.toList()), o, { _, ligne -> ExemplePrises.produits[ligne.id] }, a1300),
+            GestesDernieresPrises({}, {}, {}, {}, {}, {}, {}),
+        )
     }
+
+    private val dolipranePris = BrouillonPriseDeclaree.de(ExemplePrises.declaree("d", ExemplePrises.a(11, 40)))
+    private val spasfonPris = BrouillonPriseDeclaree.de(ExemplePrises.declaree("s", ExemplePrises.a(11, 40), ExemplePrises.SPASFON, Quantite.unites(2)))
+
+    /** Un seul médicament : « Dernière prise », et la prochaine selon son délai. */
+    @Test
+    fun dernierePrise() = dernieresPrises("accueil-24-derniere-prise", dolipranePris)
+
+    /** Trois médicaments, de jours différents : l'heure d'hier dit son jour, rien sous le nom sans délai. */
+    @Test
+    fun troisDernieresPrises() = dernieresPrises(
+        "accueil-29-dernieres-prises", dolipranePris,
+        spasfonPris,
+        BrouillonPriseDeclaree.de(ExemplePrises.declaree("i", LocalDateTime(ExemplePrises.LUNDI, kotlinx.datetime.LocalTime(21, 0)), IBUPROFENE)),
+    )
+
+    /** Une carte annulée, une prise figée, et une qui se règle encore. */
+    @Test
+    fun dernieresPrisesAnnuleeEtFigee() = dernieresPrises(
+        "accueil-30-dernieres-prises-annulee-figee", dolipranePris.basculerAnnulation(),
+        spasfonPris,
+        BrouillonPriseDeclaree.de(ExemplePrises.declaree("i", LocalDateTime(ExemplePrises.LUNDI, kotlinx.datetime.LocalTime(11, 40)), IBUPROFENE)),
+    )
+
+    /** Une seule prise, figée : il n'y a rien à enregistrer. */
+    @Test
+    fun dernierePriseFigee() = dernieresPrises(
+        "accueil-31-derniere-prise-figee",
+        BrouillonPriseDeclaree.de(ExemplePrises.declaree("d", LocalDateTime(ExemplePrises.LUNDI, kotlinx.datetime.LocalTime(11, 40)))),
+    )
 
     /** Aucune prise planifiée : l'accueil reste là pour « + Si besoin ». */
     @Test

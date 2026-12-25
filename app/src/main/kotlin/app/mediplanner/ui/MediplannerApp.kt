@@ -32,6 +32,8 @@ import app.mediplanner.ui.accueil.AccueilEcran
 import app.mediplanner.ui.ordonnances.OrdonnancesNavigation
 import app.mediplanner.ui.ordonnances.OrdonnancesViewModel
 import app.mediplanner.ui.accueil.AccueilViewModel
+import app.mediplanner.ui.accueil.DernieresPrisesFeuille
+import app.mediplanner.ui.accueil.GestesDernieresPrises
 import app.mediplanner.ui.accueil.GestesModification
 import app.mediplanner.ui.accueil.GestesSiBesoin
 import app.mediplanner.ui.accueil.ModificationFeuille
@@ -145,6 +147,7 @@ fun MediplannerApp(
     if (onglet == Onglet.AUJOURDHUI) {
         SiBesoin(accueil)
         Modification(accueil)
+        DernieresPrises(accueil)
     }
 }
 
@@ -220,7 +223,22 @@ private fun Modification(vm: AccueilViewModel) {
     etat?.let {
         ModificationFeuille(
             it,
-            GestesModification(vm::plusTot, vm::plusTard, vm::basculerModification, vm::enregistrerModification, vm::annulerPrise, vm::fermerModification, vm::moinsDose, vm::plusDose),
+            GestesModification(vm::plusTot, vm::plusTard, vm::basculerModification, vm::enregistrerModification, vm::annulerPrise, vm::fermerModification),
+        )
+    }
+}
+
+/** La feuille « Dernières prises » des prises « si besoin », par-dessus l'accueil et la barre du bas. */
+@Composable
+private fun DernieresPrises(vm: AccueilViewModel) {
+    val etat by vm.dernieresPrises.collectAsStateWithLifecycle()
+    etat?.let {
+        DernieresPrisesFeuille(
+            it,
+            GestesDernieresPrises(
+                vm::plusTotSiBesoin, vm::plusTardSiBesoin, vm::moinsDose, vm::plusDose,
+                vm::basculerAnnulation, vm::enregistrerDernieresPrises, vm::fermerDernieresPrises,
+            ),
         )
     }
 }

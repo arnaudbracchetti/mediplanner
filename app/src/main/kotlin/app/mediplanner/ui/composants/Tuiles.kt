@@ -134,27 +134,26 @@ private fun Tuile(t: TuileEtat, active: Boolean, onBasculer: () -> Unit, modifie
 
 /**
  * Les prescriptions « si besoin » en tuiles sur toute la largeur, chacune avec le compteur de sa dose. Rien n'est coché au
- * départ : une tuile cochée passe en citron, au lieu d'être barrée quand elle ne l'est pas. [onBasculer] null, dans la
- * feuille « Modifier » : les tuiles ne se décochent pas.
+ * départ : une tuile cochée passe en citron, au lieu d'être barrée quand elle ne l'est pas.
  */
 @Composable
 fun TuilesDose(
     tuiles: List<TuileDose>,
     description: String,
-    onBasculer: ((LigneId) -> Unit)?,
+    onBasculer: (LigneId) -> Unit,
     onMoins: (LigneId) -> Unit,
     onPlus: (LigneId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.semantics { contentDescription = description }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         tuiles.forEachIndexed { i, t ->
-            TuileDose(t, onBasculer?.let { { it(t.tuile.id) } }, { onMoins(t.tuile.id) }, { onPlus(t.tuile.id) }, graine = i)
+            TuileDose(t, { onBasculer(t.tuile.id) }, { onMoins(t.tuile.id) }, { onPlus(t.tuile.id) }, graine = i)
         }
     }
 }
 
 @Composable
-private fun TuileDose(t: TuileDose, onBasculer: (() -> Unit)?, onMoins: () -> Unit, onPlus: () -> Unit, graine: Int) {
+private fun TuileDose(t: TuileDose, onBasculer: () -> Unit, onMoins: () -> Unit, onPlus: () -> Unit, graine: Int) {
     val tuile = t.tuile
     val interactions = remember { MutableInteractionSource() }
     val appuyee by interactions.collectIsPressedAsState()
@@ -165,15 +164,12 @@ private fun TuileDose(t: TuileDose, onBasculer: (() -> Unit)?, onMoins: () -> Un
             .heightIn(min = 62.dp)
             .anneauFocus(focus)
             .encre(
-                if (onBasculer != null && tuile.cochee) Couleurs.Citron else Couleurs.Blanc,
+                if (tuile.cochee) Couleurs.Citron else Couleurs.Blanc,
                 ombre = Ombre.Moyenne,
                 graine = graine,
                 enfoncement = { if (appuyee) 1f else 0f },
             )
-            .then(
-                if (onBasculer == null) Modifier
-                else Modifier.toggleable(tuile.cochee, interactions, indication = null, role = Role.Checkbox, onValueChange = { onBasculer() }),
-            )
+            .toggleable(tuile.cochee, interactions, indication = null, role = Role.Checkbox, onValueChange = { onBasculer() })
             .semantics(mergeDescendants = true) {
                 contentDescription = listOfNotNull(tuile.nom, tuile.quantite, t.derniere).joinToString(", ")
                 liveRegion = LiveRegionMode.Polite

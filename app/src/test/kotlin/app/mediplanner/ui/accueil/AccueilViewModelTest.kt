@@ -248,12 +248,13 @@ class AccueilViewModelTest {
         assertEquals(EtatPastille.NOTEE, vm.etat.value?.prise?.pastille)
     }
 
-    /** À 14h10, un Doliprane « si besoin » au traitement, une boîte de 8. */
+    /** À 14h10, un Doliprane « si besoin » au traitement, une boîte de 8, et un Spasfon sans boîte. */
     private fun accueilSiBesoin(): AccueilViewModel {
         val brouillon = BrouillonOrdonnance.nouvelle(LocalDate(2026, 12, 1)).avecPrescripteur("Dr Nguyen").ponctuelle()
             .ajouterLigne(BrouillonLigne.libre("Doliprane 1000 mg").avecRythme(ChoixRythme.SI_BESOIN).choisirParPrise(Quantite.unites(1)))
+            .ajouterLigne(BrouillonLigne.libre("Spasfon 80 mg").avecRythme(ChoixRythme.SI_BESOIN).choisirParPrise(Quantite.unites(2)))
         base.executer(base.lire().creer(brouillon, ids).effets)
-        val doliprane = base.lire().siBesoin.single().id
+        val doliprane = base.lire().siBesoin.first().id
         val produit = Produit("3400930000069", "Doliprane 1000 mg", "plaquette de 8 comprimés", 8)
         base.executer(listOf(Effet.ProduitCree(produit), Effet.EquivalenceCreee(Equivalence(produit.id, doliprane, Quantite.unites(1)))))
         base.executer(base.lireStock().entrer(BrouillonEntree().ajouter(produit, doliprane), base.lire(), maintenant, ids).effets)
@@ -269,7 +270,7 @@ class AccueilViewModelTest {
         val vm = accueilSiBesoin()
         vm.ouvrirSiBesoin()
         attendre { vm.siBesoin.value != null }
-        val doliprane = vm.siBesoin.value!!.tuiles.single().tuile.id
+        val doliprane = vm.siBesoin.value!!.tuiles.first().tuile.id
 
         // rien de coché : maintenir ne note rien
         vm.noterSiBesoin()
@@ -283,21 +284,85 @@ class AccueilViewModelTest {
         attendre { unites() == Quantite.parse("6,5") }
 
         vm.ouvrirModificationNotee()
-        attendre { vm.modification.value != null }
-        vm.moinsDose(doliprane)
-        vm.plusTot()
-        vm.enregistrerModification()
+        attendre { vm.dernieresPrises.value != null }
+        assertNull(vm.confirmation.value)
+        val prise = vm.dernieresPrises.value!!.cartes.single().prise
+        vm.moinsDose(prise)
+        vm.plusTotSiBesoin(prise)
+        vm.enregistrerDernieresPrises()
         attendre { unites() == Quantite.unites(7) }
         attendre { vm.etat.value!!.frise.reperes.single().heure == "14h05" }
 
-        vm.ouvrirModification(vm.etat.value!!.frise.reperes.single().prise)
-        attendre { vm.modification.value != null }
-        vm.annulerPrise()
+        vm.ouvrirModification(prise)
+        attendre { vm.dernieresPrises.value != null }
+        assertNull(vm.modification.value)
+        vm.basculerAnnulation(prise)
+        vm.enregistrerDernieresPrises()
         attendre { unites() == Quantite.unites(8) }
         attendre { vm.etat.value!!.frise.reperes.isEmpty() }
         vm.ouvrirSiBesoin()
         attendre { vm.siBesoin.value != null }
-        assertNull(vm.siBesoin.value!!.tuiles.single().derniere)
+        assertNull(vm.siBesoin.value!!.tuiles.first().derniere)
+    }
+
+    /** Doliprane et Spasfon notés ensemble à 14h10. */
+    private fun noterLesDeux(vm: AccueilViewModel) {
+        vm.ouvrirSiBesoin()
+        attendre { vm.siBesoin.value != null }
+        vm.siBesoin.value!!.tuiles.forEach { vm.basculerSiBesoin(it.tuile.id) }
+        vm.noterSiBesoin()
+        attendre { vm.etat.value!!.frise.reperes.size == 2 && unites() == Quantite.unites(7) }
+    }
+
+    @Test
+    fun `« Modifier » de la snackbar ouvre les prises notées ensemble, un rond seulement la sienne, et fermer ne change rien`() {
+        val vm = accueilSiBesoin()
+        noterLesDeux(vm)
+        assertEquals("Doliprane 1000 mg et Spasfon 80 mg pris à 14h10", vm.confirmation.value)
+
+        vm.ouvrirModificationNotee()
+        attendre { vm.dernieresPrises.value != null }
+        val cartes = vm.dernieresPrises.value!!.cartes
+        assertEquals(listOf("Doliprane 1000 mg", "Spasfon 80 mg"), cartes.map { it.tuile.nom })
+        vm.basculerAnnulation(cartes[0].prise)
+        vm.plusDose(cartes[1].prise)
+        vm.fermerDernieresPrises()
+        attendre { vm.dernieresPrises.value == null }
+        assertEquals(2, base.genererPrises(heure).declarees.size)
+        assertEquals(Quantite.unites(7), unites())
+
+        vm.ouvrirModification(vm.etat.value!!.frise.reperes.last().prise)
+        attendre { vm.dernieresPrises.value != null }
+        assertEquals(listOf("Spasfon 80 mg"), vm.dernieresPrises.value!!.cartes.map { it.tuile.nom })
+        // rouverte, la carte repart de la prise, pas de ce qu'on avait réglé
+        assertEquals("2", vm.dernieresPrises.value!!.cartes.single().reglage?.dose)
+    }
+
+    @Test
+    fun `une prise figée pendant que la feuille est ouverte reste telle quelle, l'autre est enregistrée, et la feuille reste si toutes le sont`() {
+        val vm = accueilSiBesoin()
+        noterLesDeux(vm)
+        val (doliprane, spasfon) = base.genererPrises(heure).declarees.map { it.id }
+        // le Spasfon passe à 14h05 : il se figera 5 minutes avant le Doliprane
+        vm.ouvrirDernieresPrises(listOf(spasfon))
+        vm.plusTotSiBesoin(spasfon)
+        vm.enregistrerDernieresPrises()
+        attendre { vm.etat.value!!.frise.reperes.map { it.heure } == listOf("14h05", "14h10") }
+
+        vm.ouvrirDernieresPrises(listOf(doliprane, spasfon))
+        vm.basculerAnnulation(doliprane)
+        vm.basculerAnnulation(spasfon)
+        heure = LocalDateTime(2026, 12, 23, 14, 5)
+        vm.enregistrerDernieresPrises()
+        attendre { unites() == Quantite.unites(8) }
+        assertNull(vm.dernieresPrises.value)
+        assertEquals(listOf(spasfon), base.genererPrises(heure).declarees.map { it.id })
+
+        vm.ouvrirDernieresPrises(listOf(spasfon))
+        vm.basculerAnnulation(spasfon)
+        vm.enregistrerDernieresPrises()
+        attendre { vm.dernieresPrises.value?.enregistrable == false }
+        assertEquals(listOf(spasfon), base.genererPrises(heure).declarees.map { it.id })
     }
 
     private fun attendreSansAfficher(condition: () -> Boolean) {
