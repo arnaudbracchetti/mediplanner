@@ -5,9 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
 import app.mediplanner.core.BrouillonPrise
 import app.mediplanner.core.BrouillonDernieresPrises
 import app.mediplanner.core.BrouillonPriseDeclaree
@@ -91,7 +94,7 @@ class AccueilCaptureTest {
         }
     }
 
-    /** Soir et coucher attendent tous deux : « puis Coucher 21h30 » sous l'heure. */
+    /** Soir et coucher attendent tous deux : « puis Coucher 21h30 » sous le moment. */
     @Test
     fun priseSuivante() = capture("accueil-6-prise-suivante") {
         Ecran(ExemplePrises.etat(ExemplePrises.soireeRapprochee, ExemplePrises.a(21, 40)))
@@ -101,6 +104,32 @@ class AccueilCaptureTest {
     @Test
     fun avantLHeure() = capture("accueil-7-avant-l-heure") {
         Ecran(ExemplePrises.etat(ExemplePrises.matinNote, ExemplePrises.a(15), choisie = ExemplePrises.prise(Moment.SOIR)))
+    }
+
+    /** « Coucher », plus petit, à côté de l'heure : choisi en avance avec l'avertissement et « puis Soir », puis en retard. */
+    @Test
+    fun coucherEnAvance() = capture("accueil-38-coucher-en-avance") {
+        Ecran(ExemplePrises.etat(ExemplePrises.matinNote, ExemplePrises.a(20, 50), choisie = ExemplePrises.prise(Moment.COUCHER)))
+    }
+
+    @Test
+    fun coucherEnRetard() = capture("accueil-39-coucher-en-retard") {
+        Ecran(ExemplePrises.etat(ExemplePrises.matinNote, LocalDateTime(2026, 12, 22, 23, 55)))
+    }
+
+    /** Le plus long à côté du moment : « Coucher » et « pris à 22h48 ». */
+    @Test
+    fun coucherNote() = capture("accueil-40-coucher-note") {
+        val coucher = ExemplePrises.prise(Moment.COUCHER)
+        Ecran(ExemplePrises.etat(ExemplePrises.matinNote.noter(coucher, emptySet(), ExemplePrises.a(22, 48)).prises, ExemplePrises.a(22, 48)))
+    }
+
+    /** Avec le texte du système à 150 %, l'heure passe sous « Coucher » au lieu d'être coupée. */
+    @Test
+    fun coucherTexteAgrandi() = capture("accueil-41-coucher-texte-agrandi") {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.5f)) {
+            Ecran(ExemplePrises.etat(ExemplePrises.matinNote, ExemplePrises.a(20, 50), choisie = ExemplePrises.prise(Moment.COUCHER)))
+        }
     }
 
     /** La frise basculée sur lundi 21, fond blanc, matin figé ; dimanche n'a rien de modifiable : seulement « Aujourd'hui ». */

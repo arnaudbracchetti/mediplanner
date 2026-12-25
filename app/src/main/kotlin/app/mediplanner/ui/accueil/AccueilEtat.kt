@@ -48,7 +48,7 @@ data class PriseAffichee(
     val moment: String,
     val heure: String,
     val etiquette: Etiquette,
-    /** La prise, choisie dans la frise, est notée avant l'heure : « Avant l'heure : pas de rappel pour celle-ci. » */
+    /** La prise, choisie dans la frise, est notée avant l'heure : « Avant l'heure, sans rappel » */
     val avantLHeure: Boolean,
     /** Une autre prise attend : « puis Coucher 21h30 », qui passe à elle. */
     val puis: Puis?,
@@ -60,7 +60,7 @@ data class PriseAffichee(
     val descriptionPastille: String,
 )
 
-/** L'autre prise en attente, sous l'heure : son [texte] (« Coucher 21h30 ») ; la toucher affiche la [prise]. */
+/** L'autre prise en attente, sous le moment : son [texte] (« Coucher 21h30 ») ; la toucher affiche la [prise]. */
 data class Puis(val prise: PriseId, val texte: String)
 
 sealed interface Etiquette {

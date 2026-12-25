@@ -6,7 +6,6 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -38,6 +38,7 @@ import app.mediplanner.ui.theme.encre
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import app.mediplanner.R
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.PriseId
@@ -168,13 +169,10 @@ private fun Contenu(
 /** La prise affichée : son moment, son heure, la pastille qui la note et ses médicaments en tuiles. */
 @Composable
 private fun BlocPrise(prise: PriseAffichee, onBasculer: (LigneId) -> Unit, onNoter: () -> Unit, onChoisir: (PriseId) -> Unit) {
-    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    // la pastille a déjà du vide autour de son disque : 4 dp suffisent, et « Coucher », « pris à 22h45 » tient sans passer dessous
+    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Texte(prise.moment, Typo.display, Modifier.semantics { heading() })
-            FlowRow(Modifier.padding(top = 6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                Texte("${prise.heure} · ", Typo.hand)
-                EtiquetteEtat(prise.etiquette)
-            }
+            MomentEtHeure(prise)
             prise.puis?.let { puis ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Texte("puis ", Typo.handSm)
@@ -189,18 +187,74 @@ private fun BlocPrise(prise: PriseAffichee, onBasculer: (LigneId) -> Unit, onNot
             libelle = prise.libellePastille,
             description = prise.descriptionPastille,
             onNoter = onNoter,
+            // un texte agrandi met « Maintiens pour sauter (0/1) » sur deux lignes au lieu d'écraser l'en-tête
+            modifier = Modifier.widthIn(max = 160.dp),
             taille = 126.dp,
         )
     }
     Tuiles(prise.tuiles, prise.descriptionTuiles, actives = prise.pastille.active, onBasculer = onBasculer, modifier = Modifier.padding(top = 12.dp))
 }
 
+/**
+ * Le moment et, à sa droite, l'heure prévue avec l'écart dessous. S'il n'y a pas la place (texte du système agrandi), l'heure
+ * et l'écart passent sous le moment, côte à côte ou l'un sous l'autre. L'ordre de lecture reste moment, heure, écart.
+ */
+@Composable
+private fun MomentEtHeure(prise: PriseAffichee, modifier: Modifier = Modifier) {
+    Layout(
+        content = {
+            // « Coucher » ne tient à côté de l'heure qu'en plus petit
+            Texte(prise.moment, if (prise.moment.length > 6) Typo.headline else Typo.display, Modifier.semantics { heading() })
+            Texte(prise.heure, Typo.hand.copy(lineHeight = 1.15.em))
+            EtiquetteEtat(prise.etiquette, serree = true)
+        },
+        modifier = modifier,
+    ) { mesurables, contraintes ->
+        val libres = contraintes.copy(minWidth = 0, minHeight = 0)
+        val textes = mesurables.map { it.measure(libres) }
+        val moment = textes.first()
+        val reste = textes.drop(1)
+        val largeurReste = reste.maxOf { it.width }
+        val place = contraintes.maxWidth - moment.width - largeurReste
+        if (place >= 4.dp.roundToPx()) {
+            val x = moment.width + place.coerceAtMost(8.dp.roundToPx())
+            val interligne = 1.dp.roundToPx()
+            val hauteurReste = reste.sumOf { it.height } + interligne * (reste.size - 1)
+            val hauteur = maxOf(moment.height, hauteurReste)
+            layout(contraintes.maxWidth, hauteur) {
+                moment.placeRelative(0, (hauteur - moment.height) / 2)
+                var y = (hauteur - hauteurReste) / 2
+                reste.forEach { it.placeRelative(x, y); y += it.height + interligne }
+            }
+        } else {
+            val ecart = 8.dp.roundToPx()
+            val haut = moment.height + 4.dp.roundToPx()
+            val coteACote = reste.sumOf { it.width } + ecart * (reste.size - 1) <= contraintes.maxWidth
+            val hauteurReste = if (coteACote) reste.maxOf { it.height } else reste.sumOf { it.height }
+            layout(contraintes.maxWidth, haut + hauteurReste) {
+                moment.placeRelative(0, 0)
+                var x = 0
+                var y = haut
+                reste.forEach {
+                    if (coteACote) {
+                        it.placeRelative(x, haut + (hauteurReste - it.height) / 2)
+                        x += it.width + ecart
+                    } else {
+                        it.placeRelative(0, y)
+                        y += it.height
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Sous l'heure d'une prise choisie avant l'heure : la noter maintenant coupe ses rappels. Cadre en pointillé, comme le prototype. */
 @Composable
 private fun AvantLHeure(modifier: Modifier = Modifier) {
     Texte(
-        "Avant l'heure : pas de rappel pour celle-ci.",
-        Typo.handSm,
+        "Avant l'heure, sans rappel",
+        Typo.handXs,
         modifier
             .background(Couleurs.Papier, FormeEtiquette)
             .drawBehind {
@@ -210,7 +264,7 @@ private fun AvantLHeure(modifier: Modifier = Modifier) {
                     style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx()))),
                 )
             }
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = 5.dp, vertical = 2.dp),
     )
 }
 

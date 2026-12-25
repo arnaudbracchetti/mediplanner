@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import app.mediplanner.R
 import app.mediplanner.ui.accueil.Etiquette
 import app.mediplanner.ui.theme.Coins
@@ -43,24 +44,34 @@ import app.mediplanner.ui.theme.Typo
 import app.mediplanner.ui.theme.anneauFocus
 import app.mediplanner.ui.theme.encre
 
-/** Étiquette d'état manuscrite : corail pour le retard, menthe pour "pris". */
+/**
+ * Étiquette d'état manuscrite : corail pour le retard, menthe pour "pris". « dans 3 h 30 » s'écrit sans cadre : rien à rattraper.
+ * [serree] : à côté du moment, sur l'accueil, où la place manque ; « pris à 22h45 », le plus long, y passe au plus petit texte.
+ */
 @Composable
-fun EtiquetteEtat(etiquette: Etiquette, modifier: Modifier = Modifier) {
+fun EtiquetteEtat(etiquette: Etiquette, modifier: Modifier = Modifier, serree: Boolean = false) {
     val (texte, fond) = when (etiquette) {
         Etiquette.Aucune -> return
         is Etiquette.Retard -> etiquette.texte to Couleurs.Corail
         is Etiquette.Pris -> etiquette.texte to Couleurs.Menthe
         is Etiquette.Neutre -> etiquette.texte to Couleurs.Papier
-        is Etiquette.Avance -> etiquette.texte to Couleurs.Blanc
+        is Etiquette.Avance -> etiquette.texte to null
     }
+    val style = when {
+        !serree -> Typo.handTag
+        fond == null -> Typo.handXs.copy(fontSize = Typo.label.fontSize)
+        etiquette is Etiquette.Pris -> Typo.handXs.copy(fontWeight = FontWeight(600), letterSpacing = (-0.03).em)
+        else -> Typo.handTag.copy(fontSize = Typo.label.fontSize)
+    }
+    val marge = if (!serree) 9.dp else if (etiquette is Etiquette.Pris) 4.dp else 6.dp
     Texte(
         texte,
-        Typo.handTag,
+        style,
         maxLignes = 1,
-        modifier = modifier
+        modifier = if (fond == null) modifier else modifier
             .background(fond, FormeEtiquette)
             .border(2.dp, Couleurs.Encre, FormeEtiquette)
-            .padding(horizontal = 9.dp, vertical = 1.dp),
+            .padding(horizontal = marge, vertical = 1.dp),
     )
 }
 
