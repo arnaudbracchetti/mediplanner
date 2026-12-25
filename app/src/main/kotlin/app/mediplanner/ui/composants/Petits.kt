@@ -27,12 +27,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import app.mediplanner.R
@@ -50,30 +53,28 @@ import app.mediplanner.ui.theme.encre
  */
 @Composable
 fun EtiquetteEtat(etiquette: Etiquette, modifier: Modifier = Modifier, serree: Boolean = false) {
-    val (texte, fond) = when (etiquette) {
+    val reduite = Typo.handTag.copy(fontSize = Typo.label.fontSize)
+    val a = when (etiquette) {
         Etiquette.Aucune -> return
-        is Etiquette.Retard -> etiquette.texte to Couleurs.Corail
-        is Etiquette.Pris -> etiquette.texte to Couleurs.Menthe
-        is Etiquette.Neutre -> etiquette.texte to Couleurs.Papier
-        is Etiquette.Avance -> etiquette.texte to null
+        is Etiquette.Retard -> AllureEtiquette(etiquette.texte, Couleurs.Corail, reduite)
+        is Etiquette.Neutre -> AllureEtiquette(etiquette.texte, Couleurs.Papier, reduite)
+        is Etiquette.Avance -> AllureEtiquette(etiquette.texte, null, Typo.handXs.copy(fontSize = Typo.label.fontSize))
+        is Etiquette.Pris ->
+            AllureEtiquette(etiquette.texte, Couleurs.Menthe, Typo.handXs.copy(fontWeight = FontWeight(600), letterSpacing = (-0.03).em), margeSerree = 4.dp)
     }
-    val style = when {
-        !serree -> Typo.handTag
-        fond == null -> Typo.handXs.copy(fontSize = Typo.label.fontSize)
-        etiquette is Etiquette.Pris -> Typo.handXs.copy(fontWeight = FontWeight(600), letterSpacing = (-0.03).em)
-        else -> Typo.handTag.copy(fontSize = Typo.label.fontSize)
-    }
-    val marge = if (!serree) 9.dp else if (etiquette is Etiquette.Pris) 4.dp else 6.dp
     Texte(
-        texte,
-        style,
+        a.texte,
+        if (serree) a.styleSerre else Typo.handTag,
         maxLignes = 1,
-        modifier = if (fond == null) modifier else modifier
-            .background(fond, FormeEtiquette)
+        modifier = if (a.fond == null) modifier else modifier
+            .background(a.fond, FormeEtiquette)
             .border(2.dp, Couleurs.Encre, FormeEtiquette)
-            .padding(horizontal = marge, vertical = 1.dp),
+            .padding(horizontal = if (serree) a.margeSerree else 9.dp, vertical = 1.dp),
     )
 }
+
+/** Ce qui change d'une étiquette à l'autre ; sans [fond], pas de cadre. */
+private class AllureEtiquette(val texte: String, val fond: Color?, val styleSerre: TextStyle, val margeSerree: Dp = 6.dp)
 
 /**
  * Autocollant rose d'une ordonnance qui expire (DESIGN.md, sticker-ordonnance) : icône ordonnance,
