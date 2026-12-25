@@ -93,7 +93,7 @@ fun AccueilEcran(
             }
             AccesReglages(
                 onReglages,
-                Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 6.dp, end = 8.dp),
+                Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(end = 8.dp).serre(10.dp),
             )
         } else {
             Contenu(etat, onBasculer, onNoter, onModifier, onChoisir, onJourPrecedent, onAujourdhui, onOrdonnances, onReglages, onFermerAnnonce, onSiBesoin, onDernieresPrises)
@@ -129,13 +129,14 @@ private fun Contenu(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 20.dp),
+            .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Texte(etat.date, Typo.action, Modifier.weight(1f))
             Texte(etat.resume, Typo.handSm)
-            // l'icône est centrée dans sa cible de 48 dp : on la décale pour l'aligner sur la marge
-            AccesReglages(onReglages, Modifier.offset(x = 12.dp))
+            // l'icône est centrée dans sa cible de 48 dp : on la décale pour l'aligner sur la marge, et la cible déborde de la
+            // ligne pour ne pas prendre de hauteur
+            AccesReglages(onReglages, Modifier.offset(x = 12.dp).serre(10.dp))
         }
         etat.annonce?.let { Annonce(it, onFermerAnnonce, Modifier.padding(top = 6.dp)) }
         if (prise != null) {

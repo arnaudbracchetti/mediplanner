@@ -298,7 +298,7 @@ Dix tailles, toujours les mêmes, de 12 à 40 sp (l'heure de l'alarme plein écr
 
 Écran de téléphone compact (référence : 360 × 780 dp, Galaxy S25). Marges latérales de 20 dp, grille d'espacement de 4 (4, 8, 12, 16, 20, 24). Les éléments d'un même groupe sont à 8 ou 12 dp, les groupes entre eux à 16 à 24 dp.
 
-Structure d'un onglet, de haut en bas : ligne de contexte (date à gauche, résumé manuscrit à droite), bloc principal avec l'action, contenu, puis la barre de navigation fixe de 72 dp. Le contenu défile, la barre reste.
+Structure d'un onglet, de haut en bas : ligne de contexte (date à gauche, résumé manuscrit à droite), bloc principal avec l'action, contenu, puis la barre de navigation fixe de 72 dp. Le contenu défile, la barre reste. Sur l'accueil, la ligne de contexte fait 28 dp de haut, juste sous la barre d'état : la zone tactile de 48 dp des réglages en déborde.
 
 Les listes de médicaments passent en tuiles sur deux colonnes (gap 12 dp). Un nombre impair laisse la dernière tuile sur toute la largeur. À partir de 7 ou 8 médicaments, l'écran défile, la pastille reste en haut.
 
