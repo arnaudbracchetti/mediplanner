@@ -344,6 +344,7 @@ Tout est dessiné à main levée : contour de 2,5 dp couleur encre qui ondule l�
 - **Principal :** fond citron, texte encre 750 18 sp, 56 dp de haut. Un seul par écran.
 - **Encre :** fond encre, texte jaune pastille, sans ombre. Pour valider dans une feuille du bas ("Noter 4 sur 5").
 - **Petit :** fond papier, 48 dp, texte 15 sp, icône à gauche possible.
+- **Compact :** le petit en moins haut, 34 dp dessinés, texte 14 sp, ombre petite, dans une zone tactile de 48 dp. Pour un accès secondaire à droite d'un titre : "Mes ordonnances", en haut de l'onglet Pharmacie. Il passe sous le titre si le texte du système est agrandi.
 - **Lien :** texte souligné de 2 dp, pour les actions de repli ("Pas tout pris ?").
 - **États :** enfoncé = glisse sur l'ombre ; focus = anneau d'encre de 3 dp décalé de 3 dp ; désactivé = encre à 40 %.
 
@@ -388,7 +389,7 @@ Les maintenir 1,1 s note la prise tout de suite, à la dose prescrite : l'anneau
 
 À côté de la grande pastille, elles débordent de 18 dp dans la marge gauche pour que deux libellés voisins ne se touchent pas, jusqu'à 115 % de taille de texte. Au-delà, à plusieurs, elles passent sous la grande pastille, sur toute la largeur, et par deux au-delà de 150 %. Sous "Rien à prendre pour l'instant.", elles débordent de même à gauche et s'arrêtent avant "Hier", dont la zone tactile descend à leur hauteur.
 
-**Hauteur.** Jusqu'à trois médicaments, l'accueil d'aujourd'hui n'est pas plus haut qu'avec l'ancienne piste, à la taille de texte normale. La seconde ligne, à partir de quatre, le dépasse dans certains cas, quand tous les délais courent : 13 à 21 dp avec "puis" et "Avant l'heure" ensemble, 8 à 16 dp sans prise à afficher, 5 dp au plus sinon. Au-delà de 115 % de texte, il est nettement plus haut. L'écran défile alors : on ne serre pas davantage, les noms et les heures passent avant.
+**Hauteur.** De un à cinq médicaments, à la taille de texte normale, l'accueil n'est pas plus haut qu'avec l'ancienne piste : la seconde ligne prend la place de "Mes ordonnances", parti dans l'onglet Pharmacie. Avec un texte agrandi et quatre ou cinq médicaments en attente, il peut l'être. L'écran défile alors : on ne serre pas davantage, les noms et les heures passent avant.
 
 Conséquence acceptée : le jour même, seule la dernière prise de chaque médicament se corrige, par "Corriger une prise" dans la feuille.
 

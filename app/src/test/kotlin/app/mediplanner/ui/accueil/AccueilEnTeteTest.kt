@@ -178,7 +178,13 @@ class AccueilEnTeteTest {
         assertTrue(moment().cadre().bottom <= heure().cadre().top)
     }
 
-    /** Où commençait « Mes ordonnances » avant que l'heure passe à côté du moment, selon la taille du texte. */
+    /** Le bas de la frise, dernier élément de l'accueil. */
+    private fun basDeLaFrise(): Dp = compose.onNodeWithTag("frise").cadre().bottom
+
+    /**
+     * Où commençait « Mes ordonnances », 16 dp sous la frise, avant que l'heure passe à côté du moment, selon la taille du texte.
+     * Le bouton est depuis dans l'onglet Pharmacie.
+     */
     @Test
     fun `l'écran n'est pas plus haut qu'avant`() {
         val avant = listOf(
@@ -194,7 +200,7 @@ class AccueilEnTeteTest {
         afficher()
         for ((nom, e, hauteurs) in avant) for ((taille, hauteur) in listOf(1f, 1.3f, 1.5f, 2f).zip(hauteurs)) {
             passer(e, taille)
-            val haut: Dp = compose.onNodeWithText("Mes ordonnances").cadre().top
+            val haut = basDeLaFrise() + 16.dp
             assertTrue(haut <= hauteur, "$nom, texte $taille : $haut, $hauteur avant")
         }
     }
@@ -409,49 +415,47 @@ class AccueilEnTeteTest {
     }
 
     /**
-     * Où commençait « Mes ordonnances » avant les petites pastilles (4f4a076), de un à cinq médicaments, et de combien on
-     * dépasse encore (0 : pas plus haut qu'avant). Tous les délais courent, le cas le plus haut. Les dépassements connus sont
-     * dits dans DESIGN.md : ils ne doivent pas grandir.
+     * Où commençait « Mes ordonnances » avant les petites pastilles (4f4a076), de un à cinq médicaments. Le bouton, de 48 dp, est
+     * depuis dans l'onglet Pharmacie : l'écran finit à la frise. Tous les délais courent, le cas le plus haut.
      */
     @Test
-    fun `avec un à trois médicaments « si besoin », l'écran n'est pas plus haut qu'avant, et au-delà il ne dépasse pas plus que prévu`() {
-        class Cas(val nom: String, val avant: List<Double>, val depasse: List<Double>, val etat: (Int) -> AccueilEtat)
-        val rien = listOf(0.0, 0.0, 0.0, 0.0, 0.0)
+    fun `de un à cinq médicaments « si besoin », l'écran n'est pas plus haut qu'avant`() {
+        class Cas(val nom: String, val avant: List<Double>, val etat: (Int) -> AccueilEtat)
         val soiree = ExemplePrises.a(21, 40)
         val coucherDuMardi = ExemplePrises.avecHier.du(ExemplePrises.MARDI).single { it.moment == Moment.COUCHER }.id
         val hier = JourFrise(ExemplePrises.LUNDI, ExemplePrises.MARDI)
         val cas = listOf(
-            Cas("midi en retard", listOf(611.5, 627.5, 649.5, 671.5, 693.5), rien) { situations(it)[0] },
-            Cas("soir en avance", listOf(446.5, 462.5, 484.5, 506.5, 528.5), listOf(0.0, 0.0, 0.0, 0.0, 1.5)) { situations(it)[1] },
-            Cas("coucher en avance, avec puis", listOf(446.5, 462.5, 484.5, 506.5, 528.5), listOf(0.0, 0.0, 0.0, 13.0, 21.0)) { situations(it)[2] },
-            Cas("midi noté", listOf(626.0, 642.0, 664.0, 686.0, 708.0), rien) { situations(it)[3] },
-            Cas("soir à sauter", listOf(446.5, 462.5, 484.5, 506.5, 528.5), rien) { situations(it)[4] },
-            Cas("soir en retard, avec puis", listOf(446.5, 462.5, 484.5, 506.5, 528.5), listOf(0.0, 0.0, 0.0, 0.0, 5.0)) {
+            Cas("midi en retard", listOf(611.5, 627.5, 649.5, 671.5, 693.5)) { situations(it)[0] },
+            Cas("soir en avance", listOf(446.5, 462.5, 484.5, 506.5, 528.5)) { situations(it)[1] },
+            Cas("coucher en avance, avec puis", listOf(446.5, 462.5, 484.5, 506.5, 528.5)) { situations(it)[2] },
+            Cas("midi noté", listOf(626.0, 642.0, 664.0, 686.0, 708.0)) { situations(it)[3] },
+            Cas("soir à sauter", listOf(446.5, 462.5, 484.5, 506.5, 528.5)) { situations(it)[4] },
+            Cas("soir en retard, avec puis", listOf(446.5, 462.5, 484.5, 506.5, 528.5)) {
                 avecPetites(it, soiree, prises = ExemplePrises.soireeRapprochee)
             },
-            Cas("plus rien à prendre", listOf(292.5, 308.5, 330.5, 352.5, 374.5), listOf(0.0, 0.0, 0.0, 8.0, 16.0)) { sansPrise(it)[0] },
-            Cas("aucune prise planifiée", listOf(189.5, 240.5, 262.5, 284.5, 306.5), listOf(0.0, 0.0, 0.0, 8.0, 16.0)) { sansPrise(it)[1] },
+            Cas("plus rien à prendre", listOf(292.5, 308.5, 330.5, 352.5, 374.5)) { sansPrise(it)[0] },
+            Cas("aucune prise planifiée", listOf(189.5, 240.5, 262.5, 284.5, 306.5)) { sansPrise(it)[1] },
             // un jour passé, la frise garde sa piste et les petites pastilles ne sont pas là
-            Cas("frise d'hier, midi", List(5) { 607.5 }, rien) {
+            Cas("frise d'hier, midi", List(5) { 607.5 }) {
                 avecPetites(it, a1300, prises = ExemplePrises.avecHier, jourFrise = hier)
             },
-            Cas("frise d'hier, coucher en avance avec puis", List(5) { 442.5 }, rien) {
+            Cas("frise d'hier, coucher en avance avec puis", List(5) { 442.5 }) {
                 avecPetites(it, ExemplePrises.a(20, 50), prises = ExemplePrises.avecHier, choisie = coucherDuMardi, jourFrise = hier)
             },
-            Cas("frise d'hier, plus rien à prendre", List(5) { 288.5 }, rien) {
+            Cas("frise d'hier, plus rien à prendre", List(5) { 288.5 }) {
                 avecPetites(it, ExemplePrises.a(22), prises = ExemplePrises.plusRienAPrendre, jourFrise = hier)
             },
         )
         afficher()
         for (c in cas) for (n in 1..5) {
             passer(c.etat(n))
-            val depasse = compose.onNodeWithText("Mes ordonnances").cadre().top - c.avant[n - 1].dp
-            assertTrue(depasse <= c.depasse[n - 1].dp, "${c.nom}, $n : dépasse de $depasse, ${c.depasse[n - 1]} connus")
+            val avant = c.avant[n - 1].dp + 48.dp
+            assertTrue(basDeLaFrise() <= avant, "${c.nom}, $n : ${basDeLaFrise()}, $avant avant")
         }
     }
 
     @Test
-    fun `six tuiles et trois petites pastilles, dont une en attente, laissent « Mes ordonnances » en entier au-dessus de la barre du bas`() {
+    fun `six tuiles et trois petites pastilles, dont une en attente, laissent la frise en entier au-dessus de la barre du bas`() {
         val o = ExemplePrises.avecDelais()
         // midi noté sans Ramipril : la frise a une ligne de plus que midi à faire
         for (prises in listOf(ExemplePrises.matinNote, priseNotee)) {
@@ -463,10 +467,9 @@ class AccueilEnTeteTest {
                 }
             }
             compose.waitForIdle()
-            val bouton = compose.onNodeWithText("Mes ordonnances").cadre()
             val barre = compose.onNodeWithTag("écran").cadre().bottom
             // la barre d'état du téléphone prend sa place en haut, absente ici : 40 dp de marge
-            assertTrue(bouton.bottom + 40.dp <= barre, "le bouton finit à ${bouton.bottom}, la barre commence à $barre")
+            assertTrue(basDeLaFrise() + 40.dp <= barre, "la frise finit à ${basDeLaFrise()}, la barre commence à $barre")
         }
     }
 

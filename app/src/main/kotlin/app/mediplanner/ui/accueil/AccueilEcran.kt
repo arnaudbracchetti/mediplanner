@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -68,7 +69,8 @@ import app.mediplanner.ui.theme.Typo
 
 /**
  * Écran Aujourd'hui (maquette de référence docs/design/maquettes/accueil.html), sans la barre du bas.
- * Sans état : tout vient de [etat], les gestes remontent par les callbacks.
+ * Sans état : tout vient de [etat], les gestes remontent par les callbacks. [onOrdonnances] ne sert que sans aucune prise, les
+ * ordonnances s'ouvrent sinon par l'onglet Pharmacie.
  */
 @Composable
 fun AccueilEcran(
@@ -95,14 +97,15 @@ fun AccueilEcran(
             // aucune prise aujourd'hui
             Column(Modifier.align(Alignment.Center).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Texte("Aucune prise prévue aujourd'hui.", Typo.hand.copy(textAlign = TextAlign.Center))
-                LienOrdonnances(onOrdonnances, Modifier.padding(top = 16.dp))
+                // rien à prendre du tout : c'est ici qu'on vient saisir sa première ordonnance
+                BoutonPetit("Mes ordonnances", onOrdonnances, Modifier.padding(top = 16.dp), icone = R.drawable.ic_doc)
             }
             AccesReglages(
                 onReglages,
                 Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(end = 8.dp).deborder(vertical = 10.dp),
             )
         } else {
-            Contenu(etat, onBasculer, onNoter, onModifier, onChoisir, onJourPrecedent, onAujourdhui, onOrdonnances, onReglages, onFermerAnnonce, gestesPetitesPastilles)
+            Contenu(etat, onBasculer, onNoter, onModifier, onChoisir, onJourPrecedent, onAujourdhui, onReglages, onFermerAnnonce, gestesPetitesPastilles)
         }
         Confirmation(
             confirmation,
@@ -122,7 +125,6 @@ private fun Contenu(
     onChoisir: (PriseId) -> Unit,
     onJourPrecedent: () -> Unit,
     onAujourdhui: () -> Unit,
-    onOrdonnances: () -> Unit,
     onReglages: () -> Unit,
     onFermerAnnonce: () -> Unit,
     gestesPetitesPastilles: GestesPetitesPastilles,
@@ -167,8 +169,7 @@ private fun Contenu(
             // « Hier » descend plus bas que la phrase : à plusieurs, la dernière colonne s'arrête avant lui
             PetitesPastilles(etat.petitesPastilles, gestesPetitesPastilles, libreADroite = 52.dp)
         }
-        Frise(etat.frise, onChoisir, onModifier, onJourPrecedent, onAujourdhui, Modifier.padding(top = 6.dp))
-        LienOrdonnances(onOrdonnances, Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp))
+        Frise(etat.frise, onChoisir, onModifier, onJourPrecedent, onAujourdhui, Modifier.padding(top = 6.dp).testTag("frise"))
         // place pour la snackbar quand elle recouvre le bas
         Spacer(Modifier.height(72.dp))
     }
@@ -328,8 +329,3 @@ private fun Annonce(texte: String, onFermer: () -> Unit, modifier: Modifier = Mo
 @Composable
 private fun AccesReglages(onClick: () -> Unit, modifier: Modifier = Modifier) =
     BoutonIcone(R.drawable.ic_settings, "Réglages", onClick, modifier)
-
-/** Accès aux ordonnances, sous la frise : la saisie est rare, elle ne prend pas la place de la prise. */
-@Composable
-private fun LienOrdonnances(onClick: () -> Unit, modifier: Modifier = Modifier) =
-    BoutonPetit("Mes ordonnances", onClick, modifier, icone = R.drawable.ic_doc)

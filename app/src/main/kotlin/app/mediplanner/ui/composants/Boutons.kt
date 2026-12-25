@@ -90,6 +90,36 @@ private fun Bouton(
 }
 
 /**
+ * Bouton compact : comme le petit, mais son dessin ne fait que 34 dp de haut. Il prend cette place seulement ; sa zone tactile
+ * garde 48 dp et déborde de 7 dp au-dessus et au-dessous, où il ne faut donc rien d'autre à toucher.
+ */
+@Composable
+fun BoutonCompact(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, icone: Int? = null) {
+    val interactions = remember { MutableInteractionSource() }
+    val appuye by interactions.collectIsPressedAsState()
+    val focus by interactions.collectIsFocusedAsState()
+    Box(
+        modifier
+            .deborder(vertical = 7.dp)
+            .clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
+            .padding(vertical = 7.dp),
+    ) {
+        Row(
+            Modifier
+                .heightIn(min = 34.dp)
+                .anneauFocus(focus)
+                .encre(Couleurs.Papier, Coins.Carte, Ombre.Petite, graine = texte.length, enfoncement = { if (appuye) 1f else 0f })
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icone != null) Image(painterResource(icone), null, Modifier.size(18.dp))
+            Texte(texte, Typo.small)
+        }
+    }
+}
+
+/**
  * Lien : action de repli en texte souligné de 2 dp (DESIGN.md), 48 dp de haut.
  * Le trait prend la couleur du [style]. [description] remplace le texte pour la lecture d'écran, pour nommer ce sur quoi porte l'action.
  */

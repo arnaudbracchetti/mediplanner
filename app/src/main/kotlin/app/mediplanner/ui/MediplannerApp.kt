@@ -139,7 +139,7 @@ fun MediplannerApp(
             when (onglet) {
                 Onglet.AUJOURDHUI -> Accueil(accueil, onOrdonnances = { ordonnancesOuvertes = true }, onReglages = { reglagesOuverts = true })
                 Onglet.STOCK -> StockNavigation(stock, heureDuTelephone().date)
-                Onglet.PHARMACIE -> Pharmacie(stock)
+                Onglet.PHARMACIE -> Pharmacie(stock, onOrdonnances = { ordonnancesOuvertes = true })
                 else -> EcranProvisoire(onglet.libelle)
             }
         }
@@ -163,7 +163,7 @@ private fun stockViewModel(): StockViewModel {
 
 /** L'onglet Pharmacie lit les ordonnances, le stock et les réglages du même ViewModel que l'onglet Stock : il se recalcule avec eux. */
 @Composable
-private fun Pharmacie(stock: StockViewModel) {
+private fun Pharmacie(stock: StockViewModel, onOrdonnances: () -> Unit) {
     val ordonnances by stock.ordonnances.collectAsStateWithLifecycle()
     val boites by stock.stock.collectAsStateWithLifecycle()
     val seuil by stock.seuil.collectAsStateWithLifecycle()
@@ -196,7 +196,7 @@ private fun Pharmacie(stock: StockViewModel) {
         )
         return
     }
-    OngletPharmacieEcran(ongletPharmacie(o, s, heureDuTelephone().date, seuil, horizon), onARapporter = stock::ouvrirARapporter)
+    OngletPharmacieEcran(ongletPharmacie(o, s, heureDuTelephone().date, seuil, horizon), onARapporter = stock::ouvrirARapporter, onOrdonnances = onOrdonnances)
 }
 
 @Composable

@@ -354,7 +354,7 @@ class AccueilCaptureTest {
     @Test
     fun unSeulLibre() = petites("accueil-44-un-si-besoin-libre", 1, doliprane1140, a = ExemplePrises.a(18), prises = ExemplePrises.matinNote)
 
-    /** Trois, dont un en attente : six tuiles, et « Mes ordonnances » en entier au-dessus de la barre. */
+    /** Trois, dont un en attente : six tuiles, et la frise en entier au-dessus de la barre. */
     @Test
     fun troisEnAttente() = petites("accueil-45-trois-si-besoin-en-attente", 3, doliprane1140)
 
