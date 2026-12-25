@@ -24,7 +24,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.mediplanner.ui.accueil.AxeSiBesoin
-import app.mediplanner.ui.accueil.CarreDelai
 import app.mediplanner.ui.accueil.LigneDeTempsEtat
 import app.mediplanner.ui.theme.Couleurs
 import app.mediplanner.ui.theme.Typo
@@ -114,9 +113,9 @@ internal fun DrawScope.tracerFil(y: Float) = drawLine(
     pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
 )
 
-/** Les points d'encre qui séparent deux rangées, à la hauteur [y]. */
-internal fun DrawScope.tracerPointsDeSeparation(y: Float = 0f) = drawLine(
-    Couleurs.Encre.copy(alpha = .4f), Offset(0f, y), Offset(size.width, y), 2.dp.toPx(), StrokeCap.Round,
+/** Les points d'encre qui séparent deux rangées. */
+internal fun DrawScope.tracerPointsDeSeparation() = drawLine(
+    Couleurs.Encre.copy(alpha = .4f), Offset.Zero, Offset(size.width, 0f), 2.dp.toPx(), StrokeCap.Round,
     PathEffect.dashPathEffect(floatArrayOf(.1f, 4.dp.toPx())),
 )
 
@@ -154,15 +153,16 @@ internal fun DrawScope.tracerZoneDelai(debut: Float, fin: Float, y: Float, aVeni
     fun coin(rayon: Int) = CornerRadius(rayon.dp.toPx())
     val contour = Path().apply { addRoundRect(RoundRect(zone, coin(8), coin(6), coin(9), coin(7))) }
     val opacite = if (aVenir) 0.55f else 1f
-    hachurer(contour, zone, bande = 5.dp.toPx(), opacite)
+    hachurer(contour, zone, opacite)
     val tirets = if (aVenir) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())) else null
     drawPath(contour, Couleurs.Encre, opacite, Stroke(2.dp.toPx(), pathEffect = tirets))
 }
 
-/** Des bandes orange sur papier, larges de [bande], dans le [contour] que [zone] entoure. */
-private fun DrawScope.hachurer(contour: Path, zone: Rect, bande: Float, opacite: Float = 1f) = clipPath(contour) {
+/** Des bandes orange sur papier, larges de 5 dp, dans le [contour] que [zone] entoure. */
+private fun DrawScope.hachurer(contour: Path, zone: Rect, opacite: Float) = clipPath(contour) {
+    val bande = 5.dp.toPx()
     drawRect(Couleurs.Papier, zone.topLeft, zone.size, opacite)
-    // pour 5 dp de bande, une tous les 9 dp, mesurés en travers, penchées à 55°
+    // une tous les 9 dp, mesurés en travers, penchées à 55°
     val penche = zone.height * 0.7f
     val pas = bande * 1.8f / 0.82f
     var x = zone.left
@@ -170,19 +170,4 @@ private fun DrawScope.hachurer(contour: Path, zone: Rect, bande: Float, opacite:
         drawLine(Couleurs.Orange, Offset(x - penche, zone.bottom), Offset(x, zone.top), bande, alpha = opacite)
         x += pas
     }
-}
-
-/** Le carré d'une rangée de la frise, sur toute la surface : hachuré comme la zone du délai, menthe, ou en pointillé. */
-internal fun DrawScope.tracerCarreDelai(carre: CarreDelai) {
-    val bord = 1.5.dp.toPx()
-    val zone = Rect(Offset(bord / 2, bord / 2), Size(size.width - bord, size.height - bord))
-    fun coin(rayon: Int) = CornerRadius(rayon.dp.toPx())
-    val contour = Path().apply { addRoundRect(RoundRect(zone, coin(4), coin(3), coin(5), coin(4))) }
-    when (carre) {
-        CarreDelai.EN_COURS -> hachurer(contour, zone, bande = 3.dp.toPx())
-        CarreDelai.PASSE -> drawPath(contour, Couleurs.Menthe)
-        CarreDelai.SANS_DELAI -> Unit
-    }
-    val tirets = if (carre == CarreDelai.SANS_DELAI) PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())) else null
-    drawPath(contour, Couleurs.Encre, style = Stroke(bord, pathEffect = tirets))
 }

@@ -1,7 +1,6 @@
 package app.mediplanner.ui.accueil
 
 import app.mediplanner.core.BrouillonSiBesoin
-import app.mediplanner.core.LigneId
 import app.mediplanner.core.PriseDeclaree
 import app.mediplanner.core.PriseId
 import app.mediplanner.core.Prises
@@ -14,10 +13,10 @@ import app.mediplanner.ui.accueil.ExemplePrises.declaree
 import app.mediplanner.ui.composants.ecarter
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -28,26 +27,16 @@ class SiBesoinEtatTest {
 
     private fun avec(vararg declarees: PriseDeclaree) = sans.copy(declarees = declarees.toList())
     private fun avecSeulement(vararg declarees: PriseDeclaree) = Prises(declarees = declarees.toList())
-    private fun ecran(prises: Prises, a: LocalDateTime, jourFrise: JourFrise? = null, seulement: Set<LigneId> = setOf(DOLIPRANE, SPASFON)) =
-        requireNotNull(ExemplePrises.etat(prises, a, jourFrise = jourFrise, ordonnances = ExemplePrises.avecSiBesoin(seulement = seulement)))
+    private fun ecran(prises: Prises, a: LocalDateTime, jourFrise: JourFrise? = null) =
+        requireNotNull(ExemplePrises.etat(prises, a, jourFrise = jourFrise, ordonnances = ordonnances))
     private fun liste(prises: Prises, a: LocalDateTime, b: BrouillonSiBesoin = BrouillonSiBesoin()) =
         siBesoinEtat(b, prises, ordonnances, { _, ligne -> ExemplePrises.produits[ligne.id] }, a)
 
     @Test
-    fun `le bouton n'est là que s'il existe une prescription « si besoin » active`() {
-        assertTrue(ecran(sans, a(13)).siBesoin)
-        assertFalse(ExemplePrises.etat(sans, a(13))!!.siBesoin)
-        for (statut in listOf(StatutOrdonnance.ARCHIVEE, StatutOrdonnance.EN_ATTENTE)) {
-            assertFalse(ExemplePrises.etat(sans, a(13), ordonnances = ExemplePrises.avecSiBesoin(statut))!!.siBesoin)
-        }
-    }
-
-    @Test
-    fun `sans prise planifiée aujourd'hui, l'accueil garde le bouton « si besoin » et la frise`() {
+    fun `sans prise planifiée aujourd'hui, l'accueil reste là pour les petites pastilles`() {
         val e = ecran(Prises(), a(13))
         assertNull(e.prise)
-        assertTrue(e.siBesoin)
-        assertNotNull(e.frise.rangees)
+        assertEquals(listOf("Doliprane", "Spasfon"), e.petitesPastilles.map { it.nom })
         assertEquals("Rien de prévu aujourd'hui", e.resume)
     }
 
@@ -85,13 +74,16 @@ class SiBesoinEtatTest {
     }
 
     @Test
-    fun `les prises « si besoin » du jour sont des repères sur la piste, jamais sur la pastille`() {
-        val e = ecran(avec(declaree("soir", a(18)), declaree("nuit", a(2, 5)), declaree("hier", LocalDateTime(2026, 12, 21, 20, 0))), a(19), seulement = setOf(DOLIPRANE))
+    fun `les prises « si besoin » d'un jour passé sont des repères sur la piste de 6h à minuit`() {
+        fun lundi(h: Int, m: Int) = LocalDateTime(ExemplePrises.LUNDI, LocalTime(h, m))
+        val e = ecran(avec(declaree("soir", lundi(18, 0)), declaree("nuit", lundi(2, 5)), declaree("mardi", a(10))), a(17), JourFrise(ExemplePrises.LUNDI, ExemplePrises.MARDI))
         assertEquals(listOf("2h05", "18h00"), e.frise.reperes.map { it.heure })
         assertEquals(listOf(0f, 12f / 18f), e.frise.reperes.map { it.place })
         assertEquals("Doliprane 1000 mg", e.frise.reperes.last().nom)
-        assertEquals(ecran(sans, a(19)).prise, e.prise)
     }
+
+    @Test
+    fun `une prise « si besoin » ne change pas la prise affichée`() = assertEquals(ecran(sans, a(19)).prise, ecran(avec(declaree("d", a(18))), a(19)).prise)
 
     @Test
     fun `une prise « si besoin » d'hier encore modifiable ouvre la veille, figée elle s'atténue`() {
@@ -111,8 +103,9 @@ class SiBesoinEtatTest {
     }
 
     @Test
-    fun `un repère reste accessible quand sa prescription sort du traitement`() {
-        val f = ExemplePrises.etat(avec(declaree("d", a(10))), a(13), ordonnances = ExemplePrises.avecSiBesoin(StatutOrdonnance.ARCHIVEE))!!.frise
+    fun `le lendemain, un repère reste accessible quand sa prescription sort du traitement`() {
+        val hier = avec(declaree("d", LocalDateTime(2026, 12, 21, 20, 0)))
+        val f = ExemplePrises.etat(hier, a(13), jourFrise = JourFrise(ExemplePrises.LUNDI, ExemplePrises.MARDI), ordonnances = ExemplePrises.avecSiBesoin(StatutOrdonnance.ARCHIVEE))!!.frise
         assertTrue(f.piste)
         assertEquals("Doliprane 1000 mg", f.reperes.single().nom)
     }

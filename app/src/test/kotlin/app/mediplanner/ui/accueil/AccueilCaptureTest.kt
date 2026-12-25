@@ -15,6 +15,7 @@ import app.mediplanner.core.BrouillonPrise
 import app.mediplanner.core.BrouillonDernieresPrises
 import app.mediplanner.core.BrouillonPriseDeclaree
 import app.mediplanner.core.BrouillonSiBesoin
+import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
 import app.mediplanner.core.PriseDeclaree
 import app.mediplanner.core.PriseId
@@ -155,12 +156,6 @@ class AccueilCaptureTest {
         Ecran(ExemplePrises.etat(ExemplePrises.apresRattrapage, ExemplePrises.a(9, 5), jourFrise = dimanche))
     }
 
-    /** Avec un seul « si besoin » au traitement, sans délai : la piste de 6h à minuit et l'heure actuelle, à côté du lien « Hier ». */
-    @Test
-    fun pisteSiBesoin() = capture("accueil-11-piste-si-besoin") {
-        Ecran(ExemplePrises.etat(ExemplePrises.avecHier, ExemplePrises.a(12, 20), ordonnances = dolipraneSansDelai))
-    }
-
     /** Hier avec la piste : le jour est écrit dessous, sans heure actuelle. */
     @Test
     fun hierPisteSiBesoin() = capture("accueil-12-hier-piste-si-besoin") {
@@ -235,17 +230,6 @@ class AccueilCaptureTest {
                 GestesModification({}, {}, {}, {}, {}, {}),
             )
         }
-    }
-
-    private val dolipraneSansDelai = ExemplePrises.avecSiBesoin(seulement = setOf(ExemplePrises.DOLIPRANE))
-    private val siBesoinDuJour = ExemplePrises.avecHier.copy(
-        declarees = listOf(ExemplePrises.declaree("d1", ExemplePrises.a(10, 15)), ExemplePrises.declaree("d2", ExemplePrises.a(11, 40))),
-    )
-
-    /** Deux prises « si besoin » proches : leurs repères s'écartent, à gauche de l'heure actuelle ; six médicaments tiennent toujours. */
-    @Test
-    fun reperesSiBesoin() = capture("accueil-20-reperes-si-besoin") {
-        Ecran(ExemplePrises.etat(siBesoinDuJour, a1300, ordonnances = dolipraneSansDelai))
     }
 
     /** Hier : le jour passe au-dessus de la piste, le premier repère est figé ; ni zone de délai ni rangées. */
@@ -343,45 +327,80 @@ class AccueilCaptureTest {
         BrouillonPriseDeclaree.de(ExemplePrises.declaree("d", LocalDateTime(ExemplePrises.LUNDI, kotlinx.datetime.LocalTime(11, 40)))),
     )
 
-    /** Aucune prise planifiée : l'accueil reste là pour « + Si besoin ». */
+    /** Aucune prise planifiée : l'accueil reste là pour les petites pastilles. */
     @Test
     fun seulementSiBesoin() = capture("accueil-25-seulement-si-besoin") {
         Ecran(ExemplePrises.etat(Prises(), a1300, ordonnances = ExemplePrises.avecSiBesoin()))
     }
 
-    /** L'accueil et sa frise, avec le Doliprane seul « si besoin » (6 h entre deux prises), ou les trois. */
-    private fun delais(nom: String, a: LocalDateTime, vararg prises: PriseDeclaree, seul: Boolean = false) = capture(nom) {
-        val o = if (seul) ExemplePrises.avecDelais(seulement = setOf(ExemplePrises.DOLIPRANE)) else ExemplePrises.avecDelais()
-        Ecran(ExemplePrises.etat(ExemplePrises.avecHier.copy(declarees = prises.toList()), a, ordonnances = o))
+    /** L'accueil et ses petites pastilles, les [n] premières du prototype. */
+    private fun petites(
+        nom: String, n: Int, vararg declarees: PriseDeclaree, a: LocalDateTime = a1300, prises: Prises = ExemplePrises.avecHier,
+        decochees: Map<PriseId, Set<LigneId>> = emptyMap(), choisie: PriseId? = null, confirmation: String? = null, texte: Float = 1f,
+    ) = capture(nom) {
+        val o = ExemplePrises.avecDelais(seulement = ExemplePrises.CINQ.take(n).toSet())
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, texte)) {
+            Ecran(ExemplePrises.etat(prises.copy(declarees = declarees.toList()), a, decochees, choisie, ordonnances = o), confirmation)
+        }
     }
 
-    private val doliprane2210 = ExemplePrises.declaree("d2", ExemplePrises.a(22, 10))
-    private val doliprane630 = ExemplePrises.declaree("d1", ExemplePrises.a(6, 30))
+    private val ibuprofene0900 = ibuprofene("i", ExemplePrises.a(9))
+    private val tiorfan0930 = ExemplePrises.declaree("t", ExemplePrises.a(9, 30), ExemplePrises.TIORFAN)
 
-    /** Un seul médicament, trop tôt : la zone de sa dernière prise sur la piste, l'heure de fin en gras. */
+    /** Un seul médicament, le texte à droite : trop tôt, l'arc et « pas avant 17h40 » sur une ligne ; puis libre, le nom seul. */
     @Test
-    fun delaiEnCours() = delais("accueil-32-delai-en-cours", a1300, doliprane630, doliprane1140, seul = true)
+    fun unSeulEnAttente() = petites("accueil-43-un-si-besoin-en-attente", 1, doliprane1140)
 
-    /** Le délai passé : la zone reste, le trait de maintenant est après elle. */
     @Test
-    fun delaiPasse() = delais("accueil-33-delai-passe", ExemplePrises.a(19), doliprane1140, seul = true)
+    fun unSeulLibre() = petites("accueil-44-un-si-besoin-libre", 1, doliprane1140, a = ExemplePrises.a(18), prises = ExemplePrises.matinNote)
 
-    /** Un délai qui finit après minuit va jusqu'au bout, « demain 4h10 » ; l'heure de la prise s'écarte. */
+    /** Trois, dont un en attente : six tuiles, et « Mes ordonnances » en entier au-dessus de la barre. */
     @Test
-    fun delaiApresMinuit() = delais("accueil-34-delai-apres-minuit", ExemplePrises.a(22, 30), ExemplePrises.declaree("d1", ExemplePrises.a(16)), doliprane2210, seul = true)
+    fun troisEnAttente() = petites("accueil-45-trois-si-besoin-en-attente", 3, doliprane1140)
 
-    /** À 0h30, la piste ne sait pas montrer ces heures : une rangée la remplace, même pour un seul médicament. */
+    /** Deux délais en cours côte à côte : les libellés ne se touchent pas. */
     @Test
-    fun delaiLaNuit() = delais("accueil-35-delai-a-0h30", LocalDateTime(2026, 12, 23, 0, 30), doliprane2210, seul = true)
+    fun troisDeuxDelais() = petites("accueil-46-trois-si-besoin-deux-delais", 3, doliprane1140, ibuprofene0900)
 
-    /** Trois médicaments : délai en cours, jamais pris, pris sans délai saisi. Six tuiles et trois rangées tiennent sans défiler. */
     @Test
-    fun delaisDePlusieurs() = delais("accueil-36-delais", a1300, doliprane1140, ExemplePrises.declaree("s", ExemplePrises.a(9), ExemplePrises.SPASFON))
+    fun troisLibres() = petites("accueil-47-trois-si-besoin-libres", 3)
 
-    /** Délai en cours, délai passé, et une prise d'hier sans délai saisi. */
+    /** Au-delà de trois, une seconde ligne. */
     @Test
-    fun delaisPassesDePlusieurs() = delais(
-        "accueil-37-delais-passes", a1300, doliprane1140, ibuprofeneHier,
-        ExemplePrises.declaree("s", LocalDateTime(ExemplePrises.LUNDI, kotlinx.datetime.LocalTime(22, 0)), ExemplePrises.SPASFON),
+    fun cinqSiBesoin() = petites("accueil-48-cinq-si-besoin", 5, doliprane1140, ibuprofene0900, tiorfan0930)
+
+    /** Le coucher choisi en avance : « puis Soir » et l'avertissement restent entre le moment et les petites pastilles. */
+    @Test
+    fun siBesoinPriseEnAvance() = petites(
+        "accueil-49-si-besoin-prise-en-avance", 3, ExemplePrises.declaree("d", ExemplePrises.a(18, 40)), ibuprofene("i", ExemplePrises.a(17)),
+        a = ExemplePrises.a(20, 50), prises = ExemplePrises.matinNote, choisie = ExemplePrises.prise(Moment.COUCHER),
+    )
+
+    @Test
+    fun siBesoinPriseNotee() = petites(
+        "accueil-50-si-besoin-prise-notee", 3, doliprane1140, ExemplePrises.declaree("s", a1300, ExemplePrises.SPASFON),
+        prises = ExemplePrises.matinNote.noter(midi, emptySet(), a1300).prises, confirmation = "Spasfon 80 mg pris à 13h00",
+    )
+
+    /** À 22h00, plus que des prises manquées : les petites pastilles sous la phrase. */
+    @Test
+    fun siBesoinRienAPrendre() = petites(
+        "accueil-51-si-besoin-rien-a-prendre", 3, ExemplePrises.declaree("d", ExemplePrises.a(20, 15)), a = ExemplePrises.a(22),
+        prises = ExemplePrises.plusRienAPrendre,
+    )
+
+    /** Tout décoché : « Maintiens pour sauter (0/1) », le libellé le plus long, ne serre ni l'heure ni les noms. */
+    @Test
+    fun siBesoinASauter() = petites(
+        "accueil-52-si-besoin-a-sauter", 3, ExemplePrises.declaree("d", ExemplePrises.a(18)), ibuprofene("i", ExemplePrises.a(15)),
+        ExemplePrises.declaree("s", ExemplePrises.a(18), ExemplePrises.SPASFON), a = ExemplePrises.a(20), prises = ExemplePrises.matinNote,
+        decochees = mapOf(ExemplePrises.prise(Moment.SOIR) to setOf(ExemplePrises.METFORMINE)),
+    )
+
+    /** Avec le texte du système à 150 %, elles passent sous la grande pastille, sur toute la largeur. */
+    @Test
+    fun siBesoinTexteAgrandi() = petites(
+        "accueil-53-si-besoin-texte-agrandi", 3, ExemplePrises.declaree("d", ExemplePrises.a(18)), ibuprofene("i", ExemplePrises.a(15)),
+        a = ExemplePrises.a(20), prises = ExemplePrises.matinNote, texte = 1.5f,
     )
 }

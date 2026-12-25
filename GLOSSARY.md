@@ -55,7 +55,7 @@ Jours où une ligne se prend : tous les jours, certains jours de la semaine, ou 
 **Délai entre deux prises**:
 Temps à laisser entre deux prises d'une ligne « si besoin », tel qu'écrit sur l'ordonnance, en heures entières de 1 h à 24 h. Facultatif, et saisi par l'utilisateur : l'appli n'en propose jamais. Il informe seulement et ne bloque aucune prise. Une ligne planifiée n'en a pas.
 _Avoid_: intervalle minimum, espacement
-_À l'écran_ : « Espacer d'au moins » à la saisie, « 6 h entre deux prises » dans le résumé, « pas de délai » sans valeur ; « pas avant 17h40 » puis « 6 h passées » dans la feuille « Si besoin », « pas de délai saisi » sans valeur ; « encore 4 h 40 (17h40) » puis « 6 h passées (17h40) » dans la frise.
+_À l'écran_ : « Espacer d'au moins » à la saisie, « 6 h entre deux prises » dans le résumé, « pas de délai » sans valeur ; « pas avant 17h40 » puis « 6 h passées » dans la feuille « Si besoin », « pas de délai saisi » sans valeur ; « pas avant 17h40 » sous le nom d'une petite pastille de l'accueil, tant que le délai court, et rien ensuite.
 
 **Doublon**:
 Ligne qu'on ajoute alors que le même médicament figure déjà sur une ligne non retirée d'une autre ordonnance active : rattachements à la même spécialité, au même groupe générique (une marque et son générique comptent ensemble) ou à la même dénomination commune, ou même libellé quand l'une des deux lignes est libre. L'appli avertit avec le prescripteur de l'autre ordonnance et propose par défaut de ne pas l'ajouter ; « L'ajouter quand même » crée une ligne indépendante.

@@ -58,6 +58,11 @@ object ExemplePrises {
     val DOLIPRANE = LigneId("doliprane")
     val SPASFON = LigneId("spasfon")
     val IBUPROFENE = LigneId("ibuprofene")
+    val GAVISCON = LigneId("gaviscon")
+    val TIORFAN = LigneId("tiorfan")
+
+    /** Les cinq « si besoin » du prototype, dans l'ordre de la feuille : à donner à [avecDelais]. */
+    val CINQ = listOf(DOLIPRANE, IBUPROFENE, SPASFON, GAVISCON, TIORFAN)
 
     private val UN = Quantite.unites(1)
 
@@ -95,7 +100,7 @@ object ExemplePrises {
 
     /**
      * Trois « si besoin » : Doliprane espacé de 6 h, Ibuprofène de 8 h, Spasfon sans délai. Des délais d'exemple, pas des consignes.
-     * [seulement] : ceux du traitement, tous d'office.
+     * [seulement] : ceux du traitement, ces trois d'office ; en plus, Gaviscon sans délai et Tiorfan espacé de 8 h.
      */
     fun avecDelais(doliprane: Int = 6, seulement: Set<LigneId> = setOf(DOLIPRANE, IBUPROFENE, SPASFON)) = Ordonnances(
         ordonnances.liste + Ordonnance(
@@ -104,6 +109,8 @@ object ExemplePrises {
                 LigneOrdonnance(DOLIPRANE, "Doliprane 1000 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN, DelaiEntrePrises(doliprane))),
                 LigneOrdonnance(IBUPROFENE, "Ibuprofène 400 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(UN, DelaiEntrePrises(8))),
                 LigneOrdonnance(SPASFON, "Spasfon 80 mg", UniteLigne.COMPRIME, Posologie.de(), Rythme.SiBesoin(Quantite.unites(2))),
+                LigneOrdonnance(GAVISCON, "Gaviscon", UniteLigne.SACHET, Posologie.de(), Rythme.SiBesoin(UN)),
+                LigneOrdonnance(TIORFAN, "Tiorfan 100 mg", UniteLigne.GELULE, Posologie.de(), Rythme.SiBesoin(UN, DelaiEntrePrises(8))),
             ).filter { it.id in seulement },
         ),
     )
@@ -125,6 +132,8 @@ object ExemplePrises {
         DOLIPRANE to produit("Doliprane 1000 mg", Aspect(Silhouette.DeForme(Forme.OVALE), Teinte.BLANC)),
         IBUPROFENE to produit("Ibuprofène Biogaran 400 mg", Aspect(Silhouette.DeForme(Forme.ROND), Teinte.ROSE)),
         SPASFON to produit("Spasfon 80 mg", Aspect(Silhouette.DeForme(Forme.ROND), Teinte.JAUNE)),
+        GAVISCON to produit("Gaviscon", Aspect(Silhouette.DeForme(Forme.SACHET), Teinte.VERT), UniteLigne.SACHET),
+        TIORFAN to produit("Tiorfan 100 mg", Aspect(Silhouette.DeForme(Forme.GELULE), Teinte.BLANC), UniteLigne.GELULE),
     )
 
     /** Les mêmes, mais la boîte de Ramipril est du 10 mg pour une prescription de 5 mg. */
@@ -169,6 +178,9 @@ object ExemplePrises {
         val mardi = notes.generer(ordonnances, HeuresReglees(), a(6), ids).prises
         mardi.noter(mardi.du(MARDI).single { it.moment == Moment.MATIN }.id, emptySet(), a(8, 4)).prises
     }
+
+    /** À 22h00, mardi n'a plus que son midi et son soir, manqués ; la veille est modifiable. */
+    val plusRienAPrendre: Prises = Prises(avecHier.liste.filter { it.date != MARDI || it.moment == Moment.MIDI || it.moment == Moment.SOIR })
 
     /**
      * Le téléphone éteint de jeudi 17 après la génération de 6h jusqu'à mardi 22 à 9h : jeudi et vendredi avaient été

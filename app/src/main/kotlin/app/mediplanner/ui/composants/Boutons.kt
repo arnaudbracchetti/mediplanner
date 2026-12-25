@@ -100,13 +100,14 @@ fun BoutonLien(
     modifier: Modifier = Modifier,
     description: String = texte,
     style: TextStyle = Typo.action,
+    alignement: Alignment = Alignment.CenterStart,
 ) {
     Box(
         modifier
             .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
-        contentAlignment = Alignment.CenterStart,
+        contentAlignment = alignement,
     ) {
         Texte(
             texte,

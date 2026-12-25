@@ -234,11 +234,14 @@ class AccueilViewModel(
         }
     }
 
-    /** Ouvre la liste, chaque dose à la dose prescrite, [cochee] déjà cochée ; null, par « + Si besoin » : rien de coché. */
-    fun ouvrirSiBesoin(cochee: LigneId? = null) {
+    /** Une petite pastille touchée : ouvre la liste, chaque dose à la dose prescrite, [cochee] déjà cochée. */
+    fun ouvrirSiBesoin(cochee: LigneId) {
         maintenant.value = horloge()
-        brouillonSiBesoin.value = BrouillonSiBesoin(setOfNotNull(cochee))
+        brouillonSiBesoin.value = BrouillonSiBesoin(setOf(cochee))
     }
+
+    /** Une petite pastille maintenue : note cette [ligne] tout de suite, à la dose prescrite, délai passé ou non. La prise affichée ne bouge pas. */
+    fun noterSiBesoin(ligne: LigneId) = declarer(BrouillonSiBesoin(setOf(ligne)))
 
     fun fermerSiBesoin() {
         brouillonSiBesoin.value = null
@@ -254,8 +257,12 @@ class AccueilViewModel(
 
     /** Note une prise par prescription « si besoin » cochée, toutes à l'heure actuelle ; leur dose est décomptée comme pour [noter]. */
     fun noterSiBesoin() {
+        brouillonSiBesoin.value?.let(::declarer)
+    }
+
+    private fun declarer(brouillon: BrouillonSiBesoin) {
         val l = lecture.value ?: return
-        val doses = brouillonSiBesoin.value?.choisies(l.ordonnances)?.takeIf { it.isNotEmpty() } ?: return
+        val doses = brouillon.choisies(l.ordonnances).takeIf { it.isNotEmpty() } ?: return
         val a = horloge()
         val r = l.prises.declarer(doses, l.ordonnances, l.stock, a, IdentifiantsAleatoires, IdentifiantsAleatoires)
         publier(l, r)
@@ -298,7 +305,7 @@ class AccueilViewModel(
 
     /**
      * Ouvre la feuille « Modifier » d'une [prise] planifiée, réglée ou manquée, ou « Dernières prises » sur une prise « si
-     * besoin », touchée sur l'accueil ou dans la frise ; figée, elle le dit.
+     * besoin », touchée dans la frise d'un jour passé ; figée, elle le dit.
      */
     fun ouvrirModification(prise: PriseId) {
         val prises = lecture.value?.prises ?: return

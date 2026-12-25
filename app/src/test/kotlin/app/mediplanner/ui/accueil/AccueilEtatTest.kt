@@ -289,7 +289,7 @@ class AccueilEtatTest {
     }
 
     @Test
-    fun `sans prescription « si besoin » active, la frise n'a ni piste ni heure actuelle`() {
+    fun `sans prescription « si besoin » active, la frise n'a pas de piste`() {
         val sans = listOf(
             ordonnances,
             ExemplePrises.avecSiBesoin(StatutOrdonnance.ARCHIVEE),
@@ -299,20 +299,17 @@ class AccueilEtatTest {
         sans.forEach { o ->
             val f = requireNotNull(ExemplePrises.etat(ExemplePrises.avecHier, a(13), ordonnances = o)).frise
             assertEquals(false, f.piste)
-            assertNull(f.maintenant)
             assertEquals("Hier", f.precedent, "le lien reste sans la piste")
         }
     }
 
     @Test
-    fun `avec une seule prescription « si besoin », la frise d'aujourd'hui place l'heure actuelle sur la piste de 6h à minuit, sans lien quand la veille n'a rien de modifiable`() {
-        val f = requireNotNull(ExemplePrises.etat(matinNote, a(13), ordonnances = ExemplePrises.avecSiBesoin(seulement = setOf(ExemplePrises.DOLIPRANE)))).frise
-        assertEquals(true, f.piste)
+    fun `la frise d'aujourd'hui n'a pas de lien quand la veille n'a rien de modifiable`() {
+        val f = requireNotNull(ExemplePrises.etat(matinNote, a(13))).frise
         assertEquals(false, f.passe)
         assertNull(f.titre)
         assertNull(f.precedent)
         assertNull(f.aujourdhui)
-        assertEquals(7f / 18f, f.maintenant!!, 0.001f)
     }
 
     @Test
@@ -331,7 +328,6 @@ class AccueilEtatTest {
         assertEquals("hier, lundi 21", f.titre)
         assertEquals("Aujourd'hui", f.aujourdhui)
         assertNull(f.precedent, "dimanche n'a aucune prise")
-        assertNull(f.maintenant)
         assertEquals(
             listOf("Matin 8h00 figée", "Midi 12h30 à 12h45, sans Ramipril 5 mg", "Soir 19h30 manquée", "Coucher 22h30 manquée"),
             f.moments.map { "${it.nom} ${it.heure} ${it.detail}" },
