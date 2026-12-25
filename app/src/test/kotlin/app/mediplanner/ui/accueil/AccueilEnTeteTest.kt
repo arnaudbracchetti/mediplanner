@@ -431,14 +431,14 @@ class AccueilEnTeteTest {
             },
             Cas("plus rien à prendre", listOf(292.5, 308.5, 330.5, 352.5, 374.5), listOf(0.0, 0.0, 0.0, 8.0, 16.0)) { sansPrise(it)[0] },
             Cas("aucune prise planifiée", listOf(189.5, 240.5, 262.5, 284.5, 306.5), listOf(0.0, 0.0, 0.0, 8.0, 16.0)) { sansPrise(it)[1] },
-            // un jour passé, la frise garde sa piste : la hauteur des petites pastilles s'y ajoute
-            Cas("frise d'hier, midi", List(5) { 607.5 }, listOf(0.0, 0.0, 0.0, 61.5, 91.5)) {
+            // un jour passé, la frise garde sa piste et les petites pastilles ne sont pas là
+            Cas("frise d'hier, midi", List(5) { 607.5 }, rien) {
                 avecPetites(it, a1300, prises = ExemplePrises.avecHier, jourFrise = hier)
             },
-            Cas("frise d'hier, coucher en avance avec puis", List(5) { 442.5 }, listOf(0.0, 39.0, 39.0, 105.0, 135.0)) {
+            Cas("frise d'hier, coucher en avance avec puis", List(5) { 442.5 }, rien) {
                 avecPetites(it, ExemplePrises.a(20, 50), prises = ExemplePrises.avecHier, choisie = coucherDuMardi, jourFrise = hier)
             },
-            Cas("frise d'hier, plus rien à prendre", List(5) { 288.5 }, listOf(0.0, 34.0, 34.0, 100.0, 130.0)) {
+            Cas("frise d'hier, plus rien à prendre", List(5) { 288.5 }, rien) {
                 avecPetites(it, ExemplePrises.a(22), prises = ExemplePrises.plusRienAPrendre, jourFrise = hier)
             },
         )

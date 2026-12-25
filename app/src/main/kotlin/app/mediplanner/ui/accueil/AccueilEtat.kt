@@ -31,7 +31,8 @@ import kotlinx.datetime.minus
  * Tout ce que l'écran Aujourd'hui affiche, déjà mis en mots. [prise] : la prise affichée, null quand il ne reste que des
  * prises manquées (elles quittent l'accueil et restent dans la [frise]). [annonce] : les prises créées après coup pas
  * encore annoncées (« 3 prises manquées pendant que le téléphone était éteint »), null sinon.
- * [petitesPastilles] : une par prescription « si besoin » du traitement, qu'il y ait une prise à afficher ou non.
+ * [petitesPastilles] : une par prescription « si besoin » du traitement, qu'il y ait une prise à afficher ou non ; aucune quand la
+ * [frise] montre un jour passé, où l'on vient corriger et pas noter une prise de maintenant.
  */
 data class AccueilEtat(
     val date: String,
@@ -200,13 +201,14 @@ fun accueilEtat(
     val duJour = prises.du(maintenant.date)
     if (prise == null && duJour.isEmpty() && ordonnances.siBesoin.isEmpty() && prises.declarees.none { it.estModifiable(maintenant) }) return null
     val lignes = ordonnances.liste.flatMap { it.lignes }.associateBy { it.id }
+    val frise = frise(prises, prise?.id, jourAffiche(jourFrise, maintenant), siBesoin = ordonnances.siBesoin.isNotEmpty(), lignes, maintenant)
     return AccueilEtat(
         date = dateCourte(maintenant.date),
         resume = resume(duJour.count { it.enAttente(maintenant) }, duJour.size),
         prise = prise?.let { priseAffichee(prises, it, lignes, produits, decochees, maintenant, choisie) },
-        frise = frise(prises, prise?.id, jourAffiche(jourFrise, maintenant), siBesoin = ordonnances.siBesoin.isNotEmpty(), lignes, maintenant),
+        frise = frise,
         annonce = annonce(prises.aAnnoncer),
-        petitesPastilles = petitesPastilles(prises, ordonnances, produits, maintenant),
+        petitesPastilles = if (frise.passe) emptyList() else petitesPastilles(prises, ordonnances, produits, maintenant),
     )
 }
 

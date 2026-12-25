@@ -85,7 +85,7 @@ class PetitesPastillesEtatTest {
     }
 
     @Test
-    fun `elles restent quand la prise est notée, quand il n'y a rien à prendre, et quand la frise montre hier`() {
+    fun `elles restent quand la prise est notée et quand il n'y a rien à prendre`() {
         val o = ExemplePrises.avecDelais()
         val noms = listOf("Doliprane", "Ibuprofène", "Spasfon")
         val midi = ExemplePrises.prise(Moment.MIDI)
@@ -93,7 +93,16 @@ class PetitesPastillesEtatTest {
         val rien = ExemplePrises.etat(Prises(), a(13), ordonnances = o)!!
         assertNull(rien.prise)
         assertEquals(noms, rien.enMots())
-        assertEquals(noms, ecran(o, a(10), jourFrise = JourFrise(ExemplePrises.LUNDI, ExemplePrises.MARDI)).enMots())
+    }
+
+    @Test
+    fun `elles quittent l'accueil quand la frise montre un jour passé, et reviennent avec aujourd'hui, ou seules après minuit`() {
+        val o = ExemplePrises.avecDelais()
+        val lundi = JourFrise(ExemplePrises.LUNDI, ExemplePrises.MARDI)
+        assertEquals(emptyList(), ecran(o, a(13), doliprane1140, jourFrise = lundi).petitesPastilles)
+        assertEquals(emptyList(), ExemplePrises.etat(ExemplePrises.plusRienAPrendre, a(22), jourFrise = lundi, ordonnances = o)!!.petitesPastilles)
+        assertEquals(3, ecran(o, a(13), doliprane1140, jourFrise = null).petitesPastilles.size)
+        assertEquals(3, ecran(o, demain(0), doliprane1140, jourFrise = lundi).petitesPastilles.size)
     }
 
     @Test
