@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -48,7 +50,13 @@ import app.mediplanner.ui.accueil.SiBesoinFeuille
 import app.mediplanner.ui.composants.BarreNavigation
 import app.mediplanner.ui.composants.GestesPetitesPastilles
 import app.mediplanner.ui.composants.Onglet
+import app.mediplanner.ui.composants.PagesOnglets
 import app.mediplanner.ui.composants.Texte
+import app.mediplanner.ui.composants.fondEntre
+import app.mediplanner.ui.composants.onglet
+import app.mediplanner.ui.composants.ongletPose
+import app.mediplanner.ui.composants.ouvrir
+import app.mediplanner.ui.composants.rememberPagesOnglets
 import app.mediplanner.ui.pharmacie.ARapporterEcran
 import app.mediplanner.ui.pharmacie.GestesARapporter
 import app.mediplanner.ui.pharmacie.OngletPharmacieEcran
@@ -84,12 +92,12 @@ fun MediplannerApp(
     priseDemandee: PriseId? = null,
     onPriseOuverte: () -> Unit = {},
 ) {
-    var onglet by rememberSaveable { mutableStateOf(Onglet.AUJOURDHUI) }
+    val pages = rememberPagesOnglets()
     var ordonnancesOuvertes by rememberSaveable { mutableStateOf(false) }
     var reglagesOuverts by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(ongletDemande) {
         if (ongletDemande != null) {
-            onglet = ongletDemande
+            pages.ouvrir(ongletDemande)
             ordonnancesOuvertes = false
             reglagesOuverts = false
             onOngletOuvert()
@@ -97,7 +105,7 @@ fun MediplannerApp(
     }
     LaunchedEffect(priseDemandee) {
         if (priseDemandee != null) {
-            onglet = Onglet.AUJOURDHUI
+            pages.ouvrir(Onglet.AUJOURDHUI)
             ordonnancesOuvertes = false
             reglagesOuverts = false
         }
@@ -115,20 +123,25 @@ fun MediplannerApp(
     val detail by stock.detail.collectAsStateWithLifecycle()
     val enStockBas by stock.enStockBas.collectAsStateWithLifecycle()
     val cochees by stock.boitesCochees.collectAsStateWithLifecycle()
+    val reprise by stock.reprise.collectAsStateWithLifecycle()
     // le compteur de la barre du bas se tient à jour hors de l'onglet Stock : à l'ouverture, et au retour des ordonnances ou des réglages
     LifecycleStartEffect(stock) {
         stock.relire()
         onStopOrDispose { }
     }
     // Chaque onglet a son fond plein. Aujourd'hui est défini dans DESIGN.md ; Stock (pervenche) et Pharmacie (rose) restent à y valider.
-    val fond = when (onglet) {
+    fun fond(onglet: Onglet) = when (onglet) {
         Onglet.AUJOURDHUI -> Couleurs.JaunePastille
         Onglet.STOCK -> Couleurs.Pervenche
         Onglet.PHARMACIE -> Couleurs.Rose
         else -> Couleurs.Papier
     }
     // l'entrée de boîtes, le détail d'une prescription et « À rapporter en pharmacie » occupent tout l'écran, sans la barre du bas
-    val pleinEcran = (onglet == Onglet.STOCK && (entree != null || detail != null)) || (onglet == Onglet.PHARMACIE && cochees != null)
+    fun occupeTout(onglet: Onglet) = (onglet == Onglet.STOCK && (entree != null || detail != null)) || (onglet == Onglet.PHARMACIE && cochees != null)
+    // selon l'onglet posé : la barre ne disparaît pas, et le geste ne se coupe pas, au milieu d'un glissement
+    val pleinEcran = occupeTout(pages.ongletPose)
+    // la feuille « reprendre l'entrée » s'ouvre dans l'onglet Stock : on ne glisse pas dessous
+    val feuilleDansLOnglet = pages.ongletPose == Onglet.STOCK && reprise != null
     val accueil = accueilViewModel()
     // ici, les ordonnances et les réglages sont fermés : l'accueil peut montrer la prise
     LaunchedEffect(priseDemandee) {
@@ -146,8 +159,13 @@ fun MediplannerApp(
             rappels.rafraichir()
         }
     }
-    Column(Modifier.fillMaxSize().background(if (pleinEcran) Couleurs.Papier else fond)) {
-        Box(Modifier.weight(1f)) {
+    Column(Modifier.fillMaxSize()) {
+        PagesOnglets(
+            pages,
+            glissable = !pleinEcran && !feuilleDansLOnglet,
+            fond = { if (occupeTout(it)) Couleurs.Papier else fond(it) },
+            modifier = Modifier.weight(1f),
+        ) { onglet ->
             when (onglet) {
                 Onglet.AUJOURDHUI -> Accueil(accueil, rappels, onOrdonnances = { ordonnancesOuvertes = true }, onReglages = { reglagesOuverts = true })
                 Onglet.STOCK -> StockNavigation(stock, heureDuTelephone().date)
@@ -155,13 +173,19 @@ fun MediplannerApp(
                 else -> EcranProvisoire(onglet.libelle)
             }
         }
-        if (!pleinEcran) BarreNavigation(onglet, fond, enStockBas, onChoisir = { onglet = it })
+        if (!pleinEcran) Barre(pages, ::fond, enStockBas)
     }
-    if (onglet == Onglet.AUJOURDHUI) {
+    if (pages.onglet == Onglet.AUJOURDHUI) {
         SiBesoin(accueil)
         Modification(accueil)
         DernieresPrises(accueil)
     }
+}
+
+/** À part : pendant un glissement, seule la barre se recompose à chaque image pour suivre la couleur. */
+@Composable
+private fun Barre(pages: PagerState, fond: (Onglet) -> Color, enStockBas: Int) {
+    BarreNavigation(pages.onglet, pages.fondEntre(fond), enStockBas, onChoisir = pages::ouvrir)
 }
 
 @Composable

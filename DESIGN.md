@@ -369,6 +369,7 @@ Tout est dessiné à main levée : contour de 2,5 dp couleur encre qui ondule l�
 
 ### Navigation
 - **Barre du bas :** 4 onglets (Aujourd'hui, Stock, Pharmacie, Historique), fond de la couleur de l'écran, filet d'encre de 2,5 dp au-dessus, icône 26 dp et libellé 12 sp.
+- **Glisser entre onglets :** glisser le contenu à gauche ou à droite passe à l'onglet voisin, dans l'ordre de la barre, sans boucler. La page suit le doigt et le fond de la barre passe d'une couleur à l'autre. Pas de glissement sur un écran sans barre du bas, ni sous une feuille. Toucher un onglet y va directement, sans animation.
 - **Onglet actif :** tache citron dessinée derrière l'icône, légèrement penchée.
 - **Onglet Stock en alerte** (une ligne sous le seuil de couverture, 7 jours par défaut) : icône "boîte !", tache orange, libellé "Stock bas" en gras, compteur corail du nombre de lignes concernées. L'icône remue deux fois à l'ouverture, puis reste immobile. Libellé d'accessibilité : "Stock : 1 médicament bientôt épuisé".
 
