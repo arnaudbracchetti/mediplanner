@@ -348,7 +348,7 @@ class AccueilViewModel(
 
     fun basculerModification(ligne: LigneId) = brouillon.update { it?.basculer(ligne) }
 
-    /** « Enregistrer » : la prise prend l'heure et les médicaments de la feuille, et le stock suit. */
+    /** « Modifier la prise » : la prise prend l'heure et les médicaments de la feuille, et le stock suit. */
     fun enregistrerModification() = corrigerPrise { b, (prises, ordonnances), mouvements, stock, a ->
         prises.modifier(b.id, b.nonPrises, minOf(b.heure, a), ordonnances, mouvements, stock, a, IdentifiantsAleatoires)
     }

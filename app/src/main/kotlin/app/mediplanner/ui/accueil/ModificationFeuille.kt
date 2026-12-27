@@ -43,7 +43,7 @@ class GestesModification(
 
 /**
  * La feuille « Modifier » (prototype frise-modification, variante A), par-dessus l'accueil et la barre du bas : l'heure
- * réelle, les médicaments en tuiles compactes, « Enregistrer » et « Annuler la prise ». Six médicaments tiennent sans
+ * réelle, les médicaments en tuiles compactes, « Modifier la prise » et « Annuler la prise ». Six médicaments tiennent sans
  * défiler. Une prise figée ne dit que pourquoi, et « Fermer ».
  */
 @Composable
@@ -64,7 +64,7 @@ fun ModificationFeuille(etat: ModificationEtat, gestes: GestesModification) {
         // le trait rouge et l'ombre débordent des tuiles, et la colonne qui défile les rognerait
         val place = Modifier.padding(top = 14.dp, start = 6.dp, end = 6.dp)
         Tuiles(saisie.tuiles, saisie.descriptionTuiles, actives = true, onBasculer = gestes.onBasculer, modifier = place, compactes = true)
-        BoutonEncre("Enregistrer", gestes.onEnregistrer, Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp))
+        BoutonEncre("Modifier la prise", gestes.onEnregistrer, Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp))
         if (saisie.annulable) {
             BoutonLien(
                 "Annuler la prise", gestes.onAnnuler, Modifier.align(Alignment.CenterHorizontally),
