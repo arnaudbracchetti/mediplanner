@@ -106,10 +106,10 @@ Hors V1 (voir §10).
 
 ### 6.4 Prise de médicaments
 
-1. À l'heure du moment, je reçois une notification qui liste les médicaments à prendre.
+1. À l'heure du moment, je reçois une notification courte : le moment, l'heure et le nombre de médicaments, sans leur nom. Le détail est dans l'appli.
 2. Depuis la notification, sans déverrouiller le téléphone :
-   - **« Pris »** note toute la prise, à l'heure actuelle ;
-   - **« Reporter 15 min »** coupe les rappels pendant 15 minutes.
+   - **« Pris »** note toute la prise, à l'heure actuelle, et la notification disparaît ;
+   - **« Reporter 15 min »**, sur l'alarme seulement, coupe la sonnerie et les rappels pendant 15 minutes.
 
    Toucher la notification ouvre l'accueil sur cette prise.
 3. Si je n'ai pas tout pris, je le dis dans l'appli : sur l'accueil, je touche les médicaments que je n'ai pas pris, puis je maintiens la pastille.
@@ -191,7 +191,7 @@ Hors V1 (voir §10).
   | toutes les 15 min ensuite | L'alarme revient |
   | +2 h | Prise manquée : fin des rappels, notification silencieuse « manquée » |
 
-  « Reporter » coupe les rappels 15 minutes, puis l'escalade reprend à l'étape que l'horloge a atteinte ; il ne repousse jamais le passage en manquée. Les prises qui en sont à l'étape alarme en même temps partagent une seule alarme.
+  « Reporter » n'existe que sur l'alarme : avant elle, le rappel suivant arrive de lui-même. Il coupe les rappels 15 minutes, puis l'escalade reprend à l'étape que l'horloge a atteinte ; il ne repousse jamais le passage en manquée. Les prises qui en sont à l'étape alarme en même temps partagent une seule alarme.
 - **PRI-8** (V2) Option par ligne : "alarme plein écran directement", pour les traitements critiques.
 - **PRI-9** Les actions de la notification fonctionnent sans déverrouiller l'appli.
 

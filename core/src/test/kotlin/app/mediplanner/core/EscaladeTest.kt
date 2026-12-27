@@ -268,7 +268,7 @@ class AlarmeGroupeeTest {
     @Test
     fun `à l'étape alarme, une prise n'a plus sa propre notification`() {
         assertEquals(emptyList(), prises.rappelsAMontrer(OccasionDeRappel.ECHEANCE, emptyMap(), HEURES, a(21, 30)))
-        assertEquals(false, notificationReste(soir, EtapeEscalade.RELANCE, HEURES, a(20, 30)))
+        assertEquals(false, notificationReste(soir, HEURES, a(20, 30)))
     }
 
     @Test
@@ -283,30 +283,27 @@ class AlarmeGroupeeTest {
 }
 
 class NotificationARetirerTest {
-    private fun reste(prise: Prise?, montree: EtapeEscalade, maintenant: LocalDateTime) = notificationReste(prise, montree, HEURES, maintenant)
+    private fun reste(prise: Prise?, maintenant: LocalDateTime) = notificationReste(prise, HEURES, maintenant)
 
     @Test
-    fun `une prise réglée ou disparue retire son rappel, et garde sa confirmation`() {
-        assertEquals(false, reste(notee(a(12, 40)), EtapeEscalade.A_L_HEURE, a(12, 41)))
+    fun `une prise réglée, reportée ou disparue retire sa notification`() {
+        assertEquals(false, reste(notee(a(12, 40)), a(12, 41)))
         val rattrapee = Prises(listOf(MIDI)).modifier(MIDI.id, emptySet(), a(12, 30), Ordonnances(emptyList()), emptyList(), VIDE, a(15), SANS_IDENTIFIANTS).prises.prise(MIDI.id)
-        assertEquals(false, reste(rattrapee, EtapeEscalade.MANQUEE, a(15)))
-        assertEquals(false, reste(null, EtapeEscalade.MANQUEE, a(15)))
-        assertEquals(true, reste(notee(a(12, 40)), EtapeEscalade.TERMINEE, a(12, 41)))
-        // corrigée dans l'appli : « Midi pris à 12h40 » ne dit plus vrai
-        assertEquals(false, notificationReste(notee(a(12, 35)), EtapeEscalade.TERMINEE, HEURES, a(12, 41), changee = true))
+        assertEquals(false, reste(rattrapee, a(15)))
+        assertEquals(false, reste(reporter(a(12, 32)), a(12, 40)))
+        assertEquals(false, reste(null, a(15)))
     }
 
     @Test
-    fun `une prise en cours, reportée ou manquée garde la sienne, jusqu'au retour du même moment`() {
-        assertEquals(true, reste(MIDI, EtapeEscalade.A_L_HEURE, a(12, 40)))
-        assertEquals(true, reste(reporter(a(12, 32)), EtapeEscalade.REPORTEE, a(12, 40)))
-        assertEquals(true, reste(MIDI, EtapeEscalade.MANQUEE, a(20)))
-        assertEquals(false, reste(MIDI, EtapeEscalade.MANQUEE, LocalDateTime(2026, 12, 23, 12, 30)))
+    fun `une prise en cours ou manquée garde la sienne, jusqu'au retour du même moment`() {
+        assertEquals(true, reste(MIDI, a(12, 40)))
+        assertEquals(true, reste(MIDI, a(20)))
+        assertEquals(false, reste(MIDI, LocalDateTime(2026, 12, 23, 12, 30)))
     }
 
     @Test
     fun `l'horloge a reculé avant l'heure prévue, le rappel part`() {
-        assertEquals(false, reste(MIDI, EtapeEscalade.A_L_HEURE, a(11)))
+        assertEquals(false, reste(MIDI, a(11)))
     }
 }
 

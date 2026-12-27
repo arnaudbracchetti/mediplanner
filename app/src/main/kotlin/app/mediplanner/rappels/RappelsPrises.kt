@@ -18,7 +18,6 @@ import app.mediplanner.AlarmeActivity
 import app.mediplanner.MainActivity
 import app.mediplanner.R
 import app.mediplanner.core.AlarmeASuivre
-import app.mediplanner.core.Effet
 import app.mediplanner.core.EtapeEscalade
 import app.mediplanner.core.HeuresReglees
 import app.mediplanner.core.Moment
@@ -37,10 +36,7 @@ import app.mediplanner.core.priseDEssai
 import app.mediplanner.core.rappelsAMontrer
 import app.mediplanner.donnees.BaseUtilisateur
 import app.mediplanner.donnees.IdentifiantsAleatoires
-import app.mediplanner.ui.accueil.messageConfirmation
-import app.mediplanner.ui.accueil.produitDecompte
 import app.mediplanner.ui.heureDuTelephone
-import app.mediplanner.ui.stock.AspectsConnus
 import app.mediplanner.ui.theme.Couleurs
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -57,8 +53,8 @@ import kotlin.time.Instant
 
 /**
  * Exécute l'escalade des prises décidée par le module métier (ADR 0006) : une alarme exacte et une notification par prise,
- * une seule alarme plein écran pour les prises à l'étape alarme, et les boutons « Pris » et « Reporter ». Aucune décision
- * ici : quand et quoi montrer vient d'[escalade], de [rappelsAMontrer], d'[alarmeASuivre] et de [notificationReste]. À appeler hors du fil principal.
+ * une seule alarme plein écran pour les prises à l'étape alarme, et les boutons « Pris » et, sur l'alarme, « Reporter ».
+ * Aucune décision ici : quand et quoi montrer vient d'[escalade], de [rappelsAMontrer], d'[alarmeASuivre] et de [notificationReste]. À appeler hors du fil principal.
  *
  * Le verrou se prend toujours avant celui de la base, jamais l'inverse : la base appelle [apresCommande] une fois le sien rendu.
  */
@@ -80,7 +76,7 @@ object RappelsPrises {
     private const val NOTIFICATION_ESSAI = 5
     private const val PREFIXE_TAG = "prise:"
 
-    /** L'étape que dit une notification affichée, gardée avec elle : [EtapeEscalade.TERMINEE] pour « Midi pris à 13h00 ». */
+    /** L'étape que dit une notification affichée, gardée avec elle. */
     private const val EXTRA_ETAPE = "etape"
 
     /** Les prises que montre l'alarme affichée, gardées avec sa notification. */
@@ -89,7 +85,6 @@ object RappelsPrises {
     private const val ACTION_ECHEANCE = "app.mediplanner.ECHEANCE_PRISE"
     private const val ACTION_ESSAI = "app.mediplanner.ESSAI"
     private const val ACTION_PRIS = "app.mediplanner.PRIS"
-    private const val ACTION_REPORTER = "app.mediplanner.REPORTER"
     private const val ACTION_REPORTER_ALARME = "app.mediplanner.REPORTER_ALARME"
     private const val ACTION_TAIRE = "app.mediplanner.TAIRE"
 
@@ -123,7 +118,7 @@ object RappelsPrises {
     /** Une commande a [changees] ces prises : alarmes et notifications suivent. */
     fun apresCommande(context: Context, changees: List<PriseId>) = synchronized(verrou) {
         val l = lire(context)
-        reposer(context, l, changees)
+        reposer(context, l)
         montrer(context, l, changees.mapNotNull(l.prises::prise), OccasionDeRappel.COMMANDE)
     }
 
@@ -136,10 +131,10 @@ object RappelsPrises {
         return Lecture(maintenant, base.lirePrises(maintenant.date.minus(DatePeriod(days = 1))), base.lireHeuresReglees())
     }
 
-    private fun reposer(context: Context, l: Lecture, changees: List<PriseId> = emptyList()) {
+    private fun reposer(context: Context, l: Lecture) {
         poserAlarmes(context, l.prises, l.maintenant)
-        affichees(context).forEach { (id, etape) ->
-            if (!notificationReste(l.prises.prise(id), etape, l.heures, l.maintenant, changee = id in changees)) retirer(context, id)
+        affichees(context).keys.forEach { id ->
+            if (!notificationReste(l.prises.prise(id), l.heures, l.maintenant)) retirer(context, id)
         }
     }
 
@@ -171,7 +166,6 @@ object RappelsPrises {
                 echeance(context, LocalDate.parse(chemin[1]), Moment.valueOf(chemin[2]))
             }
             ACTION_PRIS -> noter(context, PriseId(chemin[1]))
-            ACTION_REPORTER -> reporter(context, PriseId(chemin[1]))
         }
     }
 
@@ -195,10 +189,8 @@ object RappelsPrises {
      */
     private fun essai(context: Context): Unit = synchronized(verrou) {
         val l = lire(context)
-        val prise = l.prises.liste.priseDEssai(l.maintenant)
-        if (prise != null) {
-            val texte = texteDeLAlarme(context, listOf(prise))
-            val n = notificationAlarme(context, texte.copy(titre = "Essai : ${texte.titre}"), ouvrirEssai(context))
+        if (l.prises.liste.priseDEssai(l.maintenant) != null) {
+            val n = notificationAlarme(context, TEXTE_ALARME_ESSAI, ouvrirEssai(context))
             gestionnaire(context).cancel(NOTIFICATION_ESSAI)
             sonner(context, NOTIFICATION_ESSAI, n, ouvrirEssai(context))
         }
@@ -227,50 +219,34 @@ object RappelsPrises {
         _changements.tryEmit(Unit)
     }
 
-    /** « Pris » : toute la prise, à l'heure actuelle. */
-    fun noter(context: Context, id: PriseId) = agir(context, id, Prise::enAttente) { base, prises, maintenant ->
-        val r = prises.noter(id, emptySet(), base.lireStock(), maintenant, IdentifiantsAleatoires)
-        base.executerPrises(r.effets)
-        confirmer(context, id, EtapeEscalade.TERMINEE, messageConfirmation(r.prises.prise(id)!!, base.lire()))
-    }
-
-    private fun reporter(context: Context, id: PriseId) = agir(context, id, Prise::seReporte) { base, prises, maintenant ->
-        val r = prises.reporter(id, maintenant)
-        base.executerPrises(r.effets)
-        confirmer(context, id, EtapeEscalade.REPORTEE, texteReport(r.prises.prise(id)!!))
-    }
-
-    /** « Reporter » sur l'alarme ou sa notification : toutes les prises qu'elle regroupe, chacune avec sa confirmation. */
-    fun reporterAlarme(context: Context): Unit = synchronized(verrou) {
-        val maintenant = heureDuTelephone()
-        val base = BaseUtilisateur.de(context)
-        val r = base.genererPrises(maintenant).reporterAlarme(maintenant)
-        base.executerPrises(r.effets)
-        r.effets.filterIsInstance<Effet.PriseModifiee>().forEach { confirmer(context, it.prise.id, EtapeEscalade.REPORTEE, texteReport(it.prise)) }
-        // plus rien à reporter : la notification, restée d'avant, s'en va
-        if (r.effets.isEmpty()) reposer(context)
-        _changements.tryEmit(Unit)
-        Unit
-    }
-
-    /** Sous verrou, pour qu'un double appui ne note pas deux fois. Une prise réglée ou manquée entre-temps met seulement sa notification à jour. */
-    private fun agir(
-        context: Context,
-        id: PriseId,
-        permis: Prise.(LocalDateTime) -> Boolean,
-        action: (BaseUtilisateur, Prises, LocalDateTime) -> Unit,
-    ) = synchronized(verrou) {
+    /**
+     * « Pris » : toute la prise, à l'heure actuelle ; sa notification s'en va ([apresCommande]). Sous verrou, pour qu'un double
+     * appui ne note pas deux fois. Une prise réglée ou manquée entre-temps met seulement sa notification à jour.
+     */
+    fun noter(context: Context, id: PriseId): Unit = synchronized(verrou) {
         val maintenant = heureDuTelephone()
         val base = BaseUtilisateur.de(context)
         val prises = base.genererPrises(maintenant)
-        if (prises.prise(id)?.permis(maintenant) == true) {
-            action(base, prises, maintenant)
+        if (prises.prise(id)?.enAttente(maintenant) == true) {
+            base.executerPrises(prises.noter(id, emptySet(), base.lireStock(), maintenant, IdentifiantsAleatoires).effets)
         } else {
             val l = lire(context)
             reposer(context, l)
             montrer(context, l, listOfNotNull(l.prises.prise(id)), OccasionDeRappel.COMMANDE)
         }
         _changements.tryEmit(Unit)
+    }
+
+    /** « Reporter » sur l'alarme ou sa notification : toutes les prises qu'elle regroupe. L'alarme se tait et s'en va ([apresCommande]). */
+    fun reporterAlarme(context: Context): Unit = synchronized(verrou) {
+        val maintenant = heureDuTelephone()
+        val base = BaseUtilisateur.de(context)
+        val r = base.genererPrises(maintenant).reporterAlarme(maintenant)
+        base.executerPrises(r.effets)
+        // plus rien à reporter : la notification, restée d'avant, s'en va
+        if (r.effets.isEmpty()) reposer(context)
+        _changements.tryEmit(Unit)
+        Unit
     }
 
     /**
@@ -321,20 +297,17 @@ object RappelsPrises {
     private fun retirer(context: Context, id: PriseId) = gestionnaire(context).cancel(PREFIXE_TAG + id.valeur, NOTIFICATION)
 
     private fun montrer(context: Context, rappel: RappelDePrise, l: Lecture) {
-        val base = BaseUtilisateur.de(context)
-        val stock = base.lireStock()
         val prise = rappel.prise
-        val texte = texteRappelPrise(rappel, base.lire().liste.flatMap { it.lignes }) { produitDecompte(prise.id, it, stock, emptyList(), AspectsConnus()) }
+        val texte = texteRappelPrise(rappel)
         val manquee = rappel.etape == EtapeEscalade.MANQUEE
         val n = notification(context, if (manquee) CANAL_MANQUEES else CANAL_PRISES, prise.id, rappel.etape, rappel.sonore)
             .setContentTitle(texte.titre)
-            .setContentText(texte.lignes.joinToString(", "))
-            .setStyle(Notification.BigTextStyle().bigText(texte.lignes.joinToString("\n")))
+            .setContentText(texte.texte)
+            .setStyle(Notification.BigTextStyle().bigText(texte.texte))
         if (manquee) {
             n.setTimeoutAfter(millis(prise.finDeManquee(l.heures)) - millis(l.maintenant))
         } else {
             n.addAction(bouton(context, "Pris", ACTION_PRIS, prise.id))
-            n.addAction(bouton(context, "Reporter 15 min", ACTION_REPORTER, prise.id))
         }
         afficher(context, prise.id, n)
     }
@@ -349,12 +322,12 @@ object RappelsPrises {
         val ouvrir = PendingIntent.getActivity(
             context, 0, Intent(context, AlarmeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = notificationAlarme(context, texteDeLAlarme(context, prises), ouvrir)
+        val n = notificationAlarme(context, texteAlarme(prises), ouvrir)
             .addExtras(Bundle().apply { putStringArray(EXTRA_PRISES, prises.map { it.id.valeur }.toTypedArray()) })
         if (prises.size <= 2) {
             prises.forEach { n.addAction(bouton(context, if (prises.size == 1) "Pris" else "${it.moment.libelle} pris", ACTION_PRIS, it.id)) }
         }
-        val reporter = if (prises.size == 1) "Reporter $REPORT_MIN min" else "Reporter les ${prises.size}"
+        val reporter = if (prises.size == 1) "Reporter $REPORT_MIN min" else "Reporter"
         n.addAction(Notification.Action.Builder(null, reporter, diffusion(context, ACTION_REPORTER_ALARME, URI_ALARME)).build())
         val gestionnaire = gestionnaire(context)
         // la vraie alarme prend la place de l'essai
@@ -371,12 +344,6 @@ object RappelsPrises {
         }
     }
 
-    private fun texteDeLAlarme(context: Context, prises: List<Prise>): TexteRappelPrise {
-        val base = BaseUtilisateur.de(context)
-        val stock = base.lireStock()
-        return texteAlarme(prises, base.lire().liste.flatMap { it.lignes }) { prise, ligne -> produitDecompte(prise.id, ligne, stock, emptyList(), AspectsConnus()) }
-    }
-
     /** La notification d'une alarme, d'une prise ou d'essai ; la toucher ouvre l'alarme par [ouvrir], la balayer la fait taire. */
     private fun notificationAlarme(context: Context, texte: TexteRappelPrise, ouvrir: PendingIntent): Notification.Builder =
         Notification.Builder(context, CANAL_ALARME)
@@ -385,8 +352,8 @@ object RappelsPrises {
             .setCategory(Notification.CATEGORY_ALARM)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentTitle(texte.titre)
-            .setContentText(texte.lignes.joinToString(", "))
-            .setStyle(Notification.BigTextStyle().bigText(texte.lignes.joinToString("\n")))
+            .setContentText(texte.texte)
+            .setStyle(Notification.BigTextStyle().bigText(texte.texte))
             .setContentIntent(ouvrir)
             .setDeleteIntent(diffusion(context, ACTION_TAIRE, URI_ALARME))
 
@@ -403,10 +370,6 @@ object RappelsPrises {
             if (gestionnaire.areNotificationsEnabled()) gestionnaire.notify(numero, notification)
         }
     }
-
-    /** Après « Pris » ou « Reporter » : une phrase, sans bouton ni son, à la place du rappel. */
-    private fun confirmer(context: Context, id: PriseId, etape: EtapeEscalade, texte: String) =
-        afficher(context, id, notification(context, CANAL_PRISES, id, etape, sonore = false).setContentTitle(texte).setAutoCancel(etape == EtapeEscalade.TERMINEE))
 
     private fun notification(context: Context, canal: String, id: PriseId, etape: EtapeEscalade, sonore: Boolean): Notification.Builder {
         val n = Notification.Builder(context, canal)
@@ -425,9 +388,8 @@ object RappelsPrises {
     /** Le fond de l'icône, avec le même rôle par couleur que dans l'appli (DESIGN.md) ; le titre dit toujours l'état en mots. */
     private fun couleur(etape: EtapeEscalade): Color = when (etape) {
         EtapeEscalade.AVANT, EtapeEscalade.A_L_HEURE, EtapeEscalade.RELANCE, EtapeEscalade.ALARME -> Couleurs.Corail
-        EtapeEscalade.REPORTEE -> Couleurs.Pervenche
         EtapeEscalade.MANQUEE -> Couleurs.Encre
-        EtapeEscalade.TERMINEE -> Couleurs.Menthe
+        EtapeEscalade.REPORTEE, EtapeEscalade.TERMINEE -> error("Aucune notification à l'étape $etape")
     }
 
     /** Sans permission de notifier, rien ne s'affiche ; l'escalade continue quand même. */

@@ -1,6 +1,6 @@
 # Tests manuels sur le téléphone
 
-Ce qui ne peut pas être vérifié par les tests automatiques : le son, l'écran verrouillé, la veille et les réglages de Samsung. Téléphone de référence : Galaxy S25, Android 17. Dernière mise à jour : 25 décembre 2026, tickets #107 à #114.
+Ce qui ne peut pas être vérifié par les tests automatiques : le son, l'écran verrouillé, la veille et les réglages de Samsung. Téléphone de référence : Galaxy S25, Android 17. Dernière mise à jour : 27 décembre 2026, tickets #107 à #114.
 
 Quand un test est fait, cocher la case et ajouter la date. S'il échoue, noter l'heure exacte : elle sert à retrouver le problème dans le journal du téléphone.
 
@@ -45,7 +45,7 @@ Ticket fermé le 25 décembre 2026, avec ces tests encore à faire. Si l'un d'eu
 - [ ] **7. Une prise sur deux validée.** Pendant le test 6, maintenir « pris » sur une seule prise.
   Attendu : elle se réduit à une ligne verte (« Soir pris à 20h46 »), l'autre reste et l'alarme ne se ferme pas.
 - [ ] **8. Report de deux prises.** Refaire le test 6, puis toucher « Reporter les 2 prises 15 min ».
-  Attendu : l'alarme se ferme, une notification par prise dit quand l'alarme revient, et elle revient 15 min plus tard.
+  Attendu : l'alarme se ferme, aucune notification ne reste, et l'alarme revient 15 min plus tard.
 - [ ] **9. Redémarrage pendant l'étape alarme.** Redémarrer le téléphone entre +30 min et +2 h, puis le déverrouiller.
   Attendu : l'alarme sonne peu après le déverrouillage, sans rejouer la notification ni la relance.
 
@@ -53,7 +53,18 @@ Ticket fermé le 25 décembre 2026, avec ces tests encore à faire. Si l'un d'eu
 
 - [x] L'alarme s'ouvre en plein écran et sonne (25 décembre 2026).
 - [x] « Reporter 15 min » : l'alarme revient 15 min plus tard, écran verrouillé (25 décembre 2026).
-- [x] « Pris » sans déverrouiller : la sonnerie s'arrête, l'alarme se ferme et la confirmation s'affiche (25 décembre 2026).
+- [x] « Pris » sans déverrouiller : la sonnerie s'arrête et l'alarme se ferme (25 décembre 2026, quand une confirmation s'affichait encore : à refaire avec le test 26).
+
+## Notifications courtes
+
+À faire écran verrouillé, sans déplier les notifications.
+
+- [ ] **25. Rien n'est coupé.** Regarder la notification à l'heure, la relance, l'alarme d'une prise, celle de deux prises (test 6), la prise manquée et le stock bas.
+  Attendu : le titre, le texte et les boutons se lisent en entier. Aucun nom de médicament. Le point le plus incertain : les trois boutons de l'alarme de deux prises, « Matin pris », « Coucher pris », « Reporter ».
+- [ ] **26. « Pris » fait partir la notification.** Toucher « Pris » sur une notification à l'heure, un autre jour sur la relance, puis sur l'alarme.
+  Attendu : « Pris » est le seul bouton avant l'alarme. La notification disparaît, sans confirmation, et la prise est notée dans l'appli.
+- [ ] **27. Toucher la notification.** Toucher un rappel, puis, un autre jour, la notification de l'alarme.
+  Attendu : le rappel ouvre l'accueil sur cette prise, l'alarme ouvre l'écran d'alarme.
 
 ## Fiabilité dans la durée (#93)
 
