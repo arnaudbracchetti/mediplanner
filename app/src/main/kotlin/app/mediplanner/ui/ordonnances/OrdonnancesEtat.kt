@@ -196,8 +196,8 @@ data class OptionUnite(val unite: UniteLigne, val libelle: String, val choisie: 
 
 /**
  * Barre du haut : [libelle] modifiable, [rattachement] en petit dessous.
- * [unite] : la pilule à droite de « Combien, et quand ? », qui ouvre [unites].
- * [rythme] : la ligne repliée, qui ouvre la feuille des [rythmes] et des [jours].
+ * « Quand le prendre ? » d'abord : les trois [rythmes] en segments, et les [jours] à cocher dessous en [certainsJours].
+ * [unite] : la pilule à droite de « Combien ? », qui ouvre [unites].
  * En [siBesoin], le compteur [parPrise] remplace les [colonnes], [delai] donne le délai entre deux prises et [seuil]
  * le seuil minimum ; tous deux null hors « si besoin ».
  * [uniteModifiable] : faux pour une ligne déjà sur l'ordonnance. [bouton] : l'action principale.
@@ -208,9 +208,9 @@ data class PosologieEtat(
     val unite: String,
     val unites: List<OptionUnite>,
     val colonnes: List<ColonneDose>,
-    val rythme: String,
     val rythmes: List<OptionRythme>,
     val jours: List<OptionJour>,
+    val certainsJours: Boolean,
     val siBesoin: Boolean,
     val parPrise: CompteurSiBesoin,
     val peutAjouter: Boolean,
@@ -714,23 +714,13 @@ fun posologieEtat(
             heure = heure(heures.heure(it)),
         )
     },
-    rythme = when (b.choixRythme) {
-        ChoixRythme.TOUS_LES_JOURS -> "Tous les jours"
-        // « Le lundi », mais « lun., jeu. » en minuscule (ticket #16) ; les 7 jours sont enregistrés en tous les jours
-        ChoixRythme.CERTAINS_JOURS -> when (b.jours.size) {
-            0 -> "Choisis les jours"
-            1 -> joursTexte(b.jours).replaceFirstChar(Char::uppercaseChar)
-            DayOfWeek.entries.size -> "Tous les jours"
-            else -> joursTexte(b.jours)
-        }
-        ChoixRythme.SI_BESOIN -> "Si besoin"
-    },
     rythmes = listOf(
         ChoixRythme.TOUS_LES_JOURS to "Tous les jours",
         ChoixRythme.CERTAINS_JOURS to "Certains jours",
         ChoixRythme.SI_BESOIN to "Si besoin",
     ).map { (choix, libelle) -> OptionRythme(choix, libelle, choix == b.choixRythme) },
     jours = optionsJours(b.jours),
+    certainsJours = b.choixRythme == ChoixRythme.CERTAINS_JOURS,
     siBesoin = b.choixRythme == ChoixRythme.SI_BESOIN,
     parPrise = CompteurSiBesoin(
         valeur = b.parPrise.affichage(),

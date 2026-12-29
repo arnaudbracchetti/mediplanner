@@ -489,13 +489,10 @@ class RythmeEtatTest {
         jours.fold(b.avecRythme(ChoixRythme.CERTAINS_JOURS)) { acc, j -> acc.basculerJour(j) }
 
     @Test
-    fun `le rythme replié dit tous les jours, le jour unique, les jours abrégés ou si besoin`() {
-        assertEquals("Tous les jours", posologieEtat(ramipril).rythme)
-        assertEquals("Le lundi", posologieEtat(certainsJours(ramipril, DayOfWeek.MONDAY)).rythme)
-        assertEquals("lun., jeu.", posologieEtat(certainsJours(ramipril, DayOfWeek.THURSDAY, DayOfWeek.MONDAY)).rythme)
-        assertEquals("Choisis les jours", posologieEtat(certainsJours(ramipril)).rythme)
-        assertEquals("Tous les jours", posologieEtat(certainsJours(ramipril, *DayOfWeek.entries.toTypedArray())).rythme)
-        assertEquals("Si besoin", posologieEtat(ramipril.avecRythme(ChoixRythme.SI_BESOIN)).rythme)
+    fun `les jours à cocher ne s'affichent qu'en certains jours`() {
+        assertEquals(false, posologieEtat(ramipril).certainsJours)
+        assertEquals(true, posologieEtat(certainsJours(ramipril)).certainsJours)
+        assertEquals(false, posologieEtat(ramipril.avecRythme(ChoixRythme.SI_BESOIN)).certainsJours)
     }
 
     @Test

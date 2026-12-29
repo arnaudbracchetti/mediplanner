@@ -937,10 +937,9 @@ fun SubstituablesEcran(
     }
 }
 
-/** Feuille ouverte sur l'écran de posologie : l'unité de ligne, le rythme, ou le choix fin d'un moment ([moment] null : par prise). */
+/** Feuille ouverte sur l'écran de posologie : l'unité, ou le choix fin d'un moment ([moment] null : par prise). */
 sealed interface FeuillePosologie {
     data object Unite : FeuillePosologie
-    data object Rythme : FeuillePosologie
     data class ChoixFin(val moment: Moment?) : FeuillePosologie
 }
 
@@ -950,7 +949,6 @@ private val SauvegardeFeuille = Saver<FeuillePosologie?, String>(
         when (f) {
             null -> ""
             FeuillePosologie.Unite -> "unite"
-            FeuillePosologie.Rythme -> "rythme"
             is FeuillePosologie.ChoixFin -> f.moment?.name ?: "prise"
         }
     },
@@ -958,7 +956,6 @@ private val SauvegardeFeuille = Saver<FeuillePosologie?, String>(
         when (t) {
             "" -> null
             "unite" -> FeuillePosologie.Unite
-            "rythme" -> FeuillePosologie.Rythme
             "prise" -> FeuillePosologie.ChoixFin(null)
             else -> FeuillePosologie.ChoixFin(Moment.valueOf(t))
         }
@@ -979,9 +976,10 @@ class ActionsRythme(
 )
 
 /**
- * Écran de posologie d'une ligne, variante « A repliée » (#7) : il tient sans défiler sur 360 × 780.
+ * Écran de posologie d'un médicament (#7) : il tient sans défiler sur 360 × 780.
+ * « Quand le prendre ? » vient d'abord, parce qu'il décide de la forme de « Combien ? » : les 4 colonnes des moments,
+ * ou en si besoin les compteurs « par prise » et « espacer d'au moins ». Ce qui change reste ainsi sous le choix qui l'a changé.
  * [choixFin] donne la feuille du choix fin d'un moment, ou du compteur par prise pour null ; [feuilleInitiale] sert aux captures.
- * Le rythme se replie dans une pilule ; en si besoin, les compteurs « par prise » et « espacer d'au moins » remplacent les 4 colonnes.
  */
 @Composable
 fun PosologieEcran(
@@ -1013,8 +1011,17 @@ fun PosologieEcran(
                 )
             },
         ) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Texte("Combien, et quand ?", Typo.item, Modifier.weight(1f).semantics { heading() })
+            Texte("Quand le prendre ?", Typo.item, Modifier.semantics { heading() })
+            RangeeSegments("Quand le prendre", etat.rythmes.map { it.libelle }, etat.rythmes.indexOfFirst { it.choisie }) {
+                rythme.onRythme(etat.rythmes[it].choix)
+            }
+            if (etat.certainsJours) {
+                Grille(etat.jours, Modifier.padding(top = 4.dp)) { j, modifier ->
+                    BoutonValeur(j.court, j.coche, { rythme.onJour(j.jour) }, modifier.semantics { contentDescription = j.nom })
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Texte("Combien ?", Typo.item, Modifier.weight(1f).semantics { heading() })
                 // l'unité d'une ligne déjà sur l'ordonnance ne change pas : pour changer de médicament, on retire la ligne
                 if (etat.uniteModifiable) PiluleChoix(etat.unite, "Choisir l'unité", { feuille = FeuillePosologie.Unite })
                 else Texte(etat.unite, Typo.small.copy(fontWeight = FontWeight(650)), Modifier.padding(horizontal = 14.dp))
@@ -1037,11 +1044,7 @@ fun PosologieEcran(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Texte("Rythme", Typo.item, Modifier.weight(1f))
-                PiluleChoix(etat.rythme, "Choisir le rythme", { feuille = FeuillePosologie.Rythme })
-            }
-            Texte(etat.resume, Typo.hand, Modifier.padding(top = 8.dp))
+            Texte(etat.resume, Typo.hand, Modifier.padding(top = 16.dp))
             Spacer(Modifier.heightIn(min = 8.dp))
         }
         when (val f = feuille) {
@@ -1049,20 +1052,6 @@ fun PosologieEcran(
             FeuillePosologie.Unite -> FeuilleDuBas("Unité", { feuille = null }) {
                 etat.unites.forEach { option ->
                     OptionFeuille(option.libelle, option.choisie, { onUnite(option.unite); feuille = null })
-                }
-            }
-            // Tous les jours et Si besoin ferment la feuille ; Certains jours la garde ouverte pour cocher les jours
-            FeuillePosologie.Rythme -> FeuilleDuBas("Rythme", { feuille = null }) {
-                etat.rythmes.forEach { option ->
-                    OptionFeuille(option.libelle, option.choisie, {
-                        rythme.onRythme(option.choix)
-                        if (option.choix != ChoixRythme.CERTAINS_JOURS) feuille = null
-                    })
-                }
-                if (etat.rythmes.any { it.choisie && it.choix == ChoixRythme.CERTAINS_JOURS }) {
-                    Grille(etat.jours, Modifier.padding(top = 4.dp)) { j, modifier ->
-                        BoutonValeur(j.court, j.coche, { rythme.onJour(j.jour) }, modifier.semantics { contentDescription = j.nom })
-                    }
                 }
             }
             is FeuillePosologie.ChoixFin -> {

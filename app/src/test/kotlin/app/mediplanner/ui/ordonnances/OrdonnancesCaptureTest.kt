@@ -93,7 +93,6 @@ class OrdonnancesCaptureTest {
         Posologie(
             BrouillonLigne.libre("Méthotrexate 2,5 mg").plus(Moment.MATIN).avecRythme(ChoixRythme.CERTAINS_JOURS)
                 .basculerJour(DayOfWeek.MONDAY).basculerJour(DayOfWeek.THURSDAY),
-            feuille = FeuillePosologie.Rythme,
         )
     }
 
