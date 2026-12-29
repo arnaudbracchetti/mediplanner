@@ -59,11 +59,6 @@ class EnAttenteEtatTest {
         assertTrue(fiche.peutModifier)
         assertTrue(fiche.peutSupprimer)
         assertFalse(fiche.peutArchiver)
-        assertEquals("Commencer l'ordonnance du Dr Martin du 13 déc. 2026 ?", fiche.confirmationDemarrage)
-        assertEquals(
-            "L'ordonnance du Dr Martin du 13 sept. 2026 sera archivée et les prises suivront la nouvelle. Ce n'est pas annulable.",
-            fiche.consequenceDemarrage,
-        )
         assertEquals("Supprimer l'ordonnance en attente du Dr Martin du 13 déc. 2026 ?", fiche.confirmationSuppression)
         assertEquals("L'ordonnance du Dr Martin du 13 sept. 2026 reste active, sans changement.", fiche.consequenceSuppression)
     }
@@ -136,11 +131,10 @@ class EnAttenteEtatTest {
     }
 
     @Test
-    fun `la fiche d'une ponctuelle en attente annonce que l'ancienne ordonnance reste active au démarrage`() {
+    fun `la fiche d'une ponctuelle en attente ne dit plus qu'elle remplace l'ancienne ordonnance`() {
         val m = ModificationOrdonnance.de(enAttente, ordonnances).ponctuelle().ouvrirRecapitulatif()
         val apres = m.valider(ordonnances, aujourdhui, ids).ordonnances
         val fiche = ficheOrdonnance(apres.ordonnance(enAttente.id)!!, aujourdhui, existantes = apres)
         assertNull(fiche.remplace)
-        assertEquals("Ses médicaments entrent dans le traitement. L'ordonnance du Dr Martin du 13 sept. 2026 reste active. Ce n'est pas annulable.", fiche.consequenceDemarrage)
     }
 }

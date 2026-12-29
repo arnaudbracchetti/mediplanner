@@ -410,11 +410,10 @@ class OrdonnancePonctuelleEtatTest {
     }
 
     @Test
-    fun `la fiche d'une ordonnance active propose de l'archiver, avec une confirmation`() {
+    fun `la fiche d'une ordonnance active propose de l'archiver, sans confirmation ni bandeau de geste`() {
         val fiche = ficheOrdonnance(Ordonnances(emptyList()).creer(brouillonDrMartin(), ids()).ordonnances.liste.single(), AUJOURDHUI)
         assertTrue(fiche.peutArchiver)
-        assertEquals("Archiver l'ordonnance du Dr Martin du 13 déc. 2026 ?", fiche.confirmationArchivage)
-        assertEquals("Ses médicaments sortent du traitement. Une ordonnance archivée ne se réactive pas.", fiche.consequenceArchivage)
+        assertNull(fiche.geste)
     }
 
     @Test

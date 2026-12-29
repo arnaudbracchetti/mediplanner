@@ -19,6 +19,7 @@ import app.mediplanner.core.Duree
 import app.mediplanner.core.DelaiEntrePrises
 import app.mediplanner.core.DenominationCommune
 import app.mediplanner.core.EntreeMedicament
+import app.mediplanner.core.GesteOrdonnance
 import app.mediplanner.core.GroupeGenerique
 import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.LigneId
@@ -44,6 +45,7 @@ import app.mediplanner.ui.uniteAuPluriel
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.plus
 
@@ -97,19 +99,17 @@ data class FicheOrdonnanceEtat(
     val lignes: List<LigneEtat>,
     val peutModifier: Boolean,
     val peutArchiver: Boolean,
-    val confirmationArchivage: String,
-    val consequenceArchivage: String,
     val remplace: String? = null,
     val peutCommencer: Boolean = false,
     val peutSupprimer: Boolean = false,
-    val confirmationDemarrage: String = "",
-    val consequenceDemarrage: String = "",
     val confirmationSuppression: String = "",
     val consequenceSuppression: String = "",
     val renouveler: Renouveler = Renouveler.AUCUN,
     val bandeauRenouveler: AlerteEtat? = null,
     val nouvelle: OrdonnanceId? = null,
     val renouvelee: AlerteEtat? = null,
+    /** Archivée ou commencée depuis moins de 24 h : de quoi l'annuler ou la prolonger (ADR 0019). */
+    val geste: GesteFicheEtat? = null,
 )
 
 /**
@@ -329,14 +329,14 @@ fun ficheOrdonnance(
     aujourdhui: LocalDate,
     delai: DelaiAlerteValidite = DelaiAlerteValidite.PAR_DEFAUT,
     existantes: Ordonnances = Ordonnances(listOf(o)),
+    geste: GesteOrdonnance? = null,
+    maintenant: LocalDateTime? = null,
 ): FicheOrdonnanceEtat {
     val enAttente = o.statut == StatutOrdonnance.EN_ATTENTE
     val lien = o.remplace?.let(existantes::ordonnance)?.takeIf { enAttente }
     // passée à ponctuelle, elle garde son lien sans rien remplacer : le démarrage le cassera
     val ponctuelle = o.nature is Nature.Ponctuelle
     val remplacee = lien?.takeIf { !ponctuelle }
-    // l'ordonnance remplacée, si elle n'a pas été archivée entre-temps
-    val remplaceeActive = remplacee?.takeIf { it.statut == StatutOrdonnance.ACTIVE }
     val alerte = existantes.alerteFinDeValidite(o.id, aujourdhui, delai)
     val remplacante = existantes.remplacanteEnAttente(o.id)
     val renouveler = when {
@@ -358,17 +358,9 @@ fun ficheOrdonnance(
         },
         peutModifier = o.statut == StatutOrdonnance.ACTIVE || enAttente,
         peutArchiver = o.statut == StatutOrdonnance.ACTIVE,
-        confirmationArchivage = "Archiver l'ordonnance ${duPrescripteur(o)} ?",
-        consequenceArchivage = "Ses médicaments sortent du traitement. Une ordonnance archivée ne se réactive pas.",
         remplace = remplacee?.let { "Remplace l'ordonnance ${duPrescripteur(it)}" },
         peutCommencer = enAttente,
         peutSupprimer = enAttente,
-        confirmationDemarrage = "Commencer l'ordonnance ${duPrescripteur(o)} ?",
-        consequenceDemarrage = when {
-            remplaceeActive != null -> "L'ordonnance ${duPrescripteur(remplaceeActive)} sera archivée et les prises suivront la nouvelle. "
-            ponctuelle && lien?.statut == StatutOrdonnance.ACTIVE -> "Ses médicaments entrent dans le traitement. L'ordonnance ${duPrescripteur(lien)} reste active. "
-            else -> "Ses médicaments entrent dans le traitement. "
-        } + "Ce n'est pas annulable.",
         confirmationSuppression = "Supprimer l'ordonnance en attente ${duPrescripteur(o)} ?",
         consequenceSuppression = lien?.takeIf { it.statut == StatutOrdonnance.ACTIVE }?.let { "L'ordonnance ${duPrescripteur(it)} reste active, sans changement." }
             ?: "Elle disparaît avec ses médicaments.",
@@ -383,6 +375,7 @@ fun ficheOrdonnance(
                 "Elle commencera quand tu auras les médicaments. D'ici là, celle-ci reste active.",
             )
         },
+        geste = if (geste != null && maintenant != null) gesteFiche(geste, o, maintenant) else null,
     )
 }
 

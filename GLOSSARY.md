@@ -22,6 +22,10 @@ Ordonnance utilisée une seule fois, sans renouvellement, avec une durée de tra
 **Renouvellement**:
 Remplacement d'une ordonnance à renouveler par une nouvelle, qui reprend ses lignes ; l'ordonnance remplacée est archivée quand la nouvelle démarre.
 
+**Geste annulable**:
+Archivage d'une ordonnance, à la main ou à la fin de sa durée, ou démarrage d'une ordonnance en attente. Il s'applique sans confirmation et se défait pendant 24 heures (ADR 0019). Annuler un archivage rend l'ordonnance active ; annuler un démarrage remet l'ordonnance en attente et rend active celle qu'il avait archivée. Les boîtes que le geste a déplacées reviennent sur leur ligne d'origine. Un démarrage se fige dès qu'une prise est notée sur une de ses lignes. Un archivage à la fin de la durée se défait en prolongeant l'ordonnance.
+_À l'écran_ : « Annuler » dans le bandeau qui suit le geste, puis sur la fiche (« Archivée aujourd'hui à 14h30 ») ; « Prolonger » pour une fin de durée.
+
 **Traitement**:
 Ensemble des lignes non retirées des ordonnances actives.
 

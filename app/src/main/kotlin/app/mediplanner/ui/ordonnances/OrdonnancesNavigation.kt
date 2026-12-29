@@ -3,6 +3,14 @@ package app.mediplanner.ui.ordonnances
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import app.mediplanner.core.Nature
+import app.mediplanner.ui.composants.Confirmation
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +41,8 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
     val jour by vm.jour.collectAsStateWithLifecycle()
     val devenir by vm.devenir.collectAsStateWithLifecycle()
     val information by vm.information.collectAsStateWithLifecycle()
+    val gestes by vm.gestes.collectAsStateWithLifecycle()
+    val bandeau by vm.bandeau.collectAsStateWithLifecycle()
     // identifiant de l'ordonnance dont la fiche est ouverte
     var fiche by rememberSaveable { mutableStateOf<String?>(null) }
     // l'écran des archives est ouvert (une fiche peut s'ouvrir par-dessus), avec sa recherche
@@ -61,7 +71,7 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
             s != null -> Saisie(s, erreur, vm, onEnregistree = { fiche = it.valeur }, onRetour = retour)
             m != null -> Modification(m, erreur, jour, vm, onRetour = retour)
             ouverte != null -> FicheOrdonnanceEcran(
-                ficheOrdonnance(ouverte, jour, vm.delaiAlerte, existantes = ordonnances!!),
+                ficheOrdonnance(ouverte, jour, vm.delaiAlerte, existantes = ordonnances!!, geste = gestes.firstOrNull { it.ordonnance == ouverte.id }, maintenant = vm.maintenant()),
                 erreur,
                 information = information?.takeIf { it.ordonnance == ouverte.id }?.texte,
                 onModifier = { vm.commencerModification(ouverte.id) },
@@ -71,6 +81,10 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
                 onSupprimer = { vm.supprimer(ouverte.id) { fiche = null } },
                 onRenouveler = { vm.commencerRenouvellement(ouverte.id) },
                 onVoirNouvelle = { fiche = it.valeur },
+                onAnnulerGeste = { vm.annulerGeste(ouverte.id) },
+                prolonger = (ouverte.nature as? Nature.Ponctuelle)?.duree?.let {
+                    ProlongerFiche(dureeProposee(ouverte, jour), { d -> prolongerEtat(ouverte, d, jour) }, { d -> vm.prolonger(ouverte.id, d) })
+                },
             )
             archives -> {
                 val toutes = ordonnances ?: Ordonnances(emptyList())
@@ -93,6 +107,12 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
         }
         // « Que deviennent ces boîtes ? » par-dessus l'écran du geste, qui reste ouvert si on annule
         devenir?.let { enAttente -> FeuilleDevenirEcran(enAttente.feuille, vm::choisirDevenir, vm::confirmerDevenir, vm::annulerDevenir) }
+        // « Ordonnance archivée · Annuler », quelques secondes après le geste (ADR 0019)
+        Confirmation(
+            bandeau?.texte,
+            { bandeau?.let { vm.annulerGeste(it.ordonnance) } },
+            Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 12.dp),
+        )
     }
 }
 

@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mediplanner.R
+import app.mediplanner.core.Duree
 import app.mediplanner.core.ChoixRythme
 import app.mediplanner.core.Demarrage
 import app.mediplanner.core.EntreeMedicament
@@ -330,14 +331,18 @@ fun ArchivesEcran(
     }
 }
 
-/** La feuille de confirmation ouverte sur la fiche. */
-enum class ConfirmationFiche { ARCHIVER, COMMENCER, SUPPRIMER }
+/**
+ * « Prolonger » sur la fiche d'une ponctuelle archivée à la fin de sa durée : la durée [proposee] à l'ouverture de la feuille,
+ * l'[etat] de la feuille pour une durée, et le geste.
+ */
+class ProlongerFiche(val proposee: Duree, val etat: (Duree) -> ProlongerEtat, val onProlonger: (Duree) -> Unit)
 
 /**
- * Fiche d'une ordonnance. Active : « Modifier », et « Archiver » après confirmation dans une feuille du bas.
- * En attente : « Commencer » et « Supprimer » après confirmation, et « Modifier ».
- * Archivée : lecture seule. [erreur] : la commande n'a pas pu être enregistrée. [information] : les boîtes passées sans
- * question sur l'ordonnance qui vient de commencer.
+ * Fiche d'une ordonnance. Active : « Modifier » et « Archiver ». En attente : « Commencer », « Modifier », et « Supprimer »
+ * après confirmation. Archivée : lecture seule. Archiver et Commencer n'ont pas de confirmation : pendant 24 h, le bandeau
+ * du geste propose de l'annuler, ou de prolonger une ponctuelle arrivée au bout de sa durée (ADR 0019).
+ * [erreur] : la commande n'a pas pu être enregistrée. [information] : les boîtes passées sans question sur l'ordonnance qui
+ * vient de commencer.
  */
 @Composable
 fun FicheOrdonnanceEcran(
@@ -348,13 +353,16 @@ fun FicheOrdonnanceEcran(
     onRetour: () -> Unit,
     onCommencer: () -> Unit = {},
     onSupprimer: () -> Unit = {},
-    confirmationInitiale: ConfirmationFiche? = null,
+    suppressionInitiale: Boolean = false,
     information: String? = null,
     onRenouveler: () -> Unit = {},
     onVoirNouvelle: (OrdonnanceId) -> Unit = {},
+    onAnnulerGeste: () -> Unit = {},
+    prolonger: ProlongerFiche? = null,
+    feuilleProlongerInitiale: Boolean = false,
 ) {
-    var confirmation by rememberSaveable { mutableStateOf(confirmationInitiale) }
-    val fermer = { confirmation = null }
+    var suppression by rememberSaveable { mutableStateOf(suppressionInitiale) }
+    var feuilleProlonger by rememberSaveable { mutableStateOf(feuilleProlongerInitiale) }
     Box(Modifier.fillMaxSize()) {
         Page(
             etat.prescripteur,
@@ -364,10 +372,10 @@ fun FicheOrdonnanceEcran(
                     if (erreur != null) {
                         Texte(erreur, Typo.handSm.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth().padding(bottom = 8.dp))
                     }
-                    val archiver = { confirmation = ConfirmationFiche.ARCHIVER }
+                    val archiver = onArchiver
                     val nouvelle = etat.nouvelle
                     if (etat.peutCommencer) {
-                        BoutonPrincipal("Commencer", { confirmation = ConfirmationFiche.COMMENCER }, Modifier.fillMaxWidth().padding(bottom = 12.dp))
+                        BoutonPrincipal("Commencer", onCommencer, Modifier.fillMaxWidth().padding(bottom = 12.dp))
                         if (etat.peutModifier) BoutonPetit("Modifier", onModifier, Modifier.fillMaxWidth().padding(bottom = 12.dp))
                     } else if (etat.peutModifier && etat.peutArchiver && etat.renouveler != Renouveler.AUCUN) {
                         // l'action principale suit l'état de l'ordonnance, les deux autres passent côte à côte dessous
@@ -389,7 +397,7 @@ fun FicheOrdonnanceEcran(
                         if (etat.peutModifier) BoutonPrincipal("Modifier", onModifier, Modifier.fillMaxWidth().padding(bottom = 12.dp))
                         if (etat.peutArchiver) BoutonPetit("Archiver", archiver, Modifier.fillMaxWidth())
                     }
-                    if (etat.peutSupprimer) BoutonPetit("Supprimer", { confirmation = ConfirmationFiche.SUPPRIMER }, Modifier.fillMaxWidth())
+                    if (etat.peutSupprimer) BoutonPetit("Supprimer", { suppression = true }, Modifier.fillMaxWidth())
                 }
             },
         ) {
@@ -398,6 +406,14 @@ fun FicheOrdonnanceEcran(
             Texte(etat.validite, Typo.handSm, Modifier.padding(top = 4.dp))
             Texte(etat.statut, Typo.handSm, Modifier.padding(top = 2.dp, bottom = if (etat.remplace == null) 20.dp else 2.dp))
             etat.remplace?.let { Texte(it, Typo.handSm, Modifier.padding(bottom = 20.dp)) }
+            etat.geste?.let { g ->
+                val action = when (g.action) {
+                    ActionGeste.ANNULER -> onAnnulerGeste
+                    ActionGeste.PROLONGER -> { { feuilleProlonger = true } }
+                    null -> null
+                }
+                BandeauGeste(g, action, Modifier.fillMaxWidth().padding(bottom = 20.dp))
+            }
             val bandeau = etat.bandeauRenouveler
             val renouvelee = etat.renouvelee
             when {
@@ -417,18 +433,49 @@ fun FicheOrdonnanceEcran(
             Texte("Médicaments", Typo.title, Modifier.padding(bottom = 12.dp).semantics { heading() })
             etat.lignes.forEachIndexed { i, ligne -> CarteLigne(ligne, i) }
         }
-        when (confirmation) {
-            ConfirmationFiche.ARCHIVER -> if (etat.peutArchiver) {
-                Confirmation(etat.confirmationArchivage, etat.consequenceArchivage, "Archiver l'ordonnance", fermer) { fermer(); onArchiver() }
-            }
-            ConfirmationFiche.COMMENCER -> if (etat.peutCommencer) {
-                Confirmation(etat.confirmationDemarrage, etat.consequenceDemarrage, "Commencer", fermer) { fermer(); onCommencer() }
-            }
-            ConfirmationFiche.SUPPRIMER -> if (etat.peutSupprimer) {
-                Confirmation(etat.confirmationSuppression, etat.consequenceSuppression, "Supprimer l'ordonnance", fermer) { fermer(); onSupprimer() }
-            }
-            null -> Unit
+        if (suppression && etat.peutSupprimer) {
+            val fermer = { suppression = false }
+            Confirmation(etat.confirmationSuppression, etat.consequenceSuppression, "Supprimer l'ordonnance", fermer) { fermer(); onSupprimer() }
         }
+        if (feuilleProlonger && prolonger != null && etat.geste?.action == ActionGeste.PROLONGER) {
+            FeuilleProlonger(prolonger, onFermer = { feuilleProlonger = false })
+        }
+    }
+}
+
+/**
+ * Bandeau pervenche d'une ordonnance archivée ou commencée depuis moins de 24 h : quand, jusqu'à quand on peut revenir
+ * dessus, et le lien du geste ([action] null : démarrage figé par une prise notée).
+ */
+@Composable
+private fun BandeauGeste(etat: GesteFicheEtat, action: (() -> Unit)?, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .encre(Couleurs.Pervenche, Coins.Carte, Ombre.Moyenne, graine = 9)
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Image(painterResource(R.drawable.ic_doc), null, Modifier.size(24.dp))
+        Column(Modifier.weight(1f).padding(vertical = 6.dp).semantics(mergeDescendants = true) {}) {
+            Texte(etat.titre, Typo.small.copy(fontWeight = FontWeight(750)))
+            etat.texte?.let { Texte(it, Typo.small) }
+        }
+        if (etat.bouton != null && action != null) BoutonLien(etat.bouton, action)
+    }
+}
+
+/** « Prolonger le traitement » : la nouvelle durée totale, au compteur, et le dernier jour qu'elle donne. */
+@Composable
+private fun FeuilleProlonger(prolonger: ProlongerFiche, onFermer: () -> Unit) {
+    var nombre by rememberSaveable { mutableStateOf(prolonger.proposee.nombre) }
+    val etat = prolonger.etat(prolonger.proposee.copy(nombre = nombre))
+    FeuilleDuBas("Prolonger le traitement", onFermer) {
+        Texte("Recopie la durée écrite par le médecin, comptée depuis la date de l'ordonnance.", Typo.body, Modifier.padding(bottom = 16.dp))
+        Compteur("Durée du traitement", etat.compteur, "Un de plus", "Un de moins", { nombre++ }, { if (etat.compteur.moinsActif) nombre-- }, graine = 13)
+        Texte(etat.jusqua, Typo.hand, Modifier.padding(top = 10.dp, bottom = 20.dp))
+        BoutonEncre("Prolonger", { onFermer(); prolonger.onProlonger(etat.duree) }, Modifier.fillMaxWidth())
+        BoutonPetit("Annuler", onFermer, Modifier.fillMaxWidth().padding(top = 12.dp))
     }
 }
 

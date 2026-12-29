@@ -270,8 +270,8 @@ class BaseUtilisateurTest {
         val base = BaseUtilisateur(context, nom = null)
         base.executer(Ordonnances(emptyList()).creer(sept, ids).effets)
 
-        assertEquals(StatutOrdonnance.ACTIVE, base.lireAJour(LocalDate(2026, 12, 19)).liste.single().statut)
-        val ouverte = base.lireAJour(LocalDate(2026, 12, 20))
+        assertEquals(StatutOrdonnance.ACTIVE, base.lireAJour(LocalDateTime(2026, 12, 19, 9, 0)).liste.single().statut)
+        val ouverte = base.lireAJour(LocalDateTime(2026, 12, 20, 9, 0))
 
         assertEquals(LocalDate(2026, 12, 20), ouverte.liste.single().archiveeLe)
         assertEquals(ouverte, base.lire())

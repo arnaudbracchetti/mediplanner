@@ -228,7 +228,7 @@ class StockViewModel(
         if (enregistrement?.isActive == true) return
         viewModelScope.launch {
             val (ordonnances, stock, reglagesLus) = withContext(Dispatchers.IO) {
-                Triple(ordonnancesDepot.lireAJour(maintenant().date), stockDepot.lireStock(), reglages.lireSeuilCouverture() to reglages.lireHorizonPharmacie())
+                Triple(ordonnancesDepot.lireAJour(maintenant()), stockDepot.lireStock(), reglages.lireSeuilCouverture() to reglages.lireHorizonPharmacie())
             }
             val (seuil, horizon) = reglagesLus
             val enAttente = if (_entree.value == null) withContext(Dispatchers.IO) { stockDepot.lireEntree() } else null

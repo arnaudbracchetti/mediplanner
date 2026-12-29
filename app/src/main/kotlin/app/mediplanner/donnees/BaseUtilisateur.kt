@@ -18,6 +18,9 @@ import app.mediplanner.core.Boite
 import app.mediplanner.core.BrouillonEntree
 import app.mediplanner.core.CodeBoite
 import app.mediplanner.core.BoiteId
+import app.mediplanner.core.Deplacement
+import app.mediplanner.core.GesteOrdonnance
+import app.mediplanner.core.TypeGeste
 import app.mediplanner.core.DelaiEntrePrises
 import app.mediplanner.core.Duree
 import app.mediplanner.core.EtatPrescription
@@ -76,14 +79,20 @@ import java.util.UUID
 interface DepotOrdonnances {
     fun lire(): Ordonnances
     fun executer(effets: List<Effet>)
+
+    /**
+     * Le dernier geste annulable de chaque ordonnance qui en a un, même figé (ADR 0019). Celui d'un démarrage dit
+     * si une prise a été notée depuis sur une ligne de l'ordonnance démarrée.
+     */
+    fun gestes(): List<GesteOrdonnance>
 }
 
 /**
  * Lit les ordonnances après avoir archivé les ordonnances ponctuelles dont la durée est écoulée.
  * À appeler aux mêmes occasions que la régénération des prises (ADR 0011) : [DepotPrises.genererPrises] fait de même.
  */
-fun DepotOrdonnances.lireAJour(aujourdhui: LocalDate): Ordonnances {
-    val resultat = lire().archiverEnFinDeDuree(aujourdhui)
+fun DepotOrdonnances.lireAJour(maintenant: LocalDateTime): Ordonnances {
+    val resultat = lire().archiverEnFinDeDuree(maintenant)
     if (resultat.effets.isNotEmpty()) executer(resultat.effets)
     return resultat.ordonnances
 }
@@ -266,6 +275,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         creerAspects(db)
         creerPrises(db)
         ajouterPriseDesMouvements(db)
+        creerGestes(db)
     }
 
     /**
@@ -516,6 +526,37 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         if (ancienne < 23) ajouterDelaiEntrePrises(db)
         // version 24 : une prise « si besoin » par médicament (ticket #109)
         if (ancienne < 24) decouperPrisesDeclarees(db)
+        // version 25 : archiver et commencer s'annulent pendant 24 h (ADR 0019)
+        if (ancienne < 25) creerGestes(db)
+    }
+
+    /**
+     * Le dernier geste annulable de chaque ordonnance, et les boîtes qu'il a déplacées, dans l'ordre. Ils disparaissent
+     * avec l'ordonnance (suppression d'une ordonnance en attente).
+     */
+    private fun creerGestes(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS geste (
+                ordonnance_id TEXT PRIMARY KEY REFERENCES ordonnance(id) ON DELETE CASCADE,
+                type TEXT NOT NULL,
+                le TEXT NOT NULL,
+                remplacee_id TEXT REFERENCES ordonnance(id) ON DELETE SET NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS deplacement (
+                ordonnance_id TEXT NOT NULL REFERENCES geste(ordonnance_id) ON DELETE CASCADE,
+                position INTEGER NOT NULL,
+                boite_id TEXT NOT NULL,
+                de_ligne_id TEXT NOT NULL,
+                vers_ligne_id TEXT NOT NULL,
+                PRIMARY KEY (ordonnance_id, position)
+            )
+            """.trimIndent(),
+        )
     }
 
     /**
@@ -620,7 +661,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
      */
     override fun genererPrises(maintenant: LocalDateTime): Prises {
         val (prises, archivage) = synchronized(this) {
-            val aJour = lire().archiverEnFinDeDuree(maintenant.date)
+            val aJour = lire().archiverEnFinDeDuree(maintenant)
             if (aJour.effets.isNotEmpty()) enTransaction { db -> executer(db, aJour.effets) }
             genererPrises(aJour.ordonnances, maintenant) to aJour.effets.isNotEmpty()
         }
@@ -1235,6 +1276,10 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
                 is Effet.OrdonnanceDemarree -> demarrer(db, effet.ordonnance)
                 is Effet.OrdonnanceSupprimee -> supprimer(db, effet.ordonnance)
                 is Effet.OrdonnanceArchivee -> archiver(db, effet)
+                is Effet.OrdonnanceReactivee -> changerStatut(db, effet.ordonnance, StatutOrdonnance.ACTIVE)
+                is Effet.OrdonnanceRemiseEnAttente -> changerStatut(db, effet.ordonnance, StatutOrdonnance.EN_ATTENTE)
+                is Effet.GesteEnregistre -> enregistrer(db, effet.geste)
+                is Effet.GesteOublie -> db.delete("geste", "ordonnance_id = ?", arrayOf(effet.ordonnance.valeur))
                 is Effet.EquivalencesRecopiees -> recopier(db, effet)
                 // les contenants n'existent pas encore : aucune cible à reporter
                 is Effet.CiblesAReporter -> Unit
@@ -1340,6 +1385,77 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         db.delete("equivalence", "ligne_id IN (SELECT id FROM ligne WHERE ordonnance_id = ?)", ordonnance)
         db.delete("ligne", "ordonnance_id = ?", ordonnance)
         check(db.delete("ordonnance", "id = ?", ordonnance) == 1) { "Ordonnance inconnue : ${id.valeur}" }
+    }
+
+    /** Active ou en attente, l'ordonnance n'a plus de date d'archivage. */
+    private fun changerStatut(db: SQLiteDatabase, id: OrdonnanceId, statut: StatutOrdonnance) {
+        val valeurs = ContentValues().apply {
+            put("statut", statut.name)
+            putNull("archivee_le")
+        }
+        check(db.update("ordonnance", valeurs, "id = ?", arrayOf(id.valeur)) == 1) { "Ordonnance inconnue : ${id.valeur}" }
+    }
+
+    /** Remplace le geste précédent de l'ordonnance ; ceux de plus de 24 h avant celui-ci ne servent plus. */
+    private fun enregistrer(db: SQLiteDatabase, g: GesteOrdonnance) {
+        db.delete("geste", "ordonnance_id = ? OR le < ?", arrayOf(g.ordonnance.valeur, LocalDateTime(g.le.date.minus(DatePeriod(days = 1)), g.le.time).toString()))
+        db.insertOrThrow(
+            "geste",
+            null,
+            ContentValues().apply {
+                put("ordonnance_id", g.ordonnance.valeur)
+                put("type", g.type.name)
+                put("le", g.le.toString())
+                put("remplacee_id", g.remplacee?.valeur)
+            },
+        )
+        g.deplacements.forEachIndexed { position, d ->
+            db.insertOrThrow(
+                "deplacement",
+                null,
+                ContentValues().apply {
+                    put("ordonnance_id", g.ordonnance.valeur)
+                    put("position", position)
+                    put("boite_id", d.boite.valeur)
+                    put("de_ligne_id", d.de.valeur)
+                    put("vers_ligne_id", d.vers.valeur)
+                },
+            )
+        }
+    }
+
+    override fun gestes(): List<GesteOrdonnance> {
+        val db = readableDatabase
+        val deplacements = db.rawQuery("SELECT * FROM deplacement ORDER BY ordonnance_id, position", null).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    add(c.texte("ordonnance_id") to Deplacement(BoiteId(c.texte("boite_id")), LigneId(c.texte("de_ligne_id")), LigneId(c.texte("vers_ligne_id"))))
+                }
+            }
+        }.groupBy({ it.first }, { it.second })
+        // une prise réglée (prise ou non prise) ou « si besoin » notée sur une ligne de l'ordonnance démarrée
+        val notees = """
+            EXISTS (SELECT 1 FROM prescription_prise pp JOIN prise p ON p.id = pp.prise_id JOIN ligne l ON l.id = pp.ligne_id
+            WHERE l.ordonnance_id = g.ordonnance_id AND (pp.etat IS NOT NULL OR p.nature = '$NATURE_PRISE_DECLAREE'))
+        """.trimIndent()
+        return db.rawQuery("SELECT g.*, $notees AS notees FROM geste g ORDER BY g.le", null).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val type = TypeGeste.valueOf(c.texte("type"))
+                    val ordonnance = c.texte("ordonnance_id")
+                    add(
+                        GesteOrdonnance(
+                            type = type,
+                            ordonnance = OrdonnanceId(ordonnance),
+                            le = LocalDateTime.parse(c.texte("le")),
+                            remplacee = c.texteOuNull("remplacee_id")?.let(::OrdonnanceId),
+                            deplacements = deplacements[ordonnance].orEmpty(),
+                            prisesNotees = type == TypeGeste.DEMARRAGE && c.getInt(c.getColumnIndexOrThrow("notees")) == 1,
+                        ),
+                    )
+                }
+            }
+        }
     }
 
     private fun archiver(db: SQLiteDatabase, a: Effet.OrdonnanceArchivee) {
@@ -1503,7 +1619,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         fun de(context: Context): BaseUtilisateur =
             partagee ?: synchronized(this) { partagee ?: BaseUtilisateur(context.applicationContext).also { partagee = it } }
 
-        private const val VERSION = 24
+        private const val VERSION = 25
         private const val NATURE_PRISE_PLANIFIEE = "PLANIFIEE"
         private const val NATURE_PRISE_DECLAREE = "DECLAREE"
         private const val REGLAGE_DERNIERE_GENERATION = "prises_derniere_generation"

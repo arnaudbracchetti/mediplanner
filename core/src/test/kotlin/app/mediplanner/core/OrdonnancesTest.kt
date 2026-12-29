@@ -1,6 +1,7 @@
 package app.mediplanner.core
 
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -309,7 +310,12 @@ class ArchivageEnFinDeDureeTest {
         assertEquals(StatutOrdonnance.ARCHIVEE, o.statut)
         assertEquals(LocalDate(2026, 12, 20), o.archiveeLe)
         assertEquals(
-            listOf(Effet.OrdonnanceArchivee(OrdonnanceId("o2"), LocalDate(2026, 12, 20)), Effet.PrisesARecalculer),
+            listOf(
+                Effet.OrdonnanceArchivee(OrdonnanceId("o2"), LocalDate(2026, 12, 20)),
+                // un geste que « Prolonger » défait pendant 24 h (ADR 0019)
+                Effet.GesteEnregistre(GesteOrdonnance(TypeGeste.FIN_DE_DUREE, OrdonnanceId("o2"), LocalDateTime(2026, 12, 20, 0, 0))),
+                Effet.PrisesARecalculer,
+            ),
             resultat.effets,
         )
         assertEquals(listOf("Levothyrox 75", "Ramipril 5 mg", "Amoxicilline 1 g"), resultat.ordonnances.traitement.map { it.libelle })
