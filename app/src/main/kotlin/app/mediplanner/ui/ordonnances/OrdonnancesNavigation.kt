@@ -69,6 +69,8 @@ fun OrdonnancesNavigation(vm: OrdonnancesViewModel, onFermer: () -> Unit) {
                 onRetour = retour,
                 onCommencer = { vm.demarrer(ouverte.id) },
                 onSupprimer = { vm.supprimer(ouverte.id) { fiche = null } },
+                onRenouveler = { vm.commencerRenouvellement(ouverte.id) },
+                onVoirNouvelle = { fiche = it.valeur },
             )
             archives -> {
                 val toutes = ordonnances ?: Ordonnances(emptyList())
@@ -227,7 +229,7 @@ private fun <P : ParcoursLigne<P>> EtapeLigne(
             onRetour = onRetour,
         )
         is Etape.Posologie -> PosologieEcran(
-            etat = posologieEtat(etape.ligne, etape.entree, heures, if (etape.cible != null) "Modifier la ligne" else "Ajouter la ligne"),
+            etat = posologieEtat(etape.ligne, etape.entree, heures, if (etape.cible != null) "Modifier le médicament" else "Ajouter le médicament"),
             choixFin = { m -> if (m == null) choixFinParPrise(etape.ligne) else choixFin(etape.ligne, m) },
             onLibelle = { t -> modifier { it.avecLibelle(t) } },
             onUnite = { u -> modifier { it.avecUnite(u) } },

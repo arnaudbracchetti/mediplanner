@@ -125,7 +125,7 @@ class EnAttenteEtatTest {
         assertTrue(revueEtat(vide.brouillon).peutContinuer)
         val recap = recapitulatifEtat(vide.brouillon, aujourdhui)
         assertEquals("Archiver l'ordonnance", recap.bouton)
-        assertEquals("Toutes les lignes sont retirées. L'ordonnance en attente sera archivée sans avoir commencé.", recap.avertissement)
+        assertEquals("Tous les médicaments sont retirés. L'ordonnance en attente sera archivée sans avoir commencé.", recap.avertissement)
     }
 
     @Test
@@ -141,6 +141,6 @@ class EnAttenteEtatTest {
         val apres = m.valider(ordonnances, aujourdhui, ids).ordonnances
         val fiche = ficheOrdonnance(apres.ordonnance(enAttente.id)!!, aujourdhui, existantes = apres)
         assertNull(fiche.remplace)
-        assertEquals("Ses lignes entrent dans le traitement. L'ordonnance du Dr Martin du 13 sept. 2026 reste active. Ce n'est pas annulable.", fiche.consequenceDemarrage)
+        assertEquals("Ses médicaments entrent dans le traitement. L'ordonnance du Dr Martin du 13 sept. 2026 reste active. Ce n'est pas annulable.", fiche.consequenceDemarrage)
     }
 }

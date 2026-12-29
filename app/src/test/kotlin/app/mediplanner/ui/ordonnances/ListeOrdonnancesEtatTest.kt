@@ -87,14 +87,14 @@ class ListeOrdonnancesEtatTest {
         assertEquals("renouvelée" to "remplacée par celle du 14 déc. 2026", martin.texteTampon to martin.suite)
         assertEquals("active" to "pendant 7 jours, jusqu'au 16 déc. 2026", durand.texteTampon to durand.suite)
         assertEquals("active" to "valable 12 mois, jusqu'au 1er juin 2027", nguyen.texteTampon to nguyen.suite)
-        assertEquals("à renouveler du 5 janv. 2026 · 2 lignes", bernard.detail)
-        assertEquals("ponctuelle du 10 déc. 2026 · 1 ligne", durand.detail)
+        assertEquals("à renouveler du 5 janv. 2026 · 2 médicaments", bernard.detail)
+        assertEquals("ponctuelle du 10 déc. 2026 · 1 médicament", durand.detail)
     }
 
     @Test
     fun `l'ordonnance en attente est empilée sous celle qu'elle remplace, sans carte à elle`() {
         val martin = liste.cartes.single { it.tampon == Tampon.RENOUVELEE }
-        assertEquals(CarteSuivante(id(NOUVELLE_MARTIN), "Nouvelle, du 14 déc. 2026", "1 ligne · démarre après la pharmacie"), martin.suivante)
+        assertEquals(CarteSuivante(id(NOUVELLE_MARTIN), "Nouvelle, du 14 déc. 2026", "1 médicament · démarre après la pharmacie"), martin.suivante)
         assertEquals(5, liste.cartes.size)
     }
 
@@ -120,8 +120,8 @@ class ListeOrdonnancesEtatTest {
     fun `les archives se rangent par année, les plus récentes en premier`() {
         assertEquals(
             listOf(
-                AnneeArchives(2026, listOf(LigneArchive(id(ANCIENNE_LEROY), "Dr Leroy", "à renouveler du 1er juin 2026 · 1 ligne", "archivée le 1er sept. 2026"))),
-                AnneeArchives(2025, listOf(LigneArchive(id(PETIT), "Dr Petit", "à renouveler du 18 juil. 2025 · 1 ligne", "archivée le 25 juil. 2025"))),
+                AnneeArchives(2026, listOf(LigneArchive(id(ANCIENNE_LEROY), "Dr Leroy", "à renouveler du 1er juin 2026 · 1 médicament", "archivée le 1er sept. 2026"))),
+                AnneeArchives(2025, listOf(LigneArchive(id(PETIT), "Dr Petit", "à renouveler du 18 juil. 2025 · 1 médicament", "archivée le 25 juil. 2025"))),
             ),
             archivesOrdonnances(ordonnances),
         )

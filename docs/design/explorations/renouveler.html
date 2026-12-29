@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mediplanner - MAQUETTE renouveler une ordonnance</title>
+<!--
+  MAQUETTE. Cadrage validé le 29/12/2026 (étude d'ergonomie des ordonnances, point 1) :
+  un bouton « Renouveler » sur la fiche d'une ordonnance à renouveler active, qui ouvre
+  la revue des médicaments repris déjà remplie, date de l'ordonnance à saisir.
+  Cinq états, bascule par ?etat=1..5, flèches ← → ou la barre en bas.
+  Le parcours se suit aussi en touchant l'écran. Données figées au mar. 29 déc. 2026.
+-->
+<link rel="stylesheet" href="../system/mediplanner.css">
+<style>
+  html{background:var(--lilas)}
+  .page{max-width:1100px;margin:0 auto;padding:40px 32px 120px;display:flex;gap:56px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+  .notes{flex:1;min-width:300px;max-width:440px}
+  .notes .proto{display:inline-block;font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-label);background:var(--paper);border:2px solid var(--ink);border-radius:var(--r-tag);padding:1px 8px;transform:rotate(-2deg)}
+  .notes h1{margin:14px 0 6px}
+  .notes p,.notes li{font-size:var(--fs-action);line-height:1.45}
+  .notes ul{padding-left:20px;display:grid;gap:8px}
+  .notes h3{margin:22px 0 6px;font-size:var(--fs-item)}
+
+  /* écran */
+  .bar{display:flex;align-items:center;gap:6px;padding:8px 14px 0 8px;flex:none}
+  .bar h2{margin:0;flex:1}
+  .back{border:0;background:none;width:48px;height:48px;display:grid;place-items:center;cursor:pointer;flex:none}
+  .back svg{width:28px;height:28px;transform:rotate(180deg)}
+  .sous{font-family:"Shantell Sans";font-size:var(--fs-small);padding:0 20px 0 62px;margin-top:-4px}
+  .content{padding:14px 20px 24px}
+  .foot{flex:none;padding:6px 20px 8px;display:grid;gap:10px}
+  .foot .btn{width:100%}
+  .foot .duo{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .aide{font-family:"Shantell Sans";font-size:var(--fs-small);text-align:center;margin:0}
+  .btn[disabled]{cursor:default;opacity:.4}
+  .btn[disabled]:hover,.btn[disabled]:active{transform:none}
+  .btn[disabled]:hover::after,.btn[disabled]:active::after{transform:translate(var(--sh),calc(var(--sh) + 1px))}
+
+  /* fiche */
+  .det{font-size:var(--fs-body);font-weight:500;line-height:1.35;margin:0}
+  .val{font-family:"Shantell Sans";font-size:var(--fs-body);margin:2px 0 0}
+  .alerte{display:flex;width:100%;border:0;cursor:pointer;text-align:left;margin:16px 0 4px;min-height:56px}
+  .alerte span{flex:1}
+  .alerte .chev-r{width:20px;height:20px;transform:rotate(-90deg);filter:none}
+  .info{display:flex;gap:10px;align-items:flex-start;margin:16px 0 4px;padding:12px 14px;font-size:var(--fs-small);line-height:1.3;--fill:var(--perv);--sh:var(--sh-md)}
+  .info svg{width:24px;height:24px;flex:none;filter:url(#wobble)}
+  .info b{font-weight:750}
+  .sec{display:flex;align-items:center;justify-content:space-between;margin:22px 0 12px}
+  .sec h3{margin:0}
+  .med{--fill:var(--paper);padding:2px 16px;margin-bottom:12px}
+  .med .row{padding:12px 0}
+  .med .row + .row{border-top:1.5px solid rgba(22,20,15,.14)}
+  .med .l1{display:flex;align-items:baseline;gap:8px}
+  .med b{font-size:var(--fs-item);font-weight:700;letter-spacing:-.01em;flex:1}
+  .med .mention{font-family:"Shantell Sans";font-weight:700;font-size:var(--fs-action)}
+  .med .poso{font-family:"Shantell Sans";font-size:var(--fs-body);margin-top:3px}
+  .med .acts{display:flex;gap:14px;margin:2px 0 -6px -6px}
+  .med .acts .linkbtn{font-size:var(--fs-action)}
+
+  /* en-tête de saisie */
+  .panel{--fill:var(--paper);--sh:var(--sh-sm);padding:0 16px}
+  .prow{display:flex;align-items:center;gap:12px;min-height:56px;width:100%;border:0;background:none;text-align:left;cursor:pointer;padding:0}
+  .prow + .prow{border-top:1.5px solid rgba(22,20,15,.14)}
+  .prow .k{font-size:var(--fs-label);font-weight:650;width:92px;flex:none}
+  .prow .v{flex:1;font-size:var(--fs-body);font-weight:500}
+  .prow .chev{width:18px;height:18px;flex:none}
+  .prow.vide .v{font-family:"Shantell Sans";font-size:var(--fs-small)}
+  .prow.vide .v span{display:inline-block;border:2px dashed var(--ink);border-radius:var(--r-tag);padding:3px 10px;white-space:nowrap}
+  .duree{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;font-size:var(--fs-small);font-weight:650;--fill:var(--paper);--sh:var(--sh-sm);border:0}
+  .duree svg{width:14px;height:14px}
+  .echeance{font-family:"Shantell Sans";font-size:var(--fs-small);margin:8px 4px 0;min-height:20px}
+  .remplace{font-family:"Shantell Sans";font-size:var(--fs-small);margin:14px 4px 0;line-height:1.35}
+
+  /* feuille du bas : date */
+  .voile{position:absolute;inset:0;background:rgba(22,20,15,.32);z-index:9}
+  .feuille{position:absolute;left:0;right:0;bottom:0;z-index:10;background:var(--cream);border-top:var(--stroke) solid var(--ink);border-radius:28px 34px 0 0;padding:20px 20px 14px}
+  .feuille h3{margin:0 0 4px}
+  .feuille .rappel{font-family:"Shantell Sans";font-size:var(--fs-small);margin:0 0 12px}
+  .mois{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-weight:750;font-size:var(--fs-action)}
+  .mois button{border:0;background:none;width:48px;height:40px;cursor:pointer;display:grid;place-items:center}
+  .mois svg{width:18px;height:18px}
+  .mois .prec svg{transform:rotate(90deg)} .mois .suiv svg{transform:rotate(-90deg)}
+  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+  .cal .j{font-size:var(--fs-caption);font-weight:700;padding:4px 0;opacity:.78}
+  .cal button{border:0;background:none;height:40px;font-size:var(--fs-action);font-weight:600;cursor:pointer;border-radius:50% 46% 52% 48%}
+  .cal button:hover{background:rgba(223,243,74,.5)}
+  .cal button[disabled]{opacity:.3;cursor:default;background:none}
+  .cal button.auj{box-shadow:inset 0 0 0 2px var(--ink)}
+  .cal button.choisi{background:var(--citron);box-shadow:inset 0 0 0 2.5px var(--ink);font-weight:800}
+  .feuille .btn{width:100%;margin-top:12px}
+
+  /* ---------- barre de bascule (hors design) ---------- */
+  .switcher{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:100;display:flex;align-items:center;gap:4px;background:#111;color:#fff;border-radius:999px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-family:system-ui,sans-serif}
+  .switcher button{border:0;background:#2a2a2a;color:#fff;width:40px;height:40px;border-radius:50%;cursor:pointer;font-size:18px}
+  .switcher button:hover{background:#444}
+  .switcher .lbl{min-width:300px;text-align:center;font-size:14px;font-weight:600;padding:0 10px}
+  .switcher .lbl span{opacity:.6;font-weight:400}
+</style>
+</head>
+<body>
+<script src="../system/sprite.js"></script>
+
+<div class="page">
+  <div class="phone"><div class="screen" id="screen"></div></div>
+  <aside class="notes" id="notes"></aside>
+</div>
+
+<div class="switcher" role="toolbar" aria-label="États de la maquette">
+  <button id="prev" aria-label="État précédent">‹</button>
+  <div class="lbl" id="vlabel"></div>
+  <button id="next" aria-label="État suivant">›</button>
+</div>
+
+<script>
+/* ===================== données figées au mar. 29 déc. 2026 ===================== */
+const AUJ = 29;                 // décembre 2026
+const MOIS = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+const ancienne = { pr:'Dr Martin', date:'13 janv. 2026', valable:'12 mois' };
+const meds = [
+  { nom:'Levothyrox 75 µg', poso:'1 comprimé le matin' },
+  { nom:'Ramipril 5 mg', poso:'½ comprimé le matin, ½ le soir' },
+  { nom:'Atorvastatine 20 mg', poso:'1 comprimé le soir' },
+];
+let dateChoisie = null;          // jour de décembre 2026
+let feuilleDate = false;
+
+/* ===================== petits morceaux ===================== */
+const ico = (id, cls = '') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const statusBar = `<div class="status"><span>10:12</span><i class="cam"></i><svg viewBox="0 0 46 12" aria-hidden="true"><path d="M1 10h2v1H1zM5 8h2v3H5zM9 5h2v6H9zM13 2h2v9h-2z" fill="#16140F"/><rect x="24" y="1.5" width="18" height="9" rx="2.5" fill="none" stroke="#16140F" stroke-width="1.5"/><rect x="26" y="3.5" width="11" height="5" rx="1" fill="#16140F"/></svg></div>`;
+const gesture = `<div class="gesture"><i></i></div>`;
+const bar = (titre, back) => `<div class="bar"><button class="back" ${back ? `data-go="${back}"` : ''} aria-label="Retour">${ico('i-arrow')}</button><h2 class="t-headline">${titre}</h2></div>`;
+const btn = (texte, cls = '', go = '', extra = '') => `<button class="ink btn ${cls}" ${go ? `data-go="${go}"` : ''} ${extra}>${texte}</button>`;
+
+/* la carte des médicaments, en lecture (fiche) ou en revue (renouvellement) */
+const carteMeds = revue => `<div class="ink med">${meds.map(m => `<div class="row">
+    <div class="l1"><b>${m.nom}</b>${revue ? '<span class="mention">inchangé</span>' : ''}</div>
+    <div class="poso">${m.poso}</div>
+    ${revue ? `<div class="acts"><button class="linkbtn">Modifier</button><button class="linkbtn">Retirer</button></div>` : ''}
+  </div>`).join('')}</div>`;
+
+/* ===================== la fiche de l'ancienne ordonnance ===================== */
+function fiche(cas) {
+  const tete = `<p class="det">Ordonnance à renouveler du ${ancienne.date}</p>
+    <p class="val">valable ${ancienne.valable}, jusqu'au 12 janv. 2027</p>`;
+  let bandeau = '', pied = '';
+  if (cas === 'alerte') {
+    bandeau = `<button class="ink sticker admin alerte" data-go="4">${ico('i-doc')}<span><b>Expire dans 14 jours</b><br>Touche pour la renouveler</span>${ico('i-chev','chev-r')}</button>`;
+    pied = btn('Renouveler', '', '4') + `<div class="duo">${btn('Modifier', 'small')}${btn('Archiver', 'small')}</div>`;
+  } else if (cas === 'calme') {
+    pied = btn('Modifier') + `<div class="duo">${btn('Renouveler', 'small', '4')}${btn('Archiver', 'small')}</div>`;
+  } else {
+    bandeau = `<div class="ink info">${ico('i-pharma')}<span><b>Renouvelée le 28 déc.</b><br>La nouvelle commencera quand tu auras les médicaments. D'ici là, celle-ci reste active.</span></div>`;
+    pied = btn('Voir la nouvelle') + `<div class="duo">${btn('Modifier', 'small')}${btn('Archiver', 'small')}</div>`;
+  }
+  const valCalme = cas === 'calme'
+    ? `<p class="det">Ordonnance à renouveler du 13 oct. 2026</p><p class="val">valable 12 mois, jusqu'au 12 oct. 2027</p>`
+    : tete;
+  return statusBar + bar(ancienne.pr) + `<div class="body"><div class="content">
+      ${valCalme}
+      ${bandeau}
+      <div class="sec"><h3 class="t-title">Médicaments</h3></div>
+      ${carteMeds(false)}
+    </div></div><div class="foot">${pied}</div>` + gesture;
+}
+
+/* ===================== l'écran « Renouveler » ===================== */
+function renouveler() {
+  const d = dateChoisie;
+  const dateRow = d
+    ? `<button class="prow" data-act="date"><span class="k">Date</span><span class="v">${d} ${MOIS[11]} 2026</span>${ico('i-chev','chev')}</button>`
+    : `<button class="prow vide" data-act="date"><span class="k">Date</span><span class="v"><span>à saisir</span></span>${ico('i-chev','chev')}</button>`;
+  const echeance = d ? `valable jusqu'au ${d > 1 ? (d - 1) + ' déc.' : '30 nov.'} 2027` : '';
+  const pied = d
+    ? btn('Voir le récapitulatif')
+    : `<p class="aide">Indique la date de l'ordonnance.</p>` + btn('Voir le récapitulatif', '', '', 'disabled');
+  let html = statusBar + bar('Renouveler', 'r1') +
+    `<div class="sous">l'ordonnance du ${ancienne.pr} du ${ancienne.date}</div>` +
+    `<div class="body"><div class="content">
+      <div class="ink panel">
+        ${dateRow}
+        <div class="prow"><span class="k">Prescripteur</span><span class="v">${ancienne.pr}</span></div>
+        <div class="prow"><span class="k">Valable</span><span class="v">12</span><span class="ink duree pill">mois ${ico('i-chev')}</span></div>
+      </div>
+      <p class="echeance">${echeance}</p>
+      <div class="sec"><h3 class="t-title">Médicaments</h3><button class="ink btn small">${ico('i-plus')} Ajouter</button></div>
+      ${carteMeds(true)}
+    </div></div><div class="foot">${pied}</div>` + gesture;
+  if (feuilleDate) html += feuille();
+  return html;
+}
+
+/* feuille du bas : choisir la date (décembre 2026, le 1er est un mardi) */
+function feuille() {
+  const jours = ['lun.','mar.','mer.','jeu.','ven.','sam.','dim.'].map(j => `<span class="j">${j}</span>`).join('');
+  let cases = '<span></span>';
+  for (let j = 1; j <= 31; j++) {
+    const cls = [j === AUJ ? 'auj' : '', j === dateChoisie ? 'choisi' : ''].join(' ');
+    cases += `<button class="${cls}" data-jour="${j}" ${j > AUJ ? 'disabled' : ''} aria-label="${j} décembre 2026">${j}</button>`;
+  }
+  return `<div class="voile" data-act="fermer"></div><div class="feuille" role="dialog" aria-label="Date de l'ordonnance">
+    <h3 class="t-title">Date de l'ordonnance</h3>
+    <p class="rappel">celle écrite par le médecin, en haut de la feuille</p>
+    <div class="mois"><button class="prec" aria-label="Mois précédent">${ico('i-chev')}</button>décembre 2026<button class="suiv" disabled aria-label="Mois suivant">${ico('i-chev')}</button></div>
+    <div class="cal">${jours}${cases}</div>
+    ${btn('OK', 'dark', '', dateChoisie ? 'data-act="ok"' : 'disabled')}
+  </div>`;
+}
+
+/* ===================== états et notes ===================== */
+const ETATS = [
+  { nom:'Fiche, alerte en cours', render:() => fiche('alerte'), notes:`
+    <p>L'ordonnance du Dr Martin expire dans 14 jours. <b>Renouveler</b> devient le bouton principal, et le bandeau rose fait la même chose : c'est l'endroit où l'œil va déjà.</p>
+    <p>Modifier et Archiver passent en petits boutons côte à côte, sous l'action principale.</p>
+    <h3>À juger</h3><ul><li>Le bandeau dit quoi faire (« Touche pour la renouveler ») au lieu de répéter le nom du médecin, déjà en titre.</li><li>Archiver à côté de Modifier : il garde sa confirmation.</li></ul>` },
+  { nom:'Fiche, sans alerte', render:() => fiche('calme'), notes:`
+    <p>Une ordonnance à renouveler qui n'expire pas avant longtemps. <b>Modifier</b> reste le bouton principal, <b>Renouveler</b> est là en petit, pour un rendez-vous pris en avance.</p>
+    <h3>À juger</h3><ul><li>Renouveler et Modifier échangent leur place selon l'alerte : est-ce gênant pour qui ouvre souvent cette fiche ?</li></ul>` },
+  { nom:'Fiche, déjà renouvelée', render:() => fiche('renouvelee'), notes:`
+    <p>Une nouvelle ordonnance en attente la remplace déjà. L'alerte a disparu (user story 71), le bandeau pervenche dit pourquoi, et <b>Voir la nouvelle</b> prend la place de Renouveler : on ne peut pas la remplacer deux fois.</p>` },
+  { nom:'Renouveler, date à saisir', render:renouveler, notes:`
+    <p>L'écran de revue des médicaments repris, déjà rempli. Pas de « Elle remplace laquelle ? », pas de choix À renouveler / Ponctuelle : tout est déjà connu.</p>
+    <p>Seule la <b>date</b> est vide. Sa case est en pointillé, et le bouton du bas dit ce qui manque. Touche la date pour la choisir.</p>
+    <h3>À juger</h3><ul><li>« à saisir » dans un cadre en pointillé : se lit-il comme un champ vide, et pas comme une valeur ?</li><li>Prescripteur et validité restent modifiables, au cas où le médecin a changé la durée.</li><li>« Médicaments » à la place de « Lignes », comme décidé pour le point 2.</li></ul>` },
+  { nom:'Renouveler, date remplie', render:() => { if (!dateChoisie) dateChoisie = 28; return renouveler(); }, notes:`
+    <p>La date est choisie : « valable jusqu'au 27 déc. 2027 » apparaît sous l'en-tête et le bouton s'active. La suite ne change pas : récapitulatif des seuls changements, puis « Elle commence quand ? ».</p>
+    <h3>À juger</h3><ul><li>Une date plus ancienne que celle de l'ancienne ordonnance passe sans alerte : « valable jusqu'au » suffit-il à la repérer ?</li></ul>` },
+];
+
+if (new URLSearchParams(location.search).get('feuille')) feuilleDate = true;
+let idx = Math.min(Math.max(parseInt(new URLSearchParams(location.search).get('etat')) || 1, 1), ETATS.length) - 1;
+
+function rendre() {
+  const e = ETATS[idx];
+  document.getElementById('screen').innerHTML = e.render();
+  document.getElementById('notes').innerHTML =
+    `<span class="proto">maquette</span><h1 class="t-headline">${idx + 1}. ${e.nom}</h1>${e.notes}`;
+  document.getElementById('vlabel').innerHTML = `${idx + 1}. ${e.nom} <span>· ${idx + 1}/${ETATS.length}</span>`;
+}
+function aller(i) {
+  idx = (i + ETATS.length) % ETATS.length;
+  feuilleDate = false;
+  if (idx === 3) dateChoisie = null;
+  const u = new URL(location); u.searchParams.set('etat', idx + 1); history.replaceState(null, '', u);
+  rendre();
+}
+document.getElementById('prev').onclick = () => aller(idx - 1);
+document.getElementById('next').onclick = () => aller(idx + 1);
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft') aller(idx - 1);
+  if (e.key === 'ArrowRight') aller(idx + 1);
+});
+document.getElementById('screen').addEventListener('click', e => {
+  const go = e.target.closest('[data-go]');
+  if (go) { aller(go.dataset.go === 'r1' ? 0 : parseInt(go.dataset.go) - 1); return; }
+  const jour = e.target.closest('[data-jour]');
+  if (jour && !jour.disabled) { dateChoisie = parseInt(jour.dataset.jour); rendre(); return; }
+  const act = e.target.closest('[data-act]');
+  if (!act) return;
+  if (act.dataset.act === 'date') { feuilleDate = true; rendre(); }
+  if (act.dataset.act === 'fermer') { feuilleDate = false; rendre(); }
+  if (act.dataset.act === 'ok') { feuilleDate = false; idx = 4; rendre(); }
+});
+rendre();
+</script>
+</body>
+</html>

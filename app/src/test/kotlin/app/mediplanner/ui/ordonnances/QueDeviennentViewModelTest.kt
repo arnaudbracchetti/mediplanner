@@ -97,7 +97,7 @@ class QueDeviennentViewModelTest {
         attendre { vm.devenir.value != null }
 
         val feuille = checkNotNull(vm.devenir.value).feuille
-        assertEquals(listOf("Compter pour Ramipril 5 mg (Dr Roux)", "Hors traitement"), feuille.rangees.single().boites.single().options.map { it.texte })
+        assertEquals(listOf("Compter pour Ramipril 5 mg (Dr Roux)", "À rapporter en pharmacie"), feuille.rangees.single().boites.single().options.map { it.texte })
         vm.annulerDevenir()
 
         assertNull(vm.devenir.value)

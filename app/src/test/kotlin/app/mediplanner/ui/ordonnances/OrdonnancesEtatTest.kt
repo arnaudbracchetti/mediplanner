@@ -91,7 +91,7 @@ class SaisieEtatTest {
         val b = BrouillonOrdonnance.nouvelle(AUJOURDHUI).avecPrescripteur("Dr Martin")
         assertEquals("Indique la durée de validité.", saisieEtat(b).aide)
         assertEquals("La durée ne peut pas être nulle.", saisieEtat(b.avecDuree(0)).aide)
-        assertEquals("Ajoute au moins une ligne.", saisieEtat(b.avecDuree(3)).aide)
+        assertEquals("Ajoute au moins un médicament.", saisieEtat(b.avecDuree(3)).aide)
     }
 
     @Test
@@ -114,7 +114,7 @@ class ListeEtFicheTest {
         val carte = listeOrdonnances(ordonnances, AUJOURDHUI).cartes.single()
         assertEquals(OrdonnanceId("o1"), carte.id)
         assertEquals("Dr Martin", carte.prescripteur)
-        assertEquals("à renouveler du 13 déc. 2026 · 2 lignes", carte.detail)
+        assertEquals("à renouveler du 13 déc. 2026 · 2 médicaments", carte.detail)
         assertEquals("valable 12 mois, jusqu'au 12 déc. 2027", carte.suite)
         assertEquals(Tampon.ACTIVE, carte.tampon)
         assertEquals("active", carte.texteTampon)
@@ -137,8 +137,8 @@ class ListeEtFicheTest {
     fun `une ligne retirée reste sur la fiche avec sa date de retrait, mais ne compte plus dans la liste`() {
         val o = ordonnances.liste.single()
         val retiree = o.copy(lignes = listOf(o.lignes[0], o.lignes[1].copy(retireeLe = LocalDate(2027, 2, 1))))
-        assertEquals(LigneEtat("Ramipril 5 mg", "retirée le 1er févr. 2027"), ficheOrdonnance(retiree, AUJOURDHUI).lignes[1])
-        assertEquals("à renouveler du 13 déc. 2026 · 1 ligne", listeOrdonnances(Ordonnances(listOf(retiree)), AUJOURDHUI).cartes.single().detail)
+        assertEquals(LigneEtat("Ramipril 5 mg", "retiré le 1er févr. 2027"), ficheOrdonnance(retiree, AUJOURDHUI).lignes[1])
+        assertEquals("à renouveler du 13 déc. 2026 · 1 médicament", listeOrdonnances(Ordonnances(listOf(retiree)), AUJOURDHUI).cartes.single().detail)
     }
 
     @Test
@@ -212,7 +212,7 @@ class RechercheEtatTest {
     fun `la barre de posologie dit à quoi la ligne est rattachée`() {
         assertEquals("générique de Triatec", posologieEtat(BrouillonLigne.depuis(ramipril), ramipril).rattachement)
         assertEquals("spécialité", posologieEtat(BrouillonLigne.depuis(triatec), triatec).rattachement)
-        assertEquals("ligne libre", posologieEtat(BrouillonLigne.libre("Préparation"), null).rattachement)
+        assertEquals("tel que saisi", posologieEtat(BrouillonLigne.libre("Préparation"), null).rattachement)
     }
 }
 
@@ -414,7 +414,7 @@ class OrdonnancePonctuelleEtatTest {
         val fiche = ficheOrdonnance(Ordonnances(emptyList()).creer(brouillonDrMartin(), ids()).ordonnances.liste.single(), AUJOURDHUI)
         assertTrue(fiche.peutArchiver)
         assertEquals("Archiver l'ordonnance du Dr Martin du 13 déc. 2026 ?", fiche.confirmationArchivage)
-        assertEquals("Ses lignes sortent du traitement. Une ordonnance archivée ne se réactive pas.", fiche.consequenceArchivage)
+        assertEquals("Ses médicaments sortent du traitement. Une ordonnance archivée ne se réactive pas.", fiche.consequenceArchivage)
     }
 
     @Test
@@ -614,10 +614,10 @@ class RevueEtRecapitulatifTest {
         val revue = revueEtat(quatreMentions())
         assertEquals(
             listOf(
-                LigneRevueEtat("Levothyrox 75", "1 comprimé le matin", "inchangée", null, barree = false),
-                LigneRevueEtat("Ramipril 5 mg", "1 comprimé le soir", "modifiée", "soir ½ → 1", barree = false),
-                LigneRevueEtat("Bisoprolol 2,5 mg", "1 comprimé le matin", "retirée", null, barree = true),
-                LigneRevueEtat("Kardégic 75 mg", "1 sachet le midi", "nouvelle", null, barree = false),
+                LigneRevueEtat("Levothyrox 75", "1 comprimé le matin", "inchangé", null, barree = false),
+                LigneRevueEtat("Ramipril 5 mg", "1 comprimé le soir", "modifié", "soir ½ → 1", barree = false),
+                LigneRevueEtat("Bisoprolol 2,5 mg", "1 comprimé le matin", "retiré", null, barree = true),
+                LigneRevueEtat("Kardégic 75 mg", "1 sachet le midi", "nouveau", null, barree = false),
             ),
             revue.lignes,
         )
@@ -678,9 +678,9 @@ class RevueEtRecapitulatifTest {
         assertEquals(listOf("Prescripteur : Dr Martin → Dr Durand", "Validité : 12 mois → 6 mois"), r.enTete)
         assertEquals(
             listOf(
-                LigneEtat("Ramipril 5 mg", "modifiée : soir ½ → 1"),
-                LigneEtat("Bisoprolol 2,5 mg", "retirée"),
-                LigneEtat("Kardégic 75 mg", "nouvelle : 1 sachet le midi"),
+                LigneEtat("Ramipril 5 mg", "modifié : soir ½ → 1"),
+                LigneEtat("Bisoprolol 2,5 mg", "retiré"),
+                LigneEtat("Kardégic 75 mg", "nouveau : 1 sachet le midi"),
             ),
             r.lignes,
         )
@@ -693,7 +693,7 @@ class RevueEtRecapitulatifTest {
         val m = BrouillonModification.de(martin).retirerLigne(0).retirerLigne(1).retirerLigne(2)
         val r = recapitulatifEtat(m, LocalDate(2026, 12, 20))
         assertEquals("Archiver l'ordonnance", r.bouton)
-        assertEquals("Toutes les lignes sont retirées. L'ordonnance sera archivée, ses lignes sortiront du traitement.", r.avertissement)
+        assertEquals("Tous les médicaments sont retirés. L'ordonnance sera archivée, ses médicaments sortiront du traitement.", r.avertissement)
     }
 
     @Test

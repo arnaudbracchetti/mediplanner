@@ -22,6 +22,7 @@ import app.mediplanner.core.queDeviennentCesBoites
 import app.mediplanner.core.cip13DuCode
 import app.mediplanner.core.reconnaitre
 import app.mediplanner.core.rechercher
+import app.mediplanner.core.Nature
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.donnees.DepotOrdonnances
 import app.mediplanner.donnees.DepotHeuresDesMoments
@@ -152,6 +153,20 @@ class OrdonnancesViewModel(
         _erreur.value = null
         _information.value = null
         _saisie.value = SaisieOrdonnance.nouvelle(aujourdhui(), _ordonnances.value ?: Ordonnances(emptyList()))
+    }
+
+    /**
+     * « Renouveler » sur la fiche d'une ordonnance à renouveler active, pas encore remplacée : la revue de ses lignes
+     * s'ouvre déjà remplie, la date de la nouvelle ordonnance à saisir.
+     */
+    fun commencerRenouvellement(id: OrdonnanceId) {
+        val ordonnances = _ordonnances.value ?: return
+        val o = ordonnances.ordonnance(id)
+            ?.takeIf { it.statut == StatutOrdonnance.ACTIVE && it.nature is Nature.ARenouveler && ordonnances.remplacanteEnAttente(id) == null }
+            ?: return
+        _erreur.value = null
+        _information.value = null
+        _saisie.value = SaisieOrdonnance.renouveler(o, aujourdhui(), ordonnances)
     }
 
     /** Applique un geste de l'utilisateur au brouillon. */

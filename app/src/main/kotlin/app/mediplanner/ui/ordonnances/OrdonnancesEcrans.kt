@@ -350,6 +350,8 @@ fun FicheOrdonnanceEcran(
     onSupprimer: () -> Unit = {},
     confirmationInitiale: ConfirmationFiche? = null,
     information: String? = null,
+    onRenouveler: () -> Unit = {},
+    onVoirNouvelle: (OrdonnanceId) -> Unit = {},
 ) {
     var confirmation by rememberSaveable { mutableStateOf(confirmationInitiale) }
     val fermer = { confirmation = null }
@@ -362,13 +364,31 @@ fun FicheOrdonnanceEcran(
                     if (erreur != null) {
                         Texte(erreur, Typo.handSm.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth().padding(bottom = 8.dp))
                     }
+                    val archiver = { confirmation = ConfirmationFiche.ARCHIVER }
+                    val nouvelle = etat.nouvelle
                     if (etat.peutCommencer) {
                         BoutonPrincipal("Commencer", { confirmation = ConfirmationFiche.COMMENCER }, Modifier.fillMaxWidth().padding(bottom = 12.dp))
                         if (etat.peutModifier) BoutonPetit("Modifier", onModifier, Modifier.fillMaxWidth().padding(bottom = 12.dp))
-                    } else if (etat.peutModifier) {
-                        BoutonPrincipal("Modifier", onModifier, Modifier.fillMaxWidth().padding(bottom = 12.dp))
+                    } else if (etat.peutModifier && etat.peutArchiver && etat.renouveler != Renouveler.AUCUN) {
+                        // l'action principale suit l'état de l'ordonnance, les deux autres passent côte à côte dessous
+                        when {
+                            etat.renouveler == Renouveler.CONSEILLE -> {
+                                BoutonPrincipal("Renouveler", onRenouveler, Modifier.fillMaxWidth().padding(bottom = 12.dp))
+                                DeuxBoutons("Modifier", onModifier, "Archiver", archiver)
+                            }
+                            etat.renouveler == Renouveler.DEJA_FAIT && nouvelle != null -> {
+                                BoutonPrincipal("Voir la nouvelle", { onVoirNouvelle(nouvelle) }, Modifier.fillMaxWidth().padding(bottom = 12.dp))
+                                DeuxBoutons("Modifier", onModifier, "Archiver", archiver)
+                            }
+                            else -> {
+                                BoutonPrincipal("Modifier", onModifier, Modifier.fillMaxWidth().padding(bottom = 12.dp))
+                                DeuxBoutons("Renouveler", onRenouveler, "Archiver", archiver)
+                            }
+                        }
+                    } else {
+                        if (etat.peutModifier) BoutonPrincipal("Modifier", onModifier, Modifier.fillMaxWidth().padding(bottom = 12.dp))
+                        if (etat.peutArchiver) BoutonPetit("Archiver", archiver, Modifier.fillMaxWidth())
                     }
-                    if (etat.peutArchiver) BoutonPetit("Archiver", { confirmation = ConfirmationFiche.ARCHIVER }, Modifier.fillMaxWidth())
                     if (etat.peutSupprimer) BoutonPetit("Supprimer", { confirmation = ConfirmationFiche.SUPPRIMER }, Modifier.fillMaxWidth())
                 }
             },
@@ -378,8 +398,23 @@ fun FicheOrdonnanceEcran(
             Texte(etat.validite, Typo.handSm, Modifier.padding(top = 4.dp))
             Texte(etat.statut, Typo.handSm, Modifier.padding(top = 2.dp, bottom = if (etat.remplace == null) 20.dp else 2.dp))
             etat.remplace?.let { Texte(it, Typo.handSm, Modifier.padding(bottom = 20.dp)) }
-            etat.alerte?.let { AutocollantOrdonnance(it.titre, it.texte, Modifier.fillMaxWidth().padding(bottom = 20.dp), graine = 9) }
-            Texte("Lignes", Typo.title, Modifier.padding(bottom = 12.dp).semantics { heading() })
+            val bandeau = etat.bandeauRenouveler
+            val renouvelee = etat.renouvelee
+            when {
+                bandeau != null -> AutocollantOrdonnance(
+                    bandeau.titre,
+                    bandeau.texte,
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 20.dp)
+                        .clickable(role = Role.Button, onClickLabel = "Renouveler l'ordonnance", onClick = onRenouveler),
+                    graine = 9,
+                    fleche = true,
+                )
+                renouvelee != null -> BandeauRenouvelee(renouvelee, Modifier.fillMaxWidth().padding(bottom = 20.dp))
+                else -> etat.alerte?.let { AutocollantOrdonnance(it.titre, it.texte, Modifier.fillMaxWidth().padding(bottom = 20.dp), graine = 9) }
+            }
+            Texte("Médicaments", Typo.title, Modifier.padding(bottom = 12.dp).semantics { heading() })
             etat.lignes.forEachIndexed { i, ligne -> CarteLigne(ligne, i) }
         }
         when (confirmation) {
@@ -393,6 +428,34 @@ fun FicheOrdonnanceEcran(
                 Confirmation(etat.confirmationSuppression, etat.consequenceSuppression, "Supprimer l'ordonnance", fermer) { fermer(); onSupprimer() }
             }
             null -> Unit
+        }
+    }
+}
+
+/** Deux petits boutons de même largeur, côte à côte, sous l'action principale de la fiche. */
+@Composable
+private fun DeuxBoutons(premier: String, onPremier: () -> Unit, second: String, onSecond: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        BoutonPetit(premier, onPremier, Modifier.weight(1f))
+        BoutonPetit(second, onSecond, Modifier.weight(1f))
+    }
+}
+
+/** Bandeau pervenche d'une ordonnance déjà renouvelée : la nouvelle attend le passage en pharmacie. */
+@Composable
+private fun BandeauRenouvelee(etat: AlerteEtat, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .encre(Couleurs.Pervenche, Coins.Carte, Ombre.Moyenne, graine = 9)
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Image(painterResource(R.drawable.ic_pharma), null, Modifier.size(24.dp))
+        Column {
+            Texte(etat.titre, Typo.small.copy(fontWeight = FontWeight(750)))
+            Texte(etat.texte, Typo.small)
         }
     }
 }
@@ -429,9 +492,9 @@ fun SaisieEnTeteEcran(
     var feuilleUnite by rememberSaveable { mutableStateOf(feuilleUniteInitiale) }
     Box(Modifier.fillMaxSize()) {
         Page(
-            "Nouvelle ordonnance",
+            etat.titre,
             onRetour,
-            sousTitre = etat.nature,
+            sousTitre = etat.sousTitre,
             action = {
                 if (etat.aide != null) {
                     Texte(etat.aide, Typo.handSm.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth().padding(bottom = 8.dp))
@@ -445,9 +508,12 @@ fun SaisieEnTeteEcran(
             if (question != null) {
                 QuestionRemplacement(question, remplacement)
             } else if (lignesReprises != null) {
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Texte(etat.remplace.orEmpty(), Typo.handSm, Modifier.weight(1f))
-                    BoutonLien("Changer", remplacement.onChanger, description = "Changer l'ordonnance remplacée")
+                // depuis la fiche, le sous-titre nomme déjà l'ordonnance remplacée, qui ne se change pas
+                if (etat.remplacementModifiable) {
+                    Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Texte(etat.remplace.orEmpty(), Typo.handSm, Modifier.weight(1f))
+                        BoutonLien("Changer", remplacement.onChanger, description = "Changer l'ordonnance remplacée")
+                    }
                 }
                 TitreLignes(reprises.onAjouter)
                 Column(
@@ -502,7 +568,7 @@ private fun QuestionRemplacement(options: List<OptionRemplacement>, actions: Act
 private fun LignesSaisies(etat: SaisieEtat, onAjouterLigne: () -> Unit) {
     TitreLignes(onAjouterLigne)
     if (etat.lignes.isEmpty()) {
-        Texte("Aucune ligne pour l'instant. Ajoute les médicaments de l'ordonnance un par un.", Typo.handSm)
+        Texte("Aucun médicament pour l'instant. Ajoute-les un par un, comme sur l'ordonnance.", Typo.handSm)
         return
     }
     Column(
@@ -534,9 +600,11 @@ class ActionsEnTete(
 @Composable
 private fun ChampsEnTete(etat: SaisieEtat, date: LocalDate, actions: ActionsEnTete, onChoisirUnite: () -> Unit) {
     PanneauChamps {
-        RangeeSegments("Nature", listOf("À renouveler", "Ponctuelle"), if (etat.ponctuelle) 1 else 0) { actions.onPonctuelle(it == 1) }
-        Filet()
-        RangeeDate("Date", etat.date, date, date, actions.onDate)
+        if (etat.natureModifiable) {
+            RangeeSegments("Nature", listOf("À renouveler", "Ponctuelle"), if (etat.ponctuelle) 1 else 0) { actions.onPonctuelle(it == 1) }
+            Filet()
+        }
+        RangeeDate("Date", etat.date, date, date, actions.onDate, indication = "à saisir")
         Filet()
         RangeeTexte("Prescripteur", etat.prescripteur, actions.onPrescripteur, indication = "Dr Martin")
         Filet()
@@ -550,7 +618,7 @@ private fun ChampsEnTete(etat: SaisieEtat, date: LocalDate, actions: ActionsEnTe
 @Composable
 private fun TitreLignes(onAjouter: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Texte("Lignes", Typo.title, Modifier.weight(1f).semantics { heading() })
+        Texte("Médicaments", Typo.title, Modifier.weight(1f).semantics { heading() })
         BoutonPetit("Ajouter", onAjouter, icone = R.drawable.ic_plus)
     }
 }
@@ -687,7 +755,7 @@ private fun ContenuRecapitulatif(etat: RecapitulatifEtat, erreur: String?, onVal
         Spacer(Modifier.heightIn(min = 14.dp))
     }
     if (etat.lignes.isNotEmpty()) {
-        Texte("Lignes", Typo.title, Modifier.padding(bottom = 12.dp).semantics { heading() })
+        Texte("Médicaments", Typo.title, Modifier.padding(bottom = 12.dp).semantics { heading() })
         etat.lignes.forEachIndexed { i, ligne -> CarteLigne(ligne, i) }
     }
     if (etat.sansChangement != null) Texte(etat.sansChangement, Typo.hand, Modifier.padding(bottom = 6.dp))
@@ -702,15 +770,15 @@ private fun ContenuRecapitulatif(etat: RecapitulatifEtat, erreur: String?, onVal
  */
 @Composable
 fun PropositionRemettre(onRemettre: () -> Unit, onNouvelle: () -> Unit, onFermer: () -> Unit, reprise: Boolean = false) {
-    FeuilleDuBas("Cette ligne a été retirée", onFermer) {
+    FeuilleDuBas("Ce médicament a été retiré", onFermer) {
         Texte(
-            if (reprise) "Tu viens de la retirer des lignes reprises. La remettre garde le stock de l'ancienne ligne, avec la posologie saisie."
-            else "Tu viens de la retirer de l'ordonnance. La remettre garde son stock et son historique, avec la posologie saisie.",
+            if (reprise) "Tu viens de le retirer des médicaments repris. Le remettre garde son stock, avec la posologie saisie."
+            else "Tu viens de le retirer de l'ordonnance. Le remettre garde son stock et son historique, avec la posologie saisie.",
             Typo.body,
             Modifier.padding(bottom = 20.dp),
         )
-        BoutonEncre(if (reprise) "Remettre la ligne reprise" else "Remettre la ligne", onRemettre, Modifier.fillMaxWidth())
-        BoutonPetit("Ajouter une nouvelle ligne", onNouvelle, Modifier.fillMaxWidth().padding(top = 12.dp))
+        BoutonEncre("Remettre ce médicament", onRemettre, Modifier.fillMaxWidth())
+        BoutonPetit("L'ajouter comme nouveau médicament", onNouvelle, Modifier.fillMaxWidth().padding(top = 12.dp))
     }
 }
 
@@ -736,7 +804,7 @@ fun RechercheEcran(
     onTelQuel: () -> Unit,
     onScanner: () -> Unit,
     onRetour: () -> Unit,
-) = Page("Ajouter une ligne", onRetour) {
+) = Page("Ajouter un médicament", onRetour) {
     ChampTexte(
         "Médicament",
         texte,
@@ -901,7 +969,7 @@ fun PosologieEcran(
             Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Texte("Combien, et quand ?", Typo.item, Modifier.weight(1f).semantics { heading() })
                 // l'unité d'une ligne déjà sur l'ordonnance ne change pas : pour changer de médicament, on retire la ligne
-                if (etat.uniteModifiable) PiluleChoix(etat.unite, "Choisir l'unité de ligne", { feuille = FeuillePosologie.Unite })
+                if (etat.uniteModifiable) PiluleChoix(etat.unite, "Choisir l'unité", { feuille = FeuillePosologie.Unite })
                 else Texte(etat.unite, Typo.small.copy(fontWeight = FontWeight(650)), Modifier.padding(horizontal = 14.dp))
             }
             if (etat.siBesoin) {
@@ -931,7 +999,7 @@ fun PosologieEcran(
         }
         when (val f = feuille) {
             null -> Unit
-            FeuillePosologie.Unite -> FeuilleDuBas("Unité de ligne", { feuille = null }) {
+            FeuillePosologie.Unite -> FeuilleDuBas("Unité", { feuille = null }) {
                 etat.unites.forEach { option ->
                     OptionFeuille(option.libelle, option.choisie, { onUnite(option.unite); feuille = null })
                 }

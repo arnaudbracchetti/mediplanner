@@ -73,16 +73,16 @@ class QueDeviennentEtatTest {
                             BoiteId("b1"), "Ramipril Arrow 10 mg · entamée · 12 comprimés",
                             listOf(
                                 OptionDevenir("Compter pour Ramipril 5 mg (Dr Roux)", Devenir.CompterPour(ramiprilRoux.id), choisie = true),
-                                OptionDevenir("Hors traitement", Devenir.HorsTraitement, choisie = false),
+                                OptionDevenir("À rapporter en pharmacie", Devenir.HorsTraitement, choisie = false),
                             ),
                             sansCompatible = null,
                         ),
-                        BoiteDevenirEtat(BoiteId("b2"), "Ramipril Biogaran 5 mg · entamée · 30 comprimés", emptyList(), "Passe hors traitement, à rapporter en pharmacie"),
+                        BoiteDevenirEtat(BoiteId("b2"), "Ramipril Biogaran 5 mg · entamée · 30 comprimés", emptyList(), "Ne compte plus, à rapporter en pharmacie"),
                     ),
                 ),
                 RangeeDevenirEtat(
                     kardegic.id, "Kardégic 75 mg", "1 boîte · 1 sachet",
-                    listOf(BoiteDevenirEtat(BoiteId("b3"), "Kardégic 75 mg · entamée · 1 sachet", emptyList(), "Passe hors traitement, à rapporter en pharmacie")),
+                    listOf(BoiteDevenirEtat(BoiteId("b3"), "Kardégic 75 mg · entamée · 1 sachet", emptyList(), "Ne compte plus, à rapporter en pharmacie")),
                 ),
             ),
             feuille.rangees,
@@ -101,7 +101,7 @@ class QueDeviennentEtatTest {
         val feuille = feuilleDevenir(stock.queDeviennentCesBoites(avant, geste), stock, geste.ordonnances, "Archiver l'ordonnance")
 
         assertEquals(
-            listOf("Compter pour Ramipril 5 mg (Dr Roux)", "Compter pour Ramipril 5 mg (Dr Dupont)", "Hors traitement"),
+            listOf("Compter pour Ramipril 5 mg (Dr Roux)", "Compter pour Ramipril 5 mg (Dr Dupont)", "À rapporter en pharmacie"),
             feuille.rangees.single().boites.single().options.map { it.texte },
         )
         assertTrue(feuille.rangees.single().boites.single().options.none { it.choisie })
@@ -116,7 +116,7 @@ class QueDeviennentEtatTest {
 
         val feuille = feuilleDevenir(stock.queDeviennentCesBoites(avant, geste), stock, geste.ordonnances, "Archiver l'ordonnance")
 
-        assertEquals("Ces boîtes passent hors traitement, à rapporter en pharmacie.", feuille.avertissement)
+        assertEquals("Ces boîtes ne comptent plus, à rapporter en pharmacie.", feuille.avertissement)
         assertNull(feuille.rangees.single().boites.single().sansCompatible)
         assertTrue(feuille.peutValider)
     }

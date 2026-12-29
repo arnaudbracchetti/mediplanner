@@ -282,6 +282,39 @@ class OrdonnancesCaptureTest {
         capture("ordonnance-17-fiche-alerte") { FicheOrdonnanceEcran(ficheOrdonnance(martin, premierDecembre), null, {}, {}, {}) }
     }
 
+    /** Dr Martin du 13 décembre 2026, valable 12 mois, et son renouvellement ouvert depuis la fiche le 1er décembre 2027. */
+    private fun renouvellementDepuisFiche(): Pair<Ordonnances, SaisieOrdonnance> {
+        val o = Ordonnances(emptyList()).creer(brouillon, ids()).ordonnances
+        return o to SaisieOrdonnance.renouveler(o.liste.single(), premierDecembre, o)
+    }
+
+    @Test
+    fun ficheSansAlerte() {
+        val o = Ordonnances(emptyList()).creer(brouillon, ids()).ordonnances
+        capture("ordonnance-36-fiche-renouveler-sans-alerte") { FicheOrdonnanceEcran(ficheOrdonnance(o.liste.single(), aujourdhui), null, {}, {}, {}) }
+    }
+
+    @Test
+    fun ficheDejaRenouvelee() {
+        val (o, s) = renouvellementDepuisFiche()
+        val apres = s.avecDate(LocalDate(2027, 11, 30)).valider(o, premierDecembre, ids(), Demarrage.PLUS_TARD).ordonnances
+        capture("ordonnance-37-fiche-deja-renouvelee") {
+            FicheOrdonnanceEcran(ficheOrdonnance(apres.liste.first(), premierDecembre, existantes = apres), null, {}, {}, {})
+        }
+    }
+
+    @Test
+    fun renouvelerDateASaisir() = capture("ordonnance-38-renouveler-date-a-saisir") {
+        val (_, s) = renouvellementDepuisFiche()
+        SaisieEnTeteEcran(saisieEtat(s), s.brouillon.date, {}, {}, {}, {}, {}, {}, {}, {})
+    }
+
+    @Test
+    fun renouvelerDateSaisie() = capture("ordonnance-39-renouveler-date-saisie") {
+        val s = renouvellementDepuisFiche().second.avecDate(LocalDate(2027, 11, 30))
+        SaisieEnTeteEcran(saisieEtat(s), s.brouillon.date, {}, {}, {}, {}, {}, {}, {}, {})
+    }
+
     /** Levothyrox inchangée, Ramipril modifiée, Bisoprolol retirée, Kardégic nouvelle, et un prescripteur corrigé. */
     private fun quatreMentions(): BrouillonModification {
         val o = Ordonnances(emptyList()).creer(

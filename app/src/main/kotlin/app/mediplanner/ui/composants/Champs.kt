@@ -29,6 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
@@ -212,11 +216,26 @@ fun RangeeDate(
             .clickable(role = Role.Button, onClickLabel = "Choisir la date") { choisirDate(context, date ?: parDefaut, onChoisir) }
             .semantics(mergeDescendants = true) { contentDescription = "$libelle : ${texte.ifEmpty { "à choisir" }}" },
     ) {
-        Texte(
-            texte.ifEmpty { indication },
-            Typo.body.copy(color = if (texte.isEmpty()) Couleurs.Encre.copy(alpha = .5f) else Couleurs.Encre),
-            Modifier.weight(1f),
-        )
+        if (texte.isEmpty()) {
+            // date à saisir : l'indication dans un cadre en pointillé, pour ne pas la prendre pour une valeur
+            Box(Modifier.weight(1f)) {
+                Texte(
+                    indication,
+                    Typo.handSm,
+                    Modifier
+                        .drawBehind {
+                            drawRoundRect(
+                                Couleurs.Encre,
+                                cornerRadius = CornerRadius(8.dp.toPx()),
+                                style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx()))),
+                            )
+                        }
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                )
+            }
+        } else {
+            Texte(texte, Typo.body, Modifier.weight(1f))
+        }
         Image(painterResource(R.drawable.ic_chev), null, Modifier.size(18.dp))
     }
 }

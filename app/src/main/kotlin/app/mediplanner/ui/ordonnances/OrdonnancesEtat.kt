@@ -106,7 +106,18 @@ data class FicheOrdonnanceEtat(
     val consequenceDemarrage: String = "",
     val confirmationSuppression: String = "",
     val consequenceSuppression: String = "",
+    val renouveler: Renouveler = Renouveler.AUCUN,
+    val bandeauRenouveler: AlerteEtat? = null,
+    val nouvelle: OrdonnanceId? = null,
+    val renouvelee: AlerteEtat? = null,
 )
+
+/**
+ * « Renouveler » sur la fiche d'une ordonnance à renouveler active : bouton principal quand l'alerte de fin de validité
+ * est là ([CONSEILLE]), petit bouton sinon ([POSSIBLE]). Déjà remplacée par une ordonnance en attente ([DEJA_FAIT]),
+ * la fiche mène à la nouvelle. Ponctuelle, en attente ou archivée : [AUCUN].
+ */
+enum class Renouveler { AUCUN, POSSIBLE, CONSEILLE, DEJA_FAIT }
 
 /** Une unité de durée de la feuille du choix, [choisie] si c'est celle de la saisie. */
 data class OptionUniteDuree(val unite: UniteDuree, val libelle: String, val choisie: Boolean)
@@ -134,6 +145,10 @@ data class SaisieEtat(
     val remplace: String? = null,
     val reprises: List<LigneRevueEtat>? = null,
     val bouton: String = "Valider l'ordonnance",
+    val titre: String = "Nouvelle ordonnance",
+    val sousTitre: String = nature,
+    val natureModifiable: Boolean = true,
+    val remplacementModifiable: Boolean = true,
 )
 
 /** Une réponse à « Elle remplace laquelle ? » : une ordonnance à renouveler active. */
@@ -201,7 +216,7 @@ data class PosologieEtat(
     val peutAjouter: Boolean,
     val resume: String,
     val uniteModifiable: Boolean = true,
-    val bouton: String = "Ajouter la ligne",
+    val bouton: String = "Ajouter le médicament",
     val delai: CompteurSiBesoin? = null,
     val seuil: SeuilEtat? = null,
 )
@@ -322,35 +337,63 @@ fun ficheOrdonnance(
     val remplacee = lien?.takeIf { !ponctuelle }
     // l'ordonnance remplacée, si elle n'a pas été archivée entre-temps
     val remplaceeActive = remplacee?.takeIf { it.statut == StatutOrdonnance.ACTIVE }
+    val alerte = existantes.alerteFinDeValidite(o.id, aujourdhui, delai)
+    val remplacante = existantes.remplacanteEnAttente(o.id)
+    val renouveler = when {
+        o.statut != StatutOrdonnance.ACTIVE || o.nature !is Nature.ARenouveler -> Renouveler.AUCUN
+        remplacante != null -> Renouveler.DEJA_FAIT
+        alerte != null -> Renouveler.CONSEILLE
+        else -> Renouveler.POSSIBLE
+    }
     return FicheOrdonnanceEtat(
         prescripteur = o.prescripteur,
         detail = "${nature(o.nature)} du ${dateAvecAnnee(o.date)}",
         validite = validite(o),
         statut = statut(o),
-        alerte = existantes.alerteFinDeValidite(o.id, aujourdhui, delai)?.let { alerteEtat(it, aujourdhui) },
+        alerte = alerte?.let { alerteEtat(it, aujourdhui) },
         // une ligne retirée reste sur l'ordonnance, pour l'historique (GLOSSARY.md, Ligne retirée)
         lignes = o.lignes.map {
             val retiree = it.retireeLe
-            LigneEtat(it.libelle, if (retiree != null) "retirée le ${dateAvecAnnee(retiree)}" else posologieTexte(it))
+            LigneEtat(it.libelle, if (retiree != null) "retiré le ${dateAvecAnnee(retiree)}" else posologieTexte(it))
         },
         peutModifier = o.statut == StatutOrdonnance.ACTIVE || enAttente,
         peutArchiver = o.statut == StatutOrdonnance.ACTIVE,
         confirmationArchivage = "Archiver l'ordonnance ${duPrescripteur(o)} ?",
-        consequenceArchivage = "Ses lignes sortent du traitement. Une ordonnance archivée ne se réactive pas.",
+        consequenceArchivage = "Ses médicaments sortent du traitement. Une ordonnance archivée ne se réactive pas.",
         remplace = remplacee?.let { "Remplace l'ordonnance ${duPrescripteur(it)}" },
         peutCommencer = enAttente,
         peutSupprimer = enAttente,
         confirmationDemarrage = "Commencer l'ordonnance ${duPrescripteur(o)} ?",
         consequenceDemarrage = when {
             remplaceeActive != null -> "L'ordonnance ${duPrescripteur(remplaceeActive)} sera archivée et les prises suivront la nouvelle. "
-            ponctuelle && lien?.statut == StatutOrdonnance.ACTIVE -> "Ses lignes entrent dans le traitement. L'ordonnance ${duPrescripteur(lien)} reste active. "
-            else -> "Ses lignes entrent dans le traitement. "
+            ponctuelle && lien?.statut == StatutOrdonnance.ACTIVE -> "Ses médicaments entrent dans le traitement. L'ordonnance ${duPrescripteur(lien)} reste active. "
+            else -> "Ses médicaments entrent dans le traitement. "
         } + "Ce n'est pas annulable.",
         confirmationSuppression = "Supprimer l'ordonnance en attente ${duPrescripteur(o)} ?",
         consequenceSuppression = lien?.takeIf { it.statut == StatutOrdonnance.ACTIVE }?.let { "L'ordonnance ${duPrescripteur(it)} reste active, sans changement." }
-            ?: "Elle disparaît avec ses lignes.",
+            ?: "Elle disparaît avec ses médicaments.",
+        renouveler = renouveler,
+        bandeauRenouveler = alerte?.takeIf { renouveler == Renouveler.CONSEILLE }?.let {
+            AlerteEtat(expirationCourte(it, aujourdhui), "Touche pour la renouveler")
+        },
+        nouvelle = remplacante?.takeIf { renouveler == Renouveler.DEJA_FAIT }?.id,
+        renouvelee = remplacante?.takeIf { renouveler == Renouveler.DEJA_FAIT }?.let {
+            AlerteEtat(
+                "Renouvelée par celle du ${dateAvecAnnee(it.date)}",
+                "Elle commencera quand tu auras les médicaments. D'ici là, celle-ci reste active.",
+            )
+        },
     )
 }
+
+/** « Expire dans 14 jours », « Expire demain », « Expirée depuis le 13 janv. 2027 » : le titre du bandeau de la fiche. */
+private fun expirationCourte(a: AlerteFinDeValidite, aujourdhui: LocalDate): String =
+    if (a.expiree) "Expirée depuis le ${dateAvecAnnee(a.finDeValidite.plus(DatePeriod(days = 1)))}"
+    else when (val jours = aujourdhui.daysUntil(a.finDeValidite)) {
+        0 -> "Expire aujourd'hui"
+        1 -> "Expire demain"
+        else -> "Expire dans $jours jours"
+    }
 
 fun saisieEtat(b: BrouillonOrdonnance) = SaisieEtat(
     date = dateAvecAnnee(b.date),
@@ -365,7 +408,7 @@ fun saisieEtat(b: BrouillonOrdonnance) = SaisieEtat(
     echeance = b.duree?.dernierJour(b.date)?.let { (if (b.estPonctuelle) "" else "valable ") + "jusqu'au ${dateAvecAnnee(it)}" },
     lignes = b.lignes.map { LigneEtat(it.libelle, posologieTexte(it)) },
     peutValider = b.peutValider,
-    aide = aideEnTete(b) ?: if (b.lignes.isEmpty()) "Ajoute au moins une ligne." else null,
+    aide = aideEnTete(b) ?: if (b.lignes.isEmpty()) "Ajoute au moins un médicament." else null,
 )
 
 /**
@@ -374,6 +417,13 @@ fun saisieEtat(b: BrouillonOrdonnance) = SaisieEtat(
  * le bouton ouvre le récapitulatif au lieu de valider.
  */
 fun saisieEtat(s: SaisieOrdonnance): SaisieEtat {
+    val etat = saisieEtatSansDate(s)
+    if (!s.dateASaisir) return etat
+    // la date proposée n'est qu'une valeur d'attente : rien ne s'en déduit tant qu'elle n'est pas choisie
+    return etat.copy(date = "", echeance = null, peutValider = false, aide = "Indique la date de l'ordonnance.")
+}
+
+private fun saisieEtatSansDate(s: SaisieOrdonnance): SaisieEtat {
     val base = saisieEtat(s.brouillon)
     val question = s.question
     val r = s.renouvellement
@@ -387,9 +437,17 @@ fun saisieEtat(s: SaisieOrdonnance): SaisieEtat {
             remplace = "Remplace l'ordonnance ${duPrescripteur(r.remplacee)}",
             reprises = lignesRevueEtat(r.revue),
             peutValider = r.peutValider,
-            aide = aideEnTete(s.brouillon) ?: if (r.revue.restantes.isEmpty()) "Garde au moins une ligne." else null,
+            aide = aideEnTete(s.brouillon) ?: if (r.revue.restantes.isEmpty()) "Garde au moins un médicament." else null,
             bouton = "Voir le récapitulatif",
-        )
+        ).let {
+            if (!s.depuisFiche) it
+            else it.copy(
+                titre = "Renouveler",
+                sousTitre = "l'ordonnance ${duPrescripteur(r.remplacee)}",
+                natureModifiable = false,
+                remplacementModifiable = false,
+            )
+        }
         else -> base
     }
 }
@@ -454,8 +512,8 @@ private fun lignesRevueEtat(revue: RevueLignes) = revue.lignes.map {
 private fun lignesRecapitulatif(lignes: List<LigneRevue>) = lignes.map {
     val l = it.actuelle
     val detail = when (val mention = it.mention) {
-        is Mention.Modifiee -> "modifiée : " + changementsTexte(mention.changements, l.unite)
-        Mention.Nouvelle -> "nouvelle : " + posologieTexte(l)
+        is Mention.Modifiee -> "modifié : " + changementsTexte(mention.changements, l.unite)
+        Mention.Nouvelle -> "nouveau : " + posologieTexte(l)
         else -> mentionTexte(mention)
     }
     LigneEtat(l.libelle, detail)
@@ -467,7 +525,7 @@ fun recapitulatifEtat(r: BrouillonRenouvellement): RecapitulatifEtat {
     return RecapitulatifEtat(
         enTete = emptyList(),
         lignes = lignesRecapitulatif(recap.lignes),
-        sansChangement = if (recap.lignes.isEmpty()) "Toutes les lignes sont reprises telles quelles." else null,
+        sansChangement = if (recap.lignes.isEmpty()) "Tous les médicaments sont repris tels quels." else null,
         avertissement = "L'ordonnance ${duPrescripteur(recap.remplacee)} sera archivée quand la nouvelle commencera.",
         bouton = "Valider l'ordonnance",
         demarrage = true,
@@ -482,8 +540,8 @@ fun recapitulatifEtat(m: BrouillonModification, aujourdhui: LocalDate): Recapitu
         avertissement = when (r.issue) {
             IssueValidation.MODIFICATION -> null
             IssueValidation.ARCHIVAGE ->
-                if (m.ordonnance.statut == StatutOrdonnance.EN_ATTENTE) "Toutes les lignes sont retirées. L'ordonnance en attente sera archivée sans avoir commencé."
-                else "Toutes les lignes sont retirées. L'ordonnance sera archivée, ses lignes sortiront du traitement."
+                if (m.ordonnance.statut == StatutOrdonnance.EN_ATTENTE) "Tous les médicaments sont retirés. L'ordonnance en attente sera archivée sans avoir commencé."
+                else "Tous les médicaments sont retirés. L'ordonnance sera archivée, ses médicaments sortiront du traitement."
             IssueValidation.ARCHIVAGE_FIN_DE_DUREE -> {
                 val fin = m.enTete.duree!!.dernierJour(m.enTete.date)
                 "L'ordonnance sera archivée maintenant : sa durée de traitement s'est terminée le ${dateAvecAnnee(fin)}."
@@ -498,10 +556,10 @@ fun recapitulatifEtat(m: BrouillonModification, aujourdhui: LocalDate): Recapitu
 }
 
 private fun mentionTexte(m: Mention) = when (m) {
-    Mention.Inchangee -> "inchangée"
-    is Mention.Modifiee -> "modifiée"
-    Mention.Nouvelle -> "nouvelle"
-    Mention.Retiree -> "retirée"
+    Mention.Inchangee -> "inchangé"
+    is Mention.Modifiee -> "modifié"
+    Mention.Nouvelle -> "nouveau"
+    Mention.Retiree -> "retiré"
 }
 
 /** « soir ½ → 1, tous les jours → le lundi ». */
@@ -629,13 +687,13 @@ fun substituablesEtat(e: Etape.Substituables): SubstituablesEtat {
 
 /**
  * [entree] : l'entrée de la base choisie pour cette ligne, null pour une ligne libre ou déjà sur l'ordonnance
- * (son rattachement n'en garde que le code). [bouton] : « Ajouter la ligne », ou « Modifier la ligne » dans une revue.
+ * (son rattachement n'en garde que le code). [bouton] : « Ajouter le médicament », ou « Modifier le médicament » dans une revue.
  */
 fun posologieEtat(
     b: BrouillonLigne,
     entree: EntreeMedicament? = null,
     heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT,
-    bouton: String = "Ajouter la ligne",
+    bouton: String = "Ajouter le médicament",
 ) = PosologieEtat(
     libelle = b.libelle,
     rattachement = when (entree) {
@@ -645,7 +703,7 @@ fun posologieEtat(
         null -> when (b.rattachement) {
             is Rattachement.GroupeGenerique, is Rattachement.DenominationCommune -> "générique"
             is Rattachement.Specialite -> "spécialité"
-            null -> "ligne libre"
+            null -> "tel que saisi"
         }
     },
     unite = b.unite.libelle,
@@ -766,7 +824,7 @@ private fun quand(m: Moment) = when (m) {
     Moment.COUCHER -> "au coucher"
 }
 
-private fun nbLignes(n: Int) = if (n <= 1) "$n ligne" else "$n lignes"
+private fun nbLignes(n: Int) = if (n <= 1) "$n médicament" else "$n médicaments"
 
 private fun nature(n: Nature) = when (n) {
     is Nature.ARenouveler -> "Ordonnance à renouveler"
