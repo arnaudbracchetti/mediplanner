@@ -117,7 +117,7 @@ Nombre de jours de traitement que le stock d'une ligne permet encore.
 Situation d'une ligne du traitement dont la couverture passe sous un seuil unique pour tout le traitement (7 jours par défaut), ou sous les jours de traitement restants s'ils sont moins nombreux (ordonnance ponctuelle avec durée). Une ligne « si besoin » est en stock bas quand son stock passe sous son seuil minimum, si elle en a un. Elle cesse quand le stock remonte au-dessus du seuil.
 
 **Rappel de stock bas**:
-Notification qui liste les lignes en stock bas : envoyée à l'heure du moment « matin » qui suit le passage en stock bas, puis tous les deux jours tant qu'une ligne y reste.
+Notification qui dit combien de lignes sont en stock bas et ce qu'il reste de la plus urgente : envoyée à l'heure du moment « matin » qui suit le passage en stock bas, puis tous les deux jours tant qu'une ligne y reste.
 
 **Liste pharmacie**:
 Lignes du traitement, regroupées par ordonnance, avec pour chacune le nombre de boîtes conseillé pour couvrir un horizon (30 jours par défaut), ou « pas besoin ». Elle dit quoi demander au pharmacien, et quoi ne pas prendre, quand la totalité de l'ordonnance n'est pas nécessaire. Les ordonnances en attente n'y figurent pas.
@@ -138,7 +138,7 @@ Occurrence d'un moment un jour donné, avec les lignes à prendre (prise planifi
 _Avoid_: prise « prise » (dire effectuée), oubliée (dire manquée), notée à l'écran (dire « pris » pour le geste : « Pris ! », « Midi pris à 13h00 » ; « effectuée » pour le statut)
 
 **Escalade**:
-Suite des rappels d'une prise tant qu'elle n'est pas réglée : notification à l'heure prévue, relance à 15 minutes, alarme plein écran à 30 minutes qui sonne même en silencieux et revient toutes les 15 minutes, jusqu'à ce que la prise soit manquée. Reporter coupe les rappels 15 minutes sans repousser le passage en manquée. Plusieurs prises en alarme en même temps partagent une seule alarme.
+Suite des rappels d'une prise tant qu'elle n'est pas réglée : notification à l'heure prévue, relance à 15 minutes, alarme plein écran à 30 minutes qui sonne même en silencieux et revient toutes les 15 minutes, jusqu'à ce que la prise soit manquée. Seule l'alarme se reporte : reporter coupe les rappels 15 minutes sans repousser le passage en manquée. Plusieurs prises en alarme en même temps partagent une seule alarme.
 _Avoid_: relance (c'est une étape de l'escalade), snooze
 
 **Fiabilité des rappels**:

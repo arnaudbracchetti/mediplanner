@@ -171,22 +171,14 @@ fun List<Prise>.alarmeASuivre(
 }
 
 /**
- * La notification affichée pour une [prise] à l'étape [montree] ([EtapeEscalade.TERMINEE] pour « Midi pris à 13h00 ») a encore
- * lieu d'être. Une prise null a disparu, ou date de plus d'un jour. [changee] : une commande vient de la changer, sa
- * confirmation ne dit plus vrai.
+ * La notification affichée pour une [prise] a encore lieu d'être : réglée ou reportée, elle n'en a plus. Une prise null a
+ * disparu, ou date de plus d'un jour.
  */
-fun notificationReste(
-    prise: Prise?,
-    montree: EtapeEscalade,
-    heures: HeuresReglees,
-    maintenant: LocalDateTime,
-    changee: Boolean = false,
-): Boolean = when (prise?.escalade(maintenant)?.etape) {
+fun notificationReste(prise: Prise?, heures: HeuresReglees, maintenant: LocalDateTime): Boolean = when (prise?.escalade(maintenant)?.etape) {
     // à l'étape alarme, la notification de l'alarme les remplace toutes
-    null, EtapeEscalade.AVANT, EtapeEscalade.ALARME -> false
-    EtapeEscalade.TERMINEE -> montree == EtapeEscalade.TERMINEE && !changee
+    null, EtapeEscalade.AVANT, EtapeEscalade.ALARME, EtapeEscalade.REPORTEE, EtapeEscalade.TERMINEE -> false
     EtapeEscalade.MANQUEE -> maintenant < prise.finDeManquee(heures)
-    EtapeEscalade.A_L_HEURE, EtapeEscalade.RELANCE, EtapeEscalade.REPORTEE -> true
+    EtapeEscalade.A_L_HEURE, EtapeEscalade.RELANCE -> true
 }
 
 /** Cette heure plus [n] minutes, sans les secondes. */

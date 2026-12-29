@@ -294,7 +294,7 @@ data class Prises(
         }
 
     /**
-     * « Enregistrer » dans la feuille « Modifier » : écrase la prise [id], réglée ou manquée, avec sa nouvelle [heure] réelle
+     * « Modifier la prise » dans la feuille « Modifier » : écrase la prise [id], réglée ou manquée, avec sa nouvelle [heure] réelle
      * et ses prescriptions [nonPrises]. L'heure va de [Prise.heureReelleMin] à [maintenant]. Refusé une fois la prise figée.
      *
      * - Tout décoché : une prise effectuée devient sautée ; une prise manquée ou déjà sautée reste telle quelle.
