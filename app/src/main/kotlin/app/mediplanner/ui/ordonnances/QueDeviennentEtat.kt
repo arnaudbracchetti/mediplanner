@@ -66,7 +66,7 @@ fun feuilleDevenir(devenir: DevenirBoites, stock: Stock, ordonnances: Ordonnance
                 boites = r.boites.map { b -> boiteDevenir(b, r.ligne, stock, ordonnances, aucuneCompatible) },
             )
         },
-        avertissement = "Ces boîtes passent hors traitement, à rapporter en pharmacie.".takeIf { aucuneCompatible },
+        avertissement = "Ces boîtes ne comptent plus, à rapporter en pharmacie.".takeIf { aucuneCompatible },
         bouton = bouton,
         peutValider = devenir.peutValider,
     )
@@ -82,9 +82,9 @@ private fun boiteDevenir(b: BoiteDevenir, ligne: LigneOrdonnance, stock: Stock, 
         options = if (b.compatibles.isEmpty()) emptyList() else {
             b.compatibles.map { c ->
                 OptionDevenir("Compter pour ${nomPrescription(c, ordonnances)}", Devenir.CompterPour(c.id), b.devenir == Devenir.CompterPour(c.id))
-            } + OptionDevenir("Hors traitement", Devenir.HorsTraitement, b.devenir == Devenir.HorsTraitement)
+            } + OptionDevenir("À rapporter en pharmacie", Devenir.HorsTraitement, b.devenir == Devenir.HorsTraitement)
         },
-        sansCompatible = "Passe hors traitement, à rapporter en pharmacie".takeIf { b.compatibles.isEmpty() && !aucuneCompatible },
+        sansCompatible = "Ne compte plus, à rapporter en pharmacie".takeIf { b.compatibles.isEmpty() && !aucuneCompatible },
     )
 }
 

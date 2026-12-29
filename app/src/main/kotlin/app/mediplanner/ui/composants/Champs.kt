@@ -29,6 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
@@ -39,7 +43,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
 import app.mediplanner.ui.theme.Coins
 import app.mediplanner.ui.theme.Couleurs
 import app.mediplanner.ui.theme.Ombre
@@ -136,6 +142,55 @@ private fun Rangee(libelle: String, modifier: Modifier = Modifier, valeur: @Comp
     }
 }
 
+/** Cadre en pointillé d'une valeur encore à saisir ou à choisir, pour ne pas la prendre pour une valeur. */
+fun Modifier.cadrePointille(rayon: Dp = 8.dp): Modifier = drawBehind {
+    drawRoundRect(
+        Couleurs.Encre,
+        cornerRadius = CornerRadius(rayon.toPx()),
+        style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx()))),
+    )
+}
+
+/**
+ * Rangée de nombre d'un [PanneauChamps] : − et + de part et d'autre du nombre, qui se tape aussi au clavier pour une
+ * grande valeur. [facultatif] : − efface le nombre depuis 1, et [indication] dit alors qu'il n'y en a pas ; sinon − s'arrête à 1.
+ */
+@Composable
+fun RangeeNombre(
+    libelle: String,
+    valeur: String,
+    onChange: (String) -> Unit,
+    indication: String = "",
+    facultatif: Boolean = false,
+    max: Int = 999,
+) {
+    val n = valeur.toIntOrNull()
+    Rangee(libelle, Modifier.padding(vertical = 6.dp)) {
+        BoutonRond(
+            R.drawable.ic_minus, "$libelle : un de moins", actif = n != null && (facultatif || n > 1),
+            onClick = { onChange(if (n == null || n <= 1) "" else (n - 1).toString()) },
+        )
+        BasicTextField(
+            value = valeur,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = Typo.body.copy(textAlign = TextAlign.Center),
+            cursorBrush = SolidColor(Couleurs.Encre),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.weight(1f).semantics { contentDescription = libelle },
+            decorationBox = { champ ->
+                Box(contentAlignment = Alignment.Center) {
+                    if (valeur.isEmpty() && indication.isNotEmpty()) {
+                        Texte(indication, Typo.body.copy(color = Couleurs.Encre.copy(alpha = .5f)))
+                    }
+                    champ()
+                }
+            },
+        )
+        BoutonRond(R.drawable.ic_plus, "$libelle : un de plus", actif = (n ?: 0) < max, onClick = { onChange(((n ?: 0) + 1).toString()) })
+    }
+}
+
 /** Rangée de saisie de texte d'un [PanneauChamps]. [chiffres] : clavier numérique ; [fin] : posé à droite du champ. */
 @Composable
 fun RangeeTexte(
@@ -212,11 +267,20 @@ fun RangeeDate(
             .clickable(role = Role.Button, onClickLabel = "Choisir la date") { choisirDate(context, date ?: parDefaut, onChoisir) }
             .semantics(mergeDescendants = true) { contentDescription = "$libelle : ${texte.ifEmpty { "à choisir" }}" },
     ) {
-        Texte(
-            texte.ifEmpty { indication },
-            Typo.body.copy(color = if (texte.isEmpty()) Couleurs.Encre.copy(alpha = .5f) else Couleurs.Encre),
-            Modifier.weight(1f),
-        )
+        if (texte.isEmpty()) {
+            // date à saisir : l'indication dans un cadre en pointillé, pour ne pas la prendre pour une valeur
+            Box(Modifier.weight(1f)) {
+                Texte(
+                    indication,
+                    Typo.handSm,
+                    Modifier
+                        .cadrePointille()
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                )
+            }
+        } else {
+            Texte(texte, Typo.body, Modifier.weight(1f))
+        }
         Image(painterResource(R.drawable.ic_chev), null, Modifier.size(18.dp))
     }
 }

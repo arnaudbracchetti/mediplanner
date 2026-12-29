@@ -10,6 +10,10 @@ import app.mediplanner.core.DevenirBoites
 import app.mediplanner.core.Effet
 import app.mediplanner.core.HeuresDesMoments
 import app.mediplanner.core.Doublon
+import app.mediplanner.core.Duree
+import app.mediplanner.core.GesteOrdonnance
+import app.mediplanner.core.TypeGeste
+import app.mediplanner.core.annulerDeplacements
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.IssueValidation
 import app.mediplanner.core.BoiteId
@@ -22,6 +26,7 @@ import app.mediplanner.core.queDeviennentCesBoites
 import app.mediplanner.core.cip13DuCode
 import app.mediplanner.core.reconnaitre
 import app.mediplanner.core.rechercher
+import app.mediplanner.core.Nature
 import app.mediplanner.core.StatutOrdonnance
 import app.mediplanner.donnees.DepotOrdonnances
 import app.mediplanner.donnees.DepotHeuresDesMoments
@@ -30,6 +35,7 @@ import app.mediplanner.donnees.lireAJour
 import android.database.SQLException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,6 +51,9 @@ import kotlinx.datetime.LocalDateTime
  */
 class GesteEnAttente internal constructor(
     val geste: Resultat,
+    /** Les ordonnances d'avant le geste, et ce qu'il faut garder pour l'annuler : son type et son ordonnance (ADR 0019). */
+    internal val avant: Ordonnances,
+    internal val annulable: Pair<TypeGeste, OrdonnanceId>?,
     val devenir: DevenirBoites,
     val stock: Stock,
     /** Le bouton de la feuille, qui dit le geste : « Archiver l'ordonnance », « Commencer »… */
@@ -54,8 +63,11 @@ class GesteEnAttente internal constructor(
 ) {
     val feuille: FeuilleDevenirEtat get() = feuilleDevenir(devenir, stock, geste.ordonnances, bouton)
 
-    internal fun avec(devenir: DevenirBoites) = GesteEnAttente(geste, devenir, stock, bouton, echec, ensuite)
+    internal fun avec(devenir: DevenirBoites) = GesteEnAttente(geste, avant, annulable, devenir, stock, bouton, echec, ensuite)
 }
+
+/** Le bandeau qui suit un geste annulable : « Ordonnance archivée · Annuler », quelques secondes. */
+data class BandeauGeste(val ordonnance: OrdonnanceId, val texte: String)
 
 /** La mention d'une ordonnance qui vient de commencer : ses boîtes passées sans question d'une prescription non reprise. */
 data class InformationFiche(val ordonnance: OrdonnanceId, val texte: String)
@@ -85,9 +97,13 @@ class OrdonnancesViewModel(
     private val _devenir = MutableStateFlow<GesteEnAttente?>(null)
     private val _information = MutableStateFlow<InformationFiche?>(null)
     private val _heures = MutableStateFlow(HeuresDesMoments.PAR_DEFAUT)
+    private val _gestes = MutableStateFlow<List<GesteOrdonnance>>(emptyList())
+    private val _bandeau = MutableStateFlow<BandeauGeste?>(null)
+    private var effacementBandeau: Job? = null
     private var enregistrement: Job? = null
     private var recherche: Job? = null
     private var lecture: Job? = null
+    private var verification: Job? = null
     private var relecture: Job? = null
     private var ajout: Job? = null
     private var texteCherche: String? = null
@@ -111,6 +127,15 @@ class OrdonnancesViewModel(
     /** La mention à afficher sur la fiche de l'ordonnance qui vient de commencer. */
     val information: StateFlow<InformationFiche?> = _information.asStateFlow()
 
+    /** Le dernier geste annulable de chaque ordonnance, relu avec elles (ADR 0019). */
+    val gestes: StateFlow<List<GesteOrdonnance>> = _gestes.asStateFlow()
+
+    /** Le bandeau « Annuler » qui suit un archivage ou un démarrage ; null sinon. */
+    val bandeau: StateFlow<BandeauGeste?> = _bandeau.asStateFlow()
+
+    /** L'heure, pour savoir si un geste s'annule encore. */
+    fun maintenant(): LocalDateTime = maintenant.invoke()
+
     /** Les heures habituelles réglées par le patient, affichées sur l'écran de posologie ; relues par [relire]. */
     val heures: StateFlow<HeuresDesMoments> = _heures.asStateFlow()
 
@@ -132,7 +157,9 @@ class OrdonnancesViewModel(
             return
         }
         relecture = viewModelScope.launch {
-            _ordonnances.value = withContext(Dispatchers.IO) { depot.lireAJour(jour) }
+            val (ordonnances, gestes) = withContext(Dispatchers.IO) { depot.lireAJour(maintenant()) to depot.gestes() }
+            _ordonnances.value = ordonnances
+            _gestes.value = gestes
             _jour.value = jour
         }
     }
@@ -152,6 +179,20 @@ class OrdonnancesViewModel(
         _erreur.value = null
         _information.value = null
         _saisie.value = SaisieOrdonnance.nouvelle(aujourdhui(), _ordonnances.value ?: Ordonnances(emptyList()))
+    }
+
+    /**
+     * « Renouveler » sur la fiche d'une ordonnance à renouveler active, pas encore remplacée : la revue de ses lignes
+     * s'ouvre déjà remplie, la date de la nouvelle ordonnance à saisir.
+     */
+    fun commencerRenouvellement(id: OrdonnanceId) {
+        val ordonnances = _ordonnances.value ?: return
+        val o = ordonnances.ordonnance(id)
+            ?.takeIf { it.statut == StatutOrdonnance.ACTIVE && it.nature is Nature.ARenouveler && ordonnances.remplacanteEnAttente(id) == null }
+            ?: return
+        _erreur.value = null
+        _information.value = null
+        _saisie.value = SaisieOrdonnance.renouveler(o, aujourdhui(), ordonnances)
     }
 
     /** Applique un geste de l'utilisateur au brouillon. */
@@ -198,11 +239,15 @@ class OrdonnancesViewModel(
             } catch (e: SQLException) {
                 parcours.doublonDeLaLigne(null)
             }
-            _saisie.update { s -> s?.takeIf { it.etape == etape }?.let { saisie(it, doublon) } ?: s }
-            _modification.update { m -> m?.takeIf { it.etape == etape }?.let { modification(it, doublon) } ?: m }
+            _saisie.update { s -> s?.takeIf { memeEcran(it.etape, etape) }?.let { saisie(it, doublon) } ?: s }
+            _modification.update { m -> m?.takeIf { memeEcran(it.etape, etape) }?.let { modification(it, doublon) } ?: m }
             rechercherSiBesoin()
         }
     }
+
+    /** Le même écran de posologie, même si la recherche du doublon au choix du médicament a fini entre-temps. */
+    private fun memeEcran(maintenant: Etape, avant: Etape.Posologie) =
+        maintenant is Etape.Posologie && maintenant.copy(doublonCherche = avant.doublonCherche) == avant
 
     /** Étape précédente, ou abandon de la saisie ou de la modification depuis l'en-tête : rien n'est enregistré. */
     fun retour() {
@@ -216,6 +261,7 @@ class OrdonnancesViewModel(
      * Une base illisible ne bloque pas la saisie : il reste « tel quel ».
      */
     private fun rechercherSiBesoin() {
+        verifierDoublonSiBesoin()
         val texte = (etape as? Etape.Recherche)?.texte
         if (texte == texteCherche) return
         texteCherche = texte
@@ -229,6 +275,30 @@ class OrdonnancesViewModel(
             }
             _saisie.update { it?.avecResultats(texte, resultats) }
             _modification.update { it?.avecResultats(texte, resultats) }
+        }
+    }
+
+    /**
+     * Cherche, hors du thread principal, le doublon du médicament qu'on vient de choisir, pour avertir avant la posologie.
+     * Quitter l'écran de posologie entre-temps oublie la recherche. Une base illisible ne bloque pas : seul le même
+     * rattachement ou le même libellé compte.
+     */
+    private fun verifierDoublonSiBesoin() {
+        val parcours: ParcoursLigne<*>? = _saisie.value ?: _modification.value
+        val etape = parcours?.etape as? Etape.Posologie
+        if (etape == null || etape.doublonCherche) {
+            verification?.cancel()
+            return
+        }
+        if (verification?.isActive == true) return
+        verification = viewModelScope.launch {
+            val doublon = try {
+                withContext(Dispatchers.IO) { parcours.doublonDeLaLigne(base) }
+            } catch (e: SQLException) {
+                parcours.doublonDeLaLigne(null)
+            }
+            _saisie.update { it?.doublonAuChoix(doublon) }
+            _modification.update { it?.doublonAuChoix(doublon) }
         }
     }
 
@@ -253,20 +323,88 @@ class OrdonnancesViewModel(
     }
 
     /**
-     * « Archiver » sur la fiche, après confirmation : l'ordonnance n'est affichée archivée qu'une fois enregistrée.
-     * Une ordonnance déjà archivée entre-temps (fin de durée) ne l'est pas une seconde fois.
+     * « Archiver » sur la fiche, sans confirmation : l'ordonnance n'est affichée archivée qu'une fois enregistrée, et le geste
+     * s'annule pendant 24 h (ADR 0019). Une ordonnance déjà archivée entre-temps (fin de durée) ne l'est pas une seconde fois.
      */
     fun archiver(id: OrdonnanceId) {
         val ordonnances = _ordonnances.value ?: return
         if (ordonnances.ordonnance(id)?.statut != StatutOrdonnance.ACTIVE) return
-        appliquer(ordonnances, ordonnances.archiver(id, aujourdhui()), "Archiver l'ordonnance", "L'ordonnance n'a pas pu être archivée. Réessaie.")
+        appliquer(
+            ordonnances, ordonnances.archiver(id, aujourdhui()), "Archiver l'ordonnance", "L'ordonnance n'a pas pu être archivée. Réessaie.",
+            annulable = TypeGeste.ARCHIVAGE to id,
+        )
     }
 
-    /** « Commencer » sur la fiche d'une ordonnance en attente, après confirmation : affichée active une fois enregistrée. */
+    /** « Commencer » sur la fiche d'une ordonnance en attente, sans confirmation : affichée active une fois enregistrée. */
     fun demarrer(id: OrdonnanceId) {
         val ordonnances = _ordonnances.value ?: return
         if (ordonnances.ordonnance(id)?.statut != StatutOrdonnance.EN_ATTENTE) return
-        appliquer(ordonnances, ordonnances.demarrer(id, aujourdhui()), "Commencer", "L'ordonnance n'a pas pu commencer. Réessaie.")
+        appliquer(
+            ordonnances, ordonnances.demarrer(id, aujourdhui()), "Commencer", "L'ordonnance n'a pas pu commencer. Réessaie.",
+            annulable = TypeGeste.DEMARRAGE to id,
+        )
+    }
+
+    /**
+     * « Annuler » dans le bandeau ou sur la fiche : défait l'archivage ou le démarrage de l'ordonnance [id] (ADR 0019).
+     * Le geste et le stock sont relus d'abord : une prise notée depuis, sur l'ordonnance démarrée, fige le démarrage.
+     */
+    fun annulerGeste(id: OrdonnanceId) = defaire(id, "L'annulation n'a pas pu se faire. Réessaie.") { ordonnances, geste, maintenant ->
+        ordonnances.annuler(geste, maintenant)
+    }
+
+    /** « Prolonger » une ponctuelle archivée à la fin de sa durée, avec sa nouvelle [duree] (ADR 0019). */
+    fun prolonger(id: OrdonnanceId, duree: Duree) = defaire(id, "L'ordonnance n'a pas pu être prolongée. Réessaie.") { ordonnances, geste, maintenant ->
+        ordonnances.prolonger(geste, duree, maintenant)
+    }
+
+    private fun defaire(id: OrdonnanceId, echec: String, defaire: (Ordonnances, GesteOrdonnance, LocalDateTime) -> Resultat) {
+        if (enregistrement?.isActive == true || _devenir.value != null) return
+        effacerBandeau()
+        enregistrement = viewModelScope.launch {
+            val maintenant = maintenant()
+            val resultat = try {
+                withContext(Dispatchers.IO) {
+                    val geste = depot.gestes().firstOrNull { it.ordonnance == id }?.takeIf { it.annulable(maintenant) }
+                    if (geste == null) return@withContext null
+                    val annule = defaire(depot.lire(), geste, maintenant)
+                    val boites = if (geste.deplacements.isEmpty()) emptyList()
+                    else depotStock.lireStock().annulerDeplacements(geste, annule.ordonnances, maintenant, identifiants).effets
+                    depot.executer(annule.effets + boites)
+                    annule.ordonnances
+                }
+            } catch (e: SQLException) {
+                _erreur.value = echec
+                return@launch
+            } catch (e: IllegalStateException) {
+                // l'ordonnance a changé de statut entre-temps : le geste n'a plus d'objet
+                _erreur.value = echec
+                return@launch
+            }
+            _gestes.value = withContext(Dispatchers.IO) { depot.gestes() }
+            if (resultat == null) {
+                _erreur.value = "Ce n'est plus possible : une prise a été notée, ou 24 h sont passées."
+                return@launch
+            }
+            _erreur.value = null
+            _information.value = null
+            _ordonnances.value = resultat
+        }
+    }
+
+    private fun montrerBandeau(b: BandeauGeste) {
+        effacementBandeau?.cancel()
+        _bandeau.value = b
+        effacementBandeau = viewModelScope.launch {
+            delay(DUREE_BANDEAU_MS)
+            _bandeau.value = null
+        }
+    }
+
+    /** Le bandeau disparaît : son délai est passé, ou un autre écran s'ouvre. */
+    fun effacerBandeau() {
+        effacementBandeau?.cancel()
+        _bandeau.value = null
     }
 
     /** « Supprimer » sur la fiche d'une ordonnance en attente, après confirmation ; [onSupprimee] ferme la fiche une fois enregistré. */
@@ -287,6 +425,7 @@ class OrdonnancesViewModel(
         bouton: String,
         echec: String,
         sansQuestion: Boolean = false,
+        annulable: Pair<TypeGeste, OrdonnanceId>? = null,
         ensuite: () -> Unit = {},
     ) {
         if (enregistrement?.isActive == true || _devenir.value != null) return
@@ -295,7 +434,7 @@ class OrdonnancesViewModel(
         val restantes = geste.ordonnances.traitement.map { it.id }.toSet()
         if (avant.traitement.all { it.id in restantes }) {
             enregistrement = viewModelScope.launch {
-                enregistrer(GesteEnAttente(geste, DevenirBoites(emptyList()), Stock(emptyList(), emptyList(), emptyList()), bouton, echec, ensuite))
+                enregistrer(GesteEnAttente(geste, avant, annulable, DevenirBoites(emptyList()), Stock(emptyList(), emptyList(), emptyList()), bouton, echec, ensuite))
             }
             return
         }
@@ -307,7 +446,7 @@ class OrdonnancesViewModel(
                 return@launch
             }
             val devenir = if (sansQuestion) DevenirBoites(emptyList()) else lu.queDeviennentCesBoites(avant, geste)
-            val enAttente = GesteEnAttente(geste, devenir, lu, bouton, echec, ensuite)
+            val enAttente = GesteEnAttente(geste, avant, annulable, devenir, lu, bouton, echec, ensuite)
             if (devenir.aDemander) _devenir.value = enAttente else enregistrer(enAttente)
         }
     }
@@ -341,11 +480,16 @@ class OrdonnancesViewModel(
      * ne soit pas écrasé. En cas d'échec, la feuille se ferme, le geste n'a pas eu lieu et le message le dit.
      */
     private suspend fun enregistrer(enAttente: GesteEnAttente) {
-        try {
+        val le = maintenant()
+        val annulable = try {
             withContext(Dispatchers.IO) {
                 val effetsStock = if (enAttente.devenir.automatiques.isEmpty() && enAttente.devenir.rangees.isEmpty()) emptyList()
-                else depotStock.lireStock().apresGeste(enAttente.geste, enAttente.devenir, maintenant(), identifiants).effets
-                depot.executer(enAttente.geste.effets + effetsStock)
+                else depotStock.lireStock().apresGeste(enAttente.geste, enAttente.devenir, le, identifiants).effets
+                val annulable = enAttente.annulable?.let { (type, id) ->
+                    GesteOrdonnance.de(type, id, enAttente.avant, enAttente.geste.ordonnances, effetsStock, le)
+                }
+                depot.executer(enAttente.geste.effets + effetsStock + listOfNotNull(annulable?.let { Effet.GesteEnregistre(it) }))
+                annulable
             }
         } catch (e: SQLException) {
             echec(enAttente)
@@ -358,6 +502,10 @@ class OrdonnancesViewModel(
         _devenir.value = null
         _erreur.value = null
         _ordonnances.value = enAttente.geste.ordonnances
+        if (annulable != null) {
+            _gestes.update { gestes -> gestes.filter { it.ordonnance != annulable.ordonnance } + annulable }
+            montrerBandeau(BandeauGeste(annulable.ordonnance, if (annulable.type == TypeGeste.DEMARRAGE) "Ordonnance commencée" else "Ordonnance archivée"))
+        }
         val commencee = enAttente.geste.effets.firstNotNullOfOrNull { e ->
             when (e) {
                 is Effet.OrdonnanceDemarree -> e.ordonnance
@@ -386,7 +534,13 @@ class OrdonnancesViewModel(
             return
         }
         val resultat = saisie.valider(ordonnances, aujourdhui(), identifiants, demarrage)
-        appliquer(ordonnances, resultat, "Commencer", "L'ordonnance n'a pas pu être enregistrée. Réessaie.") {
+        // un renouvellement qui commence dès maintenant archive l'ordonnance remplacée : il s'annule comme « Commencer »
+        val commencee = resultat.effets.filterIsInstance<Effet.OrdonnanceCreee>().firstOrNull()?.ordonnance
+            ?.takeIf { it.statut == StatutOrdonnance.ACTIVE && it.remplace != null }
+        appliquer(
+            ordonnances, resultat, "Commencer", "L'ordonnance n'a pas pu être enregistrée. Réessaie.",
+            annulable = commencee?.let { TypeGeste.DEMARRAGE to it.id },
+        ) {
             _saisie.value = null
             resultat.effets.filterIsInstance<Effet.OrdonnanceCreee>().firstOrNull()?.let { onEnregistree(it.ordonnance.id) }
         }
@@ -416,3 +570,6 @@ class OrdonnancesViewModel(
         ) { _modification.value = null }
     }
 }
+
+/** Le temps du bandeau « Annuler » qui suit un geste, comme dans le Stock. */
+private const val DUREE_BANDEAU_MS = 5_000L

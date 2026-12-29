@@ -5,7 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import app.mediplanner.ui.composants.Confirmation
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import app.mediplanner.core.ProduitReconnu
@@ -17,7 +21,9 @@ import app.mediplanner.core.BrouillonOrdonnance
 import app.mediplanner.core.Demarrage
 import app.mediplanner.core.EntreeMedicament
 import app.mediplanner.core.DenominationCommune
+import app.mediplanner.core.GesteOrdonnance
 import app.mediplanner.core.GroupeGenerique
+import app.mediplanner.core.TypeGeste
 import app.mediplanner.core.Identifiants
 import app.mediplanner.core.LigneId
 import app.mediplanner.core.Moment
@@ -31,6 +37,7 @@ import app.mediplanner.ui.theme.Couleurs
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,9 +68,9 @@ class OrdonnancesCaptureTest {
     }
 
     @Composable
-    private fun Posologie(ligne: BrouillonLigne, entree: EntreeMedicament? = null, feuille: FeuillePosologie? = null) =
+    private fun Posologie(ligne: BrouillonLigne, entree: EntreeMedicament? = null, feuille: FeuillePosologie? = null, uniteAChoisir: Boolean = false) =
         PosologieEcran(
-            posologieEtat(ligne, entree),
+            posologieEtat(ligne, entree, uniteAChoisir = uniteAChoisir),
             { m -> if (m == null) choixFinParPrise(ligne) else choixFin(ligne, m) },
             {}, {}, {}, {}, { _, _ -> },
             ActionsRythme({}, {}, {}, {}, {}, {}, {}, {}, {}),
@@ -86,8 +93,12 @@ class OrdonnancesCaptureTest {
         Posologie(
             BrouillonLigne.libre("Méthotrexate 2,5 mg").plus(Moment.MATIN).avecRythme(ChoixRythme.CERTAINS_JOURS)
                 .basculerJour(DayOfWeek.MONDAY).basculerJour(DayOfWeek.THURSDAY),
-            feuille = FeuillePosologie.Rythme,
         )
+    }
+
+    @Test
+    fun posologieUniteAChoisir() = capture("ordonnance-44-posologie-unite-a-choisir") {
+        Posologie(BrouillonLigne.libre("Préparation magistrale").plus(Moment.SOIR), uniteAChoisir = true)
     }
 
     @Test
@@ -210,13 +221,65 @@ class OrdonnancesCaptureTest {
 
     @Test
     fun enTeteUniteDuree() = capture("ordonnance-15-unite-duree") {
-        SaisieEnTeteEcran(saisieEtat(brouillon), brouillon.date, {}, {}, {}, {}, {}, {}, {}, {}, feuilleUniteInitiale = true)
+        SaisieEnTeteEcran(saisieEtat(brouillon), brouillon.date, {}, {}, {}, {}, {}, {}, {}, {})
     }
 
     @Test
-    fun ficheConfirmationArchivage() {
-        val o = Ordonnances(emptyList()).creer(ponctuelle, ids()).ordonnances.liste.single()
-        capture("ordonnance-13-archiver") { FicheOrdonnanceEcran(ficheOrdonnance(o, aujourdhui), null, {}, {}, {}, confirmationInitiale = ConfirmationFiche.ARCHIVER) }
+    fun ficheArchiveeAnnulable() {
+        val ordonnances = Ordonnances(emptyList()).creer(ponctuelle, ids()).ordonnances
+        val o = ordonnances.archiver(ordonnances.liste.single().id, aujourdhui).ordonnances.liste.single()
+        val geste = GesteOrdonnance(TypeGeste.ARCHIVAGE, o.id, LocalDateTime(2026, 12, 13, 14, 30))
+        capture("ordonnance-13-archivee-annulable") {
+            FicheOrdonnanceEcran(ficheOrdonnance(o, aujourdhui, geste = geste, maintenant = LocalDateTime(2026, 12, 13, 18, 0)), null, {}, {}, {})
+        }
+    }
+
+    @Test
+    fun bandeauApresArchivage() {
+        val ordonnances = Ordonnances(emptyList()).creer(ponctuelle, ids()).ordonnances
+        val o = ordonnances.archiver(ordonnances.liste.single().id, aujourdhui).ordonnances.liste.single()
+        val le = LocalDateTime(2026, 12, 13, 14, 30)
+        capture("ordonnance-40-bandeau-annuler") {
+            Box(Modifier.fillMaxSize()) {
+                FicheOrdonnanceEcran(ficheOrdonnance(o, aujourdhui, geste = GesteOrdonnance(TypeGeste.ARCHIVAGE, o.id, le), maintenant = le), null, {}, {}, {})
+                Confirmation("Ordonnance archivée", {}, Modifier.align(Alignment.BottomCenter).padding(12.dp))
+            }
+        }
+    }
+
+    /** La ponctuelle de 7 jours du 13 décembre, archivée le 20 au matin à la fin de sa durée. */
+    private fun finDeDuree(): app.mediplanner.core.Ordonnance {
+        val ordonnances = Ordonnances(emptyList()).creer(ponctuelle, ids()).ordonnances
+        return ordonnances.archiverEnFinDeDuree(LocalDateTime(2026, 12, 20, 8, 0)).ordonnances.liste.single()
+    }
+
+    private fun prolongerFiche(o: app.mediplanner.core.Ordonnance): ProlongerFiche {
+        val jour = LocalDate(2026, 12, 20)
+        return ProlongerFiche(dureeProposee(o, jour), { prolongerEtat(o, it, jour) }, {})
+    }
+
+    @Test
+    fun ficheFinDeDuree() {
+        val o = finDeDuree()
+        val geste = GesteOrdonnance(TypeGeste.FIN_DE_DUREE, o.id, LocalDateTime(2026, 12, 20, 8, 0))
+        capture("ordonnance-41-fin-de-duree-prolonger") {
+            FicheOrdonnanceEcran(
+                ficheOrdonnance(o, LocalDate(2026, 12, 20), geste = geste, maintenant = LocalDateTime(2026, 12, 20, 9, 0)),
+                null, {}, {}, {}, prolonger = prolongerFiche(o),
+            )
+        }
+    }
+
+    @Test
+    fun feuilleProlonger() {
+        val o = finDeDuree()
+        val geste = GesteOrdonnance(TypeGeste.FIN_DE_DUREE, o.id, LocalDateTime(2026, 12, 20, 8, 0))
+        capture("ordonnance-42-feuille-prolonger") {
+            FicheOrdonnanceEcran(
+                ficheOrdonnance(o, LocalDate(2026, 12, 20), geste = geste, maintenant = LocalDateTime(2026, 12, 20, 9, 0)),
+                null, {}, {}, {}, prolonger = prolongerFiche(o), feuilleProlongerInitiale = true,
+            )
+        }
     }
 
     @Test
@@ -280,6 +343,39 @@ class OrdonnancesCaptureTest {
     fun ficheAvecAlerte() {
         val martin = troisOrdonnances().ordonnance(OrdonnanceId("o1"))!!
         capture("ordonnance-17-fiche-alerte") { FicheOrdonnanceEcran(ficheOrdonnance(martin, premierDecembre), null, {}, {}, {}) }
+    }
+
+    /** Dr Martin du 13 décembre 2026, valable 12 mois, et son renouvellement ouvert depuis la fiche le 1er décembre 2027. */
+    private fun renouvellementDepuisFiche(): Pair<Ordonnances, SaisieOrdonnance> {
+        val o = Ordonnances(emptyList()).creer(brouillon, ids()).ordonnances
+        return o to SaisieOrdonnance.renouveler(o.liste.single(), premierDecembre, o)
+    }
+
+    @Test
+    fun ficheSansAlerte() {
+        val o = Ordonnances(emptyList()).creer(brouillon, ids()).ordonnances
+        capture("ordonnance-36-fiche-renouveler-sans-alerte") { FicheOrdonnanceEcran(ficheOrdonnance(o.liste.single(), aujourdhui), null, {}, {}, {}) }
+    }
+
+    @Test
+    fun ficheDejaRenouvelee() {
+        val (o, s) = renouvellementDepuisFiche()
+        val apres = s.avecDate(LocalDate(2027, 11, 30)).valider(o, premierDecembre, ids(), Demarrage.PLUS_TARD).ordonnances
+        capture("ordonnance-37-fiche-deja-renouvelee") {
+            FicheOrdonnanceEcran(ficheOrdonnance(apres.liste.first(), premierDecembre, existantes = apres), null, {}, {}, {})
+        }
+    }
+
+    @Test
+    fun renouvelerDateASaisir() = capture("ordonnance-38-renouveler-date-a-saisir") {
+        val (_, s) = renouvellementDepuisFiche()
+        SaisieEnTeteEcran(saisieEtat(s), s.brouillon.date, {}, {}, {}, {}, {}, {}, {}, {})
+    }
+
+    @Test
+    fun renouvelerDateSaisie() = capture("ordonnance-39-renouveler-date-saisie") {
+        val s = renouvellementDepuisFiche().second.avecDate(LocalDate(2027, 11, 30))
+        SaisieEnTeteEcran(saisieEtat(s), s.brouillon.date, {}, {}, {}, {}, {}, {}, {}, {})
     }
 
     /** Levothyrox inchangée, Ramipril modifiée, Bisoprolol retirée, Kardégic nouvelle, et un prescripteur corrigé. */
@@ -366,12 +462,26 @@ class OrdonnancesCaptureTest {
     }
 
     @Test
-    fun commencerEnAttente() = capture("ordonnance-27-commencer") {
-        val ordonnances = avecEnAttente()
+    fun commenceeAnnulable() = capture("ordonnance-27-commencee-annulable") {
+        val enAttente = avecEnAttente()
+        val nouvelle = enAttente.liste.last().id
+        val ordonnances = enAttente.demarrer(nouvelle, LocalDate(2026, 12, 14)).ordonnances
+        val geste = GesteOrdonnance(TypeGeste.DEMARRAGE, nouvelle, LocalDateTime(2026, 12, 14, 10, 5))
         FicheOrdonnanceEcran(
-            ficheOrdonnance(ordonnances.liste.last(), LocalDate(2026, 12, 14), existantes = ordonnances),
+            ficheOrdonnance(ordonnances.ordonnance(nouvelle)!!, LocalDate(2026, 12, 14), existantes = ordonnances, geste = geste, maintenant = LocalDateTime(2026, 12, 14, 11, 0)),
             null, {}, {}, {},
-            confirmationInitiale = ConfirmationFiche.COMMENCER,
+        )
+    }
+
+    @Test
+    fun commenceeFigee() = capture("ordonnance-43-commencee-figee") {
+        val enAttente = avecEnAttente()
+        val nouvelle = enAttente.liste.last().id
+        val ordonnances = enAttente.demarrer(nouvelle, LocalDate(2026, 12, 14)).ordonnances
+        val geste = GesteOrdonnance(TypeGeste.DEMARRAGE, nouvelle, LocalDateTime(2026, 12, 14, 10, 5), prisesNotees = true)
+        FicheOrdonnanceEcran(
+            ficheOrdonnance(ordonnances.ordonnance(nouvelle)!!, LocalDate(2026, 12, 14), existantes = ordonnances, geste = geste, maintenant = LocalDateTime(2026, 12, 14, 21, 0)),
+            null, {}, {}, {},
         )
     }
 }

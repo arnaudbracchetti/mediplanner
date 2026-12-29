@@ -51,7 +51,7 @@ class SaisieOrdonnanceTest {
 
     @Test
     fun `au pas de ½, 1 le matin demande deux plus du matin puis Ajouter la ligne`() {
-        val apresRecherche = enTeteRemplie().ouvrirRecherche().taper("Levothyrox 75").utiliserTelQuel()
+        val apresRecherche = enTeteRemplie().ouvrirRecherche().taper("Levothyrox 75").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME)
         val s = apresRecherche.plus(Moment.MATIN).plus(Moment.MATIN).ajouterLigne()
         assertEquals(Etape.EnTete, s.etape)
         assertEquals(Quantite.unites(1), s.brouillon.lignes.single().dose(Moment.MATIN))
@@ -61,12 +61,12 @@ class SaisieOrdonnanceTest {
 
     private val durand = Ordonnances(emptyList()).creer(
         SaisieOrdonnance.nouvelle(aujourdhui).avecPrescripteur("Dr Durand").avecDuree("12")
-            .ouvrirRecherche().taper("Kardégic 75 mg").utiliserTelQuel().plus(Moment.MIDI).ajouterLigne().brouillon,
+            .ouvrirRecherche().taper("Kardégic 75 mg").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME).plus(Moment.MIDI).ajouterLigne().brouillon,
         ids,
     ).ordonnances
 
     private fun kardegicChezMartin() = SaisieOrdonnance.nouvelle(aujourdhui, durand).avecPrescripteur("Dr Martin").avecDuree("12")
-        .ouvrirRecherche().taper("kardégic 75 mg").utiliserTelQuel().plus(Moment.MIDI).ajouterLigne()
+        .ouvrirRecherche().taper("kardégic 75 mg").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME).plus(Moment.MIDI).ajouterLigne()
 
     @Test
     fun `un médicament déjà sur une autre ordonnance active avertit avec son prescripteur, sans ajouter la ligne`() {
@@ -117,7 +117,7 @@ class SaisieOrdonnanceTest {
 
     @Test
     fun `Utiliser le texte tel quel ouvre la posologie d'une ligne libre`() {
-        val s = enTeteRemplie().ouvrirRecherche().taper("Préparation magistrale ").utiliserTelQuel()
+        val s = enTeteRemplie().ouvrirRecherche().taper("Préparation magistrale ").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME)
         val etape = assertIs<Etape.Posologie>(s.etape)
         assertEquals("Préparation magistrale", etape.ligne.libelle)
         assertNull(etape.ligne.rattachement)
@@ -125,7 +125,7 @@ class SaisieOrdonnanceTest {
 
     @Test
     fun `revenir en arrière remonte les étapes, puis quitte la saisie depuis l'en-tête`() {
-        val posologie = enTeteRemplie().ouvrirRecherche().taper("Ramipril").utiliserTelQuel()
+        val posologie = enTeteRemplie().ouvrirRecherche().taper("Ramipril").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME)
         val recherche = posologie.retour()!!
         assertEquals(Etape.Recherche("Ramipril"), recherche.etape)
         val enTete = recherche.retour()!!
@@ -135,7 +135,7 @@ class SaisieOrdonnanceTest {
 
     @Test
     fun `seule la validation produit des effets à enregistrer`() {
-        val s = enTeteRemplie().ouvrirRecherche().taper("Levothyrox 75").utiliserTelQuel().plus(Moment.MATIN).ajouterLigne()
+        val s = enTeteRemplie().ouvrirRecherche().taper("Levothyrox 75").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME).plus(Moment.MATIN).ajouterLigne()
         val resultat = s.valider(Ordonnances(emptyList()), aujourdhui, ids)
         val creee = resultat.ordonnances.liste.single()
         assertEquals(listOf(Effet.OrdonnanceCreee(creee), Effet.PrisesARecalculer), resultat.effets)
@@ -164,7 +164,7 @@ class SaisieOrdonnanceTest {
 
     @Test
     fun `unité et choix fin passent de l'écran de posologie à la ligne ajoutée`() {
-        val s = enTeteRemplie().ouvrirRecherche().taper("Kardégic 75 mg").utiliserTelQuel()
+        val s = enTeteRemplie().ouvrirRecherche().taper("Kardégic 75 mg").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME)
             .avecUnite(UniteLigne.SACHET)
             .choisir(Moment.MIDI, Quantite.unites(2))
             .ajouterLigne()
@@ -206,7 +206,7 @@ class SaisieOrdonnanceTest {
         val s = scan().produitLu(null)
         val recherche = assertIs<Etape.Recherche>(s.etape)
         assertEquals("rami", recherche.texte)
-        assertEquals("Boîte non reconnue", recherche.message)
+        assertEquals(BOITE_NON_RECONNUE, recherche.message)
         assertEquals(Etape.Scan("rami"), s.ouvrirScan().etape)
         assertNull((s.taper("ramip").etape as Etape.Recherche).message)
     }
@@ -306,7 +306,7 @@ class SaisieOrdonnanceTest {
 
     @Test
     fun `les jours cochés passent de l'écran de posologie à la ligne enregistrée`() {
-        val posologie = enTeteRemplie().ouvrirRecherche().taper("Méthotrexate 2,5 mg").utiliserTelQuel()
+        val posologie = enTeteRemplie().ouvrirRecherche().taper("Méthotrexate 2,5 mg").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME)
             .plus(Moment.MATIN)
             .avecRythme(ChoixRythme.CERTAINS_JOURS)
         assertEquals(posologie, posologie.ajouterLigne())
@@ -317,7 +317,7 @@ class SaisieOrdonnanceTest {
 
     @Test
     fun `en si besoin, le compteur par prise et le délai donnent ceux de la ligne enregistrée`() {
-        val posologie = enTeteRemplie().ouvrirRecherche().taper("Doliprane 1000 mg").utiliserTelQuel().avecRythme(ChoixRythme.SI_BESOIN)
+        val posologie = enTeteRemplie().ouvrirRecherche().taper("Doliprane 1000 mg").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME).avecRythme(ChoixRythme.SI_BESOIN)
         val s = posologie.plusParPrise().plusParPrise().plusParPrise().moinsParPrise().ajouterLigne()
         val ligne = s.valider(Ordonnances(emptyList()), aujourdhui, ids).ordonnances.liste.single().lignes.single()
         assertEquals(Rythme.SiBesoin(Quantite.unites(1)), ligne.rythme)

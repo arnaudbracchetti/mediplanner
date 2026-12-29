@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -81,7 +82,7 @@ private class AllureEtiquette(val texte: String, val fond: Color?, val styleSerr
  * [titre] en gras, [texte] dessous. Sans fusion d'accessibilité : dans une carte cliquable, la carte lit tout.
  */
 @Composable
-fun AutocollantOrdonnance(titre: String, texte: String, modifier: Modifier = Modifier, graine: Int = 0) {
+fun AutocollantOrdonnance(titre: String, texte: String, modifier: Modifier = Modifier, graine: Int = 0, fleche: Boolean = false) {
     Row(
         modifier
             .encre(Couleurs.Rose, Coins.Carte, Ombre.Moyenne, graine = graine)
@@ -90,10 +91,12 @@ fun AutocollantOrdonnance(titre: String, texte: String, modifier: Modifier = Mod
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Image(painterResource(R.drawable.ic_doc), null, Modifier.size(24.dp))
-        Column {
+        Column(Modifier.weight(1f, fill = fleche)) {
             Texte(titre, Typo.small.copy(fontWeight = FontWeight(750)))
             Texte(texte, Typo.small)
         }
+        // [fleche] : l'autocollant se touche et mène quelque part
+        if (fleche) Image(painterResource(R.drawable.ic_chev), null, Modifier.size(20.dp).rotate(-90f))
     }
 }
 

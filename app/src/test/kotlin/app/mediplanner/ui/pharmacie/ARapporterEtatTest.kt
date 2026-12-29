@@ -100,7 +100,7 @@ class ARapporterEtatTest {
                             B_KARDEGIC.id, "Kardégic 75 mg", "entamée, il en reste 12 sachets", null, cochee = false, remettre = null,
                         ),
                         BoiteARapporter(
-                            B_RAMIPRIL.id, "Ramipril Arrow 5 mg", "fermée", "périme le 30 avr. 2028", cochee = false,
+                            B_RAMIPRIL.id, "Ramipril Arrow 5 mg", "fermée", "périme le 30 avr. 2028", cochee = false,
                             remettre = RemiseTraitement(RAMIPRIL_ROUX.id, "Aussi prescrite par le Dr Roux : la remettre dans le traitement"),
                         ),
                     ),

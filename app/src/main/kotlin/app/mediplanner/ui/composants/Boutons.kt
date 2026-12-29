@@ -213,7 +213,7 @@ fun BarreRetourModifiable(
                 maxLines = 2,
                 cursorBrush = SolidColor(Couleurs.Encre),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Libellé de la ligne" },
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Nom du médicament" },
             )
             if (sousTitre != null) Texte(sousTitre, Typo.handSm)
         }

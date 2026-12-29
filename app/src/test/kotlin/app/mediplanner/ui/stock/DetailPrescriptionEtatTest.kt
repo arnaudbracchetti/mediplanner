@@ -142,7 +142,7 @@ class DetailPrescriptionEtatTest {
     fun `chaque boîte donne son statut, ses unités restantes sur ses unités initiales, sa date d'entrée et sa péremption connue`() {
         val (entamee, fermee) = detail().produits.first().boites
 
-        assertEquals(CarteBoite(BoiteId("b2"), "entamée", "12½ sur 30 comprimés", "entrée le 2 déc. · périme le 30 avr. 2028"), entamee)
+        assertEquals(CarteBoite(BoiteId("b2"), "entamée", "12½ sur 30 comprimés", "entrée le 2 déc. · périme le 30 avr. 2028"), entamee)
         assertEquals(CarteBoite(BoiteId("b4"), "fermée", "30 comprimés", "entrée le 12 déc."), fermee)
     }
 

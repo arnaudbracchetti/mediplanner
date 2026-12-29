@@ -66,14 +66,14 @@ class ModificationOrdonnanceTest {
 
     @Test
     fun `une ligne ajoutée passe par la recherche, puis est nouvelle`() {
-        val s = ouverte.ouvrirRecherche().taper("Kardégic 75 mg").utiliserTelQuel().plus(Moment.MIDI).ajouterLigne()
+        val s = ouverte.ouvrirRecherche().taper("Kardégic 75 mg").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME).plus(Moment.MIDI).ajouterLigne()
         assertEquals(Etape.EnTete, s.etape)
         assertEquals(Mention.Nouvelle, s.brouillon.revue.lignes[2].mention)
     }
 
     @Test
     fun `une ligne ajoutée qui correspond à une ligne retirée propose Remettre la ligne`() {
-        val posologie = ouverte.retirerLigne(1).ouvrirRecherche().taper("Ramipril 5 mg").utiliserTelQuel().plus(Moment.SOIR).ajouterLigne()
+        val posologie = ouverte.retirerLigne(1).ouvrirRecherche().taper("Ramipril 5 mg").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME).plus(Moment.SOIR).ajouterLigne()
         assertEquals(1, assertIs<Etape.Posologie>(posologie.etape).proposition)
 
         val remise = posologie.remettreLaLigne()
@@ -97,7 +97,7 @@ class ModificationOrdonnanceTest {
 
     @Test
     fun `une ligne ajoutée déjà sur une autre ordonnance active avertit, et L'ajouter quand même la rend nouvelle`() {
-        val posologie = ModificationOrdonnance.de(martin, avecDurand).ouvrirRecherche().taper("Kardégic 75 mg").utiliserTelQuel().plus(Moment.MIDI).ajouterLigne()
+        val posologie = ModificationOrdonnance.de(martin, avecDurand).ouvrirRecherche().taper("Kardégic 75 mg").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME).plus(Moment.MIDI).ajouterLigne()
         assertEquals("Dr Durand", assertIs<Etape.Posologie>(posologie.etape).doublon?.prescripteur)
         assertEquals(2, posologie.brouillon.revue.lignes.size)
 
@@ -108,7 +108,7 @@ class ModificationOrdonnanceTest {
     @Test
     fun `l'ordonnance qu'on modifie ne déclenche pas l'avertissement, ni une ligne qu'on modifie`() {
         val ouverte = ModificationOrdonnance.de(martin, avecDurand)
-        val ajout = ouverte.ouvrirRecherche().taper("Levothyrox 75").utiliserTelQuel().plus(Moment.SOIR).ajouterLigne()
+        val ajout = ouverte.ouvrirRecherche().taper("Levothyrox 75").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME).plus(Moment.SOIR).ajouterLigne()
         assertEquals(Mention.Nouvelle, ajout.brouillon.revue.lignes[2].mention)
         val modifiee = ouverte.modifierLigne(0).avecLibelle("Kardégic 75 mg").ajouterLigne()
         assertEquals(Etape.EnTete, modifiee.etape)
@@ -124,7 +124,7 @@ class ModificationOrdonnanceTest {
             ).ordonnances.liste,
         )
         val posologie = ModificationOrdonnance.de(martin, durandAvecRamipril).retirerLigne(1)
-            .ouvrirRecherche().taper("Ramipril 5 mg").utiliserTelQuel().plus(Moment.SOIR).ajouterLigne()
+            .ouvrirRecherche().taper("Ramipril 5 mg").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME).plus(Moment.SOIR).ajouterLigne()
         val etape = assertIs<Etape.Posologie>(posologie.ajouterNouvelleLigne().etape)
         assertNull(etape.proposition)
         assertEquals("Dr Durand", etape.doublon?.prescripteur)

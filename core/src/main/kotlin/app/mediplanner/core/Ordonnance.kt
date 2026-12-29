@@ -2,6 +2,8 @@ package app.mediplanner.core
 
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.plus
 
 @JvmInline
@@ -79,6 +81,18 @@ sealed interface Effet {
 
     /** L'ordonnance passe au statut archivée, à la date [archiveeLe] ; ses lignes sortent du traitement. */
     data class OrdonnanceArchivee(val ordonnance: OrdonnanceId, val archiveeLe: LocalDate) : Effet
+
+    /** L'ordonnance archivée redevient active, sans date d'archivage : un archivage annulé (ADR 0019). */
+    data class OrdonnanceReactivee(val ordonnance: OrdonnanceId) : Effet
+
+    /** L'ordonnance active repasse en attente : un démarrage annulé (ADR 0019). */
+    data class OrdonnanceRemiseEnAttente(val ordonnance: OrdonnanceId) : Effet
+
+    /** Le dernier geste annulable sur son ordonnance est gardé, à la place du précédent (ADR 0019). */
+    data class GesteEnregistre(val geste: GesteOrdonnance) : Effet
+
+    /** Le geste annulable sur l'ordonnance est oublié : il vient d'être défait. */
+    data class GesteOublie(val ordonnance: OrdonnanceId) : Effet
 
     /** Les équivalences de la ligne [de] sont recopiées sur sa ligne reprise [vers], avec leur ratio : son stock la suit. */
     data class EquivalencesRecopiees(val de: LigneId, val vers: LigneId) : Effet
@@ -324,7 +338,7 @@ data class Ordonnances(val liste: List<Ordonnance>) {
      * de la ligne qu'elle reprend, même retirée entre-temps. L'historique des prises reste sur les lignes de l'ordonnance archivée.
      * Une ordonnance passée à ponctuelle ne remplace rien : elle gardait son lien au cas où elle repasserait à renouveler,
      * il est cassé au démarrage (ordonnance et lignes reprises), et l'ancienne ordonnance reste active avec son stock.
-     * Pas d'annulation.
+     * Il s'annule pendant 24 h (voir [annuler]).
      */
     fun demarrer(id: OrdonnanceId, aujourdhui: LocalDate): Resultat {
         val o = checkNotNull(ordonnance(id)) { "Ordonnance inconnue : ${id.valeur}" }
@@ -355,7 +369,7 @@ data class Ordonnances(val liste: List<Ordonnance>) {
         return Resultat(Ordonnances(liste.filter { it.id != id }), listOf(Effet.OrdonnanceSupprimee(id)))
     }
 
-    /** « Archiver » sur la fiche d'une ordonnance active, après confirmation. Pas de réactivation. */
+    /** « Archiver » sur la fiche d'une ordonnance active, sans confirmation : il s'annule pendant 24 h (voir [annuler]). */
     fun archiver(id: OrdonnanceId, aujourdhui: LocalDate): Resultat {
         check(ordonnance(id)?.statut == StatutOrdonnance.ACTIVE) { "Seule une ordonnance active s'archive depuis sa fiche" }
         return archivage(id, aujourdhui)
@@ -373,12 +387,17 @@ data class Ordonnances(val liste: List<Ordonnance>) {
         )
     }
 
+    /** Comme [archiverEnFinDeDuree], le geste daté du début du jour. */
+    fun archiverEnFinDeDuree(aujourdhui: LocalDate): Resultat = archiverEnFinDeDuree(LocalDateTime(aujourdhui, LocalTime(0, 0)))
+
     /**
      * Archive chaque ordonnance ponctuelle active dont la durée est écoulée, au lendemain de son dernier jour,
      * même vérifiée plus tard. À appeler aux mêmes occasions que la régénération des prises (ADR 0011).
+     * Chaque archivage est un geste fait [maintenant], que « Prolonger » défait pendant 24 h (ADR 0019).
      * Sans rien à archiver, rend le même état et aucun effet.
      */
-    fun archiverEnFinDeDuree(aujourdhui: LocalDate): Resultat {
+    fun archiverEnFinDeDuree(maintenant: LocalDateTime): Resultat {
+        val aujourdhui = maintenant.date
         val lendemains = liste.mapNotNull { o ->
             val fin = o.finDeTraitement ?: return@mapNotNull null
             val lendemain = fin.plus(DatePeriod(days = 1))
@@ -387,9 +406,73 @@ data class Ordonnances(val liste: List<Ordonnance>) {
         if (lendemains.isEmpty()) return Resultat(this, emptyList())
         return Resultat(
             Ordonnances(liste.map { o -> lendemains[o.id]?.let { o.archivee(it) } ?: o }),
-            lendemains.map { (id, le) -> Effet.OrdonnanceArchivee(id, le) } + Effet.PrisesARecalculer,
+            lendemains.map { (id, le) -> Effet.OrdonnanceArchivee(id, le) } +
+                lendemains.keys.map { Effet.GesteEnregistre(GesteOrdonnance(TypeGeste.FIN_DE_DUREE, it, maintenant)) } +
+                Effet.PrisesARecalculer,
+        )
+    }
+
+    /**
+     * « Annuler » un archivage ou un démarrage dans les 24 h (ADR 0019). Un archivage annulé rend l'ordonnance active.
+     * Un démarrage annulé remet l'ordonnance en attente, et rend active celle qu'il avait archivée. Les boîtes déplacées
+     * reviennent à part, par [Stock.annulerDeplacements] ; les prises à venir sont recalculées.
+     */
+    fun annuler(geste: GesteOrdonnance, maintenant: LocalDateTime): Resultat {
+        check(geste.annulable(maintenant)) { "Ce geste ne s'annule plus" }
+        val o = checkNotNull(ordonnance(geste.ordonnance)) { "Ordonnance inconnue : ${geste.ordonnance.valeur}" }
+        return when (geste.type) {
+            TypeGeste.ARCHIVAGE -> {
+                check(o.statut == StatutOrdonnance.ARCHIVEE) { "L'ordonnance n'est plus archivée" }
+                Resultat(
+                    Ordonnances(liste.map { if (it.id == o.id) it.reactivee() else it }),
+                    listOf(Effet.OrdonnanceReactivee(o.id), Effet.GesteOublie(o.id), Effet.PrisesARecalculer),
+                )
+            }
+            TypeGeste.DEMARRAGE -> {
+                check(o.statut == StatutOrdonnance.ACTIVE) { "L'ordonnance n'est plus active" }
+                val remplacee = geste.remplacee?.let(::ordonnance)?.takeIf { it.statut == StatutOrdonnance.ARCHIVEE }
+                Resultat(
+                    Ordonnances(
+                        liste.map {
+                            when (it.id) {
+                                o.id -> it.copy(statut = StatutOrdonnance.EN_ATTENTE)
+                                remplacee?.id -> it.reactivee()
+                                else -> it
+                            }
+                        },
+                    ),
+                    listOfNotNull(
+                        Effet.OrdonnanceRemiseEnAttente(o.id),
+                        remplacee?.let { Effet.OrdonnanceReactivee(it.id) },
+                        Effet.GesteOublie(o.id),
+                        Effet.PrisesARecalculer,
+                    ),
+                )
+            }
+            TypeGeste.FIN_DE_DUREE -> error("Une fin de durée se défait en prolongeant l'ordonnance")
+        }
+    }
+
+    /**
+     * « Prolonger » une ponctuelle archivée à la fin de sa durée, dans les 24 h (ADR 0019) : avec la [duree] donnée,
+     * qui doit aller au moins jusqu'à aujourd'hui, elle redevient active et les prises à venir sont recalculées.
+     */
+    fun prolonger(geste: GesteOrdonnance, duree: Duree, maintenant: LocalDateTime): Resultat {
+        check(geste.type == TypeGeste.FIN_DE_DUREE && geste.annulable(maintenant)) { "Cette ordonnance ne se prolonge plus" }
+        val o = checkNotNull(ordonnance(geste.ordonnance)) { "Ordonnance inconnue : ${geste.ordonnance.valeur}" }
+        check(o.statut == StatutOrdonnance.ARCHIVEE && o.nature is Nature.Ponctuelle) { "Seule une ponctuelle archivée se prolonge" }
+        check(o.prolongeableAvec(duree, maintenant.date)) { "La durée doit aller au moins jusqu'à aujourd'hui" }
+        val prolongee = o.copy(nature = Nature.Ponctuelle(duree)).reactivee()
+        return Resultat(
+            Ordonnances(liste.map { if (it.id == o.id) prolongee else it }),
+            listOf(Effet.OrdonnanceModifiee(prolongee), Effet.OrdonnanceReactivee(o.id), Effet.GesteOublie(o.id), Effet.PrisesARecalculer),
         )
     }
 }
+
+/** Avec la [duree] donnée, comptée depuis sa date, l'ordonnance va au moins jusqu'à [aujourdhui]. */
+fun Ordonnance.prolongeableAvec(duree: Duree, aujourdhui: LocalDate): Boolean = duree.dernierJour(date) >= aujourdhui
+
+private fun Ordonnance.reactivee() = copy(statut = StatutOrdonnance.ACTIVE, archiveeLe = null)
 
 private fun Ordonnance.archivee(le: LocalDate) = copy(statut = StatutOrdonnance.ARCHIVEE, archiveeLe = le)

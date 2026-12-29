@@ -22,13 +22,17 @@ Ordonnance utilisée une seule fois, sans renouvellement, avec une durée de tra
 **Renouvellement**:
 Remplacement d'une ordonnance à renouveler par une nouvelle, qui reprend ses lignes ; l'ordonnance remplacée est archivée quand la nouvelle démarre.
 
+**Geste annulable**:
+Archivage d'une ordonnance, à la main ou à la fin de sa durée, ou démarrage d'une ordonnance en attente. Il s'applique sans confirmation et se défait pendant 24 heures (ADR 0019). Annuler un archivage rend l'ordonnance active ; annuler un démarrage remet l'ordonnance en attente et rend active celle qu'il avait archivée. Les boîtes que le geste a déplacées reviennent sur leur ligne d'origine. Un démarrage se fige dès qu'une prise est notée sur une de ses lignes. Un archivage à la fin de la durée se défait en prolongeant l'ordonnance.
+_À l'écran_ : « Annuler » dans le bandeau qui suit le geste, puis sur la fiche (« Archivée aujourd'hui à 14h30 ») ; « Prolonger » pour une fin de durée.
+
 **Traitement**:
 Ensemble des lignes non retirées des ordonnances actives.
 
 **Ligne d'ordonnance**:
 Un médicament tel qu'écrit sur l'ordonnance (ex. "Kardégic 75 mg"), avec sa posologie et son rythme. Elle appartient à une seule ordonnance. Son libellé lui appartient, même quand elle est rattachée à la base médicaments. Unité de référence pour le stock et la liste pharmacie.
 _Avoid_: médicament (ambigu entre ligne et produit), traitement (c'est l'ensemble des lignes)
-_À l'écran_ : jamais « ligne » ; on affiche son libellé, et le nom commun est « prescription » (« Cette boîte est pour une autre prescription ? »).
+_À l'écran_ : jamais « ligne » ; on affiche son libellé. Sur les écrans d'ordonnance, le nom commun est « médicament » (« Médicaments », « Ajouter un médicament », « 2 médicaments », « inchangé »). Ailleurs, quand il faut distinguer une boîte de ce qui est prescrit, c'est « prescription » (« Cette boîte est pour une autre prescription ? »).
 
 **Ligne retirée**:
 Ligne qu'on a retirée d'une ordonnance active en cours de route. Elle reste sur l'ordonnance, avec sa date de retrait, pour l'historique des prises, mais ne compte plus dans le traitement.
@@ -42,9 +46,11 @@ _À l'écran_ : jamais « rattacher » ; quand une boîte n'a pas encore de pres
 
 **Ligne libre**:
 Ligne d'ordonnance sans rattachement, parce que le médicament n'a pas été trouvé dans la base ou que l'utilisateur a gardé son texte tel quel.
+_À l'écran_ : « tel que saisi » sous son libellé.
 
 **Unité de ligne**:
 Ce que vaut « 1 » dans la posologie d'une ligne : comprimé, gélule, sachet, ml, goutte, pulvérisation, dose ou application.
+_À l'écran_ : « Unité ».
 
 **Posologie**:
 Dose prise à chaque moment pour une ligne (ex. matin 1, soir 0,5), en unités de ligne.
@@ -62,6 +68,7 @@ Ligne qu'on ajoute alors que le même médicament figure déjà sur une ligne no
 
 **Hors traitement**:
 Situation d'une boîte non vide dont la ligne ne fait plus partie du traitement (ordonnance archivée ou ligne retirée), quelles que soient les équivalences de son produit. Ce n'est pas un statut : la boîte reste fermée ou entamée. Elle ne compte plus dans le stock d'aucune ligne : c'est le stock à rapporter en pharmacie.
+_À l'écran_ : quand on choisit ce que deviennent des boîtes, « À rapporter en pharmacie » et « ne compte plus » ; « hors traitement » reste dans l'onglet Pharmacie.
 
 ## Produits
 

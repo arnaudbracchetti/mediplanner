@@ -14,8 +14,8 @@ import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.UniteSeuil
 import kotlinx.datetime.DayOfWeek
 
-/** Message de la recherche après le scan d'une boîte absente de la base médicaments. */
-const val BOITE_NON_RECONNUE = "Boîte non reconnue"
+/** Message de la recherche après le scan d'une boîte absente de la base médicaments : ce qui s'est passé, puis quoi faire. */
+const val BOITE_NON_RECONNUE = "Boîte non reconnue : elle n'est pas dans la base des médicaments. Tape son nom tel qu'écrit sur l'ordonnance."
 
 /** Écran affiché pendant la saisie ou la modification d'une ordonnance. */
 sealed interface Etape {
@@ -54,6 +54,10 @@ sealed interface Etape {
      * [cible] : la position, dans la revue d'une modification ou d'un renouvellement, de la ligne qu'on modifie ; null pour une ligne qu'on ajoute.
      * [proposition] : la position de la ligne retirée à laquelle correspond la ligne qu'on ajoute, pour proposer de la remettre.
      * [doublon] : la ligne d'une autre ordonnance active qui porte déjà ce médicament, pour avertir avant de l'ajouter.
+     * [doublonCherche] : faux pour un médicament qu'on vient de choisir, tant que son doublon n'a pas été cherché ;
+     * [doublonAuChoix] : l'avertissement s'est ouvert à ce moment-là, avant la posologie ; [doublonAccepte] : celui
+     * pour lequel on a répondu « L'ajouter quand même », qui ne se redemande pas à l'ajout.
+     * [uniteAChoisir] : médicament hors de la base, ou sans forme connue : l'unité n'est pas devinée, elle se choisit.
      */
     data class Posologie(
         val ligne: BrouillonLigne,
@@ -61,7 +65,20 @@ sealed interface Etape {
         val cible: Int? = null,
         val proposition: Int? = null,
         val doublon: Doublon? = null,
-    ) : Etape
+        val doublonCherche: Boolean = true,
+        val doublonAuChoix: Boolean = false,
+        val doublonAccepte: Doublon? = null,
+        val uniteAChoisir: Boolean = false,
+    ) : Etape {
+        /** La ligne peut s'ajouter : une dose, ses jours, et son unité choisie. */
+        val complete: Boolean get() = ligne.peutAjouter && !uniteAChoisir
+
+        companion object {
+            /** Un médicament qu'on vient de choisir : son doublon reste à chercher, et son unité à choisir si la base ne la donne pas. */
+            fun nouvelle(ligne: BrouillonLigne, entree: EntreeMedicament?) =
+                Posologie(ligne, entree, doublonCherche = false, uniteAChoisir = entree?.unite == null)
+        }
+    }
 
     /** Les seuls changements d'une modification, avant de la valider. */
     data object Recapitulatif : Etape
@@ -91,6 +108,22 @@ interface ParcoursLigne<P : ParcoursLigne<P>> {
     /** « L'ajouter quand même » après l'avertissement de doublon : une ligne indépendante de celle de l'autre ordonnance. */
     fun ajouterQuandMeme(): P
 
+    /**
+     * « L'ajouter quand même » : ouvert au choix du médicament, l'avertissement se ferme sur la posologie à remplir, et ce
+     * doublon ne se redemandera pas ; ouvert à l'ajout, la ligne s'ajoute.
+     */
+    fun accepterDoublon(): P = (etape as? Etape.Posologie)?.let { e ->
+        if (e.doublonAuChoix) avecEtape(e.copy(doublon = null, doublonAuChoix = false, doublonAccepte = e.doublon)) else ajouterQuandMeme()
+    } ?: moi
+
+    /**
+     * Le doublon du médicament qu'on vient de choisir, cherché par l'appelant hors du thread principal : l'avertissement
+     * s'ouvre tout de suite, avant de remplir la posologie.
+     */
+    fun doublonAuChoix(doublon: Doublon?): P = (etape as? Etape.Posologie)?.takeIf { !it.doublonCherche }?.let {
+        avecEtape(it.copy(doublonCherche = true, doublon = doublon, doublonAuChoix = doublon != null))
+    } ?: moi
+
     /** « C'est le même, ne pas l'ajouter », le choix par défaut de l'avertissement de doublon : la ligne saisie est oubliée. */
     fun nePasAjouter(): P = (etape as? Etape.Posologie)?.takeIf { it.doublon != null }?.let { avecEtape(Etape.EnTete) } ?: moi
 
@@ -119,7 +152,7 @@ interface ParcoursLigne<P : ParcoursLigne<P>> {
         avecEtape(
             when {
                 reconnu == null -> Etape.Recherche(it.texteRecherche, message = BOITE_NON_RECONNUE)
-                reconnu.groupe == null && reconnu.denomination == null -> Etape.Posologie(BrouillonLigne.depuisProduit(reconnu), reconnu.specialite)
+                reconnu.groupe == null && reconnu.denomination == null -> Etape.Posologie.nouvelle(BrouillonLigne.depuisProduit(reconnu), reconnu.specialite)
                 else -> Etape.Substituables(reconnu, it.texteRecherche)
             },
         )
@@ -131,7 +164,7 @@ interface ParcoursLigne<P : ParcoursLigne<P>> {
 
     /** La ligne prend le libellé court et l'unité de l'entrée sélectionnée et s'y rattache ; sans sélection visible, rien ne change. */
     fun choisirSubstituable(): P = (etape as? Etape.Substituables)?.let { e ->
-        e.selection?.let { avecEtape(Etape.Posologie(BrouillonLigne.depuisProduit(e.reconnu, it), it)) }
+        e.selection?.let { avecEtape(Etape.Posologie.nouvelle(BrouillonLigne.depuisProduit(e.reconnu, it), it)) }
     } ?: moi
 
     /** Résultats de la base pour [texte] ; ignorés si l'utilisateur a tapé autre chose entre-temps. */
@@ -140,14 +173,16 @@ interface ParcoursLigne<P : ParcoursLigne<P>> {
 
     /** Le résultat choisi préremplit la ligne : libellé court, unité, rattachement. */
     fun choisir(entree: EntreeMedicament): P =
-        (etape as? Etape.Recherche)?.let { avecEtape(Etape.Posologie(BrouillonLigne.depuis(entree), entree)) } ?: moi
+        (etape as? Etape.Recherche)?.let { avecEtape(Etape.Posologie.nouvelle(BrouillonLigne.depuis(entree), entree)) } ?: moi
 
     /** Le texte tapé devient le libellé d'une ligne libre. */
     fun utiliserTelQuel(): P = (etape as? Etape.Recherche)
-        ?.takeIf { it.texte.isNotBlank() }?.let { avecEtape(Etape.Posologie(BrouillonLigne.libre(it.texte))) } ?: moi
+        ?.takeIf { it.texte.isNotBlank() }?.let { avecEtape(Etape.Posologie.nouvelle(BrouillonLigne.libre(it.texte), null)) } ?: moi
 
     fun avecLibelle(texte: String): P = surLigne { it.avecLibelle(texte) }
-    fun avecUnite(unite: UniteLigne): P = surLigne { it.avecUnite(unite) }
+    /** L'unité choisie, qui n'est alors plus à choisir. */
+    fun avecUnite(unite: UniteLigne): P =
+        (etape as? Etape.Posologie)?.let { avecEtape(it.copy(ligne = it.ligne.avecUnite(unite), uniteAChoisir = false)) } ?: moi
     fun plus(moment: Moment): P = surLigne { it.plus(moment) }
     fun moins(moment: Moment): P = surLigne { it.moins(moment) }
     fun choisir(moment: Moment, valeur: Quantite): P = surLigne { it.choisir(moment, valeur) }

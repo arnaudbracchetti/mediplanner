@@ -19,8 +19,11 @@ private val JOURS_LONGS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendred
 /** "lundi" */
 internal fun jourDeLaSemaine(d: LocalDate) = JOURS_LONGS[d.dayOfWeek.ordinal]
 
-/** "12 déc. 2026" */
-internal fun dateAvecAnnee(d: LocalDate) = "${jour(d)} ${MOIS[d.month.ordinal]} ${d.year}"
+/** Espace insécable : une date ne se coupe pas en fin de ligne (« 13 / sept. 2026 »). */
+internal const val INSECABLE = "\u00A0"
+
+/** "12 déc. 2026", sans coupure possible. */
+internal fun dateAvecAnnee(d: LocalDate) = "${jour(d)}$INSECABLE${MOIS[d.month.ordinal]}$INSECABLE${d.year}"
 
 /** "12 déc." */
 internal fun jourEtMois(d: LocalDate) = "${jour(d)} ${MOIS[d.month.ordinal]}"

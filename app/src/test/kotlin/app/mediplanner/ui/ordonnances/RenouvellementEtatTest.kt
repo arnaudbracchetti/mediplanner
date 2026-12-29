@@ -36,7 +36,7 @@ class RenouvellementEtatTest {
     @Test
     fun `la question nomme chaque ordonnance par son prescripteur, sa date et ses lignes`() {
         val e = saisieEtat(saisie)
-        assertEquals(listOf(OptionRemplacement(martin.id, "Dr Martin", "du 13 sept. 2026 · 2 lignes")), e.question)
+        assertEquals(listOf(OptionRemplacement(martin.id, "Dr Martin", "du 13 sept. 2026 · 2 médicaments")), e.question)
         assertFalse(e.peutValider)
         assertEquals("Dis quelle ordonnance elle remplace.", e.aide)
         assertNull(saisieEtat(saisie.aucuneRemplacee()).question)
@@ -46,8 +46,8 @@ class RenouvellementEtatTest {
     fun `après le choix, les lignes reprises s'affichent avec leur mention et le bouton ouvre le récapitulatif`() {
         val e = saisieEtat(saisie.choisirRemplacee(martin.id).retirerLigne(1))
         assertNull(e.question)
-        assertEquals("Remplace l'ordonnance du Dr Martin du 13 sept. 2026", e.remplace)
-        assertEquals(listOf("inchangée" to false, "retirée" to true), e.reprises!!.map { it.mention to it.barree })
+        assertEquals("Remplace l'ordonnance du Dr Martin du 13 sept. 2026", e.remplace)
+        assertEquals(listOf("inchangé" to false, "retiré" to true), e.reprises!!.map { it.mention to it.barree })
         assertEquals("Voir le récapitulatif", e.bouton)
         assertTrue(e.peutValider)
     }
@@ -56,8 +56,8 @@ class RenouvellementEtatTest {
     fun `le récapitulatif liste les changements, puis l'ordonnance qui sera archivée, et pose la question du démarrage`() {
         val r = saisie.choisirRemplacee(martin.id).modifierLigne(0).plus(Moment.MATIN).ajouterLigne().renouvellement!!
         val e = recapitulatifEtat(r)
-        assertEquals(listOf(LigneEtat("Levothyrox 75", "modifiée : matin ½ → 1")), e.lignes)
-        assertEquals("L'ordonnance du Dr Martin du 13 sept. 2026 sera archivée quand la nouvelle commencera.", e.avertissement)
+        assertEquals(listOf(LigneEtat("Levothyrox 75", "modifié : matin ½ → 1")), e.lignes)
+        assertEquals("L'ordonnance du Dr Martin du 13 sept. 2026 sera archivée quand la nouvelle commencera.", e.avertissement)
         assertEquals("Valider l'ordonnance", e.bouton)
         assertTrue(e.demarrage)
         assertNull(e.sansChangement)
@@ -67,6 +67,6 @@ class RenouvellementEtatTest {
     fun `sans changement, le récapitulatif dit que toutes les lignes sont reprises telles quelles`() {
         val e = recapitulatifEtat(saisie.choisirRemplacee(martin.id).renouvellement!!)
         assertEquals(emptyList(), e.lignes)
-        assertEquals("Toutes les lignes sont reprises telles quelles.", e.sansChangement)
+        assertEquals("Tous les médicaments sont repris tels quels.", e.sansChangement)
     }
 }

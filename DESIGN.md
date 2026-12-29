@@ -293,7 +293,7 @@ Dix tailles, toujours les mêmes, de 12 à 40 sp (l'heure de l'alarme plein écr
 
 **The Nom D'Ordonnance Rule.** Le nom affiché est celui de la ligne d'ordonnance ("Atorvastatine 20 mg"), jamais celui de la boîte. Seule exception : dans la dose d'une tuile, le produit d'un autre dosage ("½ comprimé de Ramipril 10 mg"), sous le nom de la prescription.
 
-**The Prescription Rule.** Le mot "ligne" n'apparaît jamais à l'écran : c'est un mot de la spec et du code. On nomme le médicament prescrit ("Ramipril 5 mg"), avec le médecin quand il faut lever un doute ("Ramipril 5 mg (Dr Bernard)"). Quand il faut un nom commun, on dit "prescription" ("Pour quelle prescription est cette boîte ?").
+**The Prescription Rule.** Le mot "ligne" n'apparaît jamais à l'écran : c'est un mot de la spec et du code. On nomme le médicament prescrit ("Ramipril 5 mg"), avec le médecin quand il faut lever un doute ("Ramipril 5 mg (Dr Bernard)"). Quand il faut un nom commun : "médicament" sur les écrans d'ordonnance ("Médicaments", "Ajouter un médicament", "2 médicaments"), "prescription" quand il faut distinguer une boîte de ce qui est prescrit ("Pour quelle prescription est cette boîte ?").
 
 ## Layout
 
