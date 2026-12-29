@@ -100,7 +100,7 @@ data class SaisieOrdonnance(
      */
     override fun ajouterLigne(doublon: Doublon?): SaisieOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
-        if (!e.ligne.peutAjouter) return this
+        if (!e.complete) return this
         val r = renouvellement
         if (r != null && e.cible != null) return surRenouvellement { it.modifierLigne(e.cible, e.ligne) }.copy(etape = Etape.EnTete)
         val aRemettre = r?.ligneARemettre(e.ligne) ?: return ajouterNouvelleLigne(doublon)
@@ -120,7 +120,8 @@ data class SaisieOrdonnance(
      */
     fun ajouterNouvelleLigne(doublon: Doublon?): SaisieOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
-        if (doublon == null) return ajouterQuandMeme()
+        // un doublon déjà accepté au choix du médicament ne se redemande pas
+        if (doublon == null || doublon == e.doublonAccepte) return ajouterQuandMeme()
         return copy(etape = e.copy(proposition = null, doublon = doublon))
     }
 
@@ -131,7 +132,7 @@ data class SaisieOrdonnance(
 
     override fun ajouterQuandMeme(): SaisieOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
-        if (!e.ligne.peutAjouter) return this
+        if (!e.complete) return this
         return if (renouvellement != null) surRenouvellement { it.ajouterLigne(e.ligne) }.copy(etape = Etape.EnTete)
         else copy(brouillon = brouillon.ajouterLigne(e.ligne), etape = Etape.EnTete)
     }

@@ -139,21 +139,27 @@ fun BoutonValeur(texte: String, choisie: Boolean, onClick: () -> Unit, modifier:
     }
 }
 
-/** Pilule blanche avec chevron, qui ouvre une liste de choix (unité de ligne, contenant). */
+/**
+ * Pilule blanche avec chevron, qui ouvre une liste de choix (unité, contenant).
+ * [aChoisir] : rien n'est encore choisi ; la pilule est un cadre en pointillé et [texte] l'indication, comme une date à saisir.
+ */
 @Composable
-fun PiluleChoix(texte: String, onClickLabel: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun PiluleChoix(texte: String, onClickLabel: String, onClick: () -> Unit, modifier: Modifier = Modifier, aChoisir: Boolean = false) {
     val interactions = remember { MutableInteractionSource() }
     val appuye by interactions.collectIsPressedAsState()
     Row(
         modifier
             .heightIn(min = 48.dp)
-            .encre(Couleurs.Blanc, Coins.Pilule, Ombre.Petite, graine = 5, enfoncement = { if (appuye) 1f else 0f })
+            .then(
+                if (aChoisir) Modifier.padding(vertical = 4.dp).cadrePointille(20.dp)
+                else Modifier.encre(Couleurs.Blanc, Coins.Pilule, Ombre.Petite, graine = 5, enfoncement = { if (appuye) 1f else 0f }),
+            )
             .clickable(interactions, indication = null, role = Role.Button, onClickLabel = onClickLabel, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Texte(texte, Typo.small.copy(fontWeight = FontWeight(650)))
+        Texte(texte, if (aChoisir) Typo.handSm else Typo.small.copy(fontWeight = FontWeight(650)))
         Image(painterResource(R.drawable.ic_chev), null, Modifier.size(16.dp))
     }
 }

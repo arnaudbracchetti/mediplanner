@@ -1,5 +1,6 @@
 package app.mediplanner.ui.ordonnances
 
+import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.ProduitId
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
@@ -109,7 +110,7 @@ class EnAttenteEtatTest {
     @Test
     fun `une ligne ajoutée à l'ordonnance en attente n'est pas un doublon de l'ordonnance qu'elle remplace`() {
         val m = ModificationOrdonnance.de(enAttente, ordonnances)
-            .ouvrirRecherche().taper("Levothyrox 75").utiliserTelQuel().plus(Moment.MATIN).ajouterLigne()
+            .ouvrirRecherche().taper("Levothyrox 75").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME).plus(Moment.MATIN).ajouterLigne()
         assertEquals(Etape.EnTete, m.etape)
         assertEquals(3, m.brouillon.revue.lignes.size)
     }

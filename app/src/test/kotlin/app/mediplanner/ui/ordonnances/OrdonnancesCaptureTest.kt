@@ -68,9 +68,9 @@ class OrdonnancesCaptureTest {
     }
 
     @Composable
-    private fun Posologie(ligne: BrouillonLigne, entree: EntreeMedicament? = null, feuille: FeuillePosologie? = null) =
+    private fun Posologie(ligne: BrouillonLigne, entree: EntreeMedicament? = null, feuille: FeuillePosologie? = null, uniteAChoisir: Boolean = false) =
         PosologieEcran(
-            posologieEtat(ligne, entree),
+            posologieEtat(ligne, entree, uniteAChoisir = uniteAChoisir),
             { m -> if (m == null) choixFinParPrise(ligne) else choixFin(ligne, m) },
             {}, {}, {}, {}, { _, _ -> },
             ActionsRythme({}, {}, {}, {}, {}, {}, {}, {}, {}),
@@ -94,6 +94,11 @@ class OrdonnancesCaptureTest {
             BrouillonLigne.libre("Méthotrexate 2,5 mg").plus(Moment.MATIN).avecRythme(ChoixRythme.CERTAINS_JOURS)
                 .basculerJour(DayOfWeek.MONDAY).basculerJour(DayOfWeek.THURSDAY),
         )
+    }
+
+    @Test
+    fun posologieUniteAChoisir() = capture("ordonnance-44-posologie-unite-a-choisir") {
+        Posologie(BrouillonLigne.libre("Préparation magistrale").plus(Moment.SOIR), uniteAChoisir = true)
     }
 
     @Test
@@ -216,7 +221,7 @@ class OrdonnancesCaptureTest {
 
     @Test
     fun enTeteUniteDuree() = capture("ordonnance-15-unite-duree") {
-        SaisieEnTeteEcran(saisieEtat(brouillon), brouillon.date, {}, {}, {}, {}, {}, {}, {}, {}, feuilleUniteInitiale = true)
+        SaisieEnTeteEcran(saisieEtat(brouillon), brouillon.date, {}, {}, {}, {}, {}, {}, {}, {})
     }
 
     @Test

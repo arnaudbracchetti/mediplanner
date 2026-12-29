@@ -103,6 +103,7 @@ class OrdonnancesViewModel(
     private var enregistrement: Job? = null
     private var recherche: Job? = null
     private var lecture: Job? = null
+    private var verification: Job? = null
     private var relecture: Job? = null
     private var ajout: Job? = null
     private var texteCherche: String? = null
@@ -238,11 +239,15 @@ class OrdonnancesViewModel(
             } catch (e: SQLException) {
                 parcours.doublonDeLaLigne(null)
             }
-            _saisie.update { s -> s?.takeIf { it.etape == etape }?.let { saisie(it, doublon) } ?: s }
-            _modification.update { m -> m?.takeIf { it.etape == etape }?.let { modification(it, doublon) } ?: m }
+            _saisie.update { s -> s?.takeIf { memeEcran(it.etape, etape) }?.let { saisie(it, doublon) } ?: s }
+            _modification.update { m -> m?.takeIf { memeEcran(it.etape, etape) }?.let { modification(it, doublon) } ?: m }
             rechercherSiBesoin()
         }
     }
+
+    /** Le même écran de posologie, même si la recherche du doublon au choix du médicament a fini entre-temps. */
+    private fun memeEcran(maintenant: Etape, avant: Etape.Posologie) =
+        maintenant is Etape.Posologie && maintenant.copy(doublonCherche = avant.doublonCherche) == avant
 
     /** Étape précédente, ou abandon de la saisie ou de la modification depuis l'en-tête : rien n'est enregistré. */
     fun retour() {
@@ -256,6 +261,7 @@ class OrdonnancesViewModel(
      * Une base illisible ne bloque pas la saisie : il reste « tel quel ».
      */
     private fun rechercherSiBesoin() {
+        verifierDoublonSiBesoin()
         val texte = (etape as? Etape.Recherche)?.texte
         if (texte == texteCherche) return
         texteCherche = texte
@@ -269,6 +275,30 @@ class OrdonnancesViewModel(
             }
             _saisie.update { it?.avecResultats(texte, resultats) }
             _modification.update { it?.avecResultats(texte, resultats) }
+        }
+    }
+
+    /**
+     * Cherche, hors du thread principal, le doublon du médicament qu'on vient de choisir, pour avertir avant la posologie.
+     * Quitter l'écran de posologie entre-temps oublie la recherche. Une base illisible ne bloque pas : seul le même
+     * rattachement ou le même libellé compte.
+     */
+    private fun verifierDoublonSiBesoin() {
+        val parcours: ParcoursLigne<*>? = _saisie.value ?: _modification.value
+        val etape = parcours?.etape as? Etape.Posologie
+        if (etape == null || etape.doublonCherche) {
+            verification?.cancel()
+            return
+        }
+        if (verification?.isActive == true) return
+        verification = viewModelScope.launch {
+            val doublon = try {
+                withContext(Dispatchers.IO) { parcours.doublonDeLaLigne(base) }
+            } catch (e: SQLException) {
+                parcours.doublonDeLaLigne(null)
+            }
+            _saisie.update { it?.doublonAuChoix(doublon) }
+            _modification.update { it?.doublonAuChoix(doublon) }
         }
     }
 

@@ -124,8 +124,8 @@ data class OptionUniteDuree(val unite: UniteDuree, val libelle: String, val choi
 
 /**
  * En-tête et lignes d'une ordonnance en cours de saisie. [aide] dit ce qui manque pour valider.
- * La durée ([libelleDuree] : validité si à renouveler, traitement si [ponctuelle]) se tape en nombre ([duree])
- * avec son unité ([uniteDuree], choisie parmi [unitesDuree]). [echeance] : le dernier jour qu'elle donne.
+ * La durée ([libelleDuree] : validité si à renouveler, traitement si [ponctuelle]) se règle en nombre ([duree], −
+ * et + ou au clavier) avec son unité parmi [unitesDuree], accordée au nombre. [echeance] : le dernier jour qu'elle donne.
  */
 data class SaisieEtat(
     val date: String,
@@ -135,7 +135,6 @@ data class SaisieEtat(
     val libelleDuree: String,
     val duree: String,
     val indicationDuree: String,
-    val uniteDuree: String,
     val unitesDuree: List<OptionUniteDuree>,
     val echeance: String?,
     val lignes: List<LigneEtat>,
@@ -200,7 +199,8 @@ data class OptionUnite(val unite: UniteLigne, val libelle: String, val choisie: 
  * [unite] : la pilule à droite de « Combien ? », qui ouvre [unites].
  * En [siBesoin], le compteur [parPrise] remplace les [colonnes], [delai] donne le délai entre deux prises et [seuil]
  * le seuil minimum ; tous deux null hors « si besoin ».
- * [uniteModifiable] : faux pour une ligne déjà sur l'ordonnance. [bouton] : l'action principale.
+ * [uniteModifiable] : faux pour une ligne déjà sur l'ordonnance. [uniteAChoisir] : [unite] n'est que l'indication « à choisir ».
+ * [bouton] : l'action principale.
  */
 data class PosologieEtat(
     val libelle: String,
@@ -216,6 +216,7 @@ data class PosologieEtat(
     val peutAjouter: Boolean,
     val resume: String,
     val uniteModifiable: Boolean = true,
+    val uniteAChoisir: Boolean = false,
     val bouton: String = "Ajouter le médicament",
     val delai: CompteurSiBesoin? = null,
     val seuil: SeuilEtat? = null,
@@ -395,9 +396,8 @@ fun saisieEtat(b: BrouillonOrdonnance) = SaisieEtat(
     nature = if (b.estPonctuelle) "ponctuelle" else "à renouveler",
     libelleDuree = if (b.estPonctuelle) "Durée" else "Valable",
     duree = b.dureeNombre?.toString().orEmpty(),
-    indicationDuree = if (b.estPonctuelle) "Facultative" else "3",
-    uniteDuree = unite(b.dureeUnite, b.dureeNombre ?: 2),
-    unitesDuree = UniteDuree.entries.map { OptionUniteDuree(it, unite(it, 2), it == b.dureeUnite) },
+    indicationDuree = if (b.estPonctuelle) "aucune" else "à saisir",
+    unitesDuree = UniteDuree.entries.map { OptionUniteDuree(it, unite(it, b.dureeNombre ?: 2), it == b.dureeUnite) },
     echeance = b.duree?.dernierJour(b.date)?.let { (if (b.estPonctuelle) "" else "valable ") + "jusqu'au ${dateAvecAnnee(it)}" },
     lignes = b.lignes.map { LigneEtat(it.libelle, posologieTexte(it)) },
     peutValider = b.peutValider,
@@ -681,12 +681,14 @@ fun substituablesEtat(e: Etape.Substituables): SubstituablesEtat {
 /**
  * [entree] : l'entrée de la base choisie pour cette ligne, null pour une ligne libre ou déjà sur l'ordonnance
  * (son rattachement n'en garde que le code). [bouton] : « Ajouter le médicament », ou « Modifier le médicament » dans une revue.
+ * [uniteAChoisir] : médicament hors de la base ou sans forme connue ; tant qu'elle n'est pas choisie, il ne s'ajoute pas.
  */
 fun posologieEtat(
     b: BrouillonLigne,
     entree: EntreeMedicament? = null,
     heures: HeuresDesMoments = HeuresDesMoments.PAR_DEFAUT,
     bouton: String = "Ajouter le médicament",
+    uniteAChoisir: Boolean = false,
 ) = PosologieEtat(
     libelle = b.libelle,
     rattachement = when (entree) {
@@ -699,8 +701,8 @@ fun posologieEtat(
             null -> "tel que saisi"
         }
     },
-    unite = b.unite.libelle,
-    unites = UniteLigne.entries.map { OptionUnite(it, it.libelle, it == b.unite) },
+    unite = if (uniteAChoisir) "à choisir" else b.unite.libelle,
+    unites = UniteLigne.entries.map { OptionUnite(it, it.libelle, !uniteAChoisir && it == b.unite) },
     colonnes = Moment.entries.map {
         val dose = b.dose(it)
         ColonneDose(
@@ -729,7 +731,7 @@ fun posologieEtat(
         moinsActif = !b.parPrise.estZero,
         description = "Par prise : ${quantiteUnite(b.parPrise, b.unite)}",
     ),
-    peutAjouter = b.peutAjouter,
+    peutAjouter = b.peutAjouter && !uniteAChoisir,
     delai = CompteurSiBesoin(
         valeur = b.delai?.let(::delaiTexte) ?: "pas de délai",
         active = b.delai != null,
@@ -742,8 +744,10 @@ fun posologieEtat(
         listOf(UniteSeuil.UNITES to uniteAuPluriel(b.unite), UniteSeuil.BOITES to "boîtes").map { (u, libelle) -> OptionSeuil(u, libelle, u == b.uniteSeuil) },
     ).takeIf { b.choixRythme == ChoixRythme.SI_BESOIN },
     uniteModifiable = !b.uniteFixe,
+    uniteAChoisir = uniteAChoisir,
     bouton = bouton,
     resume = when {
+        uniteAChoisir -> "Choisis l'unité."
         b.peutAjouter -> posologieTexte(b)
         b.choixRythme == ChoixRythme.CERTAINS_JOURS && b.jours.isEmpty() && Moment.entries.any { !b.dose(it).estZero } -> "Coche au moins un jour."
         else -> "Choisis au moins une dose."

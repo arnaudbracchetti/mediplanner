@@ -80,7 +80,7 @@ class SaisieEtatTest {
         assertEquals("13 déc. 2026", e.date)
         assertEquals("Valable", e.libelleDuree)
         assertEquals("", e.duree)
-        assertEquals("mois", e.uniteDuree)
+        assertEquals("mois", e.unitesDuree.single { it.choisie }.libelle)
         assertNull(e.echeance)
         assertFalse(e.peutValider)
         assertEquals("Indique le prescripteur.", e.aide)
@@ -349,7 +349,7 @@ class SubstituablesEtatTest {
 
     @Test
     fun `après un scan non reconnu, la recherche affiche le message`() {
-        assertEquals("Boîte non reconnue", rechercheEtat("rami", emptyList(), "Boîte non reconnue").message)
+        assertEquals(BOITE_NON_RECONNUE, rechercheEtat("rami", emptyList(), BOITE_NON_RECONNUE).message)
         assertNull(rechercheEtat("rami", emptyList()).message)
     }
 }
@@ -380,16 +380,16 @@ class OrdonnancePonctuelleEtatTest {
         assertNull(e.aide)
         val sept = saisieEtat(brouillonPonctuel(7))
         assertEquals("7", sept.duree)
-        assertEquals("jours", sept.uniteDuree)
+        assertEquals("jours", sept.unitesDuree.single { it.choisie }.libelle)
         assertEquals("jusqu'au 19 déc. 2026", sept.echeance)
-        assertEquals("jour", saisieEtat(brouillonPonctuel(1)).uniteDuree)
+        assertEquals("jour", saisieEtat(brouillonPonctuel(1)).unitesDuree.single { it.choisie }.libelle)
         assertEquals("La durée ne peut pas être nulle.", saisieEtat(brouillonPonctuel(0)).aide)
     }
 
     @Test
     fun `l'unité de la durée se choisit entre jours et mois`() {
         val e = saisieEtat(brouillonPonctuel(2).avecUniteDuree(UniteDuree.MOIS))
-        assertEquals("mois", e.uniteDuree)
+        assertEquals("mois", e.unitesDuree.single { it.choisie }.libelle)
         assertEquals(listOf("jours" to false, "mois" to true), e.unitesDuree.map { it.libelle to it.choisie })
         assertEquals("jusqu'au 12 févr. 2027", e.echeance)
     }

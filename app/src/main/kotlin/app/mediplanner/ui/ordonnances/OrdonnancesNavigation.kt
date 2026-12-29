@@ -205,7 +205,10 @@ private fun Modification(m: ModificationOrdonnance, erreur: String?, aujourdhui:
     }
 }
 
-/** Sur l'écran de posologie, l'avertissement quand le médicament est déjà sur une autre ordonnance active. */
+/**
+ * Sur l'écran de posologie, l'avertissement quand le médicament est déjà sur une autre ordonnance active : dès son choix,
+ * ou à l'ajout si le nom a changé depuis.
+ */
 @Composable
 private fun <P : ParcoursLigne<P>> AvertissementDoublonSiBesoin(etape: Etape, modifier: ((P) -> P) -> Unit) {
     val doublon = (etape as? Etape.Posologie)?.doublon ?: return
@@ -213,7 +216,7 @@ private fun <P : ParcoursLigne<P>> AvertissementDoublonSiBesoin(etape: Etape, mo
         prescripteur = doublon.prescripteur,
         libelle = doublon.ligne.libelle,
         onNePasAjouter = { modifier { it.nePasAjouter() } },
-        onAjouter = { modifier { it.ajouterQuandMeme() } },
+        onAjouter = { modifier { it.accepterDoublon() } },
         onFermer = { modifier { it.fermerDoublon() } },
     )
 }
@@ -249,7 +252,10 @@ private fun <P : ParcoursLigne<P>> EtapeLigne(
             onRetour = onRetour,
         )
         is Etape.Posologie -> PosologieEcran(
-            etat = posologieEtat(etape.ligne, etape.entree, heures, if (etape.cible != null) "Modifier le médicament" else "Ajouter le médicament"),
+            etat = posologieEtat(
+                etape.ligne, etape.entree, heures, if (etape.cible != null) "Modifier le médicament" else "Ajouter le médicament",
+                uniteAChoisir = etape.uniteAChoisir,
+            ),
             choixFin = { m -> if (m == null) choixFinParPrise(etape.ligne) else choixFin(etape.ligne, m) },
             onLibelle = { t -> modifier { it.avecLibelle(t) } },
             onUnite = { u -> modifier { it.avecUnite(u) } },

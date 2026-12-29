@@ -53,7 +53,7 @@ data class ModificationOrdonnance(
      */
     override fun ajouterLigne(doublon: Doublon?): ModificationOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
-        if (!e.ligne.peutAjouter) return this
+        if (!e.complete) return this
         if (e.cible != null) return copy(brouillon = brouillon.modifierLigne(e.cible, e.ligne), etape = Etape.EnTete)
         val aRemettre = brouillon.ligneARemettre(e.ligne) ?: return ajouterNouvelleLigne(doublon)
         return copy(etape = e.copy(proposition = aRemettre))
@@ -72,13 +72,14 @@ data class ModificationOrdonnance(
      */
     fun ajouterNouvelleLigne(doublon: Doublon?): ModificationOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
-        if (doublon == null) return ajouterQuandMeme()
+        // un doublon déjà accepté au choix du médicament ne se redemande pas
+        if (doublon == null || doublon == e.doublonAccepte) return ajouterQuandMeme()
         return copy(etape = e.copy(proposition = null, doublon = doublon))
     }
 
     override fun ajouterQuandMeme(): ModificationOrdonnance {
         val e = etape as? Etape.Posologie ?: return this
-        if (!e.ligne.peutAjouter) return this
+        if (!e.complete) return this
         return copy(brouillon = brouillon.ajouterLigne(e.ligne), etape = Etape.EnTete)
     }
 

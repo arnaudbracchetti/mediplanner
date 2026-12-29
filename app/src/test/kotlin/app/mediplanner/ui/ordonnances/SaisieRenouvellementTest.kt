@@ -1,5 +1,6 @@
 package app.mediplanner.ui.ordonnances
 
+import app.mediplanner.core.UniteLigne
 import app.mediplanner.core.ProduitId
 import app.mediplanner.core.BrouillonLigne
 import app.mediplanner.core.BrouillonOrdonnance
@@ -66,7 +67,7 @@ class SaisieRenouvellementTest {
 
     @Test
     fun `avec Aucune, elle s'ajoute, la saisie continue comme une première ordonnance`() {
-        val s = nouvelle().aucuneRemplacee().ouvrirRecherche().taper("Doliprane").utiliserTelQuel().plus(Moment.SOIR).ajouterLigne()
+        val s = nouvelle().aucuneRemplacee().ouvrirRecherche().taper("Doliprane").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME).plus(Moment.SOIR).ajouterLigne()
         assertNull(s.question)
         assertNull(s.renouvellement)
         assertTrue(s.peutValider)
@@ -96,7 +97,7 @@ class SaisieRenouvellementTest {
     @Test
     fun `Changer revient à la question et oublie la revue, lignes ajoutées comprises`() {
         val s = nouvelle().choisirRemplacee(martin.id)
-            .ouvrirRecherche().taper("Doliprane").utiliserTelQuel().plus(Moment.SOIR).ajouterLigne()
+            .ouvrirRecherche().taper("Doliprane").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME).plus(Moment.SOIR).ajouterLigne()
             .changerRemplacement()
         assertEquals(listOf(martin, durand), s.question)
         assertEquals(emptyList(), s.brouillon.lignes)
@@ -105,7 +106,7 @@ class SaisieRenouvellementTest {
 
     @Test
     fun `les lignes saisies avant de passer à renouveler suivent les lignes reprises`() {
-        val s = nouvelle().ponctuelle().ouvrirRecherche().taper("Doliprane").utiliserTelQuel().plus(Moment.SOIR).ajouterLigne()
+        val s = nouvelle().ponctuelle().ouvrirRecherche().taper("Doliprane").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME).plus(Moment.SOIR).ajouterLigne()
             .aRenouveler().choisirRemplacee(martin.id)
         assertEquals(listOf("Levothyrox 75", "Ramipril 5 mg", "Doliprane"), s.renouvellement!!.revue.lignes.map { it.actuelle.libelle })
         assertEquals(emptyList(), s.brouillon.lignes)
@@ -125,7 +126,7 @@ class SaisieRenouvellementTest {
     @Test
     fun `une ligne ajoutée qui correspond à une ligne reprise retirée propose Remettre la ligne reprise`() {
         val s = nouvelle().choisirRemplacee(martin.id).retirerLigne(1)
-            .ouvrirRecherche().taper("Ramipril 5 mg").utiliserTelQuel().plus(Moment.SOIR).plus(Moment.SOIR).ajouterLigne()
+            .ouvrirRecherche().taper("Ramipril 5 mg").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME).plus(Moment.SOIR).plus(Moment.SOIR).ajouterLigne()
         assertEquals(1, (s.etape as Etape.Posologie).proposition)
         val remise = s.remettreLaLigne()
         assertEquals(2, remise.renouvellement!!.revue.lignes.size)
@@ -135,10 +136,10 @@ class SaisieRenouvellementTest {
     @Test
     fun `la vérification de doublon porte sur les autres ordonnances actives, jamais sur celle qu'on remplace`() {
         val s = nouvelle().choisirRemplacee(martin.id)
-        val levothyroxEnDouble = s.retirerLigne(0).ouvrirRecherche().taper("Levothyrox 75").utiliserTelQuel().plus(Moment.MATIN).ajouterLigne()
+        val levothyroxEnDouble = s.retirerLigne(0).ouvrirRecherche().taper("Levothyrox 75").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME).plus(Moment.MATIN).ajouterLigne()
             .ajouterNouvelleLigne()
         assertEquals(Etape.EnTete, levothyroxEnDouble.etape)
-        val kardegicEnDouble = s.ouvrirRecherche().taper("Kardégic 75 mg").utiliserTelQuel().plus(Moment.MIDI).ajouterLigne()
+        val kardegicEnDouble = s.ouvrirRecherche().taper("Kardégic 75 mg").utiliserTelQuel().avecUnite(UniteLigne.COMPRIME).plus(Moment.MIDI).ajouterLigne()
         assertEquals("Dr Durand", (kardegicEnDouble.etape as Etape.Posologie).doublon?.prescripteur)
     }
 

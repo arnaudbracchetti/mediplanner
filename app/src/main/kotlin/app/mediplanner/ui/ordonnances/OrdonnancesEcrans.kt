@@ -60,6 +60,7 @@ import app.mediplanner.ui.composants.BarreRetourModifiable
 import app.mediplanner.ui.composants.BoutonEncre
 import app.mediplanner.ui.composants.BoutonLien
 import app.mediplanner.ui.composants.BoutonPetit
+import app.mediplanner.ui.composants.RangeeNombre
 import app.mediplanner.ui.composants.RangeeSegments
 import app.mediplanner.ui.composants.BoutonPrincipal
 import app.mediplanner.ui.composants.BoutonRond
@@ -517,8 +518,7 @@ private fun Confirmation(titre: String, consequence: String, bouton: String, onF
 }
 
 /**
- * En-tête de la saisie : nature, date, prescripteur et durée, puis les lignes.
- * La pilule de l'unité de durée ouvre une feuille du bas ; [feuilleUniteInitiale] sert aux captures.
+ * En-tête de la saisie : nature, date, prescripteur et durée, puis les médicaments.
  */
 @Composable
 fun SaisieEnTeteEcran(
@@ -532,11 +532,9 @@ fun SaisieEnTeteEcran(
     onAjouterLigne: () -> Unit,
     onValider: () -> Unit,
     onRetour: () -> Unit,
-    feuilleUniteInitiale: Boolean = false,
     remplacement: ActionsRemplacement = ActionsRemplacement({}, {}, {}),
     reprises: ActionsRevue = ActionsRevue({}, {}, {}, {}),
 ) {
-    var feuilleUnite by rememberSaveable { mutableStateOf(feuilleUniteInitiale) }
     Box(Modifier.fillMaxSize()) {
         Page(
             etat.titre,
@@ -549,7 +547,7 @@ fun SaisieEnTeteEcran(
                 BoutonPrincipal(etat.bouton, onValider, Modifier.fillMaxWidth(), actif = etat.peutValider)
             },
         ) {
-            ChampsEnTete(etat, date, ActionsEnTete(onDate, onPrescripteur, onPonctuelle, onDuree, onUniteDuree), { feuilleUnite = true })
+            ChampsEnTete(etat, date, ActionsEnTete(onDate, onPrescripteur, onPonctuelle, onDuree, onUniteDuree))
             val question = etat.question
             val lignesReprises = etat.reprises
             if (question != null) {
@@ -578,7 +576,6 @@ fun SaisieEnTeteEcran(
                 LignesSaisies(etat, onAjouterLigne)
             }
         }
-        if (feuilleUnite) FeuilleUniteDuree(etat, onUniteDuree) { feuilleUnite = false }
     }
 }
 
@@ -643,9 +640,9 @@ class ActionsEnTete(
     val onUniteDuree: (UniteDuree) -> Unit,
 )
 
-/** Nature, date, prescripteur et durée, puis le dernier jour que donne la durée. La pilule de l'unité appelle [onChoisirUnite]. */
+/** Nature, date, prescripteur et durée, puis le dernier jour que donne la durée. */
 @Composable
-private fun ChampsEnTete(etat: SaisieEtat, date: LocalDate, actions: ActionsEnTete, onChoisirUnite: () -> Unit) {
+private fun ChampsEnTete(etat: SaisieEtat, date: LocalDate, actions: ActionsEnTete) {
     PanneauChamps {
         if (etat.natureModifiable) {
             RangeeSegments("Nature", listOf("À renouveler", "Ponctuelle"), if (etat.ponctuelle) 1 else 0) { actions.onPonctuelle(it == 1) }
@@ -655,8 +652,10 @@ private fun ChampsEnTete(etat: SaisieEtat, date: LocalDate, actions: ActionsEnTe
         Filet()
         RangeeTexte("Prescripteur", etat.prescripteur, actions.onPrescripteur, indication = "Dr Martin")
         Filet()
-        RangeeTexte(etat.libelleDuree, etat.duree, actions.onDuree, indication = etat.indicationDuree, chiffres = true) {
-            PiluleChoix(etat.uniteDuree, "Choisir l'unité de la durée", onChoisirUnite, Modifier.padding(vertical = 6.dp))
+        // − et + évitent la faute de frappe ; le nombre se tape aussi, pour 90 jours
+        RangeeNombre(etat.libelleDuree, etat.duree, actions.onDuree, indication = etat.indicationDuree, facultatif = etat.ponctuelle)
+        RangeeSegments(etat.libelleDuree + " en", etat.unitesDuree.map { it.libelle }, etat.unitesDuree.indexOfFirst { it.choisie }) {
+            actions.onUniteDuree(etat.unitesDuree[it].unite)
         }
     }
     if (etat.echeance != null) Texte(etat.echeance, Typo.handSm, Modifier.padding(start = 14.dp, top = 8.dp))
@@ -667,15 +666,6 @@ private fun TitreLignes(onAjouter: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Texte("Médicaments", Typo.title, Modifier.weight(1f).semantics { heading() })
         BoutonPetit("Ajouter", onAjouter, icone = R.drawable.ic_plus)
-    }
-}
-
-@Composable
-private fun FeuilleUniteDuree(etat: SaisieEtat, onUniteDuree: (UniteDuree) -> Unit, onFermer: () -> Unit) {
-    FeuilleDuBas("Durée en", onFermer) {
-        etat.unitesDuree.forEach { option ->
-            OptionFeuille(option.libelle, option.choisie, { onUniteDuree(option.unite); onFermer() })
-        }
     }
 }
 
@@ -700,7 +690,6 @@ fun RevueEcran(
     onContinuer: () -> Unit,
     onRetour: () -> Unit,
 ) {
-    var feuilleUnite by rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         Page(
             "Modifier l'ordonnance",
@@ -713,7 +702,7 @@ fun RevueEcran(
                 BoutonPrincipal("Voir les changements", onContinuer, Modifier.fillMaxWidth(), actif = etat.peutContinuer)
             },
         ) {
-            ChampsEnTete(etat.enTete, date, enTete, { feuilleUnite = true })
+            ChampsEnTete(etat.enTete, date, enTete)
             TitreLignes(lignes.onAjouter)
             Column(
                 Modifier
@@ -727,7 +716,6 @@ fun RevueEcran(
                 }
             }
         }
-        if (feuilleUnite) FeuilleUniteDuree(etat.enTete, enTete.onUniteDuree) { feuilleUnite = false }
     }
 }
 
@@ -857,15 +845,15 @@ fun RechercheEcran(
         texte,
         onTaper,
         indication = "Nom tel qu'écrit sur l'ordonnance",
-        // au retour d'un scan non reconnu, le clavier ne cache pas le message
-        focusAuDemarrage = etat.message == null,
+        // le message d'un scan non reconnu est juste sous le champ : le clavier ouvert ne le cache pas
+        focusAuDemarrage = true,
         onValider = onTelQuel,
     )
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            if (etat.message != null) Texte(etat.message, Typo.hand, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        }
-        BoutonPetit("Scanner une boîte", onScanner, icone = R.drawable.ic_scan)
+    if (etat.message != null) {
+        Texte(etat.message, Typo.hand, Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+        BoutonPetit(if (etat.message != null) "Scanner une autre boîte" else "Scanner une boîte", onScanner, icone = R.drawable.ic_scan)
     }
     // DESIGN.md : 8 dp entre deux cibles
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1023,7 +1011,7 @@ fun PosologieEcran(
             Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Texte("Combien ?", Typo.item, Modifier.weight(1f).semantics { heading() })
                 // l'unité d'une ligne déjà sur l'ordonnance ne change pas : pour changer de médicament, on retire la ligne
-                if (etat.uniteModifiable) PiluleChoix(etat.unite, "Choisir l'unité", { feuille = FeuillePosologie.Unite })
+                if (etat.uniteModifiable) PiluleChoix(etat.unite, "Choisir l'unité", { feuille = FeuillePosologie.Unite }, aChoisir = etat.uniteAChoisir)
                 else Texte(etat.unite, Typo.small.copy(fontWeight = FontWeight(650)), Modifier.padding(horizontal = 14.dp))
             }
             if (etat.siBesoin) {
@@ -1087,7 +1075,7 @@ private fun <T> Grille(elements: List<T>, modifier: Modifier = Modifier, bouton:
 @Composable
 private fun SeuilMinimumChamps(seuil: SeuilEtat, onSeuil: (String) -> Unit, onUnite: (UniteSeuil) -> Unit) {
     PanneauChamps(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        RangeeTexte("Prévenir sous", seuil.valeur, onSeuil, indication = "facultatif", chiffres = true)
+        RangeeNombre("Prévenir sous", seuil.valeur, onSeuil, indication = "aucun", facultatif = true, max = 9999)
         RangeeSegments("Prévenir sous", seuil.unites.map { it.libelle }, seuil.unites.indexOfFirst { it.choisie }) { onUnite(seuil.unites[it].unite) }
     }
 }

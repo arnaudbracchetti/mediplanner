@@ -28,6 +28,7 @@ import org.robolectric.Shadows.shadowOf
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
@@ -90,6 +91,18 @@ class DoublonViewModelTest {
 
         assertEquals("Dr Roux", assertIs<Etape.Posologie>(vm.saisie.value?.etape).doublon?.prescripteur)
         assertFalse(medicaments.surLeThreadPrincipal)
+    }
+
+    @Test
+    fun `le doublon s'annonce dès le choix du médicament, avant de remplir la posologie`() {
+        val vm = ouvrir(Medicaments())
+
+        vm.modifier { it.taper("x").avecResultats("x", listOf(ramipril)).choisir(ramipril) }
+        attendre { (vm.saisie.value?.etape as? Etape.Posologie)?.doublon != null }
+
+        val etape = assertIs<Etape.Posologie>(vm.saisie.value?.etape)
+        assertEquals("Dr Roux", etape.doublon?.prescripteur)
+        assertTrue(etape.doublonAuChoix)
     }
 
     @Test
