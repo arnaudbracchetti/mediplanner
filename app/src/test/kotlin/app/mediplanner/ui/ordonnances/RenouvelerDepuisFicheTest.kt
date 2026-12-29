@@ -77,8 +77,8 @@ class RenouvelerDepuisFicheTest {
         assertFalse(s.dateASaisir)
         assertTrue(s.peutValider)
         val etat = saisieEtat(s)
-        assertEquals("28 déc. 2026", etat.date)
-        assertEquals("valable jusqu'au 27 déc. 2027", etat.echeance)
+        assertEquals("28 déc. 2026", etat.date)
+        assertEquals("valable jusqu'au 27 déc. 2027", etat.echeance)
         assertNull(etat.aide)
         assertEquals(Etape.Recapitulatif, s.ouvrirRecapitulatif().etape)
     }
@@ -87,7 +87,7 @@ class RenouvelerDepuisFicheTest {
     fun `l'écran s'appelle Renouveler et nomme l'ordonnance remplacée, sans choix de nature ni Changer`() {
         val etat = saisieEtat(renouveler())
         assertEquals("Renouveler", etat.titre)
-        assertEquals("l'ordonnance du Dr Martin du 13 janv. 2026", etat.sousTitre)
+        assertEquals("l'ordonnance du Dr Martin du 13 janv. 2026", etat.sousTitre)
         assertFalse(etat.natureModifiable)
         assertFalse(etat.remplacementModifiable)
         val nouvelle = saisieEtat(SaisieOrdonnance.nouvelle(aujourdhui, ordonnances))
@@ -124,7 +124,7 @@ class RenouvelerDepuisFicheTest {
         fun titre(le: LocalDate) = ficheOrdonnance(martin, le, existantes = ordonnances).bandeauRenouveler?.titre
         assertEquals("Expire demain", titre(LocalDate(2027, 1, 11)))
         assertEquals("Expire aujourd'hui", titre(LocalDate(2027, 1, 12)))
-        assertEquals("Expirée depuis le 13 janv. 2027", titre(LocalDate(2027, 2, 1)))
+        assertEquals("Expirée depuis le 13 janv. 2027", titre(LocalDate(2027, 2, 1)))
     }
 
     @Test
@@ -141,7 +141,7 @@ class RenouvelerDepuisFicheTest {
         val fiche = ficheOrdonnance(apres.ordonnance(martin.id)!!, aujourdhui, existantes = apres)
         assertEquals(Renouveler.DEJA_FAIT, fiche.renouveler)
         assertEquals(nouvelle.id, fiche.nouvelle)
-        assertEquals("Renouvelée par celle du 28 déc. 2026", fiche.renouvelee?.titre)
+        assertEquals("Renouvelée par celle du 28 déc. 2026", fiche.renouvelee?.titre)
         assertNull(fiche.bandeauRenouveler)
     }
 

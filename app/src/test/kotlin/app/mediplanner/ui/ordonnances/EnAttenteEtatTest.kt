@@ -55,13 +55,13 @@ class EnAttenteEtatTest {
     fun `la fiche d'une ordonnance en attente propose Commencer, Modifier et Supprimer, pas Archiver`() {
         val fiche = ficheOrdonnance(enAttente, aujourdhui, existantes = ordonnances)
         assertEquals("en attente", fiche.statut)
-        assertEquals("Remplace l'ordonnance du Dr Martin du 13 sept. 2026", fiche.remplace)
+        assertEquals("Remplace l'ordonnance du Dr Martin du 13 sept. 2026", fiche.remplace)
         assertTrue(fiche.peutCommencer)
         assertTrue(fiche.peutModifier)
         assertTrue(fiche.peutSupprimer)
         assertFalse(fiche.peutArchiver)
-        assertEquals("Supprimer l'ordonnance en attente du Dr Martin du 13 déc. 2026 ?", fiche.confirmationSuppression)
-        assertEquals("L'ordonnance du Dr Martin du 13 sept. 2026 reste active, sans changement.", fiche.consequenceSuppression)
+        assertEquals("Supprimer l'ordonnance en attente du Dr Martin du 13 déc. 2026 ?", fiche.confirmationSuppression)
+        assertEquals("L'ordonnance du Dr Martin du 13 sept. 2026 reste active, sans changement.", fiche.consequenceSuppression)
     }
 
     @Test

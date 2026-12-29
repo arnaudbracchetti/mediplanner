@@ -375,7 +375,12 @@ fun FicheOrdonnanceEcran(
                     }
                     val archiver = onArchiver
                     val nouvelle = etat.nouvelle
-                    if (etat.peutCommencer) {
+                    // en attente : Modifier et Supprimer côte à côte sous Commencer, comme Modifier et Archiver sur une active
+                    val enAttenteCoteACote = etat.peutCommencer && etat.peutModifier && etat.peutSupprimer
+                    if (enAttenteCoteACote) {
+                        BoutonPrincipal("Commencer", onCommencer, Modifier.fillMaxWidth().padding(bottom = 12.dp))
+                        DeuxBoutons("Modifier", onModifier, "Supprimer") { suppression = true }
+                    } else if (etat.peutCommencer) {
                         BoutonPrincipal("Commencer", onCommencer, Modifier.fillMaxWidth().padding(bottom = 12.dp))
                         if (etat.peutModifier) BoutonPetit("Modifier", onModifier, Modifier.fillMaxWidth().padding(bottom = 12.dp))
                     } else if (etat.peutModifier && etat.peutArchiver && etat.renouveler != Renouveler.AUCUN) {
@@ -398,7 +403,7 @@ fun FicheOrdonnanceEcran(
                         if (etat.peutModifier) BoutonPrincipal("Modifier", onModifier, Modifier.fillMaxWidth().padding(bottom = 12.dp))
                         if (etat.peutArchiver) BoutonPetit("Archiver", archiver, Modifier.fillMaxWidth())
                     }
-                    if (etat.peutSupprimer) BoutonPetit("Supprimer", { suppression = true }, Modifier.fillMaxWidth())
+                    if (etat.peutSupprimer && !enAttenteCoteACote) BoutonPetit("Supprimer", { suppression = true }, Modifier.fillMaxWidth())
                 }
             },
         ) {
@@ -453,7 +458,7 @@ private fun BandeauGeste(etat: GesteFicheEtat, action: (() -> Unit)?, modifier: 
     Row(
         modifier
             .encre(Couleurs.Pervenche, Coins.Carte, Ombre.Moyenne, graine = 9)
-            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

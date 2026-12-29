@@ -80,7 +80,7 @@ class GesteFicheEtatTest {
         assertEquals(Duree(11, UniteDuree.JOURS), proposee)
         val etat = prolongerEtat(ponctuelle, proposee, aujourdhui)
         assertEquals("11 jours", etat.compteur.valeur)
-        assertEquals("jusqu'au 20 déc. 2026", etat.jusqua)
+        assertEquals("jusqu'au 20 déc. 2026", etat.jusqua)
         assertFalse(etat.compteur.moinsActif)
         assertTrue(prolongerEtat(ponctuelle, Duree(12, UniteDuree.JOURS), aujourdhui).compteur.moinsActif)
     }

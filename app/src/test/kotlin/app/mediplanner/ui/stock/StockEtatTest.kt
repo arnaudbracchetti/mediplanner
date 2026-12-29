@@ -319,8 +319,8 @@ class GeneriquesEtRattachementEtatTest {
         assertEquals("Prescription à choisir", r.prescription)
         assertEquals(
             listOf(
-                OptionPrescription(RAMIPRIL.id, "Ramipril 5 mg", "Dr Martin · ordonnance du 2 nov. 2026", "aucune boîte de ce produit"),
-                OptionPrescription(KARDEGIC.id, "Kardégic 75 mg", "Dr Nguyen · ordonnance du 2 nov. 2026", "aucune boîte de ce produit"),
+                OptionPrescription(RAMIPRIL.id, "Ramipril 5 mg", "Dr Martin · ordonnance du 2 nov. 2026", "aucune boîte de ce produit"),
+                OptionPrescription(KARDEGIC.id, "Kardégic 75 mg", "Dr Nguyen · ordonnance du 2 nov. 2026", "aucune boîte de ce produit"),
             ),
             r.choix,
         )
@@ -377,7 +377,7 @@ class GeneriquesEtRattachementEtatTest {
 
         assertEquals("Pour quelle prescription est cette boîte ?", feuille.titre)
         assertEquals("Ramipril Zentiva 10 mg", feuille.produit)
-        assertEquals(listOf(OptionPrescription(RAMIPRIL.id, "Ramipril 5 mg", "Dr Martin · ordonnance du 2 nov. 2026")), feuille.probables)
+        assertEquals(listOf(OptionPrescription(RAMIPRIL.id, "Ramipril 5 mg", "Dr Martin · ordonnance du 2 nov. 2026")), feuille.probables)
         assertEquals(listOf("Kardégic 75 mg", "Doliprane 1000 mg"), feuille.autres.map { it.libelle })
     }
 
@@ -418,8 +418,8 @@ class CasCourantsRecapitulatifEtatTest {
         assertEquals("Prescription à choisir", r.prescription)
         assertEquals(
             listOf(
-                OptionPrescription(RAMIPRIL.id, "Ramipril 5 mg", "Dr Martin · ordonnance du 2 nov. 2026", "déjà 12 comprimés de ce produit"),
-                OptionPrescription(leroy.id, "Ramipril 5 mg", "Dr Leroy · ordonnance du 2 nov. 2026", "aucune boîte de ce produit"),
+                OptionPrescription(RAMIPRIL.id, "Ramipril 5 mg", "Dr Martin · ordonnance du 2 nov. 2026", "déjà 12 comprimés de ce produit"),
+                OptionPrescription(leroy.id, "Ramipril 5 mg", "Dr Leroy · ordonnance du 2 nov. 2026", "aucune boîte de ce produit"),
             ),
             r.choix,
         )
