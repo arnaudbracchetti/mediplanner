@@ -126,18 +126,26 @@ private fun Page(
     }
 }
 
-/** Carte blanche d'une ligne : libellé et posologie manuscrite. */
+/**
+ * Les médicaments d'une ordonnance dans une seule carte blanche, séparés par un filet : libellé et posologie manuscrite.
+ * La même présentation à la saisie, au récapitulatif et sur la fiche.
+ */
 @Composable
-private fun CarteLigne(ligne: LigneEtat, graine: Int) {
+private fun CarteLignes(lignes: List<LigneEtat>, modifier: Modifier = Modifier) {
+    if (lignes.isEmpty()) return
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .padding(bottom = 12.dp)
-            .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = graine)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = 5)
+            .padding(horizontal = 14.dp, vertical = 2.dp),
     ) {
-        Texte(ligne.libelle, Typo.item)
-        Texte(ligne.posologie, Typo.handSm, Modifier.padding(top = 2.dp))
+        lignes.forEachIndexed { i, ligne ->
+            if (i > 0) Filet()
+            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                Texte(ligne.libelle, Typo.item)
+                Texte(ligne.posologie, Typo.handSm, Modifier.padding(top = 2.dp))
+            }
+        }
     }
 }
 
@@ -437,7 +445,7 @@ fun FicheOrdonnanceEcran(
                 else -> etat.alerte?.let { AutocollantOrdonnance(it.titre, it.texte, Modifier.fillMaxWidth().padding(bottom = 20.dp), graine = 9) }
             }
             Texte("Médicaments", Typo.title, Modifier.padding(bottom = 12.dp).semantics { heading() })
-            etat.lignes.forEachIndexed { i, ligne -> CarteLigne(ligne, i) }
+            CarteLignes(etat.lignes)
         }
         if (suppression && etat.peutSupprimer) {
             val fermer = { suppression = false }
@@ -620,20 +628,7 @@ private fun LignesSaisies(etat: SaisieEtat, onAjouterLigne: () -> Unit) {
         Texte("Aucun médicament pour l'instant. Ajoute-les un par un, comme sur l'ordonnance.", Typo.handSm)
         return
     }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .encre(Couleurs.Blanc, Coins.Carte, Ombre.Moyenne, graine = 5)
-            .padding(horizontal = 14.dp, vertical = 2.dp),
-    ) {
-        etat.lignes.forEachIndexed { i, ligne ->
-            if (i > 0) Filet()
-            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                Texte(ligne.libelle, Typo.item)
-                Texte(ligne.posologie, Typo.handSm, Modifier.padding(top = 2.dp))
-            }
-        }
-    }
+    CarteLignes(etat.lignes)
 }
 
 /** Ce que l'en-tête d'une ordonnance fait de chaque geste, à la saisie comme à la modification. */
@@ -796,7 +791,7 @@ private fun ContenuRecapitulatif(etat: RecapitulatifEtat, erreur: String?, onVal
     }
     if (etat.lignes.isNotEmpty()) {
         Texte("Médicaments", Typo.title, Modifier.padding(bottom = 12.dp).semantics { heading() })
-        etat.lignes.forEachIndexed { i, ligne -> CarteLigne(ligne, i) }
+        CarteLignes(etat.lignes, Modifier.padding(bottom = 12.dp))
     }
     if (etat.sansChangement != null) Texte(etat.sansChangement, Typo.hand, Modifier.padding(bottom = 6.dp))
     if (etat.avertissement != null) {
