@@ -1,12 +1,18 @@
 package app.mediplanner.ui.stock
 
 import android.content.Context
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.VibrationEffect
 import android.os.VibratorManager
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,6 +40,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
     val bandeau by vm.bandeau.collectAsStateWithLifecycle()
     val reprise by vm.reprise.collectAsStateWithLifecycle()
     val aspects by vm.aspects.collectAsStateWithLifecycle()
+    val bipScan by vm.bipScan.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LifecycleStartEffect(vm) {
         vm.relire()
@@ -134,8 +141,15 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
         EtapeEntree.SCAN -> {
             val retour = { if (e.brouillon.nombreDeBoites > 0) vm.voirRecapitulatif() else vm.abandonner() }
             BackHandler(onBack = retour)
+            val bip = rememberBip()
+            val avecBip by rememberUpdatedState(bipScan)
             ScanEcran(
-                onCode = { vm.codeLu(it) { vibrer(context) } },
+                onCode = {
+                    vm.codeLu(it) {
+                        vibrer(context)
+                        if (avecBip) bip.sonner()
+                    }
+                },
                 onRetour = retour,
                 titre = "Entrer des boîtes",
                 sousTitre = "vise le petit carré de chaque boîte, l'une après l'autre",
@@ -145,6 +159,7 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
                     e.brouillon.nombreDeBoites,
                     vm::voirRecapitulatif,
                     onRemettre = e.aRemettre?.let { vm::remettreDepuisScan },
+                    onAnnuler = e.annulable?.let { vm::annulerScan },
                     onSaisir = vm::ouvrirSaisie,
                 )
             }
@@ -191,8 +206,39 @@ fun StockNavigation(vm: StockViewModel, aujourdhui: LocalDate) {
     }
 }
 
-/** Vibration courte : la boîte est prise en compte, sans regarder l'écran. */
+/**
+ * Vibration nette, à pleine force : la boîte est prise en compte, sans regarder l'écran. Le simple « tick » se sentait
+ * à peine, surtout en tenant la boîte de l'autre main.
+ */
 private fun vibrer(context: Context) {
     val vibreur = context.getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return
-    vibreur.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+    val force = if (vibreur.hasAmplitudeControl()) 255 else VibrationEffect.DEFAULT_AMPLITUDE
+    vibreur.vibrate(VibrationEffect.createOneShot(DUREE_VIBRATION_MS, force))
+}
+
+private const val DUREE_VIBRATION_MS = 80L
+
+/** Le bip d'une boîte prise en compte au scan ; muet si le son du téléphone ne peut pas être ouvert. */
+private class Bip {
+    private val son: ToneGenerator? = try {
+        // le flux des notifications : le bip se tait quand le téléphone est en silencieux ou en vibreur
+        ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80)
+    } catch (e: RuntimeException) {
+        Log.w("Scan", "Bip indisponible", e)
+        null
+    }
+
+    fun sonner() {
+        son?.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
+    }
+
+    fun liberer() = son?.release()
+}
+
+/** Un bip prêt tant que le scanner est ouvert, libéré à sa fermeture. */
+@Composable
+private fun rememberBip(): Bip {
+    val bip = remember { Bip() }
+    DisposableEffect(bip) { onDispose { bip.liberer() } }
+    return bip
 }

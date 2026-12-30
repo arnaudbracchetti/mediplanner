@@ -249,8 +249,8 @@ private fun Bandeau(texte: String, modifier: Modifier = Modifier) {
 
 /**
  * Sous l'aperçu du scan en rafale : le bandeau de la dernière lecture, avec « Remettre en stock » quand [onRemettre] est donné
- * (une boîte vidée rescannée), « Saisir à la main » pour une boîte qui ne se scanne pas, puis « Voir le récapitulatif » dès
- * la première boîte.
+ * (une boîte vidée rescannée), ou « Annuler » quand [onAnnuler] l'est (la boîte qu'on vient d'ajouter), « Saisir à la main »
+ * pour une boîte qui ne se scanne pas, puis « Voir le récapitulatif » dès la première boîte.
  */
 @Composable
 fun ColumnScope.BasDuScan(
@@ -259,9 +259,12 @@ fun ColumnScope.BasDuScan(
     onRecapitulatif: () -> Unit,
     onRemettre: (() -> Unit)? = null,
     onSaisir: (() -> Unit)? = null,
+    onAnnuler: (() -> Unit)? = null,
 ) {
     if (bandeau != null && onRemettre != null) {
         Confirmation(bandeau, onRemettre, Modifier.padding(bottom = 12.dp), action = "Remettre en stock")
+    } else if (bandeau != null && onAnnuler != null) {
+        Confirmation(bandeau, onAnnuler, Modifier.padding(bottom = 12.dp))
     } else if (bandeau != null) {
         Bandeau(bandeau, Modifier.padding(bottom = 12.dp))
     }

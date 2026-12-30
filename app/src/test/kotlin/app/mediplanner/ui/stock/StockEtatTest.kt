@@ -539,6 +539,21 @@ class BandeauScanTest {
         )
     }
 
+    @Test
+    fun `dès la deuxième boîte du même produit, le bandeau compte ses boîtes et change à chaque boîte`() {
+        val deux = BrouillonEntree().ajouter(P_RAMIPRIL, Affectation.Generique(RAMIPRIL.id)).ajouter(P_RAMIPRIL, Affectation.Generique(RAMIPRIL.id))
+        assertEquals("Ramipril Biogaran 5 mg ajouté (2\u00A0boîtes)", bandeauScan(LectureBoite.Ajoutee(deux, P_RAMIPRIL)))
+        val trois = deux.ajouter(P_RAMIPRIL, Affectation.Generique(RAMIPRIL.id))
+        assertEquals("Ramipril Biogaran 5 mg ajouté (3\u00A0boîtes)", bandeauScan(LectureBoite.Ajoutee(trois, P_RAMIPRIL)))
+        // une boîte entamée sortie dans sa propre rangée compte toujours
+        assertEquals("Ramipril Biogaran 5 mg ajouté (3\u00A0boîtes)", bandeauScan(LectureBoite.Ajoutee(trois.entamer(0), P_RAMIPRIL)))
+    }
+
+    @Test
+    fun `après « Annuler », le bandeau dit quelle boîte a été retirée`() {
+        assertEquals("Scan annulé : Ramipril Biogaran 5 mg retiré", bandeauAnnulation(P_RAMIPRIL))
+    }
+
     private fun boite(statut: StatutBoite, ligne: LigneId = RAMIPRIL.id) = Boite(
         BoiteId("b1"), P_RAMIPRIL.id, ligne, Quantite.unites(30), if (statut == StatutBoite.VIDE) Quantite.ZERO else Quantite.unites(30), statut,
         entreeLe = LocalDate(2026, 11, 3), videeLe = LocalDate(2026, 12, 2).takeIf { statut == StatutBoite.VIDE }, serie = "S1",

@@ -40,6 +40,11 @@ class ReglagesViewModelTest {
         override fun enregistrerRappelsStockBas(actifs: Boolean) {
             rappels = actifs
         }
+        var bip = false
+        override fun lireBipScan() = bip
+        override fun enregistrerBipScan(actif: Boolean) {
+            bip = actif
+        }
     }
 
     private fun etatBase() = EtatBaseMedicaments(publication, null, dernierResultat, appliTropAncienne = false)
@@ -133,6 +138,18 @@ class ReglagesViewModelTest {
 
         attendre { vm.etat.value!!.stock.rappels }
         attendre { seuils.rappels }
+    }
+
+    @Test
+    fun `le bip au scan, coupé au départ, s'active et s'enregistre`() {
+        val vm = ReglagesViewModel(seuils, ::etatBase) { ResultatMiseAJour.AJour }
+        attendre { vm.etat.value != null }
+        assertEquals(false, vm.etat.value!!.stock.bip)
+
+        vm.basculerBip()
+
+        attendre { vm.etat.value!!.stock.bip }
+        attendre { seuils.bip }
     }
 
     private fun attendre(condition: () -> Boolean) {

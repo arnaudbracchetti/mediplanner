@@ -16,7 +16,8 @@ data class ReglagesEtat(
 
 /**
  * La section « Stock » : le [seuil] de couverture (« 7 jours »), ce qu'il déclenche, et les boutons − et + permis ; puis
- * l'[horizon] de la liste pharmacie (« 30 jours »), de même ; enfin l'interrupteur des [rappels] de stock bas et ce qu'il fait.
+ * l'[horizon] de la liste pharmacie (« 30 jours »), de même ; puis l'interrupteur des [rappels] de stock bas et ce qu'il fait ;
+ * enfin l'interrupteur du [bip] au scan des boîtes.
  */
 data class SectionStock(
     val seuil: String,
@@ -29,6 +30,8 @@ data class SectionStock(
     val plusHorizonActif: Boolean,
     val rappels: Boolean,
     val explicationRappels: String,
+    val bip: Boolean = false,
+    val explicationBip: String = "",
 )
 
 /**
@@ -63,6 +66,7 @@ fun reglagesEtat(
     seuil: SeuilCouverture = SeuilCouverture.PAR_DEFAUT,
     horizon: HorizonPharmacie = HorizonPharmacie.PAR_DEFAUT,
     rappels: Boolean = true,
+    bip: Boolean = false,
 ): ReglagesEtat {
     val publication = base.publication
     val (donnees, credit) = if (publication == null) {
@@ -87,6 +91,12 @@ fun reglagesEtat(
                 "Le matin, une notification liste les prescriptions en stock bas, puis tous les deux jours tant qu'elles y restent."
             } else {
                 "Aucune notification : l'onglet Stock signale toujours les prescriptions en stock bas."
+            },
+            bip = bip,
+            explicationBip = if (bip) {
+                "Un bip, en plus de la vibration, à chaque boîte prise en compte au scan."
+            } else {
+                "Seule la vibration signale chaque boîte prise en compte au scan."
             },
         ),
         SectionBaseMedicaments(

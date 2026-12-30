@@ -112,6 +112,54 @@ class EntreeEnCoursViewModelTest {
     }
 
     @Test
+    fun `« Annuler » sur le bandeau retire la boîte qu'on vient de scanner, qui peut être scannée de nouveau`() {
+        val vm = ouvrir()
+        vm.commencerEntree()
+        vm.codeLu("(01)03400930000038(21)S1") {}
+        attendre { vm.entree.value?.brouillon?.nombreDeBoites == 1 }
+        vm.codeLu("(01)03400930000038(21)S2") {}
+        attendre { vm.entree.value?.brouillon?.nombreDeBoites == 2 }
+        assertEquals("Ramipril Biogaran 5 mg ajouté (2\u00A0boîtes) : prescription à choisir", vm.entree.value?.bandeau)
+
+        vm.annulerScan()
+
+        assertEquals(1, vm.entree.value?.brouillon?.nombreDeBoites)
+        assertEquals("Scan annulé : Ramipril Biogaran 5 mg retiré", vm.entree.value?.bandeau)
+        assertNull(vm.entree.value?.annulable)
+        attendre { base.lireEntree() == vm.entree.value?.brouillon }
+        vm.codeLu("(01)03400930000038(21)S2") {}
+        attendre { vm.entree.value?.brouillon?.nombreDeBoites == 2 }
+    }
+
+    @Test
+    fun `une lecture qui n'ajoute rien, ou le récapitulatif ouvert, ne laisse plus rien à annuler`() {
+        val vm = ouvrir()
+        vm.commencerEntree()
+        vm.codeLu("(01)03400930000038(21)S1") {}
+        attendre { vm.entree.value?.annulable != null }
+        vm.codeLu("(01)03400930000038(21)S1") {}
+        attendre { vm.entree.value?.bandeau == "Boîte déjà scannée" }
+        assertNull(vm.entree.value?.annulable)
+        vm.annulerScan()
+        assertEquals(1, vm.entree.value?.brouillon?.nombreDeBoites)
+
+        vm.codeLu("(01)03400930000038(21)S2") {}
+        attendre { vm.entree.value?.annulable != null }
+        vm.voirRecapitulatif()
+        vm.reprendreScan()
+        vm.annulerScan()
+        assertEquals(2, vm.entree.value?.brouillon?.nombreDeBoites)
+    }
+
+    @Test
+    fun `le bip au scan est lu dans les réglages, coupé tant qu'il n'a jamais été réglé`() {
+        assertEquals(false, ouvrir().bipScan.value)
+        base.enregistrerBipScan(true)
+        val vm = ouvrir()
+        attendre { vm.bipScan.value }
+    }
+
+    @Test
     fun `un produit inconnu de la base se complète, entre en stock, puis se retrouve par son CIP13 au scan suivant`() {
         val vm = ouvrir()
         vm.commencerEntree()

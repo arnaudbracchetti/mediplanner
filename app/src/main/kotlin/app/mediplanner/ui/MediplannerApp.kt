@@ -358,6 +358,7 @@ private fun Reglages(onFermer: () -> Unit) {
         etat, onFermer, vm::mettreAJour,
         onMoinsSeuil = vm::moinsSeuil, onPlusSeuil = vm::plusSeuil, onMoinsHorizon = vm::moinsHorizon, onPlusHorizon = vm::plusHorizon,
         onBasculerRappels = vm::basculerRappels,
+        onBasculerBip = vm::basculerBip,
         heures = heures,
         actionsHeures = ActionsHeures(heuresVm::choisirHeure, heuresVm::basculerAlternatives, heuresVm::basculerJour),
         rappels = rappels?.section,

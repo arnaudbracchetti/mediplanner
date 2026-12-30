@@ -43,24 +43,28 @@ class ReglagesViewModel(
     private val seuil = MutableStateFlow<SeuilCouverture?>(null)
     private val horizon = MutableStateFlow<HorizonPharmacie?>(null)
     private val rappels = MutableStateFlow<Boolean?>(null)
+    private val bip = MutableStateFlow<Boolean?>(null)
     private val ecritures = Mutex()
 
-    /** null tant que la base, le seuil, l'horizon et l'interrupteur des rappels ne sont pas lus. */
+    /** null tant que la base, le seuil, l'horizon et les interrupteurs des rappels et du bip ne sont pas lus. */
     val etat: StateFlow<ReglagesEtat?> = combine(
         combine(base, enCours, resultat, ::Triple),
         combine(seuil, horizon, rappels, ::Triple),
-    ) { (base, enCours, resultat), (seuil, horizon, rappels) ->
-        if (base == null || seuil == null || horizon == null || rappels == null) null else reglagesEtat(base, enCours, resultat, seuil, horizon, rappels)
+        bip,
+    ) { (base, enCours, resultat), (seuil, horizon, rappels), bip ->
+        if (base == null || seuil == null || horizon == null || rappels == null || bip == null) null
+        else reglagesEtat(base, enCours, resultat, seuil, horizon, rappels, bip)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
         viewModelScope.launch {
             val (s, h, r) = withContext(Dispatchers.IO) {
-                Triple(reglages.lireSeuilCouverture(), reglages.lireHorizonPharmacie(), reglages.lireRappelsStockBas())
+                Triple(reglages.lireSeuilCouverture(), reglages.lireHorizonPharmacie(), reglages.lireRappelsStockBas() to reglages.lireBipScan())
             }
             seuil.value = s
             horizon.value = h
-            rappels.value = r
+            rappels.value = r.first
+            bip.value = r.second
             relire()
         }
     }
@@ -93,6 +97,12 @@ class ReglagesViewModel(
     fun basculerRappels() {
         rappels.value = !(rappels.value ?: return)
         enregistrer("des rappels de stock bas") { rappels.value?.let(reglages::enregistrerRappelsStockBas) }
+    }
+
+    /** Active ou coupe le bip au scan des boîtes ; la vibration reste. */
+    fun basculerBip() {
+        bip.value = !(bip.value ?: return)
+        enregistrer("du bip au scan") { bip.value?.let(reglages::enregistrerBipScan) }
     }
 
     /**

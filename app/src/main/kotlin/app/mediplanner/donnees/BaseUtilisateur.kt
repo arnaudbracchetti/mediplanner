@@ -143,6 +143,10 @@ interface DepotReglages {
     /** L'interrupteur « rappels de stock bas », activé tant qu'il n'a jamais été réglé. */
     fun lireRappelsStockBas(): Boolean
     fun enregistrerRappelsStockBas(actifs: Boolean)
+
+    /** Le bip à chaque boîte prise en compte au scan, coupé tant qu'il n'a jamais été réglé. */
+    fun lireBipScan(): Boolean
+    fun enregistrerBipScan(actif: Boolean)
 }
 
 /** Les heures des moments réglées dans Réglages. */
@@ -971,6 +975,10 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
 
     override fun enregistrerRappelsStockBas(actifs: Boolean) = enregistrerReglage(REGLAGE_RAPPELS_STOCK_BAS, actifs.toString())
 
+    override fun lireBipScan(): Boolean = lireReglage(REGLAGE_BIP_SCAN)?.toBoolean() ?: false
+
+    override fun enregistrerBipScan(actif: Boolean) = enregistrerReglage(REGLAGE_BIP_SCAN, actif.toString())
+
     override fun lireMemoireRappelStockBas() = MemoireRappelStockBas(
         lireReglage(MEMOIRE_LIGNES_SIGNALEES)?.split(' ')?.filter { it.isNotEmpty() }?.map(::LigneId)?.toSet() ?: emptySet(),
         lireReglage(MEMOIRE_DERNIERE_NOTIFICATION)?.let(LocalDateTime::parse),
@@ -1634,6 +1642,7 @@ class BaseUtilisateur(context: Context, nom: String? = "utilisateur.db") :
         private const val REGLAGE_SEUIL_COUVERTURE = "seuil_couverture"
         private const val REGLAGE_HORIZON_PHARMACIE = "horizon_pharmacie"
         private const val REGLAGE_RAPPELS_STOCK_BAS = "rappels_stock_bas"
+        private const val REGLAGE_BIP_SCAN = "bip_scan"
         private const val REGLAGE_RETARD_A_VERIFIER = "retard_alarme_a_verifier"
         private const val REGLAGE_ALARMES_REPOSEES = "alarmes_reposees_au_demarrage"
         private const val REGLAGE_JOURS_ALTERNATIFS = "heures_alternatives_jours"
