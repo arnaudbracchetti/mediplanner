@@ -173,6 +173,7 @@ class StockViewModel(
     private val filtre = FiltreLectures()
     private var enregistrement: Job? = null
     private var rechercheSaisie: Job? = null
+    private var relecture: Job? = null
 
     /** Les lectures et les rattachements passent l'un après l'autre : chacun part du récapitulatif laissé par le précédent. */
     private val lectures = Mutex()
@@ -233,10 +234,14 @@ class StockViewModel(
         }
     }
 
-    /** Relit ordonnances, stock, seuil et horizon chaque fois que l'appli ou l'onglet revient au premier plan : ils ont pu changer ailleurs. */
+    /**
+     * Relit ordonnances, stock, seuil et horizon chaque fois que l'appli ou l'onglet revient au premier plan : ils ont pu changer ailleurs.
+     * Une relecture encore en cours est annulée : une lecture plus ancienne, finie après, écraserait la plus récente.
+     */
     fun relire() {
         if (enregistrement?.isActive == true) return
-        viewModelScope.launch {
+        relecture?.cancel()
+        relecture = viewModelScope.launch {
             val (ordonnances, stock, reglagesLus) = withContext(Dispatchers.IO) {
                 Triple(
                     ordonnancesDepot.lireAJour(maintenant()),
