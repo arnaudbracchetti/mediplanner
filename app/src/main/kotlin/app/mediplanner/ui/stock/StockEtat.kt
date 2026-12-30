@@ -391,14 +391,20 @@ fun confirmationEntree(nombre: Int): String = boites(nombre, "entrée")
 /**
  * Le bandeau qui suit chaque code lu pendant la rafale. Une boîte qui attend un geste au récapitulatif le dit ; une boîte vidée
  * qu'on rescanne n'entre pas, et le bandeau dit si elle peut revenir (« Remettre en stock », voir [aRemettre]).
+ * Dès la deuxième boîte d'un même produit, le bandeau compte ses boîtes : il change à chaque boîte scannée.
  */
 fun bandeauScan(lecture: LectureBoite): String = when (lecture) {
-    is LectureBoite.Ajoutee -> if (lecture.rangee?.aCompleter == true) "Produit inconnu ajouté : complète-le au récapitulatif" else when (val a = lecture.rangee?.affectation) {
-        is Affectation.AChoisir -> "${lecture.produit.nom} ajouté : prescription à choisir"
-        is Affectation.Aucune ->
-            if (a.prescriptionProbable) "${lecture.produit.nom} ajouté : prescription à choisir"
-            else "${lecture.produit.nom} n'est sur aucune de tes ordonnances : saisis d'abord l'ordonnance"
-        else -> "${lecture.produit.nom} ajouté"
+    is LectureBoite.Ajoutee -> {
+        val nombre = lecture.brouillon.rangees.filter { it.produit.id == lecture.produit.id }.sumOf { it.nombre }
+        // espace insécable : « (2 boîtes) » ne se coupe pas en fin de ligne
+        val compte = if (nombre > 1) " (${boites(nombre).replace(' ', '\u00A0')})" else ""
+        if (lecture.rangee?.aCompleter == true) "Produit inconnu ajouté$compte : complète-le au récapitulatif" else when (val a = lecture.rangee?.affectation) {
+            is Affectation.AChoisir -> "${lecture.produit.nom} ajouté$compte : prescription à choisir"
+            is Affectation.Aucune ->
+                if (a.prescriptionProbable) "${lecture.produit.nom} ajouté$compte : prescription à choisir"
+                else "${lecture.produit.nom} n'est sur aucune de tes ordonnances : saisis d'abord l'ordonnance$compte"
+            else -> "${lecture.produit.nom} ajouté$compte"
+        }
     }
     is LectureBoite.Videe -> {
         val cause = when (lecture.boite.videePar) {
@@ -421,8 +427,11 @@ fun aRemettre(lecture: LectureBoite): LectureBoite.Videe? = (lecture as? Lecture
 /** Le bandeau après « Remettre en stock » : la boîte attend au récapitulatif ce qu'il en reste. */
 fun bandeauRemise(produit: Produit) = "${produit.nom} : à remettre en stock, dis au récapitulatif ce qu'il en reste"
 
-/** Une vibration courte quand une boîte est prise en compte, pour le savoir sans regarder l'écran. */
+/** Une vibration nette, et le bip s'il est activé, quand une boîte est prise en compte, pour le savoir sans regarder l'écran. */
 fun vibre(lecture: LectureBoite): Boolean = lecture is LectureBoite.Ajoutee
+
+/** Le bandeau après « Annuler » sur le bandeau d'une boîte qu'on vient d'ajouter : elle a quitté le récapitulatif. */
+fun bandeauAnnulation(produit: Produit) = "Scan annulé : ${produit.nom} retiré"
 
 /**
  * Le scanner lit le même code à chaque image tant que la boîte reste devant l'appareil photo : un code ne compte de nouveau

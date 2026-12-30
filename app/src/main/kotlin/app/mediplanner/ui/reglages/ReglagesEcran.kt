@@ -45,7 +45,7 @@ import app.mediplanner.ui.theme.encre
  * tant qu'elles ne sont pas lues, gestes dans [actionsHeures]), « Stock », puis « Base médicaments ».
  * Sans état : tout vient de [etat] (null tant que les réglages ne sont pas lus) ; [onMettreAJour] lance une vérification
  * de la base, [onMoinsSeuil] et [onPlusSeuil] changent le seuil de couverture, [onMoinsHorizon] et [onPlusHorizon] l'horizon de
- * la liste pharmacie, [onBasculerRappels] active ou coupe les rappels de stock bas.
+ * la liste pharmacie, [onBasculerRappels] active ou coupe les rappels de stock bas, [onBasculerBip] le bip au scan des boîtes.
  */
 @Composable
 fun ReglagesEcran(
@@ -62,6 +62,7 @@ fun ReglagesEcran(
     actionsHeures: ActionsHeures = ActionsHeures(),
     rappels: SectionRappels? = null,
     actionsRappels: ActionsRappels = ActionsRappels(),
+    onBasculerBip: () -> Unit = {},
 ) {
     Column(
         modifier
@@ -75,7 +76,7 @@ fun ReglagesEcran(
             if (rappels != null) SectionDesRappels(rappels, actionsRappels)
             if (heures != null) SectionHeuresDesMoments(heures, actionsHeures)
             if (etat != null) {
-                SectionStock(etat.stock, onMoinsSeuil, onPlusSeuil, onMoinsHorizon, onPlusHorizon, onBasculerRappels)
+                SectionStock(etat.stock, onMoinsSeuil, onPlusSeuil, onMoinsHorizon, onPlusHorizon, onBasculerRappels, onBasculerBip)
                 SectionBase(etat.baseMedicaments, onMettreAJour)
             }
         }
@@ -90,6 +91,7 @@ private fun SectionStock(
     onMoinsHorizon: () -> Unit,
     onPlusHorizon: () -> Unit,
     onBasculerRappels: () -> Unit,
+    onBasculerBip: () -> Unit,
 ) {
     Texte("Stock", Typo.title, Modifier.padding(bottom = 10.dp).semantics { heading() })
     Reglage("Seuil de stock bas", "Seuil", "un jour", section.seuil, section.explication, section.moinsActif, section.plusActif, onMoins, onPlus, graine = 7)
@@ -98,6 +100,7 @@ private fun SectionStock(
         section.moinsHorizonActif, section.plusHorizonActif, onMoinsHorizon, onPlusHorizon, graine = 11,
     )
     ReglageInterrupteur("Rappels de stock bas", section.rappels, section.explicationRappels, onBasculerRappels, graine = 13)
+    ReglageInterrupteur("Bip au scan des boîtes", section.bip, section.explicationBip, onBasculerBip, graine = 37)
 }
 
 /** Une carte de réglage tout ou rien : toute la carte bascule l'interrupteur, pervenche quand il est [actif]. */

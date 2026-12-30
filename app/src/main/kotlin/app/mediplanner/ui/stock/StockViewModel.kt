@@ -74,6 +74,8 @@ enum class EtapeEntree { SCAN, RECAPITULATIF }
  * [menu] : la rangée dont le menu « Corriger » est déplié ; [repartition] : « Répartir » ouvert sur une rangée.
  * [saisie] : « Saisir à la main » ouvert par-dessus l'étape en cours. [devenir] : la feuille « Que deviennent ces boîtes ? »,
  * ouverte par « Entrer en stock » quand l'ordonnance commencée fait sortir du traitement des boîtes qui restent à décider.
+ * [annulable] : la dernière boîte ajoutée au scan, que le bandeau propose d'« Annuler », tant qu'aucune autre lecture ni
+ * aucun autre geste ne l'a suivie.
  */
 data class EntreeEnCours(
     val brouillon: BrouillonEntree,
@@ -86,7 +88,11 @@ data class EntreeEnCours(
     val repartition: RepartitionOuverte? = null,
     val saisie: SaisieOuverte? = null,
     val devenir: DevenirBoites? = null,
+    val annulable: ScanAnnulable? = null,
 )
+
+/** Une boîte de [produit] ajoutée au scan : « Annuler » remet le récapitulatif tel qu'il était [avant] elle. */
+data class ScanAnnulable(val avant: BrouillonEntree, val produit: Produit)
 
 /**
  * Le détail ouvert de la prescription [ligne] : son [journal], dans l'ordre où il a été écrit, et [journalDeplie] pour « Tout
@@ -159,6 +165,7 @@ class StockViewModel(
     private val _reprise = MutableStateFlow(false)
     private val _boitesCochees = MutableStateFlow<Set<BoiteId>?>(null)
     private val _aspects = MutableStateFlow(AspectsConnus())
+    private val _bipScan = MutableStateFlow(false)
 
     /** L'entrée en cours s'écrit dans la base une fois à la fois, et jamais après « Entrer en stock » ou l'abandon. */
     private val sauvegarde = Mutex()
@@ -177,6 +184,9 @@ class StockViewModel(
 
     /** Les corrections d'aspect, et la spécialité des produits du stock lue dans la base médicaments. */
     val aspects: StateFlow<AspectsConnus> = _aspects.asStateFlow()
+
+    /** Le bip à chaque boîte prise en compte au scan, réglé dans Réglages ; coupé tant qu'il n'a jamais été réglé. */
+    val bipScan: StateFlow<Boolean> = _bipScan.asStateFlow()
 
     /** L'horizon de la liste pharmacie, pour l'onglet Pharmacie, qui lit les mêmes ordonnances et le même stock. */
     val horizon: StateFlow<HorizonPharmacie> = _horizon.asStateFlow()
@@ -228,16 +238,26 @@ class StockViewModel(
         if (enregistrement?.isActive == true) return
         viewModelScope.launch {
             val (ordonnances, stock, reglagesLus) = withContext(Dispatchers.IO) {
-                Triple(ordonnancesDepot.lireAJour(maintenant()), stockDepot.lireStock(), reglages.lireSeuilCouverture() to reglages.lireHorizonPharmacie())
+                Triple(
+                    ordonnancesDepot.lireAJour(maintenant()),
+                    stockDepot.lireStock(),
+                    Triple(reglages.lireSeuilCouverture(), reglages.lireHorizonPharmacie(), reglages.lireBipScan()),
+                )
             }
-            val (seuil, horizon) = reglagesLus
+            val (seuil, horizon, bip) = reglagesLus
             val enAttente = if (_entree.value == null) withContext(Dispatchers.IO) { stockDepot.lireEntree() } else null
             _ordonnances.value = ordonnances
             _stock.value = stock
             _seuil.value = seuil
             _horizon.value = horizon
+            _bipScan.value = bip
             // une prescription a pu sortir du traitement pendant l'entrée, une ordonnance proposée a pu commencer ailleurs
-            _entree.update { e -> e?.copy(brouillon = e.brouillon.aJour(ordonnances, stock, maintenant().date)) }
+            _entree.update { e ->
+                e?.copy(
+                    brouillon = e.brouillon.aJour(ordonnances, stock, maintenant().date),
+                    annulable = e.annulable?.let { it.copy(avant = it.avant.aJour(ordonnances, stock, maintenant().date)) },
+                )
+            }
             if (_entree.value == null) _enAttente.value = enAttente
             relireJournal()
             relireAspects(stock)
@@ -646,7 +666,7 @@ class StockViewModel(
     /**
      * Un code lu par le scanner, qui reste ouvert. Le même code vu sans interruption ne compte qu'une fois. La lecture
      * interroge la base médicaments, hors du fil principal ; [onAjoutee] est appelé quand une boîte a pris sa place dans
-     * le récapitulatif : l'écran vibre alors.
+     * le récapitulatif : l'écran vibre alors, et bipe si le bip est activé. Le bandeau propose alors d'annuler ce scan.
      */
     fun codeLu(texte: String, onAjoutee: () -> Unit) {
         if (_entree.value?.etape != EtapeEntree.SCAN) return
@@ -658,8 +678,15 @@ class StockViewModel(
                 val brouillon = _entree.value?.takeIf { it.etape == EtapeEntree.SCAN }?.brouillon ?: return@withLock
                 val monde = monde(brouillon) ?: return@withLock
                 val lecture = withContext(Dispatchers.IO) { brouillon.boiteLue(texte, monde.stock, monde.ordonnances, base) }
-                val apres = (lecture as? LectureBoite.Ajoutee)?.brouillon ?: brouillon
-                _entree.update { it?.copy(brouillon = apres, bandeau = bandeauScan(lecture), aRemettre = aRemettre(lecture)) }
+                val ajoutee = lecture as? LectureBoite.Ajoutee
+                _entree.update {
+                    it?.copy(
+                        brouillon = ajoutee?.brouillon ?: brouillon,
+                        bandeau = bandeauScan(lecture),
+                        aRemettre = aRemettre(lecture),
+                        annulable = ajoutee?.let { a -> ScanAnnulable(brouillon, a.produit) },
+                    )
+                }
                 if (vibre(lecture)) onAjoutee()
             }
         }
@@ -673,12 +700,21 @@ class StockViewModel(
         val lecture = _entree.value?.aRemettre ?: return
         modifier { e ->
             if (e.brouillon.rangees.any { it.remise == lecture.boite.id }) return@modifier e.copy(aRemettre = null)
-            e.copy(brouillon = e.brouillon.remettre(lecture.boite, lecture.produit), bandeau = bandeauRemise(lecture.produit), aRemettre = null)
+            e.copy(brouillon = e.brouillon.remettre(lecture.boite, lecture.produit), bandeau = bandeauRemise(lecture.produit), aRemettre = null, annulable = null)
         }
     }
 
+    /**
+     * « Annuler » dans le bandeau de la boîte qu'on vient de scanner : le récapitulatif redevient ce qu'il était avant elle,
+     * et la même boîte peut être scannée de nouveau.
+     */
+    fun annulerScan() = modifier { e ->
+        val a = e.annulable?.takeIf { e.etape == EtapeEntree.SCAN } ?: return@modifier e
+        e.copy(brouillon = a.avant, bandeau = bandeauAnnulation(a.produit), aRemettre = null, annulable = null)
+    }
+
     /** « Saisir à la main », sous le scanner ou dans le récapitulatif : la recherche s'ouvre, vide. */
-    fun ouvrirSaisie() = _entree.update { it?.copy(saisie = SaisieOuverte(), bandeau = null, aRemettre = null) }
+    fun ouvrirSaisie() = _entree.update { it?.copy(saisie = SaisieOuverte(), bandeau = null, aRemettre = null, annulable = null) }
 
     /**
      * Retour depuis « Saisir à la main » : du formulaire hors base ou des conditionnements vers la recherche, gardée telle
@@ -788,10 +824,10 @@ class StockViewModel(
     }
 
     /** « Voir le récapitulatif » sous le scanner. */
-    fun voirRecapitulatif() = _entree.update { it?.copy(etape = EtapeEntree.RECAPITULATIF, bandeau = null, aRemettre = null) }
+    fun voirRecapitulatif() = _entree.update { it?.copy(etape = EtapeEntree.RECAPITULATIF, bandeau = null, aRemettre = null, annulable = null) }
 
-    /** « Scanner d'autres boîtes » depuis le récapitulatif. */
-    fun reprendreScan() = _entree.update { it?.copy(etape = EtapeEntree.SCAN) }
+    /** « Scanner d'autres boîtes » depuis le récapitulatif : le récapitulatif a pu changer, plus rien n'est à annuler. */
+    fun reprendreScan() = _entree.update { it?.copy(etape = EtapeEntree.SCAN, annulable = null) }
 
     /** Les unités par boîte tapées dans une rangée ; seuls les chiffres comptent, un champ vide bloque le bouton final. */
     fun unites(index: Int, texte: String) = modifier { e ->

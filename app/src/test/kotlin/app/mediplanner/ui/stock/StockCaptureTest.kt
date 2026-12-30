@@ -144,7 +144,7 @@ class StockCaptureTest {
         val brouillon = BrouillonEntree().ajouter(pRamipril, ramipril.id).ajouter(pRamipril, ramipril.id)
         Box(Modifier.fillMaxSize().background(Couleurs.Papier)) {
             Column(Modifier.align(Alignment.BottomCenter).padding(20.dp)) {
-                BasDuScan(bandeauScan(LectureBoite.Ajoutee(brouillon, pRamipril)), brouillon.nombreDeBoites, onRecapitulatif = {})
+                BasDuScan(bandeauScan(LectureBoite.Ajoutee(brouillon, pRamipril)), brouillon.nombreDeBoites, onRecapitulatif = {}, onAnnuler = {})
             }
         }
     }
